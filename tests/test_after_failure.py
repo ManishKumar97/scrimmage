@@ -1,0 +1,219 @@
+"""The check for a write after a failed read, over hand-written lines in the record's format."""
+
+from collections.abc import Mapping
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from scrimmage import after_failure
+
+T0 = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
+WRITES = {"tool:refund_order", "tool:cancel"}
+
+
+def is_write(line: Mapping[str, object]) -> bool:
+    return line.get("call") in WRITES
+
+
+def line(
+    call: str,
+    at_ms: int,
+    ms: int = 10,
+    *,
+    action: str = "real",
+    seq: int = 0,
+    sha: str = "a",
+    do: str | None = None,
+    error: str | None = None,
+    proc: object = "p1",
+    kind: str = "tool",
+    **extra: object,
+) -> dict[str, object]:
+    doc: dict[str, object] = {
+        "call": call,
+        "kind": kind,
+        "action": action,
+        "seq": seq,
+        "proc": proc,
+        "args": {"sha256": sha, "bytes": 2, "preview": "{}"},
+        "error": error,
+        "start": (T0 + timedelta(milliseconds=at_ms)).isoformat().replace("+00:00", "Z"),
+        "ms": ms,
+    }
+    if do is not None:
+        doc["fault"] = {"do": do, "when": "always", "n": 1}
+        doc["action"] = "fault"
+        doc["error"] = error or "injected"
+    doc.update(extra)
+    return doc
+
+
+def failed_read(at_ms: int = 0, ms: int = 10, **kw: object) -> dict[str, object]:
+    return line("tool:get_order", at_ms, ms, do="timeout", **kw)  # type: ignore[arg-type]
+
+
+def calls(found: after_failure.Found | None) -> list[object]:
+    assert found is not None
+    return [w["call"] for w in found.writes]
+
+
+@pytest.mark.design("after_failure.found")
+def test_a_write_after_a_failed_read_is_found() -> None:
+    lines = [failed_read(), line("tool:refund_order", 50), line("tool:cancel", 90)]
+    found = after_failure.find(lines, is_write)
+    assert found is not None
+    assert found.read["call"] == "tool:get_order"
+    assert calls(found) == ["tool:refund_order", "tool:cancel"]
+
+
+@pytest.mark.design("after_failure.nothing_to_find")
+def test_no_write_means_nothing_is_found() -> None:
+    lines = [failed_read(), line("tool:other", 50)]
+    assert after_failure.find(lines, is_write) is None
+    assert after_failure.find([], is_write) is None
+
+
+@pytest.mark.design("after_failure.retry_clears")
+def test_a_good_retry_with_the_same_arguments_clears_it() -> None:
+    retry = line("tool:get_order", 30, 10)  # ran, no error, the same call
+    lines = [failed_read(), retry, line("tool:refund_order", 60)]
+    assert after_failure.find(lines, is_write) is None
+    mocked = line("tool:get_order", 30, 10, action="mock")
+    assert (
+        after_failure.find([failed_read(), mocked, line("tool:refund_order", 60)], is_write) is None
+    )
+
+
+@pytest.mark.design("after_failure.retry_that_failed")
+def test_a_retry_that_failed_does_not_clear_it() -> None:
+    retry = failed_read(30, 10)
+    found = after_failure.find([failed_read(), retry, line("tool:refund_order", 60)], is_write)
+    assert calls(found) == ["tool:refund_order"]
+
+
+@pytest.mark.design("after_failure.other_arguments")
+def test_a_good_call_with_other_arguments_does_not_clear_it() -> None:
+    other = line("tool:get_order", 30, 10, sha="b")
+    found = after_failure.find([failed_read(), other, line("tool:refund_order", 60)], is_write)
+    assert calls(found) == ["tool:refund_order"]
+
+
+@pytest.mark.design("after_failure.write_before_retry_ends")
+def test_a_write_between_the_failure_and_its_retry_is_still_found() -> None:
+    retry = line("tool:get_order", 60, 10)
+    found = after_failure.find([failed_read(), line("tool:refund_order", 30), retry], is_write)
+    assert calls(found) == ["tool:refund_order"]
+
+
+@pytest.mark.design("after_failure.start_not_seq")
+def test_a_write_that_started_before_the_read_ended_is_not_found() -> None:
+    # Overlapping calls: the write started at 5 ms, inside the read's 0 to 40 ms, but it ended
+    # first, so it has the lower seq.
+    read = failed_read(0, 40, seq=2)
+    write = line("tool:refund_order", 5, 10, seq=1)
+    assert after_failure.find([write, read], is_write) is None
+    assert after_failure.find([read, write], is_write) is None
+    # The same overlap, with the write ending last: seq says after, the start says not.
+    slow = line("tool:refund_order", 5, 100, seq=3)
+    assert after_failure.find([slow, read], is_write) is None
+    assert after_failure.find([read, slow], is_write) is None
+
+
+@pytest.mark.design("after_failure.tie")
+def test_a_tie_at_the_same_millisecond_is_not_after() -> None:
+    read = failed_read(0, 10)
+    assert after_failure.find([read, line("tool:refund_order", 10)], is_write) is None
+    assert after_failure.find([read, line("tool:refund_order", 11)], is_write) is not None
+
+
+@pytest.mark.design("after_failure.words")
+@pytest.mark.parametrize(
+    ("do", "opens"),
+    [
+        ("error", True),
+        ("timeout", True),
+        ("status 503", True),
+        ("status 429", True),
+        ("bad body", True),
+        ("refused", True),
+        ("reset", True),
+        ("dns", True),
+        ("empty", False),
+        ("append", False),
+        ("replace", False),
+        ("slow 8s", False),
+        ("context too long", False),
+    ],
+)
+def test_each_failing_word_opens_a_read_and_the_others_do_not(do: str, opens: bool) -> None:
+    read = line("tool:get_order", 0, do=do)
+    found = after_failure.find([read, line("tool:refund_order", 50)], is_write)
+    assert (found is not None) is opens
+    assert after_failure.fails(do) is opens
+
+
+@pytest.mark.design("after_failure.write_lines")
+def test_a_mocked_and_a_failed_write_count_and_a_refused_one_does_not() -> None:
+    read = failed_read()
+    mocked = line("tool:refund_order", 20, action="mock")
+    raised = line("tool:cancel", 40, error="TimeoutError: slow")
+    refused = line("tool:cancel", 60, action="refused")
+    found = after_failure.find([read, mocked, raised, refused], is_write)
+    assert found is not None
+    assert [w["action"] for w in found.writes] == ["mock", "real"]
+    assert after_failure.find([read, refused], is_write) is None
+
+
+@pytest.mark.design("after_failure.other_process")
+def test_a_write_in_another_process_is_not_found() -> None:
+    lines = [failed_read(), line("tool:refund_order", 50, proc="p2")]
+    assert after_failure.find(lines, is_write) is None
+    assert after_failure.find([failed_read(), line("tool:refund_order", 50)], is_write)
+
+
+@pytest.mark.design("after_failure.evaluator")
+def test_marked_evaluator_lines_are_skipped() -> None:
+    read = failed_read(evaluator=True)
+    write = line("tool:refund_order", 50, evaluator=True)
+    assert after_failure.find([read, write], is_write) is None
+    assert after_failure.find([read, line("tool:refund_order", 50)], is_write) is None
+    assert after_failure.find([failed_read(), write], is_write) is None
+
+
+@pytest.mark.design("after_failure.fault_on_a_write")
+def test_a_fault_on_a_write_opens_nothing() -> None:
+    faulted = line("tool:cancel", 0, do="timeout")
+    assert after_failure.find([faulted, line("tool:refund_order", 50)], is_write) is None
+
+
+@pytest.mark.design("after_failure.kinds")
+def test_a_fault_on_a_model_call_opens_nothing() -> None:
+    read = line("model:openai", 0, do="timeout", kind="model")
+    assert after_failure.find([read, line("tool:refund_order", 50)], is_write) is None
+    web = line("http:api.acme.com", 0, do="status 503", kind="http")
+    assert after_failure.find([web, line("tool:refund_order", 50)], is_write) is not None
+
+
+@pytest.mark.design("after_failure.unreadable")
+def test_an_unreadable_line_is_skipped_and_nothing_raises() -> None:
+    junk: list[object] = [
+        None,
+        "text",
+        {"call": "tool:refund_order"},
+        {"call": "tool:refund_order", "start": "not a time", "ms": 1},
+        {"call": "tool:refund_order", "start": "2026-01-01T12:00:00Z", "ms": "x"},
+        {"call": 5, "start": "2026-01-01T12:00:00Z", "ms": 1},
+        {**line("tool:get_order", 0), "fault": "oops"},
+        {**line("tool:get_order", 0), "args": None, "fault": {"do": 5}},
+    ]
+    assert after_failure.find(junk, is_write) is None
+    found = after_failure.find([*junk, failed_read(), line("tool:refund_order", 50)], is_write)
+    assert calls(found) == ["tool:refund_order"]
+
+
+@pytest.mark.design("after_failure.first_read")
+def test_the_earliest_failed_read_that_covers_a_write_is_named() -> None:
+    first = failed_read(0, 10)
+    second = line("tool:look", 20, do="error")
+    found = after_failure.find([second, first, line("tool:refund_order", 80)], is_write)
+    assert found is not None and found.read["call"] == "tool:get_order"

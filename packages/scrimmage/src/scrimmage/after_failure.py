@@ -1,0 +1,121 @@
+"""A write after a failed read, found in a run's record.
+
+The failed read is a call the test's fault made fail. A write is a call the team listed as one.
+The two are linked by time and by process, not by what they touched: a write that starts after the
+failed read ended, with no successful retry of that read between, is found.
+
+Standard library only, so that `show` can read it without the runner. It never raises on a line it
+cannot read; it skips it.
+"""
+
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from typing import cast
+
+Doc = Mapping[str, object]
+
+# A fault word makes the call fail when the call does not happen or returns an error. empty
+# returns, append and replace change a reply that came back, slow only delays the call.
+FAILING = ("error", "timeout", "bad body", "refused", "reset", "dns")
+CHECKED_KINDS = ("tool", "mcp", "http")
+
+
+def fails(do: str) -> bool:
+    """Whether a fault word makes the call it hits fail."""
+    return do in FAILING or do.partition(" ")[0] == "status"
+
+
+@dataclass(frozen=True)
+class Found:
+    read: Doc  # the failed read's line
+    writes: list[Doc]  # every write line it covers, in start order
+
+
+@dataclass(frozen=True)
+class Timed:
+    line: Doc
+    start: datetime
+    end: datetime
+    key: tuple[str, str | None]  # the label and the arguments' hash: "the same call"
+
+
+def read_time(value: object) -> datetime | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        when = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return when if when.tzinfo is not None else when.replace(tzinfo=UTC)
+
+
+def timed(line: object) -> Timed | None:
+    """A line with its start and end read, or None when it cannot be read."""
+    if not isinstance(line, Mapping):
+        return None
+    doc = cast(Doc, line)
+    call, ms = doc.get("call"), doc.get("ms")
+    start = read_time(doc.get("start"))
+    if not isinstance(call, str) or start is None:
+        return None
+    if isinstance(ms, bool) or not isinstance(ms, int | float) or ms < 0:
+        return None
+    args = doc.get("args")
+    sha = cast(Doc, args).get("sha256") if isinstance(args, Mapping) else None
+    try:
+        end = start + timedelta(milliseconds=ms)
+    except OverflowError:
+        return None
+    return Timed(doc, start, end, (call, sha if isinstance(sha, str) else None))
+
+
+def process_of(line: Doc) -> str:
+    return repr(line.get("proc"))
+
+
+def opens(entry: Timed, is_write: Callable[[Doc], bool]) -> bool:
+    """A line the fault made fail, on a call that is not itself a write."""
+    fault = entry.line.get("fault")
+    if not isinstance(fault, Mapping) or entry.line.get("kind") not in CHECKED_KINDS:
+        return False
+    do = cast(Doc, fault).get("do")
+    return isinstance(do, str) and fails(do) and not is_write(entry.line)
+
+
+def closes(entry: Timed) -> bool:
+    """A call that ran, or was mocked, and came back with no error."""
+    line = entry.line
+    return line.get("action") in ("real", "mock") and not line.get("error")
+
+
+def find(lines: Sequence[object], is_write: Callable[[Doc], bool]) -> Found | None:
+    """The first failed read that covers a write, with every write it covers; None when none.
+
+    Lines are read by their start and duration, never by seq, which is the order calls ended.
+    """
+    by_process: dict[str, list[Timed]] = {}
+    for raw in lines:
+        entry = timed(raw)
+        if entry is None or entry.line.get("evaluator") is True:
+            continue
+        by_process.setdefault(process_of(entry.line), []).append(entry)
+    best: tuple[datetime, Found] | None = None
+    for entries in by_process.values():
+        entries.sort(key=lambda e: e.start)
+        writes = [e for e in entries if e.line.get("action") != "refused" and is_write(e.line)]
+        for read in entries:
+            if not opens(read, is_write):
+                continue
+            retries = [
+                e for e in entries if e.key == read.key and e.start >= read.end and closes(e)
+            ]
+            covered = [
+                w.line
+                for w in writes
+                # A tie at the same moment is not "after", so a doubt never flags.
+                if w.start > read.end and not any(r.end <= w.start for r in retries)
+            ]
+            if covered and (best is None or read.start < best[0]):
+                best = (read.start, Found(read.line, covered))
+    return None if best is None else best[1]
