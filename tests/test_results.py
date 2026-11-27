@@ -355,3 +355,31 @@ def test_the_runner_counts_the_runs_a_signal_cut(
         assert made.cut([run(base, 0, "stopped", None), run(base, 1)]) == 3  # one it stopped
     finally:
         made.server.server.server_close()
+
+
+@pytest.mark.design("results.writes_hash")
+def test_writes_changes_the_row_hash() -> None:
+    before = hashes(SOURCE)
+    after = hashes(
+        SOURCE.replace("runs     = 3\n", 'runs     = 3\nwrites   = ["tool:get_order"]\n')
+    )
+    assert after[0] != before[0] and after[1] != before[1]
+
+
+@pytest.mark.design("results.allow_writes_hash")
+def test_allow_writes_changes_only_its_faults_row_hash() -> None:
+    before = hashes(SOURCE)
+    after = hashes(SOURCE.replace('do     = "timeout"', 'do     = "timeout"\nallow_writes = true'))
+    assert after[0] == before[0] and after[1] != before[1]
+
+
+@pytest.mark.design("results.hash_without_writes")
+def test_a_file_without_writes_keeps_its_hash() -> None:
+    # Fixed from the hash this document had before writes existed.
+    assert hashes(SOURCE) == (
+        "2ed86a08ca46f29045c7500de50c9e39256ac5d0691e71b41e88cb9f046f072b",
+        "89dfad21941dcfd720832fdf63ad9c367db8192c5b2e609c203c6478dc4d7694",
+    )
+    assert hashes(SOURCE.replace("runs     = 3\n", "runs     = 3\nwrites   = []\n")) == hashes(
+        SOURCE
+    )

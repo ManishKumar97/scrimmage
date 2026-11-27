@@ -214,7 +214,12 @@ def test_returns_from_survives_the_plan_round_trip() -> None:
 def test_every_fault_field_a_plan_carries_is_a_known_plan_key() -> None:
     """A new Fault field fails here until it is in PLAN_FAULT_KEYS, so a later key is never
     sent to an SDK that would refuse it, or held by one that would drop it."""
-    judged: dict[str, Any] = {"expect": (("x",),), "forbid": ("x",), "pass_rate": 0.5}
+    judged: dict[str, Any] = {
+        "expect": (("x",),),
+        "forbid": ("x",),
+        "pass_rate": 0.5,
+        "allow_writes": False,
+    }
     fields = dataclasses.fields(config.Fault)
     filled = config.Fault(**{f.name: judged.get(f.name, "x") for f in fields})
     carried = {f.name for f in fields} - set(judged)  # never in a plan: the agent must not see it
@@ -960,3 +965,14 @@ def test_a_sigterm_inside_the_exit_drain_loses_no_line(monkeypatch: pytest.Monke
         signal.signal(signal.SIGTERM, before)
     assert sorted({int(str(entry["seq"])) for entry in delivered}) == list(range(1, 701))
     assert finals and finals[0] == 700
+
+
+@pytest.mark.design("protocol.writes_survive_the_plan")
+def test_writes_survive_the_plan_round_trip() -> None:
+    """The gate in the agent's process keeps a listed write's line, so the plan carries the
+    list; a plan with none carries no key."""
+    listed = dataclasses.replace(a_plan(), writes=("tool:refund_order", "http:api.acme.com POST"))
+    assert listed.to_json()["writes"] == ["tool:refund_order", "http:api.acme.com POST"]
+    assert Plan.from_json(listed.to_json()).writes == listed.writes
+    assert "writes" not in a_plan().to_json()
+    assert Plan.from_json(a_plan().to_json()).writes == ()

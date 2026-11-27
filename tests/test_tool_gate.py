@@ -1810,3 +1810,28 @@ def test_a_decorated_tool_whose_type_cannot_be_resolved_stays_unresolved(
     assert changes.declared_return(tool) == changes.Unresolved("LateStock")
     install(lines, [Mock("tool:f", {"sku": "A", "count": 1}, None)])
     assert tool_gate.gate(tool, "f")("A") == {"sku": "A", "count": 1}
+
+
+@pytest.mark.design("gate.keeps_the_write_check_lines")
+def test_a_listed_write_and_the_failed_call_are_kept_under_a_full_queue(lines: Lines) -> None:
+    """The check for a write after a failed read reads the failed call's line and the write's,
+    so the sender waits for room for them instead of dropping them."""
+
+    def calls(writes: tuple[str, ...]) -> list[bool]:
+        lines.lines.clear()
+        lines.kept.clear()
+        p = Plan(
+            "run-1", "t", "fault 1",
+            (Mock("tool:get_more", "ok", None), Mock("tool:get_text", "x", None)),
+            (Fault("tool:get_async", "timeout", "always"),),
+            (), (), 60, writes=writes,
+        )  # fmt: skip
+        state.install(state.RunState(p, lines, ["tests.", "test_tool_gate."]))
+        with pytest.raises(TimeoutError):
+            asyncio.run(tool_gate.gate(get_async, "get_async")("1"))  # the faulted call
+        tool_gate.gate(get_more, "get_more")("1")  # a listed write, mocked
+        tool_gate.gate(get_text, "get_text")("1")  # a call nobody listed
+        return lines.kept
+
+    assert calls(("tool:get_more",)) == [True, True, False]
+    assert calls(()) == [False, False, False]  # nothing listed: nothing waits

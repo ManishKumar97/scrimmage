@@ -17,7 +17,7 @@ from typing import BinaryIO, cast
 
 from scrimmage import results, suggest
 from scrimmage.config import CHANGED_REPLIES
-from scrimmage.judge import BASELINE_FAILED
+from scrimmage.judge import BASELINE_FAILED, HEURISTIC
 from scrimmage.outcomes import PREVIEW, plural
 from scrimmage.providers.base import ModelProvider, Reply
 from scrimmage.providers.registry import built_in
@@ -556,7 +556,9 @@ def run_text(doc: Doc, row: Doc | None) -> list[str]:
     if doc["answer_preview"] is not None:
         lines.append(f"answer: {doc['answer_preview']}")
     broken = cast(list[Doc], doc["broken"])
-    lines += [f"broken: {b['text']}" for b in broken]
+    lines += [
+        f"broken: {b['text']}" + (f" ({HEURISTIC})" if b.get("heuristic") else "") for b in broken
+    ]
     tail = cast("Doc | None", doc["log_tail"])
     if tail is not None:
         last = tail["line"] if tail["line"] is not None else "(empty)"

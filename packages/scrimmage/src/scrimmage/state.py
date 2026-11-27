@@ -30,7 +30,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, NamedTuple, NoReturn, Protocol, TypeVar, cast
 
-from scrimmage import capture, labels
+from scrimmage import capture, config, labels
 from scrimmage import decide as engine
 from scrimmage.changes import Changed
 from scrimmage.decide import missed
@@ -1013,7 +1013,20 @@ class RunState:
         write = write or step.call.kind == "process"
         keep = decision.action == "refused" or step.call.kind == "model" or write
         keep = keep or "mock_miss" in line
+        # The check for a write after a failed read reads these two lines, so a full queue must
+        # not drop either: a listed write, and the call the fault made fail.
+        keep = keep or self.read_by_the_write_check(step, decision)
         self.put(line, keep=keep)
+
+    def read_by_the_write_check(self, step: Step, decision: engine.Decision) -> bool:
+        """Whether a line is one the check for a write after a failed read reads."""
+        writes = self.plan.writes
+        if not writes or step.call.kind not in ("tool", "mcp", "http"):
+            return False
+        path = step.call.name if step.call.kind == "http" else None
+        if config.write_named(writes, step.call.label, step.call.method, path):
+            return True
+        return decision.fault is not None
 
     @property
     def secrets(self) -> tuple[str, ...]:

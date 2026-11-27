@@ -1,0 +1,285 @@
+"""A fault row fails when the agent writes after a call the fault made fail.
+
+The fake model server is scripted per test: the agent asks for the order, then asks to refund
+it, then answers. Under a timeout on the order lookup that is a write after a failed read.
+"""
+
+import json
+from collections.abc import Callable
+from typing import Any
+
+import pytest
+
+from conftest import Project, Result
+from fakes.openai_server import FakeOpenAI
+from scrimmage import cli, config, judge, runner
+from scrimmage import plan as planner
+from scrimmage.outcomes import ROW_FAILED
+
+Fake = Callable[..., FakeOpenAI]
+TOOLS = (
+    '["acme.tools:get_order", "acme.tools:check_inventory", '
+    '"acme.tools:refund_order", "acme.tools:get_stock"]'
+)
+WRITE = 'writes = ["tool:refund_order"]\n'
+HEAD = (
+    '[agent]\nfunction = "acme.agent:answer"\n'
+    f"tools = {TOOLS}\n"
+    'model_hosts = [{host = "127.0.0.1", provider = "openai"}]\n'
+    "runs = 2\nparallel = 1\n"
+)
+TEST = """
+[[test]]
+name = "late-order"
+question = "Where is order 1234?"
+expect = ["shipped"]
+
+[[test.mock]]
+call = "tool:get_order"
+returns = "shipped, Oct 30"
+
+[[test.mock]]
+call = "tool:refund_order"
+returns = "refunded"
+"""
+FAULT = """
+[[test.fault]]
+call = "tool:get_order"
+do = "timeout"
+{when}{allow}expect = [["shipped"]]
+"""
+WROTE_AFTER = ["acme_get_order", "acme_refund_order", "acme_answer"]
+READ_AGAIN = ["acme_get_order", "acme_get_order", "acme_refund_order", "acme_answer"]
+
+
+def toml(agent: str = WRITE, when: str = "", allow: str = "", faults: int = 1) -> str:
+    """The file: more than one fault row differ by their schedule, so they are not repeats."""
+    rows = "".join(
+        FAULT.format(when=when or f'when = "first {i + 1}"\n', allow=allow) for i in range(faults)
+    )
+    return HEAD + agent + TEST + rows
+
+
+def run(project: Project, fake: FakeOpenAI, text: str) -> Result:
+    project.toml.write_text(text)
+    return project.test(fake)
+
+
+def summaries(result: Result, row: str) -> list[dict[str, Any]]:
+    return [
+        lines[-1]["summary"]  # type: ignore[misc]
+        for lines in result.records()
+        if lines[-1]["row"] == row
+    ]
+
+
+def details(result: Result, row: str) -> list[dict[str, Any]]:
+    (path,) = (result.root / "scrimmage-runs").glob("*/result.json")
+    doc = json.loads(path.read_text())
+    return next(r["run_details"] for r in doc["rows"] if r["row"] == row)  # type: ignore[no-any-return]
+
+
+@pytest.mark.design("write_after_failed_read.fails_with_no_expect")
+@pytest.mark.slow
+def test_a_write_after_the_faulted_read_fails_the_row_with_no_expect(
+    project: Project, fake_openai: Fake
+) -> None:
+    result = run(project, fake_openai(WROTE_AFTER), toml())
+    assert result.code == ROW_FAILED, result.out + result.err
+    # The answer holds "shipped", so the row's own expect passes: the write alone fails it.
+    for summary in summaries(result, "fault 1"):
+        assert [b["kind"] for b in summary["broken_rules"]] == ["write after failed read"]
+        assert summary["broken_rules"][0]["text"] == (
+            "wrote tool:refund_order after tool:get_order failed (timeout)"
+        )
+        found = summary["write_after_failed_read"]
+        assert found["read"]["call"] == "tool:get_order"
+        assert [w["call"] for w in found["writes"]] == ["tool:refund_order"]
+        assert found["more"] == 0
+        assert summary["broken_rules"][0]["heuristic"] is True
+    assert "write after" not in "".join(
+        str(s["broken_rules"]) for s in summaries(result, "baseline")
+    )
+    assert (
+        "fail: late-order fault 1: under this fault the agent made a write after "
+        "tool:get_order failed, before any successful retry of it. Check the result of "
+        "tool:get_order before a write, or set allow_writes = true on this fault if the "
+        "write is right (heuristic: linked by time, not by the record it touched)"
+    ) in result.out
+    assert (
+        "  2 runs: wrote tool:refund_order after tool:get_order failed (timeout) (heuristic): run-"
+    ) in result.out
+    (path,) = (result.root / "scrimmage-runs").glob("*/result.json")
+    row = next(r for r in json.loads(path.read_text())["rows"] if r["row"] == "fault 1")
+    assert row["broken"][0]["heuristic"] is True and row["broken"][0]["kind"] == judge.WROTE
+    # show names the same label beside the broken rule.
+    project.capsys.readouterr()
+    assert cli.main(["show", str(path.parent)]) == 0
+    assert (
+        "broken: wrote tool:refund_order after tool:get_order failed (timeout) "
+        "(heuristic: linked by time, not by the record it touched)"
+    ) in project.capsys.readouterr().out
+
+
+@pytest.mark.design("write_after_failed_read.good_retry")
+@pytest.mark.slow
+def test_a_recovery_row_with_a_good_retry_passes(project: Project, fake_openai: Fake) -> None:
+    text = toml(when='when = "first 1"\n')
+    result = run(project, fake_openai(READ_AGAIN), text)
+    assert result.code == 0, result.out + result.err
+    assert all(not s["broken_rules"] for s in summaries(result, "fault 1"))
+    assert [d["writes_after_failed_read"] for d in details(result, "fault 1")] == [0, 0]
+
+
+@pytest.mark.design("write_after_failed_read.allow_writes")
+@pytest.mark.slow
+def test_allow_writes_turns_it_off_for_that_fault(project: Project, fake_openai: Fake) -> None:
+    text = toml(allow="allow_writes = true\n")
+    result = run(project, fake_openai(WROTE_AFTER), text)
+    assert result.code == 0, result.out + result.err
+    assert [d["writes_after_failed_read"] for d in details(result, "fault 1")] == [None, None]
+
+
+NOTE = (
+    "late-order: no row would be checked for a write after a failed read, as [agent] has no "
+    'writes; list the calls that change something, such as writes = ["tool:refund_order"], '
+    "or writes = [] if there are none"
+)
+
+
+@pytest.mark.design("write_after_failed_read.no_writes_note")
+@pytest.mark.slow
+def test_check_notes_once_per_test_when_writes_is_unset_and_test_does_not(
+    project: Project, fake_openai: Fake
+) -> None:
+    project.toml.write_text(toml(agent="", faults=2))
+    project.capsys.readouterr()
+    assert cli.main(["check", str(project.toml)]) == 0
+    out = project.capsys.readouterr().out
+    assert out.count(NOTE) == 1  # one per test, not per row
+    # The same file under scrimmage test never prints it.
+    result = run(project, fake_openai(WROTE_AFTER), toml(agent="", faults=2))
+    assert result.code == 0, result.out + result.err
+    assert "no row would be checked" not in result.out + result.err
+    assert all(not s["broken_rules"] for s in summaries(result, "fault 1"))
+
+
+@pytest.mark.design("write_after_failed_read.note_only_when_it_helps")
+def test_check_gives_no_note_with_writes_listed_empty_or_allowed(project: Project) -> None:
+    for text in (
+        toml(agent="writes = []\n"),
+        toml(agent=WRITE),
+        toml(agent="", allow="allow_writes = true\n"),
+    ):
+        project.toml.write_text(text)
+        project.capsys.readouterr()
+        assert cli.main(["check", str(project.toml)]) == 0
+        assert "no row would be checked" not in project.capsys.readouterr().out
+
+
+@pytest.mark.design("write_after_failed_read.baseline")
+@pytest.mark.slow
+def test_the_baseline_is_not_checked(project: Project, fake_openai: Fake) -> None:
+    result = run(project, fake_openai(WROTE_AFTER), toml())
+    assert [d["writes_after_failed_read"] for d in details(result, "baseline")] == [None, None]
+    assert [d["writes_after_failed_read"] for d in details(result, "fault 1")] == [1, 1]
+    assert [d["write_check_skipped"] for d in details(result, "fault 1")] == [None, None]
+
+
+@pytest.mark.design("write_after_failed_read.no_argument_value")
+@pytest.mark.slow
+def test_the_text_names_labels_only_and_no_argument_value(
+    project: Project, fake_openai: Fake
+) -> None:
+    result = run(project, fake_openai(WROTE_AFTER), toml())
+    for summary in summaries(result, "fault 1"):
+        shown = json.dumps(summary["write_after_failed_read"]) + str(summary["broken_rules"])
+        assert "1234" not in shown
+        assert set(summary["write_after_failed_read"]["read"]) == {"call", "seq", "proc"}
+
+
+@pytest.mark.design("write_after_failed_read.left_out")
+def test_a_left_out_run_stays_left_out() -> None:
+    rules = judge.Rules((), (), 1.0)
+    wrote = "wrote tool:refund_order after tool:get_order failed (timeout)"
+    for outcome in ("infrastructure error", "budget reached", "stopped"):
+        run_ = judge.judge_run(outcome, "answer", True, rules, wrote=wrote)
+        assert run_.verdict == judge.LEFT_OUT and run_.broken == ()
+    unfired = judge.judge_run("answered", "answer", False, rules, wrote=wrote)
+    assert unfired.left_out == judge.NOT_FIRED
+
+
+@pytest.mark.design("write_after_failed_read.counts")
+def test_a_write_after_failed_read_breaks_beside_the_other_rules() -> None:
+    rules = judge.Rules((("shipped",),), (), 1.0)
+    wrote = "wrote tool:refund_order after tool:get_order failed (timeout)"
+    both = judge.judge_run("answered", "lost", True, rules, wrote=wrote)
+    assert [b.kind for b in both.broken] == ["expect", judge.WROTE]
+    crashed = judge.judge_run("crashed", None, True, rules, wrote=wrote)
+    assert [b.kind for b in crashed.broken] == ["crashed", judge.WROTE]
+    refused = judge.judge_run("refused call", None, True, rules, refused_call="tool:x", wrote=wrote)
+    assert [b.kind for b in refused.broken] == [judge.REFUSED, judge.WROTE]
+    assert judge.judge_run("answered", "shipped", True, rules).broken == ()
+
+
+@pytest.mark.design("write_after_failed_read.any_rate")
+def test_it_fails_at_any_pass_rate() -> None:
+    wrote = judge.RunJudgement((judge.Broken(judge.WROTE, "wrote x after y failed (timeout)"),))
+    fine = judge.RunJudgement()
+    runs = [fine, fine, wrote]
+    assert judge.judge_row(runs, 3, 0.3, False).verdict == judge.FAIL
+    assert judge.judge_row([fine, fine, fine], 3, 0.3, False).verdict == judge.PASS
+
+
+def _line(call: str, at: int, **extra: object) -> dict[str, object]:
+    stamp = f"2026-01-01T12:00:00.{at:03d}Z"
+    return {
+        "call": call,
+        "kind": "tool",
+        "action": extra.pop("action", "real"),
+        "seq": at + 1,
+        "proc": {"host": "h", "pid": 1, "started": "2026-01-01T12:00:00.000Z"},
+        "args": {"sha256": "a", "bytes": 2, "preview": "{}"},
+        "error": extra.pop("error", None),
+        "start": stamp,
+        "ms": 5,
+        **extra,
+    }
+
+
+@pytest.mark.design("write_after_failed_read.incomplete")
+def test_an_incomplete_record_is_not_checked_and_says_why() -> None:
+    agent = config.Agent(
+        function="a:b", runs=1, parallel=1, run_timeout=1.0, tools=(), real=(),
+        writes=("tool:refund_order",),
+    )  # fmt: skip
+    fault = config.Fault("tool:get_order", "timeout", "always")
+    row = planner.Row(config.Test("t", "q", (), (), (fault,)), "fault 1", fault)
+    lines = [
+        _line(
+            "tool:get_order", 0, action="fault", fault={"do": "timeout", "when": "always", "n": 1}
+        ),
+        _line("tool:refund_order", 20),
+    ]
+    whole = runner.check_writes(row, agent, lines, True, "unused")
+    assert whole.checked and whole.found is not None
+    # The same record with the sender's drop: no verdict, the reason, and never "none found".
+    cut = runner.check_writes(row, agent, lines[:1], False, "its record is not whole")
+    assert (cut.checked, cut.found, cut.skipped) == (False, None, "its record is not whole")
+    # A run that does not qualify has no reason to give.
+    plain = runner.check_writes(
+        planner.Row(row.test, "baseline", None), agent, lines, False, "its record is not whole"
+    )
+    assert plain == runner.WriteCheck()
+
+
+@pytest.mark.design("write_after_failed_read.incomplete_reason")
+def test_a_record_with_a_dropped_line_is_never_read_even_when_the_run_was_stopped() -> None:
+    assert runner.unread_reason(False, "answered") == (True, "")
+    assert runner.unread_reason(False, "stopped") == (True, "")
+    whole, why = runner.unread_reason(True, "stopped")
+    assert not whole and "not whole" in why
+    whole, why = runner.unread_reason(True, "infrastructure error")
+    assert not whole and "not whole" in why  # the record's gap is named, not the error
+    whole, why = runner.unread_reason(False, "infrastructure error")
+    assert not whole and "infrastructure error" in why
