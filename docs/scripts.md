@@ -105,9 +105,12 @@ A start of this run's Python that would run blind is refused where it is made: `
 
 The message gives the fix. Pass `env={**os.environ, ...}` so the child joins, or list `"process:python"` under `real` if a blind child is safe. A listed one leaves a `real` line.
 
-A child that is not Python passes with any environment, and so does a Python elsewhere that has its own environment, such as a venv with its own `pyvenv.cfg`, even one made from the same binary.
-The binary your venv was made from, run directly, counts as this Python, so with a clean environment it is refused.
-A stdio MCP server started by the MCP library passes too, on the library's small default environment, because the MCP gate decides what it is asked.
+A program that is not this run's Python is decided as a start of its own, whatever its environment: a shell, `rg`, `git`, or a Python elsewhere that has its own environment, such as a venv with its own `pyvenv.cfg`, even one made from the same binary.
+It is refused unless `real` lists `process:<program>`, such as `process:sh`, exactly as in a [service](services.md), and the record has a line with that label.
+`subprocess.run(["sh", "-c", "echo hi > marker"])`, `subprocess.run("echo hi", shell=True)` and `os.system("echo hi")` all start `sh`, so they all need `process:sh`, and that lets any shell command through.
+The binary your venv was made from, run directly, counts as this Python, so with a clean environment it is refused as a blind child.
+A stdio MCP server started by the MCP library on this Python passes on the library's small default environment, because the MCP gate decides what it is asked.
+One started by another program, such as `npx`, is a start like any other and needs `process:npx`.
 Only starts made from Python are seen. See [Limits](limits/agents.md#a-function-or-a-script-agent).
 
 ### A tool on another Python

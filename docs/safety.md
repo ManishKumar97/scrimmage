@@ -91,13 +91,19 @@ A forked child's refusal reaches the runner before the error reaches your code, 
 A child that cannot get its plan refuses each call, and the run is an infrastructure error.
 
 A Python child that would not join, because it has its own environment or a flag such as `-I`, is a gated start and is refused where it starts, unless `real` lists `process:python`.
-Only a start made from Python is seen, so `sh -c 'python x'` is not. See [Limits](limits/agents.md#a-function-or-a-script-agent).
+Every other program start in a run is a gated start too, as it is in a service: it is refused unless `real` lists `process:<program>`, such as `process:sh` or `process:rg`.
+That covers `subprocess`, `os.system`, `os.exec*`, `os.spawn*`, `os.posix_spawn` and `asyncio`'s `create_subprocess_exec` and `create_subprocess_shell`, with `shell=True` or not.
+Only the start itself is decided: `process:sh` lets every shell command through, whatever the command, so list it only if every command the agent can run is safe.
+A program the run's own Python starts and that joins the run is not decided, since its own calls are.
+A start made from outside Python, such as `env -i python x` run by a shell script, is not seen. See [Limits](limits/agents.md#a-function-or-a-script-agent).
+A tool listed under `real` that starts a program, such as an agent's shell tool, needs the program listed too.
+`scrimmage init --probe` decides none of these, so a probe is not stopped by a start before the first model request.
 
 So a rerun never reaches a write through a gated child: the child joins and is refused, or never starts.
 The exceptions are all in [Limits](limits/agents.md#a-function-or-a-script-agent).
 
-A program on another Python is not gated, and it may be something unrelated, such as `pip`, so it runs untouched.
-But it cannot import a module that holds a tool under `tools`, or run that file: the import fails or the program stops, and the run ends as "refused call".
+A program on another Python is not gated, and it may be something unrelated, such as `pip`, so it is decided as any program is: it runs only if `real` lists it, such as `process:python` or `process:pip`.
+Once listed it runs untouched. It cannot import a module that holds a tool under `tools`, or run that file: the import fails or the program stops, and the run ends as "refused call".
 A web request or an MCP call from a program on another Python is not stopped. See [Limits](limits/agents.md#a-function-or-a-script-agent).
 
 ## An agent inside a web service
@@ -179,6 +185,7 @@ After any refusal the process ends, so code that catches one runs no further.
 The probe has no tool list yet, so a plain tool function your code calls before that request runs for real, as an unlisted function does.
 Code that runs after a passed request, which got a canned reply, also runs for real.
 The command says so every time.
+A program your code starts before that request, or after a passed one, such as a shell, runs for real too, as the probe decides no program start.
 See [Drafting a test file](init.md#what-the-probe-can-do).
 
 ## Staying out of production

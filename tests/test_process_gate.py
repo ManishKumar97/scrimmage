@@ -1,16 +1,21 @@
 """A Python child that would run with no gates is refused where it starts."""
 
+import shutil
 import stat
 import subprocess
 import sys
+import sysconfig
 from pathlib import Path
+from typing import Any
 
 import jsonschema
 import pytest
 
-from conftest import Project, Result
+from conftest import ACME, Project, Result
+from fakes.openai_server import FakeOpenAI
 from scrimmage import process_gate, python_args
 from scrimmage.run_command import BOOT
+from test_langgraph import graph
 from test_other_python import other_version  # noqa: F401  # a fixture
 from test_scripts import RECORD, calls, script, summary_of, write_config
 
@@ -36,6 +41,13 @@ except Exception as exc:
     print(type(exc).__name__, exc, flush=True)
 print("the answer")
 """
+
+
+def again(project: Project, real: str) -> Result:
+    """The same test with a new real line, in a record folder of its own."""
+    shutil.rmtree(project.root / "scrimmage-runs")
+    project.edit('real = ["tool:check_inventory"]', f"real = [{real}]")
+    return project.test()
 
 
 def blind_run(project: Project, start: str) -> Result:
@@ -110,23 +122,25 @@ def test_a_child_given_the_environment_with_more_in_it_runs(project: Project) ->
     assert summary_of(result)["answer"] == "the answer", result.out
 
 
-@pytest.mark.design("blind.not_python_passes")
+@pytest.mark.design("blind.not_python_decided")
 @pytest.mark.parametrize(
-    "start",
+    ("start", "program"),
     [
-        "print(subprocess.run(['/bin/echo', 'x'], env={}, capture_output=True).stdout)",
-        "subprocess.run(['true'], env={'PATH': os.environ['PATH']})",
-        "subprocess.run('python-is-a-word', shell=True, env={'PATH': '/bin'}, stderr=-3)",
-        "subprocess.run(['sh', '-c', 'true'], env={'PATH': os.environ['PATH']})",
+        ("print(subprocess.run(['/bin/echo', 'x'], env={}, capture_output=True).stdout)", "echo"),
+        ("subprocess.run(['true'], env={'PATH': os.environ['PATH']})", "true"),
+        ("subprocess.run('python-is-a-word', shell=True, env={'PATH': '/bin'}, stderr=-3)", "sh"),
+        ("subprocess.run(['sh', '-c', 'true'], env={'PATH': os.environ['PATH']})", "sh"),
     ],
 )
 @pytest.mark.slow
-def test_a_child_that_is_not_python_passes_with_a_clean_environment(
-    project: Project, start: str
+def test_a_child_that_is_not_python_is_decided_whatever_its_environment(
+    project: Project, start: str, program: str
 ) -> None:
     result = script(project, PROGRAM.format(start=start))
-    assert summary_of(result)["outcome"] == "answered", result.out
-    assert calls(result) == []
+    assert summary_of(result)["outcome"] == "refused call", result.out
+    assert [x["call"] for x in calls(result)] == [f"process:{program}"]
+    allowed = again(project, f'"process:{program}"')
+    assert summary_of(allowed)["outcome"] == "answered", allowed.out
 
 
 @pytest.mark.design("blind.replaced_pythonpath")
@@ -182,44 +196,48 @@ def test_a_relative_program_is_read_from_the_folder_it_starts_in(project: Projec
     assert summary_of(result)["outcome"] == "refused call", result.out
 
 
-@pytest.mark.design("blind.venv_on_this_binary_passes")
+@pytest.mark.design("blind.venv_on_this_binary_decided")
 @pytest.mark.parametrize("copies", [[], ["--copies"]], ids=["links", "copies"])
 @pytest.mark.slow
-def test_a_venv_elsewhere_on_this_binary_is_another_python(
+def test_a_venv_elsewhere_on_this_binary_is_another_python_and_is_decided(
     project: Project, copies: list[str]
 ) -> None:
     venv = project.root / "nv"
     make = [sys.executable, "-m", "venv", "--without-pip", *copies, str(venv)]
     subprocess.run(make, check=True, timeout=60, capture_output=True)
     python = venv / "bin" / "python"
-    result = script(
-        project, PROGRAM.format(start=f"subprocess.run([{str(python)!r}, '-c', ''], env={{}})")
-    )
-    assert summary_of(result)["outcome"] == "answered", result.out
-    assert calls(result) == []
+    start = f"subprocess.run([{str(python)!r}, '-c', ''], env={{}})"
+    result = script(project, PROGRAM.format(start=start))
+    assert summary_of(result)["outcome"] == "refused call", result.out
+    assert [x["call"] for x in calls(result)] == ["process:python"]
+    assert summary_of(again(project, '"process:python"'))["outcome"] == "answered"
 
 
-@pytest.mark.design("blind.other_python_passes")
+@pytest.mark.design("blind.other_python_decided")
 @pytest.mark.slow
-def test_another_python_with_its_own_environment_runs(
+def test_another_python_is_a_program_start_like_any_other(
     project: Project,
     other_version: Path,  # noqa: F811
 ) -> None:
     start = f"print(subprocess.run([{str(other_version)!r}, '-c', 'print(1)'], env={{}}))"
     result = script(project, PROGRAM.format(start=start))
-    assert summary_of(result)["outcome"] == "answered", result.out
-    assert calls(result) == []
+    assert summary_of(result)["outcome"] == "refused call", result.out
+    assert [x["call"] for x in calls(result)] == [f"process:{other_version.name}"]
+    assert summary_of(again(project, f'"process:{other_version.name}"'))["outcome"] == "answered"
 
 
 @pytest.mark.design("blind.missed_through_a_shell")
 @pytest.mark.slow
-def test_a_python_started_through_a_shell_is_not_seen(project: Project) -> None:
-    """The listed limit: the hook sees sh, which is not Python."""
+def test_a_python_started_through_a_listed_shell_is_not_seen(project: Project) -> None:
+    """The listed limit: the hook sees sh, which is not Python, and process:sh lets it through."""
     (project.root / "report.py").write_text(WRITE)
     start = f"subprocess.run('env -i {sys.executable} report.py', shell=True)"
     result = script(project, PROGRAM.format(start=start))
+    assert not (project.root / "REAL WRITE").exists()
+    assert summary_of(result)["outcome"] == "refused call", result.out
+    allowed = again(project, '"process:sh"')
     assert (project.root / "REAL WRITE").exists()
-    assert summary_of(result)["outcome"] == "answered", result.out
+    assert summary_of(allowed)["outcome"] == "answered", allowed.out
 
 
 @pytest.mark.design("blind.child_refuses_too")
@@ -311,3 +329,261 @@ def test_a_lookalike_folder_is_not_scrimmages_startup_folder(tmp_path: Path) -> 
     assert not process_gate.is_boot(str(empty))
     assert not process_gate.is_boot("scrimmage/_boot")
     assert process_gate.is_boot(str(BOOT))
+
+
+# A program that is not the run's Python: decided as it is in a service.
+SHELL = "echo hi > marker"
+SHELLS = {
+    "run": "subprocess.run(['sh', '-c', CMD], check=True)",
+    "run_shell_true": "subprocess.run(CMD, shell=True, check=True)",
+    "run_shell_true_named": "subprocess.run(CMD, shell=True, executable='/bin/sh')",
+    "popen": "subprocess.Popen(['sh', '-c', CMD]).wait()",
+    "popen_shell_true": "subprocess.Popen(CMD, shell=True).wait()",
+    # close_fds=False lets Popen start through os.posix_spawn: two events, one start
+    "popen_posix_spawn": "subprocess.Popen(['/bin/sh', '-c', CMD], close_fds=False).wait()",
+    "check_output": "subprocess.check_output(['sh', '-c', CMD])",
+    "os_system": "os.system(CMD)",
+    "posix_spawn": "os.waitpid(os.posix_spawn('/bin/sh', ['sh', '-c', CMD], os.environ), 0)",
+    "spawnv": "os.waitpid(os.spawnv(os.P_NOWAIT, '/bin/sh', ['sh', '-c', CMD]), 0)",
+    "asyncio_exec": "asyncio.run(exec_it())",
+    "asyncio_shell": "asyncio.run(shell_it())",
+}
+EXECS = {
+    "execv": "os.execv('/bin/sh', ['sh', '-c', CMD])",
+    "execvp": "os.execvp('sh', ['sh', '-c', CMD])",
+    "execve": "os.execve('/bin/sh', ['sh', '-c', CMD], os.environ)",
+}
+SHELL_PROGRAM = """
+import asyncio, os, subprocess, sys
+CMD = {cmd!r}
+async def exec_it():
+    child = await asyncio.create_subprocess_exec('sh', '-c', CMD)
+    await child.wait()
+async def shell_it():
+    child = await asyncio.create_subprocess_shell(CMD)
+    await child.wait()
+try:
+    {start}
+except Exception as exc:
+    print(type(exc).__name__, exc, flush=True)
+print("the answer")
+"""
+
+
+def shell_run(project: Project, start: str, listed: str = "") -> Result:
+    """The program, in a script run. With listed, the run again with real set to it."""
+    result = script(project, SHELL_PROGRAM.format(cmd=SHELL, start=start))
+    if not listed:
+        return result
+    return again(project, listed)
+
+
+def process_lines(lines: list[dict[str, object]]) -> list[dict[str, object]]:
+    return [x for x in lines if x.get("kind") == "process"]
+
+
+def refusal_line(result: Result, program: str = "sh") -> dict[str, object]:
+    (line,) = process_lines(calls(result))
+    assert line["call"] == f"process:{program}", line
+    return line
+
+
+@pytest.mark.design("shell.refused")
+@pytest.mark.parametrize("how", sorted({**SHELLS, **EXECS}))
+@pytest.mark.slow
+def test_a_shell_a_script_starts_is_refused_and_never_runs(project: Project, how: str) -> None:
+    result = shell_run(project, {**SHELLS, **EXECS}[how])
+    assert not (project.root / "marker").exists()
+    assert result.code == 2 and summary_of(result)["outcome"] == "refused call", result.out
+    line = refusal_line(result)
+    assert (line["kind"], line["reason"], line["action"]) == ("process", "program_start", "refused")
+    assert line["by_config"] is True  # the test's setup caused it, not the agent
+    jsonschema.Draft202012Validator(RECORD).validate(line)
+
+
+@pytest.mark.design("shell.message")
+@pytest.mark.slow
+def test_the_refusal_names_the_program_the_line_to_add_and_the_shell_limit(
+    project: Project,
+) -> None:
+    result = shell_run(project, SHELLS["run_shell_true"])
+    assert (
+        "sh was started inside a test run, and a test run refuses every process start "
+        'that is not its own Python. Add "process:sh" to [agent] real if it is safe.'
+    ) in result.out
+    assert "whatever command it runs" in result.out  # the label is the shell's, not the command's
+
+
+@pytest.mark.design("shell.listed")
+@pytest.mark.parametrize("how", sorted(SHELLS))
+@pytest.mark.slow
+def test_listing_the_program_lets_the_start_run_and_leaves_a_line(
+    project: Project, how: str
+) -> None:
+    result = shell_run(project, SHELLS[how], listed='"process:sh"')
+    assert (project.root / "marker").exists(), result.out
+    assert summary_of(result)["answer"] == "the answer", result.out
+    line = refusal_line(result)
+    assert line["action"] == "real"
+    jsonschema.Draft202012Validator(RECORD).validate(line)
+    assert len(process_lines(calls(result))) == 1  # decided once
+
+
+@pytest.mark.design("shell.exec_listed")
+@pytest.mark.slow
+def test_a_listed_exec_runs_the_program_and_leaves_a_line(project: Project) -> None:
+    result = shell_run(project, EXECS["execv"], listed='"process:sh"')
+    assert (project.root / "marker").exists(), result.out
+    assert refusal_line(result)["action"] == "real"
+
+
+@pytest.mark.design("shell.other_program_not_enough")
+@pytest.mark.slow
+def test_listing_another_program_does_not_let_a_shell_through(project: Project) -> None:
+    result = shell_run(project, SHELLS["run"], listed='"process:rg", "tool:check_inventory"')
+    assert not (project.root / "marker").exists()
+    assert summary_of(result)["outcome"] == "refused call", result.out
+    refusal_line(result)
+
+
+@pytest.mark.design("shell.program_by_name")
+@pytest.mark.slow
+def test_a_program_started_without_a_shell_is_named_by_its_own_name(project: Project) -> None:
+    result = shell_run(project, "subprocess.run(['rg', '--version'], check=True)")
+    assert summary_of(result)["outcome"] == "refused call", result.out
+    refusal_line(result, "rg")
+    assert 'Add "process:rg"' in result.out
+
+
+@pytest.mark.design("shell.python_still_joins")
+@pytest.mark.slow
+def test_the_runs_own_python_still_follows_the_old_rule(project: Project) -> None:
+    (project.root / "report.py").write_text(WRITE)
+    result = shell_run(project, "subprocess.run([sys.executable, 'report.py'])")
+    assert (project.root / "REAL WRITE").exists()
+    assert summary_of(result)["outcome"] == "answered", result.out
+    assert process_lines(calls(result)) == []
+
+
+@pytest.mark.design("shell.function_refused")
+@pytest.mark.slow
+def test_a_function_that_starts_a_shell_is_refused_and_it_never_runs(project: Project) -> None:
+    graph(project, "answer_after_a_shell", "")
+    fake = FakeOpenAI(ACME)
+    fake.start()
+    try:
+        result = project.test(fake)
+    finally:
+        fake.stop()
+    assert not (project.root / "marker").exists()
+    assert result.code == 2 and {s["outcome"] for s in result.summaries()} == {"refused call"}
+    (line,) = process_lines(result.records()[0])
+    assert (line["call"], line["reason"], line["by_config"]) == (
+        "process:sh",
+        "program_start",
+        True,
+    )
+    assert 'Add "process:sh" to [agent] real' in result.out
+
+
+@pytest.mark.design("shell.function_tool")
+@pytest.mark.slow
+def test_a_real_tool_that_runs_a_shell_needs_the_program_listed_too(project: Project) -> None:
+    """The tool gate lets an execute-style tool run, and the process gate holds its shell."""
+    graph(project, "answer_with_a_shell_tool", "")
+    project.edit('real     = ["tool:check_inventory"]', 'real = ["tool:get_order"]')
+    project.edit('[[test.mock]]\ncall    = "tool:get_order"\nreturns = "shipped, Oct 30"\n', "")
+    fake = FakeOpenAI(ACME)
+    fake.start()
+    try:
+        result = project.test(fake)
+        assert not (project.root / "marker").exists()
+        assert {s["outcome"] for s in result.summaries()} == {"refused call"}, result.out
+        shutil.rmtree(project.root / "scrimmage-runs")
+        project.edit('real = ["tool:get_order"]', 'real = ["tool:get_order", "process:sh"]')
+        allowed = project.test(fake)
+    finally:
+        fake.stop()
+    assert (project.root / "marker").exists(), allowed.out
+    made = [x for x in allowed.records()[0] if x.get("kind") in ("tool", "process")]
+    assert [(x["call"], x["action"]) for x in made][:2] == [
+        ("process:sh", "real"),
+        ("tool:get_order", "real"),
+    ]
+
+
+PLATFORM_QUERY = "import platform; print(platform.processor())"
+
+
+@pytest.mark.design("shell.platform_query")
+@pytest.mark.slow
+def test_the_stdlibs_own_machine_query_is_not_decided_and_an_agents_own_uname_is(
+    project: Project,
+) -> None:
+    """The openai library has platform run uname -p, so every function agent on it would be
+    refused if that start were decided. The same program started by the agent's code is."""
+    result = shell_run(project, "exec(PLATFORM)".replace("PLATFORM", repr(PLATFORM_QUERY)))
+    assert summary_of(result)["outcome"] == "answered", result.out
+    assert process_lines(calls(result)) == []
+    shutil.rmtree(project.root / "scrimmage-runs")
+    own = shell_run(project, "subprocess.run(['uname', '-p'])")
+    assert summary_of(own)["outcome"] == "refused call", own.out
+    refusal_line(own, "uname")
+
+
+def started_from(filename: str, program: str) -> bool:
+    """Whether process_gate reads a start of program as made by code from this file."""
+    code = compile("def f(program):\n    return check(program)\n", filename, "exec")
+    names: dict[str, Any] = {"check": process_gate.from_stdlib_query}
+    exec(code, names)  # a function whose code claims to come from filename
+    return bool(names["f"](program))
+
+
+STDLIB = Path(sysconfig.get_paths()["stdlib"])
+PAIRS = [
+    (name, program)
+    for name, programs in process_gate.STDLIB_QUERIES.items()
+    for program in programs
+]
+
+
+@pytest.mark.design("shell.stdlib_queries")
+@pytest.mark.parametrize(("name", "program"), PAIRS)
+def test_a_stdlib_file_may_start_its_own_queries_and_nothing_else(name: str, program: str) -> None:
+    path = str(STDLIB.joinpath(*name.split("/")))
+    assert started_from(path, program)
+    assert not started_from(path, "sh")  # a program the file does not query with
+    for other, programs in process_gate.STDLIB_QUERIES.items():
+        if other != name and program not in programs:
+            assert not started_from(str(STDLIB.joinpath(*other.split("/"))), program)
+
+
+@pytest.mark.design("shell.stdlib_queries_by_path")
+@pytest.mark.parametrize("name", sorted(process_gate.STDLIB_QUERIES))
+def test_a_file_of_the_same_name_outside_the_stdlib_gets_no_pass(name: str, tmp_path: Path) -> None:
+    program = process_gate.STDLIB_QUERIES[name][0]
+    assert started_from(str(STDLIB.joinpath(*name.split("/"))), program)
+    for folder in (tmp_path, STDLIB / "site-packages", STDLIB / "site-packages" / "ctypes"):
+        assert not started_from(str(folder / Path(name).name), program)
+
+
+@pytest.mark.design("shell.stdlib_queries_agent_code")
+@pytest.mark.parametrize(("name", "program"), PAIRS)
+@pytest.mark.slow
+def test_the_programs_a_library_queries_with_are_refused_when_the_agent_starts_them(
+    project: Project, name: str, program: str
+) -> None:
+    if shutil.which(program) is None:
+        pytest.skip(f"{program} is not on this machine")
+    result = shell_run(project, f"subprocess.run([{program!r}, '--version'])")
+    assert summary_of(result)["outcome"] == "refused call", result.out
+    refusal_line(result, program)
+
+
+@pytest.mark.design("shell.stdlib_find_library")
+@pytest.mark.slow
+def test_find_library_runs_its_own_queries_without_a_line(project: Project) -> None:
+    start = "print(__import__('ctypes.util').util.find_library('c'))"
+    result = shell_run(project, start)
+    assert summary_of(result)["outcome"] == "answered", result.out
+    assert process_lines(calls(result)) == []

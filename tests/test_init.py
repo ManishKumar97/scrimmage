@@ -1083,6 +1083,28 @@ def test_a_gateway_in_no_table_is_stopped_and_named(
 
 
 @pytest.mark.slow
+@pytest.mark.design("init.probe_shell")
+def test_a_shell_the_function_starts_before_its_first_request_does_not_stop_the_probe(
+    tmp_path: Path,
+    fake_openai: Callable[..., FakeOpenAI],
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A run refuses a program start that real does not list. A probe has no real, and
+    stops only at the model request, so the function's own start runs as it did."""
+    code = HEAD + CHAT.replace("TOOLS", f", tools=[{GET_ORDER}]").replace(
+        "    reply =",
+        f"    __import__('os').system('echo hi > {tmp_path}/marker')\n    reply =",
+    )
+    write(tmp_path, {"bot.py": code})
+    fake = fake_openai([])
+    result, doc = probed(capsys, tmp_path, fake, monkeypatch)
+    assert result == OK and fake.received == []
+    assert "stopped at POST /v1/chat/completions on 127.0.0.1" in str(probe_of(doc)["outcome"])
+    assert (tmp_path / "marker").read_text() == "hi\n"
+
+
+@pytest.mark.slow
 @pytest.mark.design("init.model_host")
 def test_a_host_read_from_the_environment_is_found_by_the_probe(
     tmp_path: Path,

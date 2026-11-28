@@ -75,6 +75,7 @@ ALL_TITLES = [
     "A plumbing type imported under another name.",
     "A process pool's `close()`, `terminate()` or `shutdown()` inside a run is refused.",
     "A process that leaves the copy's group with `setsid` is not stopped.",
+    "A program started by a function or a script needs its line.",
     "A provider that is neither OpenAI nor Anthropic.",
     "A queue's private parts are not gated.",
     "A rate describes the runs that happened.",

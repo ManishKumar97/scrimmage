@@ -446,7 +446,7 @@ Nothing in the line says it is a setup.
 Only the `setup-` prefix of the file name and the `run` field tells it apart from a baseline run.
 Scrimmage counts it in no row and no run total, and only its cost is in the test's `cost_usd`, so a reader that groups summary lines by `test` and `row` must skip `run` names that start with `setup-`.
 
-A call line's `call` for a process start is `process:` and the program's base name, such as `process:uname`.
+A call line's `call` for a process start is `process:` and the program's base name, such as `process:uname`. A shell started with `shell=True` or `os.system` is `process:sh`, whatever its command.
 A program with no plain name is `process:?`.
 
 ### A call line refused outside any request
