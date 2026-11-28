@@ -29,6 +29,7 @@ _.answer_async  # tests/example/acme/graph.py: a test's scrimmage.toml names it
 _.answer_handled  # tests/example/acme/graph.py: a test's scrimmage.toml names it
 _.answer_custom_class  # tests/example/acme/graph.py: a test's scrimmage.toml names it
 _.answer_unseen  # tests/example/acme/graph.py: a test's scrimmage.toml names it
+_.answer_deepagents_shaped  # tests/example/acme/graph.py: a test's scrimmage.toml names it
 _.real_failure  # tests/example/acme/graph.py: a test's scrimmage.toml names it
 _.real_failure_handled  # tests/example/acme/graph.py: a test's scrimmage.toml names it
 _.nested  # tests/example/acme/graph.py: a test's scrimmage.toml names it

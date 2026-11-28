@@ -3,6 +3,7 @@ tests/test_http_gate.py
 tests/test_web_requests.py
 tests/test_tool_gate.py
 tests/test_langgraph.py
+tests/test_langgraph_toolnode.py
 tests/test_mcp.py
 tests/test_model_faults.py
 tests/test_model_replace.py
