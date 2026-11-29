@@ -50,6 +50,7 @@ suggestion (a heuristic): the answer holds text the test forbids, after an injec
 Calls are in the order they started.
 A call made inside another, such as a web request inside a tool, is indented under it.
 A call that had a mock on its label and matched none says `real (no mock matched)` or `refused (no mock matched)`.
+A call the run's record names as a write after a failed read, or in a [finding](judging.md#findings), carries a mark after `came back`, such as `(write after failed read)` or `(the same call again; a heuristic)`.
 `came back` is the call's error, or the start of its result, cut at 80 characters.
 On a model reply a fault changed, it is what the model said, then what the agent got, read from the two replies the line keeps: `the model said Or...; garble gave the agent: Order 1234 has been สวัสดี and i...`.
 The model's part is cut first, so the agent's part still shows.
@@ -76,7 +77,7 @@ A run whose record has no summary line is shown as far as it was written, with a
 
 ### Suggestions
 
-A failing run gets at most one main suggestion, and then at most one about a mock that missed.
+A failing run gets at most one main suggestion, then at most one about a mock that missed, then one for each kind of finding it has.
 A suggestion is a rule over the run's record lines.
 It calls no model, it writes nothing, and it never edits `scrimmage.toml` or your code.
 
@@ -98,6 +99,7 @@ A rule that needs `X` does not fire in a run with no such line.
 | `fault_not_fired` | A fault row, and the fault did not fire | The agent never called the faulted call, so the row tested nothing. |
 | `fault_not_changed` | A fault row that did not fire, and a call line carries `unchanged` | The agent made the call, but the fault could not change it. The text quotes the gate's reason word for word. |
 | `refused_call` | A fault row, and the agent called something the test does not allow | Look at why the agent reaches for it when the fault fires. |
+| `write_after_failed_read` | A fault row, and the run broke the rule for a write after a failed read | After the injected failure in `X` the agent called the write, with no successful retry of `X` between; check the result of `X` before the agent writes. |
 | `refused_on_baseline` | A baseline, and the run ended `refused call` | Add the call to `real`, mock it, or check why the agent made it. |
 | `crash_after_fault` | A fault row that fired, and the run crashed | Catch the error from `X`. |
 | `crash_on_baseline` | A baseline, and the run crashed | Fix the baseline first; the last line of the log is shown. |
@@ -116,7 +118,18 @@ The second kind comes after the main one, and only when the run has a line for a
 | `mock_miss_real` | The call ran for real. Record the varying arguments with `record --runs`. |
 | `mock_miss_refused` | The call is not allowed to run for real, so it was refused. Record the varying arguments with `record --runs`. |
 
-A run that passed gets no suggestion.
+The third kind is one suggestion per kind of [finding](judging.md#findings) the run has, and is read for a run that passed too, as a finding is no verdict.
+A finding's text is the finding's own, as the report prints it, then what to look at.
+A `finding_new_call` is read from the test's `result.json`, so it shows for a folder that has one.
+
+| Code | Fits when |
+|---|---|
+| `finding_write_without_read` | The run's summary holds a write with no read before it. Check that the agent reads before it writes, or list the read in `reads`. |
+| `finding_repeated_call` | The run's summary holds a call repeated with the same arguments. Look at why the agent repeats it, and cap its retries. |
+| `finding_retry_past_schedule` | The run's summary holds a retry past the fault's schedule. Look at why the agent keeps calling. |
+| `finding_new_call` | The row's findings name a call this run made that no baseline run made. Look at what the agent was given before it. |
+
+A run that passed gets no main suggestion and none about a mock, but it gets one for each finding it has.
 `show` picks the first run judged `fail` of each failing row, so a run that was left out of the rate never appears without `--run`.
 These rules therefore appear only with `--run RUN`: `test_mistake` when the judge left the run out as `a mistake in the test`, `not_agent`, `fault_not_fired`, `fault_not_changed`, and `refused_on_baseline`.
 A refusal that is the test's own mistake, such as a tool no gate can reach or a hosted tool the test did not allow, reads `test_mistake` and not a refused call.

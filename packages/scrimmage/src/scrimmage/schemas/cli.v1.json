@@ -2275,7 +2275,8 @@
         "action",
         "came_back",
         "depth",
-        "mock_miss"
+        "mock_miss",
+        "marks"
       ],
       "properties": {
         "ms": {
@@ -2321,6 +2322,13 @@
         "mock_miss": {
           "type": "boolean",
           "description": "True when the call had a mock on its label and matched none."
+        },
+        "marks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "What the run's record says of this call: it is a write after a failed read, or a finding names it. A finding's mark ends with a heuristic. Empty for most calls."
         }
       }
     },
@@ -2445,8 +2453,8 @@
         },
         "suggestions": {
           "type": "array",
-          "description": "Heuristic suggestions for a failing run: the main one first, then at most one about a mock that missed. Empty for a pass, and when no rule fits.",
-          "maxItems": 2,
+          "description": "Heuristic suggestions for a failing run: the main one first, then at most one about a mock that missed, then one per kind of finding the run has. A finding is read for a pass too. Empty when no rule fits and there is no finding.",
+          "maxItems": 6,
           "items": {
             "$ref": "#/$defs/suggestion"
           }
@@ -2472,6 +2480,7 @@
                 "fault_not_fired",
                 "fault_not_changed",
                 "refused_call",
+                "write_after_failed_read",
                 "refused_on_baseline",
                 "crash_after_fault",
                 "crash_on_baseline",
@@ -2483,7 +2492,11 @@
                 "empty_answer",
                 "rule_on_baseline",
                 "mock_miss_real",
-                "mock_miss_refused"
+                "mock_miss_refused",
+                "finding_write_without_read",
+                "finding_repeated_call",
+                "finding_retry_past_schedule",
+                "finding_new_call"
               ]
             },
             {

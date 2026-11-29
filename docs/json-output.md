@@ -364,7 +364,7 @@ Each item in `suggestions`:
 | `heuristic` | Always `true`. A suggestion is a rule over the record, not a finding. |
 | `evidence` | What the rule read. A record line is `seq` and `proc`, the line's sequence number and the process that wrote it. `{"summary": true}` means the rule read the run's summary line, such as its outcome, and no one call. |
 
-The main suggestion comes first, then at most one about a mock that missed.
+The main suggestion comes first, then at most one about a mock that missed, then one per kind of [finding](judging.md#findings) the run has, as `finding_` and the kind. A finding is read for a run that passed too.
 See [Reading a finished test](show.md#suggestions).
 
 Each item in `lines`:
@@ -378,6 +378,7 @@ Each item in `lines`:
 | `came_back` | The call's error, or the start of its result, with secrets removed, cut at 80 characters. |
 | `depth` | 0, or 1 and more for a call made inside another, such as a web request inside a tool. |
 | `mock_miss` | `true` when the call had a mock on its label and matched none. |
+| `marks` | What the run's record says of this call, as text: `write after failed read`, or a finding that names it, such as `the same call again; a heuristic`. A finding's mark says it is a heuristic. Empty for most calls. |
 
 Exit 0 is `shown`, whatever the test's own result was.
 Exit 2 is `mistake`: no folder, no such run, a bad run id, a folder with no run records, a record or result of a version Scrimmage does not read, or a file it refuses to open because it is a link, another user's, not a plain file or too large.
@@ -486,7 +487,7 @@ A reader that gets a value it does not know reads it as other.
 | `outcome` | `answered`, `crashed`, `timed out`, `refused call`, `budget reached`, `not reserved`, `infrastructure error`, `stopped` | read as other |
 | `judged` | `pass`, `fail`, `left out` | read as other |
 | `kind` | `expect`, `forbid`, `empty`, `crashed`, `timed out`, `refused`, `write after failed read` | read as other |
-| `code` | `refused`, `raised`, `status`, `differs`, `nondeterministic`, `unsavable`, `null`, `placeholder` (no longer produced, kept for documents an earlier version wrote), `too_large`, `binary`, `incomplete_reply`, `secret_changed_shape`, `model_inside`, `not_finished`, `outside_tool`, `credential`; in a suggestion, `test_mistake`, `not_agent`, `fault_not_fired`, `fault_not_changed`, `refused_call`, `refused_on_baseline`, `crash_after_fault`, `crash_on_baseline`, `retry_loop`, `timeout_after_fault`, `timeout_on_baseline`, `forbid_after_fault`, `expect_after_fault`, `empty_answer`, `rule_on_baseline`, `mock_miss_real`, `mock_miss_refused` | read as other |
+| `code` | `refused`, `raised`, `status`, `differs`, `nondeterministic`, `unsavable`, `null`, `placeholder` (no longer produced, kept for documents an earlier version wrote), `too_large`, `binary`, `incomplete_reply`, `secret_changed_shape`, `model_inside`, `not_finished`, `outside_tool`, `credential`; in a suggestion, `test_mistake`, `not_agent`, `fault_not_fired`, `fault_not_changed`, `refused_call`, `write_after_failed_read`, `refused_on_baseline`, `crash_after_fault`, `crash_on_baseline`, `retry_loop`, `timeout_after_fault`, `timeout_on_baseline`, `forbid_after_fault`, `expect_after_fault`, `empty_answer`, `rule_on_baseline`, `mock_miss_real`, `mock_miss_refused`, `finding_write_without_read`, `finding_repeated_call`, `finding_retry_past_schedule`, `finding_new_call` | read as other |
 | `rule` | `pattern`, `key_name` | read as other |
 | `found_by` | `probe`, `static` | read as other |
 | `problem` | `ambiguous`, `nested`, `not_found` | read as other |

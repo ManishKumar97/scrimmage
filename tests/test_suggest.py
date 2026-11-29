@@ -268,7 +268,9 @@ def test_every_failing_combination_gets_exactly_one_main_suggestion_or_no_rule()
     # Every rule is reached by a real combination, but the retry loop: it differs from the
     # timeout after a fault by the count of lines, which is no dimension of a combination.
     # The unchanged fault is told by a field on a line, which is no dimension either.
-    assert codes == set(suggest.MAIN_CODES) - {"retry_loop", "fault_not_changed"}
+    # The write after a failed read is told by a field of the summary, which is no dimension.
+    left = {"retry_loop", "fault_not_changed", "write_after_failed_read"}
+    assert codes == set(suggest.MAIN_CODES) - left
     assert seen["suggestion"] > 0 and seen["no rule"] > 0
     assert len(list(every_combo())) - sum(map(is_excluded, every_combo())) == sum(seen.values())
 
@@ -415,7 +417,9 @@ def test_a_call_the_gate_refused_as_a_mistake_is_never_said_to_have_run() -> Non
 
 
 def test_every_main_rule_has_a_case() -> None:
-    assert set(RULE_CASES) == set(suggest.MAIN_CODES)  # a new rule needs its evidence pair
+    # A new rule needs its evidence pair, but for the one that reads a field of the summary,
+    # which has its own tests below.
+    assert set(RULE_CASES) | {"write_after_failed_read"} == set(suggest.MAIN_CODES)
 
 
 def test_a_retry_loop_counts_calls_after_the_fault_in_its_own_process() -> None:
@@ -676,3 +680,91 @@ def test_a_first_call_with_no_arguments_to_an_unlisted_tool_is_the_agents_choice
         *case("refused call", "left out", "refused call", fault=False, lines=[first])
     )
     assert isinstance(got, suggest.Suggestion) and got.code == "refused_on_baseline"
+
+
+# --- a write after a failed read, and the findings ------------------------------------------
+
+WROTE_SUMMARY: Doc = {
+    "write_after_failed_read": {
+        "read": {"call": "tool:get_order", "seq": 2, "proc": PROC},
+        "writes": [{"call": "tool:refund_order", "seq": 4, "proc": PROC}],
+        "more": 0,
+    }
+}
+
+
+def wrote_case(lines: list[Doc] | None = None) -> tuple[Doc, list[Doc], Doc]:
+    run = run_doc("answered", "fail", None, {judge.WROTE})
+    return run, lines or [line(1), fault_line(2), line(4, "tool:refund_order")], FAULT_ROW
+
+
+@pytest.mark.design("suggest.wrote_after")
+def test_a_write_after_failed_read_gets_its_suggestion_citing_the_read_and_the_writes() -> None:
+    run, lines, row = wrote_case()
+    got = suggest.main(run, lines, row, WROTE_SUMMARY)
+    assert isinstance(got, suggest.Suggestion) and got.code == "write_after_failed_read"
+    assert got.text.startswith("suggestion (a heuristic): after the injected failure in ")
+    assert "tool:get_order the agent called tool:refund_order" in got.text
+    assert got.doc["evidence"] == [{"seq": 2, "proc": PROC}, {"seq": 4, "proc": PROC}]
+    assert not BAD_WORDS.search(got.text)
+    # Without the summary field, or on a row that did not break the rule, there is none.
+    plain = suggest.main(run, lines, row)
+    assert not (isinstance(plain, suggest.Suggestion) and plain.code == got.code)
+    other = run_doc("answered", "fail", None, {"forbid"})
+    none = suggest.main(other, lines, row, WROTE_SUMMARY)
+    assert not (isinstance(none, suggest.Suggestion) and none.code == got.code)
+
+
+@pytest.mark.design("suggest.refused_first")
+def test_a_refused_call_still_comes_first() -> None:
+    run = run_doc("refused call", "fail", None, {judge.REFUSED, judge.WROTE})
+    lines = [fault_line(2), line(3, "x", "refused"), line(4, "tool:refund_order")]
+    got = suggest.main(run, lines, FAULT_ROW, WROTE_SUMMARY)
+    assert isinstance(got, suggest.Suggestion) and got.code == "refused_call"
+
+
+FOUND: Doc = {
+    "kind": "repeated_call",
+    "text": "tool:get_order was called 3 times with the same arguments",
+    "heuristic": True,
+    "calls": ["tool:get_order"],
+    "evidence": [{"seq": 5, "proc": PROC}, {"seq": 6, "proc": PROC}],
+}
+
+
+@pytest.mark.design("suggest.findings")
+def test_each_finding_gets_a_labelled_suggestion_even_on_a_pass() -> None:
+    run = run_doc("answered", "pass")
+    lines = [line(5, "tool:get_order"), line(6, "tool:get_order")]
+    got = suggest.for_run(run, lines, BASELINE_ROW, {"findings": [FOUND]})
+    assert [s.code for s in got] == ["finding_repeated_call"]
+    assert got[0].text.startswith("suggestion (a heuristic): tool:get_order was called 3 times")
+    assert got[0].doc["evidence"] == [{"seq": 5, "proc": PROC}, {"seq": 6, "proc": PROC}]
+    assert not BAD_WORDS.search(got[0].text)
+    assert suggest.for_run(run, lines, BASELINE_ROW, {"findings": []}) == []
+    assert suggest.for_run(run, lines, BASELINE_ROW, {"findings": ["not a finding"]}) == []
+    assert suggest.for_run(run, lines, BASELINE_ROW) == []
+
+
+@pytest.mark.design("suggest.new_call")
+def test_a_call_the_baseline_never_made_is_read_from_the_result_row_for_that_run_only() -> None:
+    row: Doc = {
+        "fault": FAULT_ROW["fault"],
+        "findings": [
+            {
+                "kind": "new_call",
+                "row": "fault 1",
+                "runs": ["run-3f9a1c40b2e1"],
+                "calls": ["tool:refund_order"],
+                "text": "x",
+            }
+        ],
+    }
+    lines = [line(1), fault_line(2), line(4, "tool:refund_order")]
+    run = run_doc("answered", "fail", None, {"forbid"})
+    got = [s for s in suggest.for_run(run, lines, row) if s.code == "finding_new_call"]
+    assert len(got) == 1
+    assert "tool:refund_order was called, and no baseline run made it" in got[0].text
+    assert got[0].doc["evidence"] == [{"seq": 4, "proc": PROC}]
+    elsewhere = {**run, "run": "run-aaaaaaaaaaaa"}
+    assert not [s for s in suggest.for_run(elsewhere, lines, row) if s.code == "finding_new_call"]

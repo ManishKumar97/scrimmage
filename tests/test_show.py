@@ -86,6 +86,7 @@ def test_a_failing_row_shows_its_first_failing_runs_timeline(
         "came_back": "TimeoutError: injected (injected)",
         "depth": 0,
         "mock_miss": False,
+        "marks": [],
     }
     with_run = shown(capsys, str(folder), "--run", BASELINE_FAIL)  # that run alone, no table
     assert with_run.out.splitlines()[0].startswith(f"{BASELINE_FAIL}  order-status")
@@ -568,3 +569,105 @@ def test_a_request_sent_around_the_gate_is_on_the_timeline_as_ungated(
     assert [(x["call"], x["kind"], x["came_back"]) for x in web] == [
         ("requests POST api.acme.com", "web", "not stopped by Scrimmage")
     ]
+
+
+def proc_of_lines() -> Doc:
+    return cast(Doc, at(0, 0)["proc"])
+
+
+def timeline(done: Out) -> list[Doc]:
+    (run,) = cast("list[Doc]", done.doc["runs"])
+    return cast("list[Doc]", run["lines"])
+
+
+@pytest.mark.design("show.marks_wrote")
+def test_each_write_after_the_failed_read_is_marked_in_the_timeline(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder, _, _ = write_folder(tmp_path)
+    wrote = {
+        "read": {"call": "tool:get_order", "seq": 2, "proc": proc_of_lines()},
+        "writes": [{"call": "model:openai", "seq": 3, "proc": proc_of_lines()}],
+        "more": 0,
+    }
+    faulted_run(
+        folder,
+        FAULT_CRASH,
+        "order-status",
+        "fault 1",
+        outcome="answered",
+        judged="fail",
+        broken_rules=[{"kind": "write after failed read", "text": "wrote x after y failed"}],
+        write_after_failed_read=wrote,
+    )
+    done = shown(capsys, str(folder), "--run", FAULT_CRASH, "--json")
+    marks = [x["marks"] for x in timeline(done)]
+    assert marks == [[], [], ["write after failed read"]]  # only the line the summary names
+    text = shown(capsys, str(folder), "--run", FAULT_CRASH).out
+    last = next(line for line in text.splitlines() if "(write after failed read)" in line)
+    assert last.split()[:2] == ["415", "model:openai"]
+    (run,) = cast("list[Doc]", done.doc["runs"])
+    codes = [s["code"] for s in cast("list[Doc]", run["suggestions"])]
+    assert codes == ["write_after_failed_read"]
+
+
+@pytest.mark.design("show.marks_findings")
+def test_a_finding_marks_its_lines_and_suggests_even_for_a_run_that_passed(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder, _, _ = write_folder(tmp_path)
+    finding = {
+        "kind": "repeated_call",
+        "text": "tool:get_order was called 3 times with the same arguments",
+        "heuristic": True,
+        "calls": ["tool:get_order"],
+        "evidence": [{"seq": 2, "proc": proc_of_lines()}],
+    }
+    faulted_run(
+        folder,
+        FAULT_CRASH,
+        "order-status",
+        "fault 1",
+        judged="pass",
+        broken_rules=[],
+        findings=[finding],
+    )
+    done = shown(capsys, str(folder), "--run", FAULT_CRASH, "--json")
+    marks = [x["marks"] for x in timeline(done)]
+    assert marks == [[], ["the same call again; a heuristic"], []]
+    (run,) = cast("list[Doc]", done.doc["runs"])
+    (suggestion,) = cast("list[Doc]", run["suggestions"])
+    assert suggestion["code"] == "finding_repeated_call" and suggestion["heuristic"] is True
+    text = shown(capsys, str(folder), "--run", FAULT_CRASH).out
+    assert "(the same call again; a heuristic)" in text
+    assert "wrong" not in text.lower()
+
+
+@pytest.mark.design("show.marks_new_call")
+def test_a_call_the_baseline_never_made_is_marked_from_the_result_row(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder, doc, _ = write_folder(tmp_path)
+    fault_row = next(r for r in cast("list[Doc]", doc["rows"]) if r["row"] == "fault 1")
+    fault_row["findings"] = [
+        {
+            "kind": "new_call",
+            "row": "fault 1",
+            "runs": [FAULT_CRASH],
+            "calls": ["tool:get_order"],
+            "text": "x",
+            "heuristic": True,
+        }
+    ]
+    (folder / "result.json").write_text(json.dumps(doc))
+    done = shown(capsys, str(folder), "--run", FAULT_CRASH, "--json")
+    marks = [x["marks"] for x in timeline(done)]
+    assert marks == [[], ["a call the baseline never made; a heuristic"], []]
+    # Another run of the same row did not make it: no mark.
+    other = next(
+        str(d["run"])
+        for d in cast("list[Doc]", fault_row["run_details"])
+        if d["run"] != FAULT_CRASH
+    )
+    elsewhere = shown(capsys, str(folder), "--run", other, "--json")
+    assert [x["marks"] for x in timeline(elsewhere)] == [[], [], []]
