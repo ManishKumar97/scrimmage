@@ -407,6 +407,35 @@ def test_close_returns_while_a_thread_keeps_putting_faster_than_a_batch_goes(
     assert not closer.is_alive(), took
 
 
+@pytest.mark.parametrize("how", ["flush", "close"])
+def test_a_plain_senders_exit_drain_returns_while_a_thread_keeps_putting(
+    svc: Service, how: str
+) -> None:
+    """A script's exit, a SIGTERM and an exec all flush: a thread that puts faster than a batch
+    goes must not hold them up."""
+    name = f"run-plain-{how}"
+    svc.server.open_run(name, "baseline", {}, service=False)
+    sender = Sender(svc.client, name, PROC)
+    stop = threading.Event()
+
+    def produce() -> None:
+        i = 0
+        while not stop.is_set():
+            i += 1
+            sender.put(line(name, i))
+
+    producer = threading.Thread(target=produce)
+    producer.start()
+    threading.Event().wait(0.05)
+    draining = threading.Thread(target=getattr(sender, how))
+    draining.start()
+    draining.join(90)
+    stuck = draining.is_alive()
+    stop.set()
+    producer.join(10)
+    assert not stuck
+
+
 def test_a_closed_stderr_does_not_raise_in_the_agents_call(svc: Service) -> None:
     class Shut:
         def write(self, text: str) -> int:

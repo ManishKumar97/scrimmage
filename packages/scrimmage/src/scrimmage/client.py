@@ -487,8 +487,11 @@ class Sender:
             self._thread.join(timeout=2 * TIMEOUT_S)
         self.draining = threading.get_ident()
         try:
-            while self._send_batch(block=False):
-                pass
+            # What is queued now, in batches, then the closing one: a thread that keeps
+            # putting cannot keep an exit, a SIGTERM or an exec waiting.
+            for _ in range(self.queue.qsize() // BATCH_LINES):
+                if not self._send_batch(block=False):
+                    break
             self._send_batch(block=False, final=True)
         finally:
             self.draining = None
