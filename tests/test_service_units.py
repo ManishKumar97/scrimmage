@@ -227,6 +227,12 @@ def scrimmage_modules() -> Iterator[types.ModuleType]:
         yield importlib.import_module(info.name)
 
 
+# Not carried on purpose. The evaluator's scope names the one thread and asyncio task it runs
+# in, so a thread, a pool worker or a task that copied it reads as the agent's. A carried
+# variable would mark the agent's work as the scorer's, which hides a write.
+NOT_CARRIED = {("scrimmage.state", "EVALUATING")}
+
+
 @pytest.mark.design("service.every_contextvar_carried")
 def test_every_contextvar_in_scrimmage_is_carried() -> None:
     found = {
@@ -246,8 +252,13 @@ def test_every_contextvar_in_scrimmage_is_carried() -> None:
         ("scrimmage.langchain_gate", "_inside"),
     } <= names
     carried = {id(var) for var in state.CARRIED}
-    missing = [f"{mod}.{name}" for (mod, name), var in found.items() if id(var) not in carried]
+    missing = [
+        f"{mod}.{name}"
+        for (mod, name), var in found.items()
+        if id(var) not in carried and (mod, name) not in NOT_CARRIED
+    ]
     assert missing == []
+    assert all(id(found[key]) not in carried for key in NOT_CARRIED)  # a stale exemption fails
 
 
 @pytest.mark.design("service.web_replies_per_run")

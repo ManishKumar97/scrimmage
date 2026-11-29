@@ -11,7 +11,6 @@ what the process learns, such as the tools a framework made at startup, is in it
 ProcessState, which every run reads.
 """
 
-import asyncio
 import contextlib
 import dataclasses
 import hashlib
@@ -113,10 +112,15 @@ SLOT: ContextVar["Joined | Marker | None"] = carried(ContextVar("scrimmage_slot"
 IN_PROCESS_CALL: ContextVar[bool] = carried(ContextVar("scrimmage_in_process", default=False))
 
 
-def running_task() -> "asyncio.Task[Any] | None":
-    """The asyncio task this code runs in, or None when no loop runs on this thread."""
+def running_task() -> object | None:
+    """The asyncio task this code runs in, or None when no loop runs on this thread. asyncio is
+    read from sys.modules, never imported: the SDK loads no heavy library at start, and code
+    that never imported asyncio has no task."""
+    module = sys.modules.get("asyncio")
+    if module is None:
+        return None
     try:
-        return asyncio.current_task()
+        return module.current_task()  # type: ignore[no-any-return]
     except RuntimeError:
         return None
 
