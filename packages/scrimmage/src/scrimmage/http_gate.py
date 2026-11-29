@@ -30,7 +30,7 @@ import time
 from collections.abc import Callable, Iterator
 from contextvars import ContextVar
 from types import ModuleType
-from typing import TYPE_CHECKING, Any, NoReturn, Protocol, cast
+from typing import TYPE_CHECKING, Any, NamedTuple, NoReturn, Protocol, cast
 
 from scrimmage import changes, credentials, delay, hooks, threads
 from scrimmage import probe as probing
@@ -1159,7 +1159,15 @@ class Pause:
     ticket: int | None
 
 
-def hold_for(ctx: Bound, step: Step, request: Any, extra: dict[str, object]) -> float | None:
+class Hold(NamedTuple):
+    """What a call reserves, and the output limit its request set (0: it set none, so the
+    hold used reserve_output_tokens)."""
+
+    usd: float
+    asked: int
+
+
+def hold_for(ctx: Bound, step: Step, request: Any, extra: dict[str, object]) -> Hold | None:
     """What this model call could cost, at worst; None when nothing is reserved for it."""
     plan = ctx.run.plan
     if step.call.kind != "model" or plan.budget_usd is None:
@@ -1177,7 +1185,8 @@ def hold_for(ctx: Bound, step: Step, request: Any, extra: dict[str, object]) -> 
     output = provider.output_cap(
         fields or NO_FIELDS, str(request.url.path), plan.reserve_output_tokens
     )
-    return worst(ctx, provider, request, len(body) // CHAR_PER_TOKEN, output, rates)
+    asked = provider.output_cap(fields or NO_FIELDS, str(request.url.path), 0)
+    return Hold(worst(ctx, provider, request, len(body) // CHAR_PER_TOKEN, output, rates), asked)
 
 
 def reserve(ctx: Bound, step: Step, request: Any, extra: dict[str, object]) -> int | None:
@@ -1188,13 +1197,13 @@ def reserve(ctx: Bound, step: Step, request: Any, extra: dict[str, object]) -> i
     such as a tool timeout's SIGALRM or a KeyboardInterrupt the program goes on after,
     gives the ticket back: the line keeps a place until its caller lets go of it.
     """
-    usd = hold_for(ctx, step, request, extra)
-    if usd is None:
+    hold = hold_for(ctx, step, request, extra)
+    if hold is None:
         return None
     started, ticket = time.monotonic(), None
     try:
         while True:
-            got = ask(ctx, step, extra, usd, started, ticket)
+            got = ask(ctx, step, extra, hold, started, ticket)
             if not isinstance(got, Pause):
                 return got
             ticket = got.ticket
@@ -1211,14 +1220,14 @@ def ask(
     ctx: Bound,
     step: Step,
     extra: dict[str, object],
-    usd: float,
+    hold: Hold,
     started: float,
     ticket: int | None,
 ) -> int | Pause:
     """Ask the runner once: a reservation, a pause before asking again, or a refusal."""
     plan = ctx.run.plan
     try:
-        answer = ctx.client.reserve(plan.run, usd, step.call.label, ticket)
+        answer = ctx.client.reserve(plan.run, hold.usd, step.call.label, ticket)
     except ControlError as exc:
         ctx.run.refuse(step, "control_unreachable")
         refuse(ctx.run, step, f"the budget could not be checked, so the call is refused: {exc}")
@@ -1239,6 +1248,7 @@ def ask(
         "limit": answer.limit,
         "waited_s": round(waited, 1),
         "own": own,
+        **({"max_tokens": hold.asked} if hold.asked else {}),
         "holds": [
             {"run": h.run, "label": h.label, "usd": round(h.usd, 8), "ended": h.ended}
             for h in answer.holds[:SHOWN_HOLDS]
@@ -1246,7 +1256,7 @@ def ask(
     }
     reason = "budget_held" if answer.why == "held" else "budget"
     ctx.run.refuse(step, reason)
-    refuse(ctx.run, step, shortfall_text(answer, waited, plan, own))
+    refuse(ctx.run, step, shortfall_text(answer, waited, plan, own, hold.asked))
 
 
 def next_ask_s(hint: float | None) -> float:
@@ -1268,10 +1278,10 @@ def waits_on_itself(short: Shortfall, run: str) -> bool:
     return short.spent + left + own + short.usd > short.limit
 
 
-def shortfall_text(short: Shortfall, waited: float, plan: Plan, own: bool) -> str:
+def shortfall_text(short: Shortfall, waited: float, plan: Plan, own: bool, asked: int = 0) -> str:
     """What the call could cost, what is spent and who holds the rest, and what to change."""
     if short.usd > short.limit:
-        return too_big_text(short.usd, short.limit, plan.reserve_output_tokens)
+        return too_big_text(short.usd, short.limit, plan.reserve_output_tokens, asked)
     text = (
         f"it could cost up to ${short.usd:.4f}; ${short.spent:.4f} is spent and "
         f"${short.held:.4f} is held by calls in flight, of a budget of ${short.limit:g}"
@@ -1317,12 +1327,12 @@ async def reserve_off_the_loop(
     connecting."""
     import asyncio
 
-    usd = hold_for(ctx, step, request, extra)
-    if usd is None:
+    hold = hold_for(ctx, step, request, extra)
+    if hold is None:
         return None
     started, ticket = time.monotonic(), None
     while True:
-        got = await ask_off_the_loop(ctx, step, extra, usd, started, ticket)
+        got = await ask_off_the_loop(ctx, step, extra, hold, started, ticket)
         if not isinstance(got, Pause):
             return got
         ticket = got.ticket
@@ -1338,7 +1348,7 @@ async def ask_off_the_loop(
     ctx: Bound,
     step: Step,
     extra: dict[str, object],
-    usd: float,
+    hold: Hold,
     started: float,
     ticket: int | None,
 ) -> int | Pause:
@@ -1366,7 +1376,7 @@ async def ask_off_the_loop(
             if cancelled:
                 return Pause(0.0, ticket)
             started_work.append(True)
-        got = ask(ctx, step, extra, usd, started, ticket)
+        got = ask(ctx, step, extra, hold, started, ticket)
         with lock:
             done.append(got)
             abandon = bool(cancelled)

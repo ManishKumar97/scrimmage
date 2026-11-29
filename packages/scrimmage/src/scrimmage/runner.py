@@ -2664,7 +2664,9 @@ def budget_line(reason: str, numbers: dict[str, object], agent: Agent) -> str:
     if spent >= limit:
         return f"the budget of ${limit:g} was reached: ${spent:.4f} was spent, so the test stopped"
     if usd > limit:
-        big = too_big_text(usd, limit, agent.reserve_output_tokens)
+        big = too_big_text(
+            usd, limit, agent.reserve_output_tokens, int(float(str(numbers.get("max_tokens", 0))))
+        )
         return f"a model call could not be reserved: {big}"
     wait = f", after a wait of {waited:.0f}s for calls in flight" if reason == "budget_held" else ""
     holds = [planner.obj(h) for h in cast(list[object], numbers.get("holds") or [])]

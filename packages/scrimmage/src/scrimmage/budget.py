@@ -39,13 +39,19 @@ def ask_again_s(ahead: int) -> float:
     return min(ASK_MAX_S, ASK_FIRST_S + ASK_STEP_S * ahead)
 
 
-def too_big_text(usd: float, limit: float, reserve: int) -> str:
+def too_big_text(usd: float, limit: float, reserve: int, asked: int = 0) -> str:
     """Said when one call's hold alone is above the whole limit: no call in flight is to blame,
     and waiting or closing a stream cannot help."""
+    head = f"one call's hold, ${usd:.4f}, is above the whole budget, ${limit:g}, so it can never "
+    raise_it = "give a higher --max-cost-usd (or [agent] max_cost_usd)"
+    if asked:  # the request set its own limit, so the reserve was not used
+        return (
+            f"{head}fit; the request's max_tokens ({asked}) sets its output hold: "
+            f"lower max_tokens or {raise_it}"
+        )
     return (
-        f"one call's hold, ${usd:.4f}, is above the whole budget, ${limit:g}, so it can never "
-        "fit; set max_tokens on the request, lower [agent] reserve_output_tokens "
-        f"({reserve}), or give a higher --max-cost-usd (or [agent] max_cost_usd)"
+        f"{head}fit; set max_tokens on the request, lower [agent] reserve_output_tokens "
+        f"({reserve}), or {raise_it}"
     )
 
 

@@ -394,6 +394,10 @@
             },
             "own": {
               "type": "boolean"
+            },
+            "max_tokens": {
+              "type": "integer",
+              "description": "The output limit the refused request set, which the hold used; absent when it set none."
             }
           }
         },
