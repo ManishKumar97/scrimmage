@@ -17,6 +17,7 @@ import dataclasses
 import functools
 import inspect
 import json
+import sys
 import weakref
 from collections.abc import Callable
 from types import ModuleType
@@ -230,11 +231,31 @@ def mcp_server(tool: Any) -> object | None:
     return None
 
 
+def client_session(session: object) -> bool:
+    """Whether this is an mcp.ClientSession whose calls reach send_request, where the MCP gate
+    sits: the library's own class, with neither call_tool nor send_request replaced on its
+    type or set on the instance. A wrapper of the team's, or a subclass that overrides either,
+    is not."""
+    module = sys.modules.get("mcp.client.session")
+    library = getattr(module, "ClientSession", None)
+    if not isinstance(library, type) or not isinstance(session, library):
+        return False
+    own = vars(session)
+    return all(
+        name not in own and getattr(type(session), name, None) is getattr(library, name, None)
+        for name in ("call_tool", "send_request")
+    )
+
+
 def session_backed(server: object) -> bool:
     """Whether the server's calls go through an mcp.ClientSession, where the MCP gate sits:
-    its call_tool is the SDK's own, defined on _MCPServerWithClientSession and not replaced."""
+    its call_tool is the SDK's own, defined on _MCPServerWithClientSession and not replaced,
+    and the session it holds now is the library's, with nothing wrapped around it. The session
+    is read at each call, as connect() sets it and a team can replace it."""
     call = getattr(type(server), "call_tool", None)
-    return getattr(call, "__qualname__", "") == SESSION_CALL
+    if getattr(call, "__qualname__", "") != SESSION_CALL:
+        return False
+    return client_session(getattr(server, "session", None))
 
 
 def handed_to_mcp(tool: Any) -> bool:

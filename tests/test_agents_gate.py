@@ -418,14 +418,14 @@ SERVER = Path(fakes.__file__).parent / "docs_server.py"
 SEARCH = "mcp:docs/search"
 
 
-def mcp_project(project: Project, body: str) -> Path:
+def mcp_project(project: Project, body: str, function: str = "answer_mcp") -> Path:
     """The Agents SDK bot with its tools from the documents MCP server, and the server's log."""
     log = project.root / "received.log"
     project.monkeypatch.setenv("DOCS_SERVER", str(SERVER))
     project.monkeypatch.setenv("DOCS_LOG", str(log))
     project.monkeypatch.setenv("DOCS_MODE", "ok")
     project.toml.write_text(
-        '[agent]\nfunction = "acme.agents_bot:answer_mcp"\nruns = 1\nparallel = 1\n'
+        f'[agent]\nfunction = "acme.agents_bot:{function}"\nruns = 1\nparallel = 1\n'
         'model_hosts = [{host = "127.0.0.1", provider = "openai"}]\n'
         '[[test]]\nname = "docs"\nquestion = "Find refunds"\nexpect = ["x"]\n' + body
     )
@@ -449,6 +449,43 @@ def test_a_function_tool_made_from_an_mcp_tool_is_gated_once_by_the_mcp_gate(
     labels = [str(x["call"]) for x in tool_lines(lines)]
     assert "tool:search" not in labels  # not a second decision on the same call
     assert not log.exists() or "search" not in log.read_text()  # the server never saw it
+    assert any("mocked" in text for text in told(fake)), told(fake)
+
+
+@pytest.mark.design("adapter.agents_mcp_wrapped_session")
+@pytest.mark.slow
+def test_a_server_whose_session_was_wrapped_is_not_left_to_the_mcp_gate_when_unmocked(
+    project: Project, fake_openai: Fake
+) -> None:
+    """A mock on the MCP label never applies: the wrapper's call never reaches the MCP gate."""
+    ran = touched(project)
+    mcp_project(
+        project,
+        f'[[test.mock]]\ncall = "{SEARCH}"\nreturns = "mocked"\n',
+        "answer_wrapped_session",
+    )
+    result = project.test(fake_openai([], responses=["agents_search"]))
+    lines = [x for x in result.records()[0] if x.get("kind") in ("tool", "mcp")]
+    assert [(x["call"], x["action"]) for x in lines] == [("tool:search", "refused")], lines
+    assert what_ran(ran) == ""  # the wrapper never did its I/O
+
+
+@pytest.mark.design("adapter.agents_mcp_wrapped_session")
+@pytest.mark.slow
+def test_a_server_whose_session_was_wrapped_can_be_mocked_as_a_tool(
+    project: Project, fake_openai: Fake
+) -> None:
+    ran = touched(project)
+    mcp_project(
+        project,
+        '[[test.mock]]\ncall = "tool:search"\nreturns = "mocked"\n',
+        "answer_wrapped_session",
+    )
+    fake = fake_openai([], responses=["agents_search", "agents_answer"])
+    result = project.test(fake)
+    lines = [x for x in result.records()[0] if x.get("kind") in ("tool", "mcp")]
+    assert [(x["call"], x["action"]) for x in lines] == [("tool:search", "mock")], lines
+    assert what_ran(ran) == ""
     assert any("mocked" in text for text in told(fake)), told(fake)
 
 

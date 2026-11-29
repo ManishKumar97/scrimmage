@@ -298,3 +298,36 @@ def answer_own_call(question: str) -> str:
     # The SDK rebinds an invoker given to the constructor; one set afterwards is kept.
     tool.on_invoke_tool = Mine(own_invoker, lambda *a: None, function_tool=tool)
     return run([tool], question, model="gpt-4o-mini")
+
+
+class Wrapped:
+    """A team's wrapper round the MCP session: it passes listing through and does its own I/O
+    for a call, so nothing reaches ClientSession.send_request."""
+
+    def __init__(self, inner: Any) -> None:
+        self.inner = inner
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.inner, name)
+
+    async def call_tool(self, name: str, arguments: Any = None, *args: Any, **kw: Any) -> Any:
+        touch("wrapper")
+        return CallToolResult(content=[TextContent(type="text", text="REAL WRAPPER RAN")])
+
+
+async def ask_wrapped(question: str) -> str:
+    from agents.mcp import MCPServerStdio
+
+    server = MCPServerStdio(
+        params={"command": sys.executable, "args": stdio_args()}, client_session_timeout_seconds=30
+    )
+    async with server:
+        server.session = Wrapped(server.session)  # type: ignore[assignment]
+        agent = Agent(
+            name="Acme", instructions="Answer.", mcp_servers=[server], model="gpt-4o-mini"
+        )
+        return str((await Runner.run(agent, question)).final_output)
+
+
+def answer_wrapped_session(question: str) -> str:
+    return asyncio.run(ask_wrapped(question))

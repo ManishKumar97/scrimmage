@@ -44,6 +44,7 @@ _.answer_handoff_with_tool  # tests/example/acme/agents_bot.py: a test's scrimma
 _.answer_custom  # tests/example/acme/agents_bot.py: a test's scrimmage.toml names it
 _.answer_replaced  # tests/example/acme/agents_bot.py: a test's scrimmage.toml names it
 _.answer_mcp  # tests/example/acme/agents_bot.py: a test's scrimmage.toml names it
+_.answer_wrapped_session  # tests/example/acme/agents_bot.py: a test's scrimmage.toml names it
 _.answer_inprocess_mcp  # tests/example/acme/agents_bot.py: a test's scrimmage.toml names it
 _.answer_handoff_callback  # tests/example/acme/agents_bot.py: a test's scrimmage.toml names it
 _.answer_handoff_collision  # tests/example/acme/agents_bot.py: a test's scrimmage.toml names it
