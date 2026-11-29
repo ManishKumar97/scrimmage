@@ -32,6 +32,7 @@ from scrimmage.errors import (
     ScrimmageTimeLimit,
 )
 from scrimmage.http_gate import params
+from scrimmage.providers.base import definition_key
 from scrimmage.state import ProcessState, RunState
 
 LIBRARY = "openai-agents"
@@ -42,6 +43,7 @@ INVOKER = "_FailureHandlingFunctionToolInvoker"
 FORMAT = "maybe_invoke_function_tool_failure_error_function"  # the SDK's failure handler
 # What ends a run and must never be turned into text for the model, as under LangChain.
 ENDS_RUN = (ScrimmageTimeLimit, ScrimmageStopped, ScrimmageMockError)
+MINE = "__scrimmage_handoff_invoker__"  # on a handoff: the gate set on it, to find a swap
 INNER = "__scrimmage_inner_handoff__"  # on a handoff gate: the SDK's own invoker it wraps
 SDK_SERVERS = "agents.mcp.server"  # where the SDK defines its servers and their call_tool
 SESSION_SERVER = "_MCPServerWithClientSession"  # the base of the SDK's session-backed ones
@@ -258,16 +260,29 @@ def session_backed(server: object) -> bool:
     """Whether the server's calls go through an mcp.ClientSession, where the MCP gate sits:
     its call_tool is the SDK's own, on a subclass of _MCPServerWithClientSession and not replaced,
     and the session it holds now is the library's, with nothing wrapped around it. The session
-    is read at each call, as connect() sets it and a team can replace it."""
+    is read when the call is decided, as connect() sets it and a team can replace it."""
     call = getattr(type(server), "call_tool", None)
     # The SDK's own call_tool on any of its session-backed servers: the stdio and SSE ones use
     # the base's, and the Streamable HTTP one adds retries round the same session. A call_tool
     # of the team's is defined in the team's module and is not this.
     if getattr(call, "__module__", "") != SDK_SERVERS:
         return False
-    if not any(
-        c.__name__ == SESSION_SERVER and c.__module__ == SDK_SERVERS for c in type(server).__mro__
-    ):
+    # Every class down to the session-backed base is the SDK's own. A team's subclass can
+    # replace a private step of the call, such as _run_with_retries, so it is left to this gate.
+    mro = type(server).__mro__
+    base = next(
+        (
+            i
+            for i, c in enumerate(mro)
+            if c.__name__ == SESSION_SERVER and c.__module__ == SDK_SERVERS
+        ),
+        None,
+    )
+    if base is None or any(c.__module__ != SDK_SERVERS for c in mro[: base + 1]):
+        return False
+    # A callable set on the instance in place of a class attribute, such as call_tool or any
+    # private step of the call, can run I/O of the team's that never reaches the MCP gate.
+    if any(callable(value) and hasattr(type(server), name) for name, value in vars(server).items()):
         return False
     return client_session(getattr(server, "session", None))
 
@@ -307,7 +322,13 @@ def gate_impl(impl: Callable[..., Any], own: Callable[[], Any]) -> Callable[...,
         name = tool.name if tool is not None else getattr(context, "tool_name", None)
         if not isinstance(name, str) or not name:
             raise ScrimmageRefused("an Agents SDK tool was called with no name, so it is refused")
-        return tool_gate.Gated(name, parsed(text), function, RuntimeError)
+        fix = ""
+        if tool is not None and from_mcp(tool):  # the MCP gate does not decide this call
+            fix = (
+                f" This tool comes from an MCP server Scrimmage does not gate, so mcp: labels "
+                f'do not apply to it; use "tool:{name}" instead.'
+            )
+        return tool_gate.Gated(name, parsed(text), function, RuntimeError, fix=fix)
 
     gated = tool_gate.gate_with(impl, describe)
     setattr(gated, RAW, original)
@@ -326,14 +347,41 @@ def patch_handoffs(
     if getattr(made, RAW, False):
         return
 
+    # By id, as for tools: a dataclass with eq has no hash.
+    made_here: weakref.WeakValueDictionary[int, Any] = weakref.WeakValueDictionary()
+
     @functools.wraps(made)
     def seen_init(self: Any, *args: Any, **kwargs: Any) -> None:
         made(self, *args, **kwargs)
         # A handoff is a function tool to the model: its name is one a gate sees, kept apart
-        # from the tools, so it never vouches for a tool of the same name.
-        process.handoffs.add(self.tool_name)
-        self.on_invoke_handoff = recorded(self.on_invoke_handoff, process, self)
+        # from the tools, so it never vouches for a tool of the same name. It vouches only for
+        # a tool the request describes as this handoff does.
+        key = definition_key(
+            getattr(self, "tool_description", None), getattr(self, "input_json_schema", None)
+        )
+        with process.lock:
+            process.handoffs.setdefault(self.tool_name, set()).add(key)
+            made_here[id(self)] = self
+        mine = recorded(self.on_invoke_handoff, process, self)
+        setattr(self, MINE, mine)
+        self.on_invoke_handoff = mine
 
+    def recheck() -> None:
+        """A handoff whose invoker was replaced after it was made runs outside the gate."""
+        with process.lock:
+            live = list(made_here.values())
+        for item in live:
+            name = item.tool_name
+            reason = (
+                f"{name} cannot be gated, because the on_invoke_handoff of its handoff is not "
+                "the one Scrimmage set"
+            )
+            if item.on_invoke_handoff is not getattr(item, MINE, None):
+                process.blocked[name] = reason
+            elif process.blocked.get(name) == reason:
+                del process.blocked[name]  # put back as it was
+
+    process.rechecks.append(recheck)
     setattr(seen_init, RAW, True)
     handoff.__init__ = seen_init
 

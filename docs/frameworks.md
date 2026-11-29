@@ -3,7 +3,7 @@
 If your agent uses a framework Scrimmage has an adapter for, you write no `tools` list and change no code.
 Scrimmage finds each tool when your code creates it.
 
-This version has one adapter: LangChain tools, which LangGraph runs.
+This version has two adapters: LangChain tools, which LangGraph runs, and the function tools of the OpenAI Agents SDK.
 
 ## A LangGraph agent
 
@@ -93,6 +93,62 @@ The sub-agent's model calls share the test's budget and the call counters of eac
 The default general-purpose sub-agent uses the main agent's model, so give a sub-agent its own `model` in `subagents` to aim a fault at one of them.
 Then name that model, as in [Failing one model](model-faults.md#failing-one-model): `call = "model"` with `model = "gpt-4.1"` counts only the calls to that model.
 Two agents on the same model still share that count.
+
+## An OpenAI Agents SDK agent
+
+An agent built on the OpenAI Agents SDK needs no `tools` list either.
+Scrimmage finds each `@function_tool` when your code creates it, and decides its call inside the SDK's own error handling.
+A `function_tool` in `[agent] tools` is a mistake: `module:name` is not a function, because the decorator replaced it with a tool object, so `scrimmage test` says the SDK's adapter gates it and asks you to remove the line.
+`scrimmage init` leaves such a tool out of the draft's `tools` line and lists it as an adapter tool.
+
+It was tested with openai-agents 0.20 to 0.26.
+A newer minor version gets a notice at startup.
+A version that no longer has the parts the adapter relies on stops the program with exit 3 and names what is missing.
+[OpenAI Agents SDK tools](examples/openai-agents.md) is a complete project with its output.
+
+The SDK also uploads traces to `api.openai.com` in a background thread.
+Scrimmage refuses that request as a web write, `POST /v1/traces/ingest`, and the test stops as a mistake, so call `set_tracing_disabled(True)` or set `OPENAI_AGENTS_DISABLE_TRACING=1` for a test run.
+Or list `"http:api.openai.com POST /v1/traces/ingest"` under `[agent] real` to let the upload through.
+
+A label uses the name the model sees, so `@function_tool(name_override="lookup")` is `tool:lookup`.
+The SDK hands the gate the model's arguments as JSON text.
+Scrimmage reads them, so a mock with `args` matches them, and the record holds them as an object.
+Text that is not a JSON object matches no `args`.
+
+## What the error fault does under the Agents SDK
+
+`do = "error"` raises where your tool's own code would run, inside the SDK's failure handling, so the SDK treats it as it treats a real failure:
+
+| Your tool | What happens |
+|---|---|
+| Has the SDK's default failure handling | The model is told "An error occurred while running the tool.", and the run carries on |
+| Sets its own `failure_error_function` | The model is told what that function returns |
+| Sets `failure_error_function=None` | The error ends the run, and the run is marked "crashed" |
+
+`timeout` takes the same path.
+A `slow` fault longer than the tool's `timeout_seconds` takes the SDK's own timeout path, as a slow real tool would.
+`empty` returns the empty value of the function's return type, and a mock becomes that type too.
+
+## Handoffs and MCP tools under the Agents SDK
+
+A handoff with no `on_handoff` callback runs no code of yours, so it is recorded as `handoff:<name>`, such as `handoff:transfer_to_billing_agent`, and never refused.
+It takes no mock or fault: a test that names one is a mistake.
+A handoff with an `on_handoff` callback runs your code, so it is decided like a tool call and runs only when `[agent] real` lists `"handoff:<name>"`.
+A handoff's name does not make a tool of that name seen: the model gate compares the request's tool with the handoff's own description and schema.
+
+A tool the SDK makes from an MCP server's tool is decided once, by the MCP gate, under its `mcp:` label, when the server is one of the SDK's own classes and holds the library's own `ClientSession`.
+Every other MCP server is decided by this adapter as `tool:<name>`: a server class of your own, a subclass of one of the SDK's, or a server whose session you wrapped or replaced.
+Its refusal says that `mcp:` labels do not apply to it and names the `tool:` label to use.
+
+## Tools that cannot be gated under the Agents SDK
+
+When a call could skip the gate, the model request that offers the tool is refused, with the reason in the output, and the tool does not run.
+This guards against mistakes in ordinary code, not code written to get around it; see [Safety](safety.md).
+
+- A `FunctionTool` built with `on_invoke_tool` set to your own function, or changed to one afterwards, cannot be gated.
+- A tool whose invoker class replaces `__call__`, or whose implementation was replaced after the tool was made, cannot be gated.
+- A handoff whose `on_invoke_handoff` was replaced after it was made cannot be gated.
+- These are checked again before each model request.
 
 ## Tool names
 

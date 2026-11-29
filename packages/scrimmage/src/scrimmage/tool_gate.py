@@ -102,6 +102,8 @@ class Gated:
     content: Callable[[object], tuple[object, Callable[[object], object]]] = whole
     # Why an empty fault cannot be carried out on this tool whatever its type, and the fix.
     no_empty: str | None = None
+    # Added to a refusal of this call: what else the caller must know to fix the test.
+    fix: str = ""
 
 
 Describe = Callable[[tuple[Any, ...], dict[str, Any]], Gated | None]
@@ -112,7 +114,7 @@ def apply(state: RunState, step: Step, gated: Gated) -> object:
     decision = step.decision
     if decision.action == "refused":
         # The message names the two fixes, so it belongs in the run table.
-        state.fail(step, state.refusal(step), mistake=decision.reason == "unlisted")
+        state.fail(step, state.refusal(step, gated.fix), mistake=decision.reason == "unlisted")
     if decision.action == "fault":
         assert decision.fault is not None
         fault = state.plan.faults[decision.fault]
@@ -459,6 +461,12 @@ def swap_one(
             f"{path} is listed under [agent] tools, but it is a class, so it cannot be "
             f"gated as a tool; list each of its tool methods as {path}.method",
         )
+    if is_agents_tool(tool):
+        cannot_gate(
+            seen,
+            f"{path} is an OpenAI Agents SDK tool, which Scrimmage gates without a "
+            "[agent] tools entry; remove the line",
+        )
     if not callable(tool):
         cannot_gate(
             name,
@@ -467,6 +475,13 @@ def swap_one(
         )
     if not is_gate(tool):
         setattr(module, name, gate(tool, seen))
+
+
+def is_agents_tool(tool: object) -> bool:
+    """A FunctionTool of the OpenAI Agents SDK, which its own adapter gates."""
+    return any(
+        c.__name__ == "FunctionTool" and c.__module__ == "agents.tool" for c in type(tool).__mro__
+    )
 
 
 def swap_method(

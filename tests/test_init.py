@@ -329,6 +329,110 @@ def test_a_framework_tool_is_an_adapter_tool_with_no_tools_key(
     assert "tools" not in agent_table(tmp_path / "scrimmage.toml") and doc["tools"] == []
 
 
+@pytest.mark.design("init.adapter_tools")
+def test_an_agents_sdk_function_tool_is_an_adapter_tool_with_no_tools_key(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code = (
+        "from agents import function_tool\nimport openai\n\n\n"
+        "@function_tool\ndef get_order(order_id):\n    return order_id\n\n\n"
+        '@function_tool(name_override="lookup")\ndef find(q):\n    return q\n\n\n'
+        "def stock(sku):\n    return sku\n\n\n"
+        "stock_tool = function_tool(stock)\n\n\n"
+        "def answer(question):\n    return question\n"
+    )
+    write(tmp_path, {"bot.py": code})
+    _, doc = run(capsys, str(tmp_path))
+    assert names_found(doc, "adapter_tools") == ["get_order", "lookup", "stock"]
+    assert "tools" not in agent_table(tmp_path / "scrimmage.toml") and doc["tools"] == []
+
+
+@pytest.mark.design("init.adapter_tools")
+def test_an_aliased_or_attribute_function_tool_of_the_sdk_is_an_adapter_tool(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code = (
+        "import agents as a\nfrom agents import function_tool as ft\nimport openai\n\n\n"
+        "@ft\ndef get_order(order_id):\n    return order_id\n\n\n"
+        '@a.function_tool(name_override="lookup")\ndef find(q):\n    return q\n\n\n'
+        "def stock(sku):\n    return sku\n\n\n"
+        "stock_tool = ft(stock)\n\n\n"
+        "def answer(question):\n    return question\n"
+    )
+    write(tmp_path, {"bot.py": code})
+    _, doc = run(capsys, str(tmp_path))
+    assert names_found(doc, "adapter_tools") == ["get_order", "lookup", "stock"]
+
+
+@pytest.mark.design("init.adapter_tools")
+def test_another_librarys_function_tool_in_a_module_that_imports_agents_is_mapped(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code = (
+        "import agents\nfrom acme_kit import function_tool\nimport openai\n\n\n"
+        "@function_tool\ndef get_order(order_id):\n    return order_id\n\n\n"
+        "def answer(question):\n    return question\n"
+    )
+    write(tmp_path, {"bot.py": code})
+    _, doc = run(capsys, str(tmp_path))
+    assert names_found(doc, "adapter_tools") == []
+    assert tool_paths(doc) == ["bot:get_order"]
+
+
+@pytest.mark.design("init.adapter_tools")
+def test_a_function_tool_from_a_project_folder_named_agents_is_a_mapped_tool(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code = (
+        "from agents import function_tool\nimport openai\n\n\n"
+        "@function_tool\ndef get_order(order_id):\n    return order_id\n\n\n"
+        "def answer(question):\n    return question\n"
+    )
+    write(
+        tmp_path,
+        {
+            "bot.py": code,
+            "agents/__init__.py": "",
+            "agents/kit.py": "def function_tool(f):\n    return f\n",
+        },
+    )
+    _, doc = run(capsys, str(tmp_path))
+    assert names_found(doc, "adapter_tools") == []
+    assert "bot:get_order" in tool_paths(doc)
+
+
+@pytest.mark.design("init.adapter_tools")
+def test_a_relative_helper_that_reexports_function_tool_is_a_mapped_tool(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The read cannot follow a re-export, so the draft lists the tool and the run says to
+    remove the line; the docs name this."""
+    code = (
+        "from .helpers import function_tool\nimport openai\n\n\n"
+        "@function_tool\ndef get_order(order_id):\n    return order_id\n\n\n"
+        "def answer(question):\n    return question\n"
+    )
+    write(tmp_path, {"shop/bot.py": code, "shop/__init__.py": "", "shop/helpers.py": ""})
+    _, doc = run(capsys, str(tmp_path))
+    assert names_found(doc, "adapter_tools") == []
+    assert tool_paths(doc) == ["shop.bot:get_order"]
+
+
+@pytest.mark.design("init.adapter_tools")
+def test_a_function_tool_of_another_package_is_still_a_mapped_tool(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code = (
+        "from acme_kit import function_tool\nimport openai\n\n\n"
+        "@function_tool\ndef get_order(order_id):\n    return order_id\n\n\n"
+        "def answer(question):\n    return question\n"
+    )
+    write(tmp_path, {"bot.py": code})
+    _, doc = run(capsys, str(tmp_path))
+    assert names_found(doc, "adapter_tools") == []
+    assert tool_paths(doc) == ["bot:get_order"]
+
+
 @pytest.mark.design("init.methods")
 def test_methods_on_a_top_level_class_and_the_draft_checks(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
