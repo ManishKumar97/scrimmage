@@ -125,7 +125,7 @@ class BlobSink(Protocol):
 
 
 def now_iso() -> str:
-    return datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    return datetime.now(UTC).isoformat(timespec="microseconds").replace("+00:00", "Z")
 
 
 def content(value: object, *, clean: bool = True, scrub: Sequence[str] = ()) -> dict[str, object]:
@@ -966,7 +966,9 @@ class RunState:
             result=None if refused else content(result, scrub=secrets),
             error=None if error is None else error_text(step.call, error, secrets),
             start=step.start,
-            ms=int((time.monotonic() - step.started) * 1000),
+            # To the microsecond, as start is: a write that follows the call at once must
+            # start after the call's end, which whole milliseconds could not tell.
+            ms=round((time.monotonic() - step.started) * 1000, 3),
         )
         if decision.fault is not None:
             fault = self.plan.faults[decision.fault]

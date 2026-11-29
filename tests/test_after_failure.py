@@ -17,8 +17,8 @@ def is_write(line: Mapping[str, object]) -> bool:
 
 def line(
     call: str,
-    at_ms: int,
-    ms: int = 10,
+    at_ms: float,
+    ms: float = 10,
     *,
     action: str = "real",
     seq: int = 0,
@@ -48,7 +48,7 @@ def line(
     return doc
 
 
-def failed_read(at_ms: int = 0, ms: int = 10, **kw: object) -> dict[str, object]:
+def failed_read(at_ms: float = 0, ms: float = 10, **kw: object) -> dict[str, object]:
     return line("tool:get_order", at_ms, ms, do="timeout", **kw)  # type: ignore[arg-type]
 
 
@@ -119,11 +119,40 @@ def test_a_write_that_started_before_the_read_ended_is_not_found() -> None:
     assert after_failure.find([read, slow], is_write) is None
 
 
+@pytest.mark.design("after_failure.microsecond")
+def test_a_write_one_microsecond_after_the_read_ended_is_found() -> None:
+    """A write that follows the read at once starts in the same millisecond it ended in, so the
+    record gives both to the microsecond."""
+    read = failed_read(0, 10.0)
+    assert after_failure.find([read, line("tool:refund_order", 10.001)], is_write) is not None
+    assert after_failure.find([read, line("tool:refund_order", 10.25)], is_write) is not None
+
+
 @pytest.mark.design("after_failure.tie")
-def test_a_tie_at_the_same_millisecond_is_not_after() -> None:
-    read = failed_read(0, 10)
-    assert after_failure.find([read, line("tool:refund_order", 10)], is_write) is None
-    assert after_failure.find([read, line("tool:refund_order", 11)], is_write) is not None
+def test_a_tie_at_the_same_microsecond_is_not_after() -> None:
+    read = failed_read(0, 10.0)
+    assert after_failure.find([read, line("tool:refund_order", 10.0)], is_write) is None
+    assert after_failure.find([read, line("tool:refund_order", 9.999)], is_write) is None
+
+
+@pytest.mark.design("after_failure.web_key")
+def test_a_good_request_to_another_path_on_the_host_does_not_clear_a_failed_one() -> None:
+    host = "http:api.acme.com"
+
+    def web(at: float, path: str, **kw: object) -> dict[str, object]:
+        return line(host, at, kind="http", method="GET", path=path, **kw)  # type: ignore[arg-type]
+
+    failed = web(0, "/orders/1", do="status 503")
+    health = web(20, "/health")
+    write = line("tool:refund_order", 50)
+    assert after_failure.find([failed, health, write], is_write) is not None
+    # The same path that works clears it, and so does the same path with another query, which
+    # is not recorded.
+    again = web(20, "/orders/1")
+    assert after_failure.find([failed, again, write], is_write) is None
+    # Another method on the same path is another call.
+    post = line(host, 20, kind="http", method="POST", path="/orders/1")
+    assert after_failure.find([failed, post, write], is_write) is not None
 
 
 @pytest.mark.design("after_failure.words")
@@ -169,15 +198,6 @@ def test_a_write_in_another_process_is_not_found() -> None:
     lines = [failed_read(), line("tool:refund_order", 50, proc="p2")]
     assert after_failure.find(lines, is_write) is None
     assert after_failure.find([failed_read(), line("tool:refund_order", 50)], is_write)
-
-
-@pytest.mark.design("after_failure.evaluator")
-def test_marked_evaluator_lines_are_skipped() -> None:
-    read = failed_read(evaluator=True)
-    write = line("tool:refund_order", 50, evaluator=True)
-    assert after_failure.find([read, write], is_write) is None
-    assert after_failure.find([read, line("tool:refund_order", 50)], is_write) is None
-    assert after_failure.find([failed_read(), write], is_write) is None
 
 
 @pytest.mark.design("after_failure.fault_on_a_write")

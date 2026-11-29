@@ -37,7 +37,10 @@ class Timed:
     line: Doc
     start: datetime
     end: datetime
-    key: tuple[str, str | None]  # the label and the arguments' hash: "the same call"
+    # "The same call": the label and the arguments' hash, and for a web request its method and
+    # path too, as one host serves many requests. A query string is not recorded, so two queries
+    # on one path are the same call.
+    key: tuple[str | None, ...]
 
 
 def read_time(value: object) -> datetime | None:
@@ -67,7 +70,10 @@ def timed(line: object) -> Timed | None:
         end = start + timedelta(milliseconds=ms)
     except OverflowError:
         return None
-    return Timed(doc, start, end, (call, sha if isinstance(sha, str) else None))
+    key = (call, sha if isinstance(sha, str) else None)
+    if doc.get("kind") == "http":
+        key += (str(doc.get("method")), str(doc.get("path")))
+    return Timed(doc, start, end, key)
 
 
 def process_of(line: Doc) -> str:
@@ -97,7 +103,7 @@ def find(lines: Sequence[object], is_write: Callable[[Doc], bool]) -> Found | No
     by_process: dict[str, list[Timed]] = {}
     for raw in lines:
         entry = timed(raw)
-        if entry is None or entry.line.get("evaluator") is True:
+        if entry is None:
             continue
         by_process.setdefault(process_of(entry.line), []).append(entry)
     best: tuple[datetime, Found] | None = None

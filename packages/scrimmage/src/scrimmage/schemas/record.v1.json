@@ -241,8 +241,9 @@
           "format": "date-time"
         },
         "ms": {
-          "type": "integer",
-          "minimum": 0
+          "type": "number",
+          "minimum": 0,
+          "description": "How long the call took, in milliseconds, to the microsecond."
         },
         "reason": {
           "enum": [

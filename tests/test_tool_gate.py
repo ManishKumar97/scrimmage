@@ -21,7 +21,7 @@ from conftest import ACME, EXAMPLE_FAULT, Project
 from fakes.openai_server import FakeOpenAI
 from report_cases import AGENT, TEST, load
 from report_cases import run as a_run
-from scrimmage import changes, mocks, state, tool_gate
+from scrimmage import after_failure, changes, mocks, state, tool_gate
 from scrimmage import decide as engine
 from scrimmage import plan as planner
 from scrimmage.config import Fault, Mock
@@ -1835,3 +1835,55 @@ def test_a_listed_write_and_the_failed_call_are_kept_under_a_full_queue(lines: L
 
     assert calls(("tool:get_more",)) == [True, True, False]
     assert calls(()) == [False, False, False]  # nothing listed: nothing waits
+
+
+@pytest.mark.design("gate.write_right_after_a_failed_read")
+def test_a_write_made_at_once_after_a_failed_read_is_found_every_time(lines: Lines) -> None:
+    """No pause between the two calls: the write starts within the millisecond the read ended
+    in. The lines the gate wrote must still show it came after, in all of 20 tries."""
+    for _ in range(20):
+        lines.lines.clear()
+        lines.kept.clear()
+        install(
+            lines,
+            [Mock("tool:get_more", "ok", None)],
+            [Fault("tool:get_text", "error", "always")],
+        )
+        with pytest.raises(Exception):  # noqa: B017 - whichever error the fault raises
+            tool_gate.gate(get_text, "get_text")("1")
+        tool_gate.gate(get_more, "get_more")("1")
+        found = after_failure.find(lines.lines, lambda x: x.get("call") == "tool:get_more")
+        assert found is not None and [w["call"] for w in found.writes] == ["tool:get_more"]
+
+
+@pytest.mark.design("gate.write_in_the_same_millisecond")
+def test_a_write_in_the_same_millisecond_as_the_failed_read_is_still_after_it(
+    lines: Lines, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A clock that moves 50 microseconds each time it is read: the read and the write both
+    start inside one millisecond. Recorded to the millisecond, they would tie."""
+    from datetime import UTC, datetime, timedelta
+
+    moved = [0.0]
+
+    def tick() -> float:
+        moved[0] += 0.00005
+        return moved[0]
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz: Any = None) -> "Clock":  # type: ignore[override]
+            return cls(2026, 1, 1, 12, 0, 0, tzinfo=UTC) + timedelta(seconds=tick())  # type: ignore[return-value]
+
+    monkeypatch.setattr(state, "datetime", Clock)
+    monkeypatch.setattr(state, "time", types.SimpleNamespace(monotonic=tick, sleep=lambda s: None))
+    install(lines, [Mock("tool:get_more", "ok", None)], [Fault("tool:get_text", "error", "always")])
+    with pytest.raises(Exception):  # noqa: B017 - whichever error the fault raises
+        tool_gate.gate(get_text, "get_text")("1")
+    tool_gate.gate(get_more, "get_more")("1")
+    read, write = lines.lines
+    assert (
+        str(read["start"])[:23] == str(write["start"])[:23]
+    )  # the same millisecond, as a record to the ms
+    found = after_failure.find(lines.lines, lambda x: x.get("call") == "tool:get_more")
+    assert found is not None
