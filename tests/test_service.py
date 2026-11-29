@@ -1291,7 +1291,7 @@ def test_a_notice_after_the_runs_last_batch_is_in_the_record_or_on_stderr(bench:
     # The run's record had closed, so the notice is on stderr, once, naming its run, and not
     # in the record: never both, never neither.
     assert told == [] and service.text.count(said) == 1, service.text
-    assert re.search(rf"{said}.*\(in run (?:setup|run)-", service.text), service.text
+    assert re.search(rf"{said}.*\(in run run-", service.text), service.text
 
 
 @pytest.mark.design("service.late_notice")
@@ -1305,7 +1305,7 @@ def test_a_notice_from_a_background_task_that_outlived_its_run_is_on_stderr_once
     eventually(lambda: "late-background-sent" in service.text, 15)
     said = "urllib.request sent a GET request to 127.0.0.1 around the gate"
     assert service.text.count(said) == 1, service.text
-    assert re.search(rf"{said}.*\(in run (?:setup|run)-", service.text), service.text
+    assert re.search(rf"{said}.*\(in run run-", service.text), service.text
 
 
 @pytest.mark.design("service.missing_last_batch")

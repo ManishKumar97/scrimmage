@@ -154,6 +154,7 @@ async def background(ask: Ask, tasks: BackgroundTasks) -> dict[str, str]:
 
 
 LATE_ASKED: list[str] = []
+LATE_BACKGROUND_ASKED: list[str] = []
 LATE_JOBS: queue.Queue[tuple[contextvars.Context, Callable[[], None]]] = queue.Queue()
 
 
@@ -207,9 +208,9 @@ async def late_background(ask: Ask, tasks: BackgroundTasks) -> dict[str, str]:
             urllib.request.urlopen("http://127.0.0.1:9/late", timeout=2)
         print("late-background-sent", file=sys.stderr, flush=True)
 
-    LATE_ASKED.append(ask.message)
+    LATE_BACKGROUND_ASKED.append(ask.message)
     reply = await asyncio.get_running_loop().run_in_executor(None, answer, ask.message)
-    if len(LATE_ASKED) > 1:  # the first is the setup request
+    if len(LATE_BACKGROUND_ASKED) > 1:  # the first is the setup request
         tasks.add_task(later)
     return {"reply": reply}
 
