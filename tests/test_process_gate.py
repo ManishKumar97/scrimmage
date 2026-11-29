@@ -773,3 +773,20 @@ def test_a_copy_of_execvpe_with_forged_globals_is_no_execvp_and_every_start_is_d
     assert not (project.root / "marker").exists()
     assert summary_of(result)["outcome"] == "refused call", result.out
     assert [x["call"] for x in process_lines(calls(result))] == ["process:git", "process:sh"]
+
+
+@pytest.mark.design("shell.system_folder_only")
+def test_a_system_program_that_is_a_link_elsewhere_keeps_its_pass(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Some systems link /usr/bin/uname to a multicall binary in another folder."""
+    monkeypatch.setattr(process_gate.tables(), "system", {str(tmp_path / "bin")})
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "elsewhere").mkdir()
+    (tmp_path / "elsewhere" / "coreutils").write_text("")
+    (tmp_path / "bin" / "uname").symlink_to(tmp_path / "elsewhere" / "coreutils")
+    code = "def f(found):\n    return check('uname', found)\n"
+    names: dict[str, Any] = {"check": process_gate.from_stdlib_query}
+    exec(compile(code, str(STDLIB / "platform.py"), "exec"), names)
+    assert names["f"](str(tmp_path / "bin" / "uname")) is True
+    assert names["f"](str(tmp_path / "elsewhere" / "coreutils")) is False

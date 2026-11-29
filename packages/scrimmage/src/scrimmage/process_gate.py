@@ -151,7 +151,7 @@ class Tables:
         self.packages = tuple(
             os.path.realpath(paths[key]) + os.sep for key in ("purelib", "platlib")
         )
-        self.system = tuple(os.path.realpath(d) for d in SYSTEM_FOLDERS)
+        self.system = {*SYSTEM_FOLDERS, *(os.path.realpath(d) for d in SYSTEM_FOLDERS)}
 
 
 _tables: Tables | None = None
@@ -174,7 +174,9 @@ def from_stdlib_query(program: str | None, found: str | None) -> bool:
     if program is None or found is None:
         return False
     table = tables()
-    if os.path.dirname(os.path.realpath(found)) not in table.system:
+    # The folder the program was found in, as written: on some systems uname there is a link
+    # to a multicall binary elsewhere, which is still the system's own program.
+    if os.path.dirname(os.path.abspath(found)) not in table.system:
         return False
     frame: Any = getattr(sys, "_getframe")()  # noqa: B009  # inspect would cost an import
     while frame is not None:
