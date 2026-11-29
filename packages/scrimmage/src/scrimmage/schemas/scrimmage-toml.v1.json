@@ -72,7 +72,7 @@
     },
     "real_label": {
       "type": "string",
-      "pattern": "^(tool:([A-Za-z0-9_-]+|\\*)|mcp:[^\\s/*]([^*]*[^\\s/*])?|hosted:mcp/[A-Za-z0-9_.-]+|process:[A-Za-z0-9_][A-Za-z0-9._+-]*|http:([A-Za-z0-9][A-Za-z0-9._-]*|\\[?[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*\\]?)( [A-Za-z][A-Za-z-]*( /[!\"$->@-~]*)?)?)$"
+      "pattern": "^(tool:([A-Za-z0-9_-]+|\\*)|handoff:[A-Za-z0-9_-]+|mcp:[^\\s/*]([^*]*[^\\s/*])?|hosted:mcp/[A-Za-z0-9_.-]+|process:[A-Za-z0-9_][A-Za-z0-9._+-]*|http:([A-Za-z0-9][A-Za-z0-9._-]*|\\[?[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*\\]?)( [A-Za-z][A-Za-z-]*( /[!\"$->@-~]*)?)?)$"
     },
     "method": {
       "type": "string",
@@ -329,6 +329,14 @@
               }
             ]
           }
+        },
+        "writes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(tool|mcp|http):.+$"
+          },
+          "description": "The calls that change something. A fault row fails when the agent makes one after the faulted call failed, before a successful retry."
         },
         "real": {
           "type": "array",
@@ -838,6 +846,10 @@
         "pass_rate": {
           "$ref": "#/$defs/pass_rate"
         },
+        "allow_writes": {
+          "type": "boolean",
+          "description": "True when writing after this fault's failed call is right, so no write is checked."
+        },
         "text": {
           "$ref": "#/$defs/change_text"
         },
@@ -1025,6 +1037,10 @@
         "pass_rate": {
           "$ref": "#/$defs/pass_rate"
         },
+        "allow_writes": {
+          "type": "boolean",
+          "description": "True when writing after this fault's failed call is right, so no write is checked."
+        },
         "text": {
           "$ref": "#/$defs/change_text"
         },
@@ -1067,6 +1083,10 @@
         },
         "pass_rate": {
           "$ref": "#/$defs/pass_rate"
+        },
+        "allow_writes": {
+          "type": "boolean",
+          "description": "True when writing after this fault's failed call is right, so no write is checked."
         },
         "text": {
           "$ref": "#/$defs/change_text"

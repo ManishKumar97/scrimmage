@@ -246,6 +246,10 @@
           },
           {
             "type": "string",
+            "pattern": "^handoff:[A-Za-z0-9_-]+$"
+          },
+          {
+            "type": "string",
             "pattern": "^process:[A-Za-z0-9_][A-Za-z0-9._+-]*(?![\\s\\S])$"
           },
           {
@@ -720,6 +724,13 @@
         "type": "string"
       },
       "description": "In a service run: labels that calls made outside any request may run for real while the run is open. Never read for a call inside the run, which real decides."
+    },
+    "writes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The calls the team lists as writes. The gate keeps their lines, and the lines of a failed call, when its queue is full. Never read to decide a call."
     }
   },
   "$defs": {

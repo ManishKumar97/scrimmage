@@ -30,7 +30,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, NamedTuple, NoReturn, Protocol, TypeVar, cast
 
-from scrimmage import capture, labels
+from scrimmage import capture, config, labels
 from scrimmage import decide as engine
 from scrimmage.changes import Changed
 from scrimmage.decide import missed
@@ -127,7 +127,7 @@ class BlobSink(Protocol):
 
 
 def now_iso() -> str:
-    return datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    return datetime.now(UTC).isoformat(timespec="microseconds").replace("+00:00", "Z")
 
 
 def content(value: object, *, clean: bool = True, scrub: Sequence[str] = ()) -> dict[str, object]:
@@ -249,6 +249,7 @@ class ProcessState:
     def __init__(self, tools: Iterable[str] = (), *, service: bool = False) -> None:
         self.listed = set(tools)  # names gates will reach
         self.adapted: set[str] = set()  # names a framework's adapter has checked
+        self.handoffs: set[str] = set()  # handoff names, which no tool is behind
         self.gates: dict[str, str] = {}  # each adapted name: the adapter that checked it
         self.blocked: dict[str, str] = {}  # names a call could skip a gate by, and why
         self.rechecks: list[Callable[[], None]] = []  # an adapter's check of its tools
@@ -518,6 +519,10 @@ class RunState:
         return self.process.adapted
 
     @property
+    def handoffs(self) -> set[str]:
+        return self.process.handoffs
+
+    @property
     def gates(self) -> dict[str, str]:
         return self.process.gates
 
@@ -534,7 +539,7 @@ class RunState:
         """Names a gate reaches, as the model sees them, as the process knows them: a tool
         learned before any run is seen by every run. A request carries only names, so one
         tool that can skip its gate blocks every tool of that name."""
-        return (self.listed | self.adapted) - self.blocked.keys()
+        return (self.listed | self.adapted | self.handoffs) - self.blocked.keys()
 
     def recheck_tools(self) -> None:
         """Bring the names up to date: a class can change after its tools were made."""
@@ -1042,7 +1047,9 @@ class RunState:
             result=None if refused else content(result, scrub=secrets),
             error=None if error is None else error_text(step.call, error, secrets),
             start=step.start,
-            ms=int((time.monotonic() - step.started) * 1000),
+            # To the microsecond, as start is: a write that follows the call at once must
+            # start after the call's end, which whole milliseconds could not tell.
+            ms=round((time.monotonic() - step.started) * 1000, 3),
         )
         if decision.fault is not None:
             fault = self.plan.faults[decision.fault]
@@ -1089,6 +1096,9 @@ class RunState:
         write = write or step.call.kind == "process"
         keep = decision.action == "refused" or step.call.kind == "model" or write
         keep = keep or "mock_miss" in line
+        # The check for a write after a failed read reads these two lines, so a full queue must
+        # not drop either: a listed write, and the call the fault made fail.
+        keep = keep or self.read_by_the_write_check(step, decision)
         if not self.put(line, keep=keep):
             self.unrecorded(step.call.label, decision.action)
 
@@ -1096,6 +1106,16 @@ class RunState:
         """A call's line was refused: its record has closed. Said on stderr, so the call is
         not missing from the record with nobody told."""
         self.process.late_call(self.name, label, action)
+
+    def read_by_the_write_check(self, step: Step, decision: engine.Decision) -> bool:
+        """Whether a line is one the check for a write after a failed read reads."""
+        writes = self.plan.writes
+        if not writes or step.call.kind not in ("tool", "mcp", "http"):
+            return False
+        path = step.call.name if step.call.kind == "http" else None
+        if config.write_named(writes, step.call.label, step.call.method, path):
+            return True
+        return decision.fault is not None
 
     @property
     def secrets(self) -> tuple[str, ...]:

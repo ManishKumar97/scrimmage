@@ -163,5 +163,6 @@ CI also runs the gate tests every day against the newest release of each library
 | httpx2 | 2.16 | 2.16 |
 | langchain-core | 1.8 | 1.8 |
 | mcp | 2.3 | 2.3 |
+| openai-agents | 0.20 | 0.26 |
 
 The OpenAI and Anthropic clients, `langchain-openai` and `langgraph` have no range of their own: their calls pass through the gates above.
