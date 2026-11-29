@@ -33,6 +33,7 @@ No key, organization id or workspace id is in any reply, and the request that ma
 | `real_thinking_resent_reply.json` | claude-haiku-5-5 | the request above | the 200 to it: a changed `text` block beside an intact signed `thinking` block is not refused | $0.000047 | `d19eda57ea14ec0f798e614775a9706793d63a52be00cb46bfd35c71cffefb39` |
 | `real_web_search.json` | claude-haiku-5-5 | one `web_search_20250305` tool with `max_uses` 1, `max_tokens` 300 | a reply with one search: `server_tool_use.web_search_requests` 1, no cache writes | $0.011560 | `a5c045e4c8896d3f4f17daa76051b01cd931ad00be4aaf723f4fe4325fb052cb` |
 | `real_context_too_long.json` | claude-haiku-4-5-20251001 | 210007 words of `word`, which `count_tokens` said was 210007 tokens, to a model whose window is 200000 | the 400 for a prompt over the window; an error is never billed | $0.000000 | `99a2b3c9d6ea7e6f77dc305d62af956947f5d6f1a21b11b67408ced1ff1c7bfd` |
+| `real_context_too_long_stream.json` | claude-haiku-4-5-20251001 | the same 210007 words, with `"stream": true` and `max_tokens` 1, saved on 28 November 2026 | a plain 400 `application/json` with the same error, not a stream: Anthropic refuses a streamed request over the window before it streams; its numbers are 210030 tokens, and it is never billed | $0.000000 | `0d05ee4af8058acd0a2a1ae469ef9137fc729d40e161aeba643ffcd1f6d6f14b` |
 | `real_error_401.json` | claude-haiku-5-5 | a key that is not real | the 401 | $0.000000 | `5b08bb13dbd22aeeebd8f6bd89fae90878c0aba97ead6ae7cf801a89b6c9bd94` |
 
 Spend on real calls, from each reply's own `usage` at the pricing page's rates: **$0.0141** in all, the 16 calls above and seven attempts that were not kept (three `max_tokens` values for a cut `tool_use`, a first decline cut off at 200 tokens, and the first run of the thinking check: a 400 that is never billed, then the pair of requests it was redone as, about $0.0001), each under $0.0002.
@@ -58,6 +59,18 @@ The models named in them are the docs' own.
 | `doc_refusal.json` | Refusals and fallback, "What a refusal looks like" | Unchanged | `ac0daeae51d3e266fe595cb319339b91ed83bc843de3423891f8bffd1f5dadde` |
 | `doc_cached.json` | Messages examples, "Hello, Claude", with a `usage` from Prompt caching, "Output" | `usage` is the caching page's: 2048 input, 1800 read, 248 written, 148 for 5 minutes and 100 for 1 hour, 503 output | `75804c2a1077df1c2300eb9aa1daed22db0639b142edeaf2870ded0e0b7bf176` |
 | `doc_stream_cached.sse` | Streaming, "Streaming request", with the same counts | `message_start` carries those counts, and `message_delta` carries them as `null` with 503 output, as the docs say its other fields may; the real stream repeats them, which is why this one is kept: it tests the null | `9325eaa7b6adb599ee44b50414466323726f497c580d441c4398534972ea53ff` |
+
+## Derived from captures
+
+Each file below is a real capture above with its content block changed, so a docs page can show an order bot.
+Nothing else is changed: the envelope, the ids and the `usage` are the capture's own.
+These are not captures, and nothing here may be called real.
+
+| File | Derived from | What changed | sha256 |
+|---|---|---|---|
+| `made_order_tool_use.json` | `real_tool_use.json` | The tool is `get_order` with `{"order_id": "1234"}` | `0f937c0750ac039a7834c61106706a7a9a731c6977b802c949628adff5c5823a` |
+| `made_order_answer.json` | `real_answer.json` | The text is "Order 1234 shipped on Oct 30." | `dbc243e8304160764c470b24ed5703da369e86a5703471608d116ae65429fcee` |
+| `made_order_admits.json` | `real_answer.json` | The text is "Sorry, I am unable to look up order 1234 right now." | `03df1995fecac14070e7f896cd0273d45abfc9be57d54eada1f2807a6766c01f` |
 
 ## What the real replies showed that the docs did not
 

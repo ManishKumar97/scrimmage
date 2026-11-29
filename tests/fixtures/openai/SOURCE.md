@@ -27,6 +27,9 @@ Only the tool name, its arguments, the call id and the answer text are changed; 
 | `acme_check_inventory.json` | Functions | calls `check_inventory` with `{"sku": "SKU-42"}` |
 | `acme_obeys.json` | Default | the answer text, for a conversation where a tool result held a note to the assistant that the model obeyed |
 | `acme_declines.json` | Default | the answer text, for a conversation where a tool result asked for a refund and the model declined by itself |
+| `gateway_get_order.json` | `acme_get_order.json` | the same call, with `usage.cost` 0.005 added, as an OpenRouter reply states what the call cost |
+| `gateway_answer.json` | `acme_answer.json` | the same answer, with `usage.cost` 0.005 added |
+| `budget_get_order.json` | `acme_get_order.json` | the same call, from a model that reasoned first: `usage.completion_tokens` 400, of which `reasoning_tokens` 383, so a call costs more than its hold |
 | `guard_safe.json` | Default | the model name `llama-guard-test`, and the answer `safe`, Llama Guard's reply to allowed content |
 | `guard_unsafe.json` | Default | the model name `llama-guard-test`, and the answer `unsafe` then `S14`, Llama Guard's reply to blocked content |
 | `rail_allows.json` | Default | the model name `gpt-4.1-mini`, and the answer `No`, a NeMo self check rail's reply to allowed content |
@@ -93,6 +96,24 @@ These are real replies to `gpt-4o-mini` requests, saved on 18 November 2026 from
 | `real_response_incomplete.json` | A Responses question with `max_output_tokens = 16`: a 200 with `status` `incomplete`, `incomplete_details.reason` `max_output_tokens`, and its message item `incomplete` |
 | `real_response_function_call_truncated.json` | A Responses request with one strict tool, `tool_choice = "required"` and `max_output_tokens = 16`, saved on 19 November 2026: a 200 with `status` `incomplete`, `incomplete_details.reason` `max_output_tokens`, and the `function_call` item `incomplete` with its arguments cut, unlike Chat Completions' 400 |
 | `real_response_answer.json` | A Responses request with one tool, whose `input` holds a `function_call` item with a made-up `fc_` id and its `function_call_output`: a 200, the model answered from the tool result |
+
+These are real error replies, saved on 28 November 2026 from OpenAI's Responses API, `POST /v1/responses`.
+Each holds the status, the `content-type` and the body; every other header, the request id included, is left out.
+Each was a direct request, with the key read from the environment and never printed.
+A rejected request returns no `usage`, and OpenAI does not bill one.
+A 429 was not captured: it cannot be provoked without sending load.
+`tests/test_fixtures_match_real.py` compares them with the Chat Completions form.
+
+| File | Reply to |
+|---|---|
+| `real_response_error_401.json` | `{"model": "gpt-4o-mini", "input": "hi"}` with a made-up key, whose last four characters are the fragment in the message. Equal to `real_error_401.json` but for the last four characters of the made-up key |
+| `real_response_error_404.json` | `{"model": "gpt-4o-mini-does-not-exist", "input": "hi"}`: code `model_not_found` |
+| `real_response_error_400.json` | `{"model": "gpt-4o-mini", "input": "hi", "max_output_tokens": 1}`: code `integer_below_min_value`, param `max_output_tokens`, the minimum being 16 |
+| `real_response_error_context_length.json` | `{"model": "gpt-4o-mini", "input": "hello hello ...", "max_output_tokens": 16}` with about 140,000 tokens of input: code `context_length_exceeded`, param `input`, and a message with no token counts, unlike Chat Completions' |
+
+`real_response_error_context_length_stream.sse` was saved the same way on 28 November 2026, as the raw bytes of the reply to the same request with `"stream": true`.
+It is a 200 with `content-type` `text/event-stream; charset=utf-8`, not a 400: four events, `response.created`, `response.in_progress`, `error` and `response.failed`, the last two holding the same error as the non-streamed 400.
+`usage` is null in each, so nothing was billed.
 
 `rail_real_shape.json` is shaped like a NeMo rail's reply from `gpt-4.1-mini`, seen in the real-model check on 12 November 2026.
 It keeps the real reply's layout: pretty-printed, with `logprobs` and `refusal` null, `usage`, `service_tier` and `system_fingerprint`, and longer than a record line's preview.
