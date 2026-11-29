@@ -52,7 +52,8 @@ _.answer_handoff_callback  # tests/example/acme/agents_bot.py: a test's scrimmag
 _.answer_handoff_collision  # tests/example/acme/agents_bot.py: a test's scrimmage.toml names it
 _.answer_handoff_lookalike  # tests/example/acme/agents_bot.py: a test's scrimmage.toml names it
 _.answer_handoff_replaced  # tests/example/acme/agents_bot.py: a test's scrimmage.toml names it
-_.answer_subclassed_server  # tests/example/acme/agents_bot.py: a test's scrimmage.toml names it
+_.answer_instance_step  # tests/example/acme/agents_bot.py: a test's scrimmage.toml names it
+_.answer_subclassed_server# tests/example/acme/agents_bot.py: a test's scrimmage.toml names it
 _.answer_own_call  # tests/example/acme/agents_bot.py: a test's scrimmage.toml names it
 _.answer_impl_replaced  # tests/example/acme/agents_bot.py: a test's scrimmage.toml names it
 _._arun  # tests/test_langgraph.py: a stand-in for LangChain's own, read by the structural check

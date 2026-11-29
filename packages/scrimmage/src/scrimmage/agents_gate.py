@@ -280,7 +280,9 @@ def session_backed(server: object) -> bool:
     )
     if base is None or any(c.__module__ != SDK_SERVERS for c in mro[: base + 1]):
         return False
-    if any(name in vars(server) for name in ("call_tool", "_run_with_retries")):
+    # A callable set on the instance in place of a class attribute, such as call_tool or any
+    # private step of the call, can run I/O of the team's that never reaches the MCP gate.
+    if any(callable(value) and hasattr(type(server), name) for name, value in vars(server).items()):
         return False
     return client_session(getattr(server, "session", None))
 

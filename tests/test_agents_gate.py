@@ -530,6 +530,38 @@ def test_a_subclass_of_an_sdk_server_can_be_mocked_as_a_tool(
     assert any("mocked" in text for text in told(fake)), told(fake)
 
 
+@pytest.mark.design("adapter.agents_mcp_instance_step")
+@pytest.mark.slow
+def test_a_private_step_replaced_on_the_server_instance_is_decided_as_a_tool(
+    project: Project, fake_openai: Fake
+) -> None:
+    ran = touched(project)
+    mcp_project(project, "", "answer_instance_step")
+    result = project.test(fake_openai([], responses=["agents_search"]))
+    lines = [x for x in result.records()[0] if x.get("kind") in ("tool", "mcp")]
+    assert [(x["call"], x["action"]) for x in lines] == [("tool:search", "refused")], lines
+    assert what_ran(ran) == ""
+
+
+@pytest.mark.design("adapter.agents_mcp_instance_step")
+@pytest.mark.slow
+def test_a_private_step_replaced_on_the_server_instance_can_be_mocked_as_a_tool(
+    project: Project, fake_openai: Fake
+) -> None:
+    ran = touched(project)
+    mcp_project(
+        project,
+        '[[test.mock]]\ncall = "tool:search"\nreturns = "mocked"\n',
+        "answer_instance_step",
+    )
+    fake = fake_openai([], responses=["agents_search", "agents_answer"])
+    result = project.test(fake)
+    lines = [x for x in result.records()[0] if x.get("kind") in ("tool", "mcp")]
+    assert [(x["call"], x["action"]) for x in lines] == [("tool:search", "mock")], lines
+    assert what_ran(ran) == ""
+    assert any("mocked" in text for text in told(fake)), told(fake)
+
+
 READY = re.compile(r"running on (http://127\.0\.0\.1:\d+)")
 
 

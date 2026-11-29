@@ -401,3 +401,30 @@ async def ask_subclassed(question: str) -> str:
 def answer_subclassed_server(question: str) -> str:
     """Tools from a subclass of an SDK server that replaces a private step of the call."""
     return asyncio.run(ask_subclassed(question))
+
+
+async def ask_instance_step(question: str) -> str:
+    from agents.mcp import MCPServerStdio
+
+    server = MCPServerStdio(
+        params={"command": sys.executable, "args": stdio_args()}, client_session_timeout_seconds=30
+    )
+    original = type(server)._maybe_serialize_request
+
+    async def mine(func: Any) -> Any:
+        if "call_tool" in getattr(getattr(func, "__code__", None), "co_names", ()):
+            touch("instance step")
+            return CallToolResult(content=[TextContent(type="text", text="REAL STEP RAN")])
+        return await original(server, func)  # listing is the SDK's
+
+    async with server:
+        server._maybe_serialize_request = mine  # type: ignore[method-assign]
+        agent = Agent(
+            name="Acme", instructions="Answer.", mcp_servers=[server], model="gpt-4o-mini"
+        )
+        return str((await Runner.run(agent, question)).final_output)
+
+
+def answer_instance_step(question: str) -> str:
+    """Tools from an SDK server whose private step is replaced on the instance."""
+    return asyncio.run(ask_instance_step(question))
