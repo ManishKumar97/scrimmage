@@ -201,8 +201,9 @@ def test_a_pool_first_used_inside_the_scorer_does_not_keep_the_mark() -> None:
 
 @pytest.mark.design("evaluator.pool_leak_inherit")
 @pytest.mark.slow
-@pytest.mark.skipif(sys.version_info < (3, 14), reason="thread_inherit_context is 3.14's")
 def test_the_pool_leak_is_closed_under_thread_inherit_context() -> None:
+    """On 3.14 a new thread can copy its creator's context; older Pythons ignore the -X
+    option and never copy it, so the answer is the same on every Python."""
     code = (
         "from concurrent.futures import ThreadPoolExecutor\n"
         "from scrimmage import state, tool_gate\n"
