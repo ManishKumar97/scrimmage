@@ -221,6 +221,10 @@ def mcp_server(tool: Any) -> object | None:
     """The MCP server an MCP-derived tool calls: the SDK's implementation closes over it."""
     impl = getattr(getattr(tool, "on_invoke_tool", None), "_invoke_tool_impl", None)
     raw = getattr(impl, RAW, impl)
+    # Before 0.22 the SDK built it as partial(MCPUtil.invoke_mcp_tool, server, tool, ...).
+    if isinstance(raw, functools.partial):
+        named = getattr(raw.func, "__name__", "") == "invoke_mcp_tool"
+        return raw.args[0] if named and raw.args else None
     names = getattr(getattr(raw, "__code__", None), "co_freevars", ())
     cells = getattr(raw, "__closure__", None) or ()
     for name, cell in zip(names, cells, strict=False):

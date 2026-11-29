@@ -2,6 +2,7 @@
 function tools, and a handoff is seen and recorded, never refused."""
 
 import asyncio
+import functools
 import re
 import subprocess
 import sys
@@ -960,6 +961,33 @@ def test_an_ordinary_error_still_goes_to_the_failure_function() -> None:
     tool = vars(shim)["FunctionTool"](name="t", on_invoke_tool=None)
     invoker = vars(shim)["_FailureHandlingFunctionToolInvoker"](boom, None, function_tool=tool)
     assert asyncio.run(invoker(None, "{}")) == "formatted"
+
+
+class Util:
+    """MCPUtil as 0.20 had it: the implementation is a partial of invoke_mcp_tool."""
+
+    @classmethod
+    async def invoke_mcp_tool(cls, server: object, tool: object, ctx: object, text: str) -> str:
+        return "real"
+
+
+@pytest.mark.design("adapter.agents_mcp_partial")
+def test_the_server_is_read_from_a_partial_implementation_as_older_sdks_built_it() -> None:
+    shim = tool_module()
+    run, _ = fresh_run()
+    agents_gate.patch_tools(shim, run, pytest.fail)
+    server = object()
+    impl = functools.partial(Util.invoke_mcp_tool, server, "search")
+    tool = vars(shim)["FunctionTool"](name="search", on_invoke_tool=None)
+    tool.on_invoke_tool = vars(shim)["_FailureHandlingFunctionToolInvoker"](
+        impl, None, function_tool=tool
+    )
+    assert agents_gate.mcp_server(tool) is server
+    other = functools.partial(_impl, server)
+    tool.on_invoke_tool = vars(shim)["_FailureHandlingFunctionToolInvoker"](
+        other, None, function_tool=tool
+    )
+    assert agents_gate.mcp_server(tool) is None  # any other partial is no MCP call
 
 
 def test_arguments_are_parsed_from_the_models_json_and_bad_text_matches_no_args() -> None:
