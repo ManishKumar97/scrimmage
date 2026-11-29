@@ -229,6 +229,7 @@ BEFORE: dict[str, object] = {
     "prices": (),
     "service_tier": None,
     "writes": None,
+    "reads": None,
     "evaluator": None,
     "answer": None,
     "command": (),

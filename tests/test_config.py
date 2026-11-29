@@ -1398,6 +1398,59 @@ def test_empty_writes_is_not_unset(tmp_path: Path) -> None:
     assert with_writes(tmp_path, "writes = []").agent.writes == ()
 
 
+@pytest.mark.design("config.reads_forms")
+def test_reads_takes_tool_mcp_and_web_entries(tmp_path: Path) -> None:
+    cfg = with_writes(
+        tmp_path,
+        'writes = ["tool:refund_order"]\n'
+        'reads = ["tool:check_inventory", "mcp:tickets/get_ticket", "http:api.acme.com GET"]',
+    )
+    assert cfg.agent.reads == (
+        "tool:check_inventory",
+        "mcp:tickets/get_ticket",
+        "http:api.acme.com GET",
+    )
+    assert with_writes(tmp_path, "").agent.reads is None
+
+
+@pytest.mark.design("config.reads_refused")
+@pytest.mark.parametrize(
+    ("entry", "message"),
+    [
+        ("tool:*", "tool:\\* would make every call a read, a write too"),
+        ("model", 'a model call reads nothing in your systems; remove "model"'),
+        ("check_inventory", "is not a tool, MCP or web label"),
+        ("tool:refund_order", "tool:refund_order is also in writes; a call is one or the other"),
+        ("tool:lookup", "tool:lookup names no tool in \\[agent\\] tools"),
+    ],
+)
+def test_reads_refuses_what_would_turn_the_finding_into_noise(
+    tmp_path: Path, entry: str, message: str
+) -> None:
+    with pytest.raises(ConfigError, match=message):
+        with_writes(tmp_path, f'writes = ["tool:refund_order"]\nreads = ["{entry}"]')
+
+
+@pytest.mark.design("config.reads_empty")
+def test_an_empty_reads_is_refused_not_read_as_unset(tmp_path: Path) -> None:
+    with pytest.raises(ConfigError, match="reads: an empty list would make every write a finding"):
+        with_writes(tmp_path, "reads = []")
+
+
+@pytest.mark.design("config.reads_note")
+def test_one_note_per_test_names_the_missing_list(tmp_path: Path) -> None:
+    only_writes = with_writes(tmp_path, 'writes = ["tool:refund_order"]')
+    (note,) = config.reads_unset_notes(only_writes)
+    assert "no write is checked for a read before it, as [agent] has no reads" in note
+    only_reads = with_writes(tmp_path, 'reads = ["tool:check_inventory"]')
+    (note,) = config.reads_unset_notes(only_reads)
+    assert "as [agent] has no writes" in note
+    both = with_writes(tmp_path, 'writes = ["tool:refund_order"]\nreads = ["tool:check_inventory"]')
+    assert config.reads_unset_notes(both) == []
+    assert config.reads_unset_notes(with_writes(tmp_path, "")) == []  # neither: not asked
+    assert config.reads_unset_notes(with_writes(tmp_path, "writes = []")) == []  # none to check
+
+
 FAULT_BLOCK = """
 [[test.fault]]
 call = "{call}"

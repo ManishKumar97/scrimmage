@@ -862,7 +862,7 @@ def run_check(
         "service_tier": agent.service_tier,
         "price_sources": prices.source_list(agent.prices, config.team_prices),
     }
-    setup_notes = settings.writes_unset_notes(config)
+    setup_notes = [*settings.writes_unset_notes(config), *settings.reads_unset_notes(config)]
     if found is not None:
         found.fields["summary"] = summary
         found.messages += [(NOTES, n) for n in setup_notes]
