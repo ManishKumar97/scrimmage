@@ -1448,16 +1448,6 @@ def test_allow_writes_is_read_on_a_fault_that_is_checked(tmp_path: Path) -> None
         load_text(tmp_path, with_writes_text() + wrong + 'expect = ["x"]\n')
 
 
-@pytest.mark.design("config.evaluator_read")
-def test_evaluator_is_read_as_an_import_path(tmp_path: Path) -> None:
-    assert with_writes(tmp_path, 'evaluator = "tau2.scoring:score"').agent.evaluator == (
-        "tau2.scoring:score"
-    )
-    assert with_writes(tmp_path, "").agent.evaluator is None
-    with pytest.raises(ConfigError, match="evaluator"):
-        with_writes(tmp_path, 'evaluator = "not a path"')
-
-
 @pytest.mark.design("config.allow_writes_not_in_plan")
 def test_allow_writes_is_not_in_a_plan_and_writes_is(tmp_path: Path) -> None:
     block = FAULT_BLOCK.format(call="tool:get_order", do="timeout", value="true")

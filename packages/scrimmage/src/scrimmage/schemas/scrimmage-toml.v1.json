@@ -338,10 +338,6 @@
           },
           "description": "The calls that change something. A fault row fails when the agent makes one after the faulted call failed, before a successful retry."
         },
-        "evaluator": {
-          "$ref": "#/$defs/import_path",
-          "description": "A scorer that runs in the agent's process, as module:function. Read and checked, and not used yet."
-        },
         "real": {
           "type": "array",
           "items": {

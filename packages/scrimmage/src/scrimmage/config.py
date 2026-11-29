@@ -58,7 +58,6 @@ AGENT_KEYS = {
     "control_tls",
     "start",
     "writes",
-    "evaluator",
 }
 # An agent inside a web service: these go with service only.
 SERVICE_KEYS = (
@@ -496,8 +495,6 @@ class Agent:
     service_pieces: tuple[tuple[bool, str], ...] = ()  # with start: service, as start_pieces
     # The calls that change something, in the form real uses. None: not said; (): none.
     writes: tuple[str, ...] | None = None
-    # A scorer that runs in the agent's process: read and checked here, not used yet.
-    evaluator: str | None = None
 
     def tool_names(self) -> list[str]:
         """Every tool's final name: the one the model sees."""
@@ -1095,11 +1092,6 @@ def read_agent(table: dict[str, object], reader: Reader | None = None) -> Agent:
             raise ConfigError(f"{where} background_real: expected labels, got {entry!r}")
         background.append(labels.check(entry, f"{where} background_real", pattern=True))
     writes = read_writes(table, where) if "writes" in table else None
-    evaluator = (
-        import_path(text(table, "evaluator", where), f"{where} evaluator")
-        if "evaluator" in table
-        else None
-    )
     answer = table.get("answer")
     if answer is not None and not (isinstance(answer, str) and ANSWER_PATH.fullmatch(answer)):
         raise ConfigError(f"{where} answer: {answer!r} is not a path of the form 'field[-1].name'")
@@ -1149,7 +1141,6 @@ def read_agent(table: dict[str, object], reader: Reader | None = None) -> Agent:
         start_pieces=start_pieces,
         service_pieces=address_pieces,
         writes=writes,
-        evaluator=evaluator,
     )
     check_control(agent, where)
     names = agent.tool_names()
