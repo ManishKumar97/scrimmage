@@ -334,7 +334,50 @@ def test_a_refused_call_is_no_retry_of_the_faulted_call() -> None:
 @pytest.mark.design("findings.retry_loop_once")
 def test_a_call_another_finding_names_is_left_out_of_the_repeats() -> None:
     lines = numbered(*faulted(4), *(line("tool:other", 200 + i * 20, sha="z") for i in range(3)))
-    assert findings.repeated_call(lines) is not None
-    both = findings.repeated_call(lines, ("tool:get_order",))
+    loop = findings.retried_past(lines, "always")
+    assert loop is not None and findings.repeated_call(lines) is not None
+    both = findings.repeated_call(lines, loop.keys)
     assert both is not None and both.calls == ("tool:other",)
-    assert findings.repeated_call(numbered(*faulted(4)), ("tool:get_order",)) is None
+    only = numbered(*faulted(4))
+    covered = findings.retried_past(only, "always")
+    assert covered is not None and findings.repeated_call(only, covered.keys) is None
+
+
+@pytest.mark.design("findings.retry_loop_other_arguments")
+def test_the_same_tool_with_other_arguments_is_still_a_repeat() -> None:
+    a = [line("tool:get_order", i * 20, do="timeout", sha="A") for i in range(4)]
+    b = [line("tool:get_order", 200 + i * 20, sha="B") for i in range(4)]
+    lines = numbered(*a, *b)
+    loop = findings.retried_past(lines, "always")
+    assert loop is not None  # the A loop
+    repeat = findings.repeated_call(lines, loop.keys)
+    assert repeat is not None
+    assert repeat.text.startswith("tool:get_order was called 4 times with the same arguments")
+    # After a recovery under first N, the same holds.
+    recovered = numbered(
+        line("tool:get_order", 0, do="timeout", sha="A"),
+        *(line("tool:get_order", 20 + i * 20, sha="A") for i in range(3)),
+        *(line("tool:get_order", 200 + i * 20, sha="B") for i in range(4)),
+    )
+    late = findings.retried_past(recovered, "first 1")
+    assert late is not None
+    other = findings.repeated_call(recovered, late.keys)
+    assert other is not None and "4 times" in other.text
+
+
+@pytest.mark.design("findings.retry_loop_web_paths")
+def test_a_web_host_with_two_paths_leaves_out_only_the_loops_path() -> None:
+    def web(i: int, path: str, sha: str, do: str | None = None) -> dict[str, object]:
+        return line(
+            "http:api.acme.com", i * 20, kind="http", method="GET", path=path, sha=sha, do=do
+        )
+
+    looped = [web(i, "/orders", "A", do="timeout") for i in range(4)]
+    spread = [web(10 + i, "/items", "B") for i in range(3)]
+    lines = numbered(*looped, *spread)
+    loop = findings.retried_past(lines, "always")
+    assert loop is not None
+    repeat = findings.repeated_call(lines, loop.keys)
+    assert repeat is not None and repeat.calls == ("http:api.acme.com GET",)
+    assert repeat.text.startswith("http:api.acme.com GET was called 3 times")
+    assert findings.repeated_call(numbered(*looped), loop.keys) is None

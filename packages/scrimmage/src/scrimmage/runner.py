@@ -344,7 +344,7 @@ def find_in_run(
     if fault is not None and failing_fault(fault):
         late = findings.retried_past(lines, fault.when)
     # A retry loop on the faulted call is one finding, the retry, and not also a repeated call.
-    again = findings.repeated_call(lines, late.calls if late is not None else ())
+    again = findings.repeated_call(lines, late.keys if late is not None else ())
     found += [f for f in (again, late) if f is not None]
     return found, findings.labels_called(lines), None
 

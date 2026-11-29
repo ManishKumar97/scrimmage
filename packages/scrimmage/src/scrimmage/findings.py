@@ -16,7 +16,7 @@ it cannot read; it skips it. It skips a line marked "evaluator": a scorer that r
 agent's calls is not the agent.
 """
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TypeVar, cast
 
@@ -59,6 +59,9 @@ class Finding:
     text: str
     calls: tuple[str, ...]  # the labels it names, each once
     evidence: tuple[tuple[int, object], ...]  # (seq, proc) of the lines it read
+    # The same-call groups it covers, as repeat_key gives them, so another finding can leave
+    # exactly those lines out. Not in the record.
+    keys: tuple[tuple[str | None, ...], ...] = ()
 
     @property
     def doc(self) -> dict[str, object]:
@@ -204,22 +207,32 @@ def write_without_read(
     return Finding(WRITE_WITHOUT_READ, text, calls, evidence_of([w.line for w in found]))
 
 
-def repeated_call(lines: Sequence[object], leave_out: Sequence[str] = ()) -> Finding | None:
+def repeat_key(line: Doc) -> tuple[str | None, ...] | None:
+    """What makes two lines the same call: process, label and arguments, and for a web request
+    its method and path too. None when no arguments were recorded."""
+    sha = args_hash(line)
+    if sha is None:
+        return None
+    key: tuple[str | None, ...] = (repr(line.get("proc")), str(line.get("call")), sha)
+    if line.get("kind") == "http":
+        key += (str(line.get("method")), str(line.get("path")))
+    return key
+
+
+def repeated_call(
+    lines: Sequence[object], leave_out: Collection[tuple[str | None, ...]] = ()
+) -> Finding | None:
     """The same call, with the same arguments and process, made REPEATS or more times. A model
-    request is left out: its body grows every turn. A refused call never ran. leave_out names
-    calls another finding already says, so one retry loop is not told twice."""
+    request is left out: its body grows every turn. A refused call never ran. leave_out holds
+    the same-call groups another finding already says, so one retry loop is not told twice; a
+    call to the same tool with other arguments is another group and is still read."""
     groups: dict[tuple[str | None, ...], list[Doc]] = {}
     for line in agents_lines(lines):
         if line.get("kind") == "model" or line.get("action") not in ("real", "mock", "fault"):
             continue
-        if label_of(line) in leave_out:
+        key = repeat_key(line)
+        if key is None or key in leave_out:
             continue
-        sha = args_hash(line)
-        if sha is None:
-            continue
-        key: tuple[str | None, ...] = (repr(line.get("proc")), str(line.get("call")), sha)
-        if line.get("kind") == "http":
-            key += (str(line.get("method")), str(line.get("path")))
         groups.setdefault(key, []).append(line)
     over = [g for g in groups.values() if len(g) >= REPEATS]
     if not over:
@@ -257,7 +270,9 @@ def retry_loop(lines: Sequence[Doc]) -> Finding | None:
                 f"{label} was called {len(later)} times with the same arguments after the "
                 f"fault failed it, which fires on every call; {RETRIES} or more is a retry loop"
             )
-            return Finding(RETRY_PAST_SCHEDULE, text, (label,), evidence_of([fault_line, *later]))
+            loop = [fault_line, *later]
+            keys = tuple(dict.fromkeys(k for x in loop if (k := repeat_key(x)) is not None))
+            return Finding(RETRY_PAST_SCHEDULE, text, (label,), evidence_of(loop), keys)
     return None
 
 
@@ -289,6 +304,7 @@ def retried_after_recovery(lines: Sequence[Doc]) -> Finding | None:
                 text,
                 (label,),
                 evidence_of([recovered.line, *(e.line for e in again)]),
+                tuple(dict.fromkeys(k for e in entries if (k := repeat_key(e.line)) is not None)),
             )
     return None
 
