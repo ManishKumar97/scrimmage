@@ -9,6 +9,7 @@ import dataclasses
 import subprocess
 import sys
 import threading
+import types
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
@@ -186,6 +187,34 @@ def test_the_mark_is_set_while_the_evaluator_runs_and_reset_after_it_returns_or_
         asyncio.run(tool_gate.evaluating(later_bad)())
     assert seen[-2:] == [True, True] and not states.scoring()
     assert states.EVALUATING.get() is None
+
+
+@pytest.mark.design("evaluator.mark_is_reset")
+def test_a_trio_task_the_scorer_starts_does_not_carry_the_mark(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Only asyncio and plain code are told apart. A module standing in for trio, which says it
+    runs a task, must make the scope of plain code no match, as a real trio task would."""
+    inside_trio = [False]
+
+    def current_task() -> object:
+        if not inside_trio[0]:
+            raise RuntimeError("must be called from async context")
+        return object()
+
+    stub = types.ModuleType("trio")
+    stub.lowlevel = types.SimpleNamespace(current_task=current_task)  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "trio", stub)
+    seen: list[bool] = []
+
+    def scorer() -> None:
+        seen.append(states.scoring())  # plain code, trio imported: still the scorer's own
+        inside_trio[0] = True
+        seen.append(states.scoring())  # a task trio runs: not told from the agent's
+        inside_trio[0] = False
+
+    tool_gate.evaluating(scorer)()
+    assert seen == [True, False]
 
 
 @pytest.mark.design("evaluator.pool_leak")

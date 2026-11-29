@@ -85,5 +85,6 @@ Limits of judging an answer, and of what a record keeps and removes.
   Every call made inside the named function is read as the scorer's, so name only a function that runs after the agent is done.
   Only calls on the thread the scorer runs on are marked: a call it makes on a thread it starts, or in a pool, is read as the agent's, and so is a call in a task it creates, so a threaded scorer may be flagged.
   That is chosen over the other mistake: a write the agent makes on a thread or pool the scorer also used is never hidden.
+  Only asyncio and plain code are told apart: a call in a trio task is read as the agent's, even in the scorer's own task.
   It does not stop faults and mocks inside the scorer: a fault on a write would reach the scorer's replay and change its score.
   See [A scorer in the agent's process](../judging.md#a-scorer-in-the-agents-process).

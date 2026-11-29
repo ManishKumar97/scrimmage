@@ -113,16 +113,25 @@ IN_PROCESS_CALL: ContextVar[bool] = carried(ContextVar("scrimmage_in_process", d
 
 
 def running_task() -> object | None:
-    """The asyncio task this code runs in, or None when no loop runs on this thread. asyncio is
-    read from sys.modules, never imported: the SDK loads no heavy library at start, and code
-    that never imported asyncio has no task."""
+    """The asyncio task this code runs in, or None in plain code with no loop. asyncio and trio
+    are read from sys.modules, never imported: the SDK loads no heavy library at start, and
+    code that never imported one has no task of it. Inside a trio task the answer is a new
+    object each time, which is no task scoring() has seen, so no trio task is told from the
+    scorer's own: only asyncio and plain code are."""
     module = sys.modules.get("asyncio")
-    if module is None:
-        return None
-    try:
-        return module.current_task()  # type: ignore[no-any-return]
-    except RuntimeError:
-        return None
+    if module is not None:
+        try:
+            return module.current_task()  # type: ignore[no-any-return]
+        except RuntimeError:
+            pass
+    trio = sys.modules.get("trio")
+    if trio is not None:
+        try:
+            trio.lowlevel.current_task()
+        except Exception:  # RuntimeError outside trio; a module that is not trio is no trio task
+            return None
+        return object()
+    return None
 
 
 class Scope:
