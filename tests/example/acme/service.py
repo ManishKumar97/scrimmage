@@ -151,6 +151,24 @@ async def background(ask: Ask, tasks: BackgroundTasks) -> dict[str, str]:
     return {"reply": reply}
 
 
+@app.post("/late-request")
+async def late_request(ask: Ask, tasks: BackgroundTasks) -> dict[str, str]:
+    """Answers at once; a second after the reply, long past the run's record, a thread that
+    still holds the run sends a web request around the gate, then says it has done so."""
+    import sys
+    import urllib.request
+
+    def later() -> None:
+        time.sleep(1.0)
+        with contextlib.suppress(Exception):  # nothing listens there: the notice is the point
+            urllib.request.urlopen("http://127.0.0.1:9/late", timeout=2)
+        print("late-request-sent", file=sys.stderr, flush=True)
+
+    tasks.add_task(later)
+    reply = await asyncio.get_running_loop().run_in_executor(None, answer, ask.message)
+    return {"reply": reply}
+
+
 @app.post("/dies")
 async def dies(ask: Ask, tasks: BackgroundTasks) -> dict[str, str]:
     """Answers; for a question that asks it to, the worker then ends before the run's record
