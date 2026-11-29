@@ -581,8 +581,7 @@ def test_a_file_of_the_same_name_outside_the_stdlib_gets_no_pass(name: str, tmp_
 def test_the_programs_a_library_queries_with_are_refused_when_the_agent_starts_them(
     project: Project, name: str, program: str
 ) -> None:
-    if shutil.which(program) is None:
-        pytest.skip(f"{program} is not on this machine")
+    # Decided by its name, so a program this machine lacks is refused all the same.
     result = shell_run(project, f"subprocess.run([{program!r}, '--version'])")
     assert summary_of(result)["outcome"] == "refused call", result.out
     refusal_line(result, program)
