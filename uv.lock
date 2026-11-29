@@ -1729,6 +1729,20 @@ wheels = [
 ]
 
 [[package]]
+name = "langchain"
+version = "1.5.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "langchain-core" },
+    { name = "langgraph" },
+    { name = "pydantic" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/c7/bb/91eb9b4e4de6a1dd013148d31b2b0ce67bd8e32783ff639216263088cdd0/langchain-1.5.2.tar.gz", hash = "sha256:63816aee7f55503db5c4f266a0874047d417957ae70cbf27397325c584982c52", size = 723460, upload-time = "2026-11-18T22:30:30.058Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/57/41/dd5a3e54341c15671ab220c3f1706bd3b73c68e34bc7856782df81b873bc/langchain-1.5.2-py3-none-any.whl", hash = "sha256:e6c2df67337cae4f13b93460e586084ad8c7c7cfd540d27e2572a96308747a7c", size = 176594, upload-time = "2026-11-18T22:30:28.626Z" },
+]
+
+[[package]]
 name = "langchain-core"
 version = "1.8.4"
 source = { registry = "https://pypi.org/simple" }
@@ -2746,6 +2760,30 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/34/b6/23cddcb571d6eafe7b4bb58c7e0a068076121b7b001b776179994cca6a03/openai-3.46.0.tar.gz", hash = "sha256:fb34cd8cab6809ad0aa8dc42493fa622aaa87c814fd8e67a6fb3fa1f1e5d952d", size = 2408622, upload-time = "2026-11-05T00:55:55.463Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/f4/63/454e6faad68ac903e7669932db8d0a91c95dfca829ec9476e52045b17684/openai-3.46.0-py3-none-any.whl", hash = "sha256:7b650117e9bf539029bf880c2eff94a26f281394f6572284efa5d068d4b1c98e", size = 2438918, upload-time = "2026-11-05T00:55:53.301Z" },
+]
+
+[[package]]
+name = "openai-agents"
+version = "0.26.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "certifi" },
+    { name = "griffelib" },
+    { name = "httpx2" },
+    { name = "mcp" },
+    { name = "openai" },
+    { name = "pydantic" },
+    { name = "pyjwt" },
+    { name = "python-multipart" },
+    { name = "requests" },
+    { name = "starlette" },
+    { name = "typing-extensions" },
+    { name = "urllib3" },
+    { name = "websockets" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/66/93/41d8ece20097ab178602d2e6339c29332a86e614df66878c6e6a5a7c42d0/openai_agents-0.26.0.tar.gz", hash = "sha256:7f2337683002266002a487dcd9098120672a471c9c9d2d2184216b0ca89070ae", size = 7105795, upload-time = "2026-11-24T03:24:13.262Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/d6/4a/22b7cd22aff1046dd067db549f44db1f4e78ed9b6d6b7b352cede39b11bc/openai_agents-0.26.0-py3-none-any.whl", hash = "sha256:c3f9545035e46a5a17c88eec789e2301efe26eca230fccab0fc4a6961c0f02e1", size = 1237597, upload-time = "2026-11-24T03:24:11.153Z" },
 ]
 
 [[package]]
@@ -4075,6 +4113,7 @@ dev = [
     { name = "import-linter" },
     { name = "joblib" },
     { name = "jsonschema" },
+    { name = "langchain" },
     { name = "langchain-core" },
     { name = "langchain-openai" },
     { name = "langgraph" },
@@ -4082,6 +4121,7 @@ dev = [
     { name = "mkdocs" },
     { name = "mkdocs-material" },
     { name = "openai" },
+    { name = "openai-agents" },
     { name = "opentelemetry-sdk" },
     { name = "pyright" },
     { name = "pytest" },
@@ -4118,6 +4158,7 @@ dev = [
     { name = "import-linter", specifier = ">=2.15" },
     { name = "joblib", specifier = "==1.6.0" },
     { name = "jsonschema", specifier = ">=4.26" },
+    { name = "langchain", specifier = ">=1.5" },
     { name = "langchain-core", specifier = ">=1.7" },
     { name = "langchain-openai", specifier = ">=1.7" },
     { name = "langgraph", specifier = ">=1.2" },
@@ -4125,6 +4166,7 @@ dev = [
     { name = "mkdocs", specifier = ">=1.6.1,<2" },
     { name = "mkdocs-material", specifier = ">=9.8.1,<10" },
     { name = "openai", specifier = ">=3.46" },
+    { name = "openai-agents", specifier = ">=0.26" },
     { name = "opentelemetry-sdk", specifier = ">=1.45" },
     { name = "pyright", specifier = ">=1.1.414" },
     { name = "pytest", specifier = ">=9.2" },

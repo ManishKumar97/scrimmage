@@ -7,11 +7,12 @@ the same bot with a tool set up differently for one test each.
 import asyncio
 import subprocess
 import sys
-from typing import Annotated, Any, NotRequired, TypedDict
+from typing import Annotated, Any, NotRequired, TypedDict, cast
 
+from langchain.agents import create_agent
 from langchain_core.messages import AnyMessage
 from langchain_core.runnables import RunnableConfig
-from langchain_core.tools import BaseTool, Tool, ToolException, tool
+from langchain_core.tools import BaseTool, StructuredTool, Tool, ToolException, tool
 from langchain_openai import ChatOpenAI
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
@@ -87,6 +88,43 @@ def answer_after_a_child(question: str) -> dict[str, Any]:
     """A Python child ends first and has none of the agent's tools."""
     subprocess.run([sys.executable, "-c", "pass"], check=True)
     return answer(question)
+
+
+def where_it_ran(sku: str) -> str:
+    """Report whether LangGraph's ToolNode is on the stack that called this function."""
+    frame = sys._getframe()
+    while frame is not None:
+        if frame.f_globals.get("__name__") == "langgraph.prebuilt.tool_node":
+            return f"{sku}: through ToolNode"
+        frame = frame.f_back  # type: ignore[assignment]
+    return f"{sku}: not through ToolNode"
+
+
+def answer_deepagents_shaped(question: str) -> dict[str, Any]:
+    """The shape deepagents builds: StructuredTool.from_function tools in a create_agent graph,
+    whose ToolNode runs them, with no @tool and no tools list."""
+    tools: list[BaseTool] = [
+        StructuredTool.from_function(
+            cast(StructuredTool, get_order).func,
+            name="get_order",
+            description="Look up an order's status.",
+        ),
+        StructuredTool.from_function(
+            cast(StructuredTool, get_stock).func,
+            name="get_stock",
+            description="Get the stock record for a product.",
+        ),
+        StructuredTool.from_function(
+            cast(StructuredTool, refund_order).func,
+            name="refund_order",
+            description="Refund an order.",
+        ),
+        StructuredTool.from_function(
+            where_it_ran, name="check_inventory", description="Check a product's stock."
+        ),
+    ]
+    model = ChatOpenAI(model="gpt-4o-mini", max_retries=0)
+    return create_agent(model, tools).invoke({"messages": [("user", question)]})  # type: ignore[no-any-return]
 
 
 def answer_with_runtime(question: str) -> dict[str, Any]:
