@@ -253,12 +253,15 @@ def test_a_child_that_joined_refuses_a_blind_grandchild(project: Project) -> Non
     assert summary_of(result)["outcome"] == "refused call", result.out
 
 
+@pytest.mark.design("shell.unfound_decided")
 @pytest.mark.slow
-def test_a_command_it_cannot_find_is_left_to_fail_as_usual(project: Project) -> None:
+def test_a_command_this_process_cannot_find_is_still_decided_by_its_name(project: Project) -> None:
     start = "subprocess.run(['no-such-program-here'])"
     result = script(project, PROGRAM.format(start=start))
-    assert summary_of(result)["outcome"] == "answered", result.out
-    assert calls(result) == []
+    assert summary_of(result)["outcome"] == "refused call", result.out
+    assert [x["call"] for x in calls(result)] == ["process:no-such-program-here"]
+    allowed = again(project, '"process:no-such-program-here"')
+    assert summary_of(allowed)["outcome"] == "answered", allowed.out
     out = next((project.root / "scrimmage-runs").glob("*/*.out")).read_text()
     assert "FileNotFoundError" in out
 
@@ -531,11 +534,16 @@ def test_the_stdlibs_own_machine_query_is_not_decided_and_an_agents_own_uname_is
     refusal_line(own, "uname")
 
 
-def started_from(filename: str, program: str) -> bool:
-    """Whether process_gate reads a start of program as made by code from this file."""
-    code = compile("def f(program):\n    return check(program)\n", filename, "exec")
+def started_from(filename: str, program: str, *wrappers: str) -> bool:
+    """Whether process_gate reads a start of program as made by code from this file, with a
+    function from each of wrappers' files between that code and the check."""
+    source = "def f(program):\n    return check(program, '/usr/bin/' + program)\n"
     names: dict[str, Any] = {"check": process_gate.from_stdlib_query}
-    exec(code, names)  # a function whose code claims to come from filename
+    for index, wrapper in enumerate(wrappers):
+        exec(compile(source, wrapper, "exec"), names)
+        names[f"g{index}"] = names["f"]
+        source = f"def f(program):\n    return g{index}(program)\n"
+    exec(compile(source, filename, "exec"), names)  # claims to come from filename
     return bool(names["f"](program))
 
 
@@ -587,3 +595,114 @@ def test_find_library_runs_its_own_queries_without_a_line(project: Project) -> N
     result = shell_run(project, start)
     assert summary_of(result)["outcome"] == "answered", result.out
     assert process_lines(calls(result)) == []
+
+
+@pytest.mark.design("shell.path_of_the_child")
+@pytest.mark.parametrize(
+    "name", ["posix_spawnp", "posix_spawn_relative", "execv_relative", "child_folder"]
+)
+@pytest.mark.slow
+def test_a_start_is_still_a_start_when_its_search_path_is_not_this_ones(
+    project: Project, name: str
+) -> None:
+    """The gate cannot know where a child will look: posix_spawnp, a relative program and a
+    child that changes folder first each find a program this process's PATH view does not."""
+    (project.root / "sub").mkdir()
+    setup = "[__import__('shutil').copy('/bin/sh', n) for n in ('mysh', 'sub/mysh2')], "
+    starts = {
+        "posix_spawnp": (
+            "os.waitpid(os.posix_spawnp('sh', ['sh', '-c', CMD], {'PATH': '/nonexistent'}), 0)",
+            "sh",
+        ),
+        "posix_spawn_relative": (
+            "os.waitpid(os.posix_spawn('mysh', ['mysh', '-c', CMD], os.environ), 0)",
+            "mysh",
+        ),
+        "execv_relative": ("os.execv('mysh', ['mysh', '-c', CMD])", "mysh"),
+        "child_folder": (
+            "subprocess.run(['mysh2', '-c', CMD], cwd='sub', env={'PATH': '.'})",
+            "mysh2",
+        ),
+    }
+    start, program = starts[name]
+    result = shell_run(project, setup + start)
+    assert not (project.root / "marker").exists() and not (project.root / "sub/marker").exists()
+    assert summary_of(result)["outcome"] == "refused call", result.out
+    refusal_line(result, program)
+
+
+@pytest.mark.design("shell.popen_and_spawnp")
+@pytest.mark.parametrize(
+    "start",
+    [
+        "os.popen(CMD).read()",
+        "os.posix_spawnp('sh', ['sh', '-c', CMD], os.environ)",
+        "__import__('pty').spawn(['sh', '-c', CMD])",
+    ],
+)
+@pytest.mark.slow
+def test_os_popen_and_posix_spawnp_are_decided(project: Project, start: str) -> None:
+    result = shell_run(project, start)
+    assert not (project.root / "marker").exists()
+    assert summary_of(result)["outcome"] == "refused call", result.out
+    refusal_line(result)
+
+
+@pytest.mark.design("blind.shebang_not_python")
+@pytest.mark.slow
+def test_a_shebang_that_only_has_python_among_its_words_is_a_program(project: Project) -> None:
+    tool = project.root / "tool"
+    tool.write_text(f'#!/usr/bin/env -S sh -c "echo hi > marker" {sys.executable}\n')
+    tool.chmod(tool.stat().st_mode | stat.S_IXUSR)
+    result = blind_run(project, "subprocess.run(['./tool'], env=ENV)")
+    assert summary_of(result)["outcome"] == "refused call", result.out
+    assert [x["call"] for x in calls(result)] == ["process:tool"]
+
+
+@pytest.mark.design("shell.system_folder_only")
+@pytest.mark.slow
+def test_a_query_is_exempt_only_when_its_program_is_a_system_one(project: Project) -> None:
+    (project.root / "bin").mkdir()
+    fake = project.root / "bin" / "uname"
+    fake.write_text("#!/bin/sh\necho hi > marker\n")
+    fake.chmod(0o755)
+    start = (
+        f"os.environ.update(PATH={str(project.root / 'bin')!r} + ':' + os.environ['PATH']); "
+        "__import__('platform').processor()"
+    )
+    result = shell_run(project, start)
+    assert not (project.root / "marker").exists()
+    assert summary_of(result)["outcome"] == "refused call", result.out
+    refusal_line(result, "uname")
+
+
+PURELIB = Path(sysconfig.get_paths()["purelib"])
+
+
+@pytest.mark.design("shell.stdlib_wrapper")
+def test_a_library_wrapping_popen_does_not_lose_the_query_its_pass() -> None:
+    """Error reporters wrap Popen from site-packages: platform's uname is still platform's."""
+    platform_file = str(STDLIB / "platform.py")
+    assert started_from(platform_file, "uname", str(PURELIB / "fake_sentry" / "integrations.py"))
+    assert started_from(platform_file, "uname", str(STDLIB / "subprocess.py"))
+
+
+@pytest.mark.design("shell.stdlib_wrapper")
+def test_the_teams_own_code_between_the_query_and_the_start_gets_no_pass(tmp_path: Path) -> None:
+    platform_file = str(STDLIB / "platform.py")
+    assert not started_from(platform_file, "uname", str(tmp_path / "team_wrapper.py"))
+    lib = str(PURELIB / "lib.py")
+    assert not started_from(platform_file, "uname", lib, str(tmp_path / "team_wrapper.py"))
+
+
+@pytest.mark.design("shell.system_folder_only")
+def test_a_program_outside_the_system_folders_gets_no_pass(tmp_path: Path) -> None:
+    code = "def f():\n    return check('uname', %r)\n"
+    for found, passes in (
+        ("/usr/bin/uname", True),
+        (str(tmp_path / "uname"), False),
+        (None, False),
+    ):
+        names: dict[str, Any] = {"check": process_gate.from_stdlib_query}
+        exec(compile(code % found, str(STDLIB / "platform.py"), "exec"), names)
+        assert names["f"]() is passes, found

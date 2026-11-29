@@ -92,8 +92,9 @@ A child that cannot get its plan refuses each call, and the run is an infrastruc
 
 A Python child that would not join, because it has its own environment or a flag such as `-I`, is a gated start and is refused where it starts, unless `real` lists `process:python`.
 Every other program start in a run is a gated start too, as it is in a service: it is refused unless `real` lists `process:<program>`, such as `process:sh` or `process:rg`.
-That covers `subprocess`, `os.system`, `os.exec*`, `os.spawn*`, `os.posix_spawn` and `asyncio`'s `create_subprocess_exec` and `create_subprocess_shell`, with `shell=True` or not.
+That covers `subprocess`, `os.system`, `os.popen`, `os.exec*`, `os.spawn*`, `os.posix_spawn`, `os.posix_spawnp`, `pty.spawn` and `asyncio`'s `create_subprocess_exec` and `create_subprocess_shell`, with `shell=True` or not.
 Only the start itself is decided: `process:sh` lets every shell command through, whatever the command, so list it only if every command the agent can run is safe.
+A start is decided by the program's name, whether or not Scrimmage can find the file, since the child may search another `PATH`.
 A program the run's own Python starts and that joins the run is not decided, since its own calls are.
 A start made from outside Python, such as `env -i python x` run by a shell script, is not seen. See [Limits](limits/agents.md#a-function-or-a-script-agent).
 A tool listed under `real` that starts a program, such as an agent's shell tool, needs the program listed too.

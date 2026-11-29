@@ -111,7 +111,10 @@ def install(before_exec: Callable[[], None]) -> None:
 
 
 def located(program: str, folder: str, env: dict[str, str]) -> str | None:
-    """The file a start would run, found as the start finds it, or None when none exists."""
+    """The file a start would run as this process can tell, or None. It is a hint only: the
+    start may find another file, since a child searches its own PATH after it changes folder,
+    and posix_spawnp and the exec calls search this process's. Every start is decided by its
+    name whether or not a file is found here."""
     if "/" in program:
         return program if os.path.exists(os.path.join(folder, program)) else None
     return shutil.which(program, path=os.pathsep.join(os.get_exec_path(cast(Any, env))))
@@ -125,47 +128,70 @@ STDLIB_QUERIES: dict[str, tuple[str, ...]] = {
     "ctypes/util.py": ("ldconfig", "gcc", "cc", "ld", "objdump"),  # find_library on Linux
     "uuid.py": ("ifconfig", "ip", "arp", "netstat", "lanscan"),  # uuid1 and getnode
 }
-_stdlib: dict[str, tuple[str, ...]] = {}
-_passing: set[str] = set()  # files a start passes through on its way from the code that made it
+SYSTEM_FOLDERS = ("/bin", "/usr/bin", "/sbin", "/usr/sbin")  # where a query's program must be
 
 
-def stdlib_files() -> dict[str, tuple[str, ...]]:
-    """STDLIB_QUERIES by the real path of each file in this Python's own stdlib folder, read
-    once. A file of the same name in a project or in site-packages is another path."""
-    if not _stdlib:
+class Tables:
+    """What from_stdlib_query reads, built whole before it is used."""
+
+    def __init__(self) -> None:
         import sysconfig
 
-        folder = os.path.realpath(sysconfig.get_paths()["stdlib"])
-        for name, programs in STDLIB_QUERIES.items():
-            _stdlib[os.path.realpath(os.path.join(folder, *name.split("/")))] = programs
-        _passing.add(os.path.realpath(os.path.join(folder, "subprocess.py")))
-        _passing.add(os.path.realpath(__file__))
-    return _stdlib
+        paths = sysconfig.get_paths()
+        folder = os.path.realpath(paths["stdlib"])
+        self.files = {
+            os.path.realpath(os.path.join(folder, *name.split("/"))): programs
+            for name, programs in STDLIB_QUERIES.items()
+        }
+        # Files a start passes on its way up from Popen: the stdlib's subprocess and this one.
+        self.passing = {os.path.realpath(os.path.join(folder, "subprocess.py"))}
+        self.passing.add(os.path.realpath(__file__))
+        # Wrappers a library puts round Popen, such as an error reporter's, live here.
+        self.packages = tuple(
+            os.path.realpath(paths[key]) + os.sep for key in ("purelib", "platlib")
+        )
+        self.system = tuple(os.path.realpath(d) for d in SYSTEM_FOLDERS)
 
 
-def from_stdlib_query(program: str | None) -> bool:
+_tables: Tables | None = None
+
+
+def tables() -> Tables:
+    global _tables
+    if _tables is None:
+        _tables = Tables()  # assigned once it is whole
+    return _tables
+
+
+def from_stdlib_query(program: str | None, found: str | None) -> bool:
     """Whether the code that made this start is a stdlib file, found by its path and never by
-    a module name, that may start this program. The start is then a read-only query of the
-    machine made by the stdlib itself, on no command of the agent's. The same program started
-    from the agent's code is decided like any start."""
-    if program is None:
+    a module name, that may start this program, and the program is a system one. The start is
+    then a read-only query of the machine made by the stdlib itself, on no command of the
+    agent's. Frames between the file and subprocess may only be a library's wrappers round
+    Popen, from site-packages: the team's own code in between, or the same program started
+    from the agent's code, is decided like any start."""
+    if program is None or found is None:
         return False
-    files = stdlib_files()
+    table = tables()
+    if os.path.dirname(os.path.realpath(found)) not in table.system:
+        return False
     frame: Any = getattr(sys, "_getframe")()  # noqa: B009  # inspect would cost an import
     while frame is not None:
         path = os.path.realpath(frame.f_code.co_filename)
-        if path in files:
-            return program in files[path]
-        if path not in _passing:
+        if path in table.files:
+            return program in table.files[path]
+        if path not in table.passing and not path.startswith(table.packages):
             return False
         frame = frame.f_back
     return False
 
 
-def function_start(run: RunState, event: str, args: tuple[Any, ...]) -> None:
+def function_start(
+    run: RunState, event: str, args: tuple[Any, ...], found: str | None = None
+) -> None:
     """A start in a function or a script that is not this run's Python: decided as in a
     service. A probe has no real to list, so it decides none."""
-    if run.plan.probe or from_stdlib_query(program_of(event, args)[0]):
+    if run.plan.probe or from_stdlib_query(program_of(event, args)[0], found):
         return
     if event == "os.posix_spawn" and popen_started(event, args):
         return  # the start its Popen event decided already
@@ -191,14 +217,18 @@ def hook_for(before_exec: Callable[[], None]) -> Callable[[str, tuple[Any, ...]]
             function_start(run, event, args)
             return
         program, argv, folder, env = command(event, args)
+        if "/" in program and not os.path.exists(os.path.join(folder, program)):
+            if event == "os.exec":  # execvp tries each PATH folder: nothing starts from a miss
+                before_exec()
+            return
         found = located(program, folder, env)
         target = python_args.interpreter(os.path.join(folder, found), env) if found else None
         if target is not None and is_this_python(target[0]):
             why = None if EXEMPT.get() else why_blind(env, target[1] + argv[1:])
             if why is not None:
                 refuse(run, target[0], argv, why)
-        elif found is not None:  # nothing starts from a file that is not there
-            function_start(run, event, args)
+        else:  # a name this process cannot find may still start, so it is decided by its name
+            function_start(run, event, args, found)
         if event == "os.exec":
             before_exec()
 
