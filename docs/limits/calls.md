@@ -13,7 +13,7 @@ Limits of the tools Scrimmage gates, of MCP tools, and of web requests and recor
 - **Two frameworks.** LangChain tools, which LangGraph runs, and the OpenAI Agents SDK's function tools have an adapter.
   A tool on another framework is not gated, so offering it to the model stops the test.
 
-- **Agents SDK handoffs take no fault.** A handoff is recorded as `handoff:<name>` and never refused, and a mock or a fault that names one is a mistake.
+- **Agents SDK handoffs take no fault.** A handoff with no `on_handoff` callback runs no code of yours, so it is recorded as `handoff:<name>` and never refused, and a mock or a fault that names one is a mistake.
   One with an `on_handoff` callback runs your code, so it is refused unless `[agent] real` lists it.
   A fault on an agent switch has no documented origin yet.
 
@@ -26,6 +26,9 @@ Limits of the tools Scrimmage gates, of MCP tools, and of web requests and recor
 
 - **On Anthropic, a handoff name vouches by name alone.** The check that a request's tool is the handoff compares the tool's description and schema, and an Anthropic request does not carry them in a form Scrimmage compares.
   So on an Anthropic model a tool of the same name as a handoff, which no gate sees, is not caught by the model gate.
+
+- **A tool made to look like a handoff.** A `FunctionTool` built with `object.__new__` that copies a handoff's name, description and schema is vouched for by that handoff.
+  That takes code written to get around the gate; see [Safety](../safety.md#what-the-gates-assume).
 
 - **An MCP session swapped after the call is decided.** The Agents SDK adapter reads an MCP server's session when it decides the call, and the SDK reads it again later, so a session your own code swaps between the two is not seen.
 

@@ -129,7 +129,7 @@ A `slow` fault longer than the tool's `timeout_seconds` takes the SDK's own time
 
 ## Handoffs and MCP tools under the Agents SDK
 
-A handoff to another agent runs no I/O of its own, so it is recorded as `handoff:<name>`, such as `handoff:transfer_to_billing_agent`, and never refused.
+A handoff with no `on_handoff` callback runs no code of yours, so it is recorded as `handoff:<name>`, such as `handoff:transfer_to_billing_agent`, and never refused.
 It takes no mock or fault: a test that names one is a mistake.
 A handoff with an `on_handoff` callback runs your code, so it is decided like a tool call and runs only when `[agent] real` lists `"handoff:<name>"`.
 A handoff's name does not make a tool of that name seen: the model gate compares the request's tool with the handoff's own description and schema.

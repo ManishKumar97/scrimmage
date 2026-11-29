@@ -96,6 +96,7 @@ ALL_TITLES = [
     "A tool changed after the last check.",
     "A tool in a file another program runs.",
     "A tool its server answers but does not list.",
+    "A tool made to look like a handoff.",
     "A tool made with `model_construct`.",
     "A tool with no readable source on Python 3.14.",
     "A tool's function called directly.",
