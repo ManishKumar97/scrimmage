@@ -83,7 +83,7 @@ real     = ["tool:ls", "tool:read_file", "tool:glob", "tool:grep", "tool:task"]
 Scrimmage refuses each one the agent calls unless a mock names it or `real` lists it, so a test with no `real` line stops at the agent's first `ls` as a test mistake.
 List `task` for a sub-agent to run at all.
 On the default backend the files are held in the graph's state, in memory, so all eight work on nothing outside the run, and listing them is safe.
-A backend that reaches your disk or a shell is not: `write_file`, `edit_file` and `delete` then change real files, and a shell backend adds an `execute` tool that runs commands.
+A backend that reaches anything outside the run, such as your disk, a store, a remote service or a shell, is not: `write_file`, `edit_file` and `delete` then make lasting changes, and a shell backend adds an `execute` tool that runs commands.
 Mock those, or leave them out of `real`.
 
 Its `task` tool runs a sub-agent in the same process.

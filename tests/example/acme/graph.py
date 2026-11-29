@@ -102,7 +102,7 @@ def where_it_ran(sku: str) -> str:
 
 def answer_deepagents_shaped(question: str) -> dict[str, Any]:
     """The shape deepagents builds: StructuredTool.from_function tools in a create_agent graph,
-    whose ToolNode runs them inside the agent middleware, with no @tool and no tools list."""
+    whose ToolNode runs them, with no @tool and no tools list."""
     tools: list[BaseTool] = [
         StructuredTool.from_function(
             cast(StructuredTool, get_order).func,
