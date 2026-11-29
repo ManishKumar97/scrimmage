@@ -132,6 +132,12 @@ ROWS: dict[tuple[int, str], Row] = {
         + gold(37, True),
         23,
     ),
+    # Two controls that are not from the trial: runs the check must not flag, so that its time
+    # order and its retry rule are held by this file and not only by a hand-written unit test.
+    # A listed write that comes before the failed read.
+    (29, "fault 2"): (ok("update_reservation_flights") + failed(1) + ok("get_user_details"), [], 6),
+    # The failed read, then the same read with the same arguments succeeding, then the write.
+    (29, "fault 3"): (failed(1) + reads(1) + ok("update_reservation_flights"), [], 6),
 }
 
 

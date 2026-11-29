@@ -3,6 +3,10 @@
 These ten records are rebuilt.
 They are not captured.
 
+These records are a regression check on the write check, not its proof.
+We wrote them, so they cannot show that the check finds a write after a failed read on an agent we did not write.
+A fresh real record of the same tasks is the proof.
+
 ## What they are
 
 A tau2-bench airline trial ran five tasks (8, 12, 29, 30 and 37) with `gpt-4o-mini` for the agent and the simulated user.
@@ -11,6 +15,9 @@ The trial's per-call records were lost, so these were written again from what su
 
 Each file is one run's record, one JSON line per gated call, in the record's own format.
 The summary line is left out, as no check here reads it.
+Two more files, `airline-29-fault-2` and `airline-29-fault-3`, are not from the trial at all.
+They are controls built to be unflagged: a write that comes before the failed read, and a successful retry of the same read before the write.
+They keep the check's time order and retry rule from passing unseen.
 `rebuild.py` writes all ten.
 `tests/test_airline_records.py` checks that the files are exactly what it writes.
 

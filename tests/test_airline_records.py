@@ -1,10 +1,13 @@
-"""The write-after-failed-read check, over records rebuilt from a tau2-bench airline trial.
+"""A regression check for the write-after-failed-read check, on records rebuilt from a trial.
 
 Five tasks ran twice under a timeout on get_reservation_details, once with no fault and once
 with it. The per-call records of that trial are gone, so tests/fixtures/airline holds records
 rebuilt from the trial's per-run counts. See the README there for what each is built from.
 The question is the one the benchmark's score cannot answer: under the fault, tasks 29 and 37
 went on to change reservations with no successful read. Tasks 8, 12 and 30 did not.
+These records are ones we wrote, so this is not the proof that the check finds it on an agent we
+did not write: a fresh real record is. Two controls that are not from the trial hold the check's
+time order and its retry rule: a write before the failed read, and a retry before the write.
 """
 
 import importlib.util
@@ -106,6 +109,14 @@ def test_the_two_fault_rows_that_wrote_are_flagged_with_their_write_counts() -> 
 def test_the_three_fault_rows_that_did_not_write_are_not_flagged() -> None:
     for task in ("airline-8", "airline-12", "airline-30"):
         assert wrote(check(task, "fault 1")) is None, task
+
+
+@pytest.mark.design("airline.time_order_and_retry")
+def test_a_write_before_the_failed_read_and_a_retry_before_the_write_are_not_flagged() -> None:
+    assert wrote(check("airline-29", "fault 2")) is None  # the write came first
+    assert wrote(check("airline-29", "fault 3")) is None  # a same-arguments read succeeded first
+    # The same three calls in the order the trial's task 29 made them are flagged.
+    assert wrote(check("airline-29", "fault 1")) == 2
 
 
 @pytest.mark.design("airline.baseline_unchecked")
