@@ -113,22 +113,25 @@ IN_PROCESS_CALL: ContextVar[bool] = carried(ContextVar("scrimmage_in_process", d
 
 
 class Scope:
-    """One run of the function under [agent] evaluator. It is active while the function runs
-    and inactive after, so a context that outlives it, such as a pool worker's, reads as the
-    agent's: a leak can only show a scorer's call as the agent's, never hide the agent's."""
+    """One run of the function under [agent] evaluator. It is active while the function runs,
+    and it names the thread it ran on. A line is marked only for a call made on that thread
+    while the scope is active, so a context copied into another thread, a pool worker or a
+    task on the agent's own executor, reads as the agent's. That can only show a scorer's call
+    as the agent's, never hide the agent's."""
 
     def __init__(self) -> None:
         self.active = True
+        self.thread = threading.get_ident()
 
 
-# The scope the code running here belongs to. A line is marked only while that scope is active.
+# The scope the code running here may belong to. It is a hint, not a fact: scoring() checks it.
 EVALUATING: ContextVar[Scope | None] = ContextVar("scrimmage_evaluating", default=None)
 
 
 def scoring() -> bool:
-    """Whether this code is running inside the evaluator, now."""
+    """Whether this code is running inside the evaluator, now, on the thread it began on."""
     scope = EVALUATING.get()
-    return scope is not None and scope.active
+    return scope is not None and scope.active and scope.thread == threading.get_ident()
 
 
 class LineSink(Protocol):

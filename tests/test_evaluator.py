@@ -25,7 +25,6 @@ from scrimmage.errors import ConfigError
 from scrimmage.outcomes import ROW_FAILED
 
 Fake = Callable[..., FakeOpenAI]
-ORIGINAL = (threading.Thread.start, ThreadPoolExecutor.submit)
 TOOLS = (
     '["acme.tools:get_order", "acme.tools:check_inventory", '
     '"acme.tools:refund_order", "acme.tools:get_stock"]'
@@ -194,7 +193,7 @@ def test_a_pool_first_used_inside_the_scorer_does_not_keep_the_mark() -> None:
     pool = ThreadPoolExecutor(1)
     try:
         inside = tool_gate.evaluating(lambda: pool.submit(states.scoring).result())()
-        assert inside is True
+        assert inside is False  # another thread: read as the agent's
         assert pool.submit(states.scoring).result() is False
     finally:
         pool.shutdown()
@@ -221,33 +220,72 @@ def test_the_pool_leak_is_closed_under_thread_inherit_context() -> None:
     assert done.stdout.strip() == "False"
 
 
-@pytest.mark.design("evaluator.threads_carry")
-def test_a_thread_and_a_pool_task_the_scorer_starts_are_marked_and_others_are_not() -> None:
+@pytest.mark.design("evaluator.own_thread_only")
+def test_only_the_scorers_own_thread_is_marked_and_the_agents_threads_never_are() -> None:
+    """The scorer's own calls are marked. A thread it starts is not: a mark that followed
+    threads would also mark the agent's tasks on a pool the scorer had warmed, and hide its
+    writes. A false flag on a threaded scorer is the price."""
     seen: dict[str, bool] = {}
-    early = ThreadPoolExecutor(1)
-    early.submit(lambda: None).result()  # a worker the agent started before the scorer
+    pool = ThreadPoolExecutor(1)
+    agent_task: list[bool] = []
+    release = threading.Event()
+    started = threading.Event()
 
-    def thread(name: str) -> None:
-        seen[name] = states.scoring()
+    def agent_thread() -> None:  # the agent, still working while the scorer runs
+        started.set()
+        release.wait(5)
+        agent_task.append(pool.submit(states.scoring).result())
+
+    waiter = threading.Thread(target=agent_thread)
 
     def score() -> None:
-        started = threading.Thread(target=thread, args=("thread",))
-        started.start()
-        started.join()
-        seen["early pool"] = early.submit(states.scoring).result()
-        with ThreadPoolExecutor(1) as late:
-            seen["new pool"] = late.submit(states.scoring).result()
+        seen["own"] = states.scoring()
+        own = threading.Thread(target=lambda: seen.update(started=states.scoring()))
+        own.start()
+        own.join()
+        pool.submit(lambda: None).result()  # the scorer warms the pool: its worker is born in scope
+        seen["pool"] = pool.submit(states.scoring).result()
+        release.set()
+        waiter.join()  # the agent's task runs on that pool while the scope is still active
 
+    waiter.start()
+    started.wait(5)
     try:
         tool_gate.evaluating(score)()
-        after = threading.Thread(target=thread, args=("after",))
-        after.start()
-        after.join()
-        assert seen == {"thread": True, "early pool": True, "new pool": True, "after": False}
-        assert early.submit(states.scoring).result() is False
-        assert (threading.Thread.start, ThreadPoolExecutor.submit) == ORIGINAL
+        assert seen == {"own": True, "started": False, "pool": False}
+        assert agent_task == [False]
     finally:
-        early.shutdown()
+        pool.shutdown()
+
+
+@pytest.mark.design("evaluator.async_agent_task")
+def test_an_agent_task_on_the_loops_executor_is_not_marked_during_an_async_scorer() -> None:
+    seen: dict[str, bool] = {}
+
+    async def main() -> None:
+        go = asyncio.Event()
+
+        async def agent() -> None:  # the agent's own task, made before the scorer began
+            await go.wait()
+            seen["agent"] = states.scoring()
+            seen["agent executor"] = await asyncio.get_running_loop().run_in_executor(
+                None, states.scoring
+            )
+
+        task = asyncio.create_task(agent())
+
+        async def score() -> None:
+            seen["own"] = states.scoring()
+            seen["own executor"] = await asyncio.get_running_loop().run_in_executor(
+                None, states.scoring
+            )
+            go.set()
+            await task  # the agent's task runs while the scope is active
+
+        await tool_gate.evaluating(score)()
+
+    asyncio.run(main())
+    assert seen == {"own": True, "own executor": False, "agent": False, "agent executor": False}
 
 
 @pytest.mark.design("evaluator.config")

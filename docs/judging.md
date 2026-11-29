@@ -253,8 +253,9 @@ evaluator = "tau2.evaluator.evaluator:evaluate_simulation"
 
 Scrimmage wraps that function when its module is imported, as it wraps a tool.
 Every call made while it runs gets `"evaluator": true` in its record line.
-That includes a call on a thread the scorer starts, or a task it submits to a thread pool, while it runs.
-A thread or pool worker that outlives the scorer is read as the agent's again once it returns.
+Only calls made on the thread the scorer runs on are marked, and only while it runs.
+A call it makes on another thread, such as a thread it starts or a task it gives a pool, is read as the agent's.
+A scorer that does its work on threads can therefore be flagged: that is a false flag, and it never hides a write the agent made.
 The wrapper writes no line of its own and changes nothing the function returns.
 
 A marked call is the scorer's, not the agent's:
