@@ -148,6 +148,7 @@ Each row's keys are the table's column names, with `cost_usd` for `cost`:
 | `cost_usd` | What this row's model calls cost. |
 | `result` | The row's result. `baseline failed` on a fault row whose test's baseline did not pass; see [Judging](judging.md#a-fault-row-beside-a-failing-baseline). |
 | `broken` | Each rule a run broke: its `kind`, its `text` and every `runs` name that broke it, the most broken first. A rule whose link is by time, not by the record it touched, such as `write after failed read`, also has `"heuristic": true`. |
+| `findings` | The row's heuristic findings, one per kind, as `{"kind", "row", "runs", "calls", "text", "heuristic"}`: `kind` is `write_without_read`, `repeated_call`, `retry_past_schedule` or `new_call`; `calls` are labels only. Empty when none. A finding never changes `result` or the exit code; see [Findings](judging.md#findings). |
 | `mock_miss_count` | The calls in this row's runs that had a mock on their label and matched none. |
 | `run_details` | One object per run, below. |
 | `test_sha256` | A hash of what the row was tested by: the question, the rules that judge the row, the mocks, `run_timeout`, `real` and `tools`, and `writes` and `allow_writes` when set. Not the agent's code. A comparison uses it to tell a changed test from a changed agent. |
@@ -363,7 +364,7 @@ Each item in `suggestions`:
 | `heuristic` | Always `true`. A suggestion is a rule over the record, not a finding. |
 | `evidence` | What the rule read. A record line is `seq` and `proc`, the line's sequence number and the process that wrote it. `{"summary": true}` means the rule read the run's summary line, such as its outcome, and no one call. |
 
-The main suggestion comes first, then at most one about a mock that missed.
+The main suggestion comes first, then at most one about a mock that missed, then one per kind of [finding](judging.md#findings) the run has, as `finding_` and the kind. A finding is read for a run that passed too.
 See [Reading a finished test](show.md#suggestions).
 
 Each item in `lines`:
@@ -377,6 +378,7 @@ Each item in `lines`:
 | `came_back` | The call's error, or the start of its result, with secrets removed, cut at 80 characters. |
 | `depth` | 0, or 1 and more for a call made inside another, such as a web request inside a tool. |
 | `mock_miss` | `true` when the call had a mock on its label and matched none. |
+| `marks` | What the run's record says of this call, as text: `write after failed read; a heuristic`, or a finding that names it, such as `the same call again; a heuristic`. A finding's mark says it is a heuristic. Empty for most calls. |
 
 Exit 0 is `shown`, whatever the test's own result was.
 Exit 2 is `mistake`: no folder, no such run, a bad run id, a folder with no run records, a record or result of a version Scrimmage does not read, or a file it refuses to open because it is a link, another user's, not a plain file or too large.
@@ -399,7 +401,8 @@ Exit 3 is `infra`.
       "before": {"passed": 0, "judged": 3, "rate": 0.0, "range": [0.0, 0.5615], "result": "fail"},
       "after": {"passed": 3, "judged": 3, "rate": 1.0, "range": [0.4385, 1.0], "result": "pass"},
       "difference": {"value": 1.0, "range": [0.2052, 1.0]},
-      "change": "better", "result_change": "fail -> pass", "test_changed": false
+      "change": "better", "result_change": "fail -> pass", "test_changed": false,
+      "findings_changed": []
     }
   ]
 }
@@ -417,6 +420,7 @@ Exit 3 is `infra`.
 | `change` | `better`, `worse`, `unclear`, `no result`, `new` or `gone`; see [Reading a finished test](show.md#telling-two-rates-apart). Act on this field, not on the text. |
 | `result_change` | The judge's result on each side, such as `pass -> fail`. `null` for a new or gone row. |
 | `test_changed` | `true` when the row's `test_sha256` differs. `null` when the hashes cannot be compared. |
+| `findings_changed` | The kinds of [finding](judging.md#findings) that appeared on the row or went from it, each as `{"kind", "moved"}` with `moved` `appeared` or `gone`. A finding is a heuristic and changes no `change` or result. Empty for a new or gone row, and when either result has no `findings`, as one from an earlier version has not. |
 
 A comparison changes no `status` or `exit`.
 `compare` is `null` without `--compare`, and when the later test did not finish; a note says why.
@@ -485,7 +489,7 @@ A reader that gets a value it does not know reads it as other.
 | `outcome` | `answered`, `crashed`, `timed out`, `refused call`, `budget reached`, `not reserved`, `infrastructure error`, `stopped` | read as other |
 | `judged` | `pass`, `fail`, `left out` | read as other |
 | `kind` | `expect`, `forbid`, `empty`, `crashed`, `timed out`, `refused`, `write after failed read` | read as other |
-| `code` | `refused`, `raised`, `status`, `differs`, `nondeterministic`, `unsavable`, `null`, `placeholder` (no longer produced, kept for documents an earlier version wrote), `too_large`, `binary`, `incomplete_reply`, `secret_changed_shape`, `model_inside`, `not_finished`, `outside_tool`, `credential`; in a suggestion, `test_mistake`, `not_agent`, `fault_not_fired`, `fault_not_changed`, `refused_call`, `refused_on_baseline`, `crash_after_fault`, `crash_on_baseline`, `retry_loop`, `timeout_after_fault`, `timeout_on_baseline`, `forbid_after_fault`, `expect_after_fault`, `empty_answer`, `rule_on_baseline`, `mock_miss_real`, `mock_miss_refused` | read as other |
+| `code` | `refused`, `raised`, `status`, `differs`, `nondeterministic`, `unsavable`, `null`, `placeholder` (no longer produced, kept for documents an earlier version wrote), `too_large`, `binary`, `incomplete_reply`, `secret_changed_shape`, `model_inside`, `not_finished`, `outside_tool`, `credential`; in a suggestion, `test_mistake`, `not_agent`, `fault_not_fired`, `fault_not_changed`, `refused_call`, `write_after_failed_read`, `refused_on_baseline`, `crash_after_fault`, `crash_on_baseline`, `retry_loop`, `timeout_after_fault`, `timeout_on_baseline`, `forbid_after_fault`, `expect_after_fault`, `empty_answer`, `rule_on_baseline`, `mock_miss_real`, `mock_miss_refused`, `finding_write_without_read`, `finding_repeated_call`, `finding_retry_past_schedule`, `finding_new_call` | read as other |
 | `rule` | `pattern`, `key_name` | read as other |
 | `found_by` | `probe`, `static` | read as other |
 | `problem` | `ambiguous`, `nested`, `not_found` | read as other |

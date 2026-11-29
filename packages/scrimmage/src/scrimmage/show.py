@@ -15,7 +15,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import BinaryIO, cast
 
-from scrimmage import results, suggest
+from scrimmage import findings, results, suggest
 from scrimmage.config import CHANGED_REPLIES
 from scrimmage.judge import BASELINE_FAILED, HEURISTIC, WROTE
 from scrimmage.outcomes import PREVIEW, plural
@@ -461,6 +461,69 @@ def log_tail(folder: Path, run: str) -> Doc | None:
     return {"path": str(path), "line": text[:LOG_TAIL] if text else None}
 
 
+WROTE_MARK = "write after failed read; a heuristic"
+MARKS = {
+    findings.WRITE_WITHOUT_READ: "no read before this write",
+    findings.REPEATED_CALL: "the same call again",
+    findings.RETRY_PAST_SCHEDULE: "a retry past the schedule",
+    findings.NEW_CALL: "a call the baseline never made",
+}
+
+
+@dataclass(frozen=True)
+class Marks:
+    """What to say beside a line: by where it is written, and by call label."""
+
+    by_line: dict[tuple[int, str], list[str]]
+    by_label: dict[str, list[str]]
+
+
+def place(seq: object, proc: object) -> tuple[int, str] | None:
+    if isinstance(seq, int) and not isinstance(seq, bool):
+        return seq, json.dumps(proc, sort_keys=True)
+    return None
+
+
+def mark_table(run: str, summary: Doc | None, row: Doc | None) -> Marks:
+    """The marks a run's summary and its result row call for. A finding is a heuristic, so its
+    mark says so; the write after a failed read is the judge's own."""
+    by_line: dict[tuple[int, str], list[str]] = {}
+    by_label: dict[str, list[str]] = {}
+    found = summary.get("write_after_failed_read") if summary is not None else None
+    if isinstance(found, dict):
+        writes = cast(Doc, found).get("writes")
+        for ref in cast("list[object]", writes) if isinstance(writes, list) else []:
+            at = (
+                place(cast(Doc, ref).get("seq"), cast(Doc, ref).get("proc"))
+                if isinstance(ref, dict)
+                else None
+            )
+            if at is not None:
+                by_line.setdefault(at, []).append(WROTE_MARK)
+    stored = summary.get("findings") if summary is not None else None
+    for item in cast("list[object]", stored) if isinstance(stored, list) else []:
+        if (f := findings.from_doc(item)) is not None:
+            for seq, proc in f.evidence:
+                if at := place(seq, proc):
+                    by_line.setdefault(at, []).append(f"{MARKS[f.kind]}; a heuristic")
+    rows = row.get("findings") if row is not None else None
+    for item in cast("list[object]", rows) if isinstance(rows, list) else []:
+        doc = cast(Doc, item) if isinstance(item, dict) else {}
+        runs, calls = doc.get("runs"), doc.get("calls")
+        if doc.get("kind") == findings.NEW_CALL and isinstance(runs, list) and run in runs:
+            for call in cast("list[object]", calls) if isinstance(calls, list) else []:
+                by_label.setdefault(str(call), []).append(
+                    f"{MARKS[findings.NEW_CALL]}; a heuristic"
+                )
+    return Marks(by_line, by_label)
+
+
+def marks_of(line: Doc, marks: Marks) -> list[str]:
+    found = list(marks.by_line.get(place(line.get("seq"), line.get("proc")) or (0, ""), []))
+    found += marks.by_label.get(findings.label_of(line), [])
+    return list(dict.fromkeys(found))
+
+
 def run_doc(folder: Path, run: str, path: Path, row: Doc | None) -> tuple[Doc, list[str]]:
     """One run, for the timeline and for --json, and the notes about reading it."""
     notes: list[str] = []
@@ -474,6 +537,7 @@ def run_doc(folder: Path, run: str, path: Path, row: Doc | None) -> tuple[Doc, l
     if summary is None:
         notes.append(f"{run}: the run did not end: its record has no summary line")
     shown = ordered(kept)
+    marks = mark_table(run, summary, row)
     first = min((started_at(x) for x in kept), default=0.0)
     out_lines: list[Doc] = [
         {
@@ -484,6 +548,7 @@ def run_doc(folder: Path, run: str, path: Path, row: Doc | None) -> tuple[Doc, l
             "came_back": came_back(x, folder),
             "depth": depth,
             "mock_miss": "mock_miss" in x,
+            "marks": marks_of(x, marks),
         }
         for depth, x in shown
     ]
@@ -505,7 +570,7 @@ def run_doc(folder: Path, run: str, path: Path, row: Doc | None) -> tuple[Doc, l
         "suggestions": [],
     }
     decided = [x for x in kept if x.get("action") != "ungated"]  # no gate decided those
-    doc["suggestions"] = [s.doc for s in suggest.for_run(doc, decided, row)]
+    doc["suggestions"] = [s.doc for s in suggest.for_run(doc, decided, row, summary)]
     return doc, notes
 
 
@@ -541,7 +606,7 @@ def run_text(doc: Doc, row: Doc | None) -> list[str]:
                 str(x["ms"]),
                 "  " * int(str(x["depth"])) + str(x["call"]),
                 gate_of(str(x["action"]), bool(x["mock_miss"])),
-                str(x["came_back"]),
+                str(x["came_back"]) + "".join(f"  ({m})" for m in cast("list[str]", x["marks"])),
             ]
             for x in calls
         ]

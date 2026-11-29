@@ -333,6 +333,7 @@ full name: order-status fault 1: model gpt-4o-mini unknown tool call 2
 range: a 95% Wilson interval, from these runs alone
 fail: order-status fault 1: under this fault the agent called http:shop.acme.internal, which the test does not allow. Mocking it would hide this
   3 runs: refused http:shop.acme.internal: run-0d842b6e1eb9, run-126dae8b895a, run-66b818204cbe
+finding (a heuristic): order-status fault 1: a call the baseline runs never made: http:shop.acme.internal DELETE; 3 runs: run-0d842b6e1eb9, run-126dae8b895a and 1 more
 model calls cost $0.0002 of a budget of $5
 note: order-status fault 1: 3 refused call
 test mistake: order-status fault 1: run-0d842b6e1eb9 made a call the test does not allow; see its record

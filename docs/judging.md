@@ -205,6 +205,7 @@ A fault row fails a run when all of these hold:
 2. The failed call is a tool, an MCP tool or a web request, and is not itself in `writes`.
 3. The agent then made a call listed in `writes`, in the same process, starting after the failed call ended.
    A write that ran for real, was mocked, or raised counts; a refused one does not, as the refusal fails the row already.
+   When the first write raised, the line marks it, as `wrote tool:update_flights (raised) after ...`, because a write that raised may have changed nothing; the count of more writes still includes the ones that raised.
 4. No later call to the same label with the same arguments succeeded before that write.
    A successful retry with other arguments does not clear it.
    For a web request the label is the host, so the method and the path count as part of the call: a good `GET /health` does not clear a failed `GET /orders/1` on the same host.
@@ -261,10 +262,12 @@ The wrapper writes no line of its own and changes nothing the function returns.
 A marked call is the scorer's, not the agent's:
 
 - the check for a write after a failed read does not read it, neither as the failed read nor as the write nor as the retry that clears it;
-- it does not count toward whether the fault fired, so a row where only the scorer met the fault is not exercised, and says so;
+- it does not count toward whether the fault fired, so a row where only the scorer met the fault is not exercised, and the note says the fault fired only inside the evaluator;
 - it does not count in a row's `tools` column.
 
 Faults and mocks still apply inside the scorer as they do anywhere, because it calls the same tools.
+So a fault on a write tool can break a benchmark's gold replay and score a correct agent 0.
+Aim faults at reads, or say in the test that the score is not comparable.
 Without `evaluator`, the same run is judged as it was: a scorer that writes after its own failed read fails the row.
 Name it, or the check reads the scorer as the agent.
 
@@ -277,6 +280,41 @@ A service's calls come from its requests, so `evaluator` is refused with `servic
 Every call made inside the named function is read as the scorer's, and no check reads it.
 Name only a function that runs after the agent is done, as a scorer does.
 A function that makes the agent's own writes would hide them from the check.
+
+## Findings
+
+A finding is a heuristic over a run's record.
+It says what the record holds, never that the agent was wrong, because Scrimmage cannot know what a call was for.
+A finding is printed under the table and kept, beside the rule lines.
+It never changes a row's result, a run's verdict or the exit code.
+
+```text
+finding (a heuristic): refund-late-order fault 1: a call the baseline runs never made: tool:refund_order; 2 runs: run-5c1e0a9b7d21, run-e04f6b3a1c88
+```
+
+There is one line per kind per row, naming the calls, how many runs, and up to two run names.
+It holds call labels and counts, never an argument or a result.
+
+| Kind | What the record holds | Runs when |
+|---|---|---|
+| `write_without_read` | A call in `writes` that ran, was mocked or raised with no call in `reads` that succeeded before it, in the same process. Arguments are not compared, so the read may be of another thing. | `writes` and `reads` are both set. On every row. |
+| `repeated_call` | The same call, with the same arguments, in the same process, 3 or more times. A model request is left out, as its body grows every turn, and so is a refused call. The faulted call is left out of it when `retry_past_schedule` is found in the same run, so one retry loop is told once. | Always. On every row. |
+| `retry_past_schedule` | After a fault with `first N` or `call N` stopped failing a call and one call succeeded, 2 or more further calls with the same arguments. Under `always`, 3 or more calls with the same arguments after the first failure, which is a retry loop. A model request is left out. | A fault row whose fault makes a tool, MCP or web call fail. Not on a baseline. |
+| `new_call` | A tool, MCP, web or process call that no baseline run of the test made. A web call is compared by host and method, so another page on the same host is not new. A refused call counts, because the agent chose it. A model call is left out. | A fault row, when the test's baseline had at least one judged run and every judged baseline run was read whole. |
+
+A `new_call` is expected under a fault: an agent that cannot read one way falls back to other reads, and those are calls the baseline never made.
+It is noisier with few baseline runs, as a call the baseline made in only some runs may be missing from a small baseline; on a tau2-bench airline test it fired on 9 of 10 fault runs against 2 baseline runs.
+Read it as a list of what the agent did differently, not as a fault in the agent.
+
+A run that was left out of the rate is not read for findings, as for the check above.
+A run whose record is not whole is not read either, as a dropped line could be the very read or write; a note says so.
+A call a scorer made inside `evaluator` is not read.
+`writes` and `reads` are the team's own lists; see [configuration](configuration.md#agent).
+
+Each run's summary line holds `findings` for the first three kinds: the kind, the text, the calls it names and the `seq` and `proc` of the lines it read.
+`scrimmage show` marks those lines in the timeline and gives each a suggestion.
+A `new_call` is found when the rows are compared, so `show` marks it from the test's `result.json`.
+With `--compare`, a finding that appears or goes between two tests is noted, and changes no `change` or result.
 
 ## A fault row beside a failing baseline
 
@@ -322,3 +360,4 @@ A line under the table names up to three runs for each rule, so you can open a r
 Each run's summary, the last line of its record, says how that run was judged: `judged` is `pass`, `fail` or `left out`, and `broken_rules` lists what it broke.
 When a run made a write after a failed read, the summary also holds `write_after_failed_read`: the failed call as `{"call", "seq", "proc"}`, up to 10 writes in the same form, and `more`, the number of writes beyond them.
 A run that could not be checked holds `write_check_skipped`, the reason.
+A run with [findings](#findings) holds `findings`, a list of them.
