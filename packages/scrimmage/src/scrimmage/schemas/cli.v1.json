@@ -2566,7 +2566,8 @@
         "difference",
         "change",
         "result_change",
-        "test_changed"
+        "test_changed",
+        "findings_changed"
       ],
       "properties": {
         "test": {
@@ -2800,6 +2801,28 @@
             "null"
           ],
           "description": "True when the test's hash differs, so a change in rate may come from the test. Null when the hashes cannot be compared."
+        },
+        "findings_changed": {
+          "type": "array",
+          "description": "The kinds of heuristic finding that appeared on the row or went from it between the two tests. A finding changes no result. Empty for a row on one side only, and when either result has no findings.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "moved"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "description": "write_without_read, repeated_call, retry_past_schedule or new_call."
+              },
+              "moved": {
+                "type": "string",
+                "description": "appeared or gone."
+              }
+            }
+          }
         }
       }
     }

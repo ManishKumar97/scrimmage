@@ -177,6 +177,10 @@ difference: a 95% interval of after minus before (Newcombe), from these runs alo
 each row is checked at 95%, so about 1 in 20 rows that did not change reads better or worse by chance
 ```
 
+A [finding](judging.md#findings) that appears on a row or goes from it between the two tests is a note under the table, labelled `finding (a heuristic)`, and a `findings_changed` item in the JSON.
+It changes no `change`, no result and no exit code.
+A result from before findings has none, so nothing is said of a row whose either side lacks them.
+
 ### Which rows are the same row
 
 A row's name, `fault 2`, is only its place in the file.

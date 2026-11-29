@@ -401,7 +401,8 @@ Exit 3 is `infra`.
       "before": {"passed": 0, "judged": 3, "rate": 0.0, "range": [0.0, 0.5615], "result": "fail"},
       "after": {"passed": 3, "judged": 3, "rate": 1.0, "range": [0.4385, 1.0], "result": "pass"},
       "difference": {"value": 1.0, "range": [0.2052, 1.0]},
-      "change": "better", "result_change": "fail -> pass", "test_changed": false
+      "change": "better", "result_change": "fail -> pass", "test_changed": false,
+      "findings_changed": []
     }
   ]
 }
@@ -419,6 +420,7 @@ Exit 3 is `infra`.
 | `change` | `better`, `worse`, `unclear`, `no result`, `new` or `gone`; see [Reading a finished test](show.md#telling-two-rates-apart). Act on this field, not on the text. |
 | `result_change` | The judge's result on each side, such as `pass -> fail`. `null` for a new or gone row. |
 | `test_changed` | `true` when the row's `test_sha256` differs. `null` when the hashes cannot be compared. |
+| `findings_changed` | The kinds of [finding](judging.md#findings) that appeared on the row or went from it, each as `{"kind", "moved"}` with `moved` `appeared` or `gone`. A finding is a heuristic and changes no `change` or result. Empty for a new or gone row, and when either result has no `findings`, as one from an earlier version has not. |
 
 A comparison changes no `status` or `exit`.
 `compare` is `null` without `--compare`, and when the later test did not finish; a note says why.
