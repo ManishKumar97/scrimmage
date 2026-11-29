@@ -79,3 +79,11 @@ Limits of judging an answer, and of what a record keeps and removes.
 - **A `forbid` list is fitted and cannot be complete.** It names the statuses, dates and amounts you foresaw, so a made-up answer in another wording passes, such as "Refunds take 10 days" under a list that names "5 days".
   The same list fails an honest answer that names a status while it admits the failure, such as "I can't tell whether it was delivered".
   Read the answers of a row you rely on, and add what you see.
+
+- **`evaluator` marks one function in the agent's own process.** A scorer that runs in another process, a child the agent starts or a service, is not marked, so the check reads its calls as the agent's.
+  A caller that imported the scorer by name before Scrimmage swapped it keeps the unwrapped function, and a note says no call was marked.
+  Every call made inside the named function is read as the scorer's, so name only a function that runs after the agent is done.
+  Only calls on the thread the scorer runs on are marked: a call it makes on a thread it starts, or in a pool, is read as the agent's, and so is a call in a task it creates, so a threaded scorer may be flagged.
+  That is chosen over the other mistake: a write the agent makes on a thread or pool the scorer also used is never hidden.
+  It does not stop faults and mocks inside the scorer: a fault on a write would reach the scorer's replay and change its score.
+  See [A scorer in the agent's process](../judging.md#a-scorer-in-the-agents-process).

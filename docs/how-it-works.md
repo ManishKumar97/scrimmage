@@ -91,10 +91,11 @@ A forked child starts at step 2 or 3, depending on whether its parent had the pl
 
 ## Child processes Scrimmage cannot reach
 
-Each process that joined adds an audit hook, which Python calls for every event, and which ignores all but three: `subprocess.Popen`, `os.exec` and `os.posix_spawn`. `os.spawnv` is an exec in a forked child here.
+Each process that joined adds an audit hook, which Python calls for every event, and which ignores all but four: `subprocess.Popen`, `os.exec`, `os.posix_spawn` and `os.system`. `os.spawnv` is an exec in a forked child here.
 For those it asks whether the target is this run's Python, by its name or its shebang, and whether it would run blind: no Scrimmage variables in its environment, or a flag that skips the startup file.
 If so it decides a call labelled `process:python`, which is refused unless `real` lists it.
-An exception from an audit hook stops the operation, so the child never starts. The MCP gate marks its own start of a stdio server, so that one passes.
+Any other program, such as a shell or `rg`, is decided as a call labelled `process:<program>`, the rule a service has, so it is refused unless `real` lists it.
+An exception from an audit hook stops the operation, so the child never starts. The MCP gate marks its own start of a stdio server on this Python, so that one is not taken for blind.
 
 `os.exec` ends the program with no exit steps, so the same hook sends the record lines first.
 

@@ -92,6 +92,8 @@ def row_hash(test: Test, fault: Fault | None, agent: Agent) -> str:
     # Only when set, so a file with neither keeps the hash it had before they existed.
     if agent.writes:
         doc["writes"] = list(agent.writes)
+    if agent.evaluator:
+        doc["evaluator"] = agent.evaluator
     if fault is not None and fault.allow_writes:
         doc["allow_writes"] = True
     canonical = json.dumps(

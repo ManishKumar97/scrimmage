@@ -265,6 +265,7 @@
             "ambiguous_label",
             "blind_child",
             "service_child",
+            "program_start",
             "orphan",
             "no_plan",
             "probe",
@@ -411,6 +412,10 @@
           "items": {
             "type": "string"
           }
+        },
+        "evaluator": {
+          "const": true,
+          "description": "The call was made while the function under [agent] evaluator ran, so it is the scorer's and not the agent's. Absent otherwise."
         },
         "call_id": {
           "type": "integer",

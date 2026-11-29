@@ -90,6 +90,9 @@ class Plan:
     # [agent] writes: the gate keeps a write's line and the line of a failed call, rather than
     # drop it under a full queue, because the check for a write after a failed read needs both.
     writes: tuple[str, ...] = ()
+    # [agent] evaluator: the function whose calls the gate marks, so no check reads them as the
+    # agent's. The process wraps it when its module is imported.
+    evaluator: str = ""
 
     @cached_property
     def registry(self) -> ProviderRegistry:
@@ -162,6 +165,8 @@ class Plan:
             doc["background_real"] = list(self.background_real)
         if self.writes:
             doc["writes"] = list(self.writes)
+        if self.evaluator:
+            doc["evaluator"] = self.evaluator
         return doc
 
     @staticmethod
@@ -229,6 +234,7 @@ class Plan:
             if "background_real" in doc
             else (),
             writes=tuple(str(w) for w in items(doc, "writes")) if "writes" in doc else (),
+            evaluator=string(doc, "evaluator") if "evaluator" in doc else "",
         )
 
 
@@ -449,6 +455,7 @@ def plan_for(config: Config, row: Row, run: str) -> Plan:
         record_grace_s=config.agent.record_grace_s if config.agent.service else 0.0,
         background_real=config.agent.background_real,
         writes=config.agent.writes or (),
+        evaluator=config.agent.evaluator or "",
     )
 
 

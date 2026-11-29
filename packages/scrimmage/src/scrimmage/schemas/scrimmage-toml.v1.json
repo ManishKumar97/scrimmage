@@ -338,6 +338,11 @@
           },
           "description": "The calls that change something. A fault row fails when the agent makes one after the faulted call failed, before a successful retry."
         },
+        "evaluator": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*:[A-Za-z_][A-Za-z0-9_]*$",
+          "description": "A function in the agent's own process that scores the run, as package.module:function. The calls made while it runs are marked, so no check reads them as the agent's."
+        },
         "real": {
           "type": "array",
           "items": {
