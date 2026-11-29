@@ -204,6 +204,8 @@ class RunResult:
     wrote_after: int | None = None
     # Why a run that should have been checked was not: its record is not whole.
     write_skipped: str | None = None
+    # The run's record holds a call made inside [agent] evaluator.
+    scored: bool = False
 
     @property
     def miss_count(self) -> int:
@@ -716,7 +718,12 @@ class Runner:
         }
         # How many calls had their real code or request run beneath a carried fault.
         calls["under_real"] = sum(1 for line in lines if line.get("under") == "real")
-        fired = fault_fired(row.fault is not None, calls["fault"])
+        # A scorer in the agent's process replays reads and writes, and the fault may hit it too:
+        # only the agent's own lines say whether the fault fired and how many tools it called.
+        agent_lines = [line for line in lines if line.get("evaluator") is not True]
+        fired = fault_fired(
+            row.fault is not None, sum(1 for line in agent_lines if line.get("action") == "fault")
+        )
         write_check = check_writes(
             row,
             self.config.agent,
@@ -758,7 +765,7 @@ class Runner:
             and not any(line.get("carries_injected") for line in model),
             tools_seen=reported_tools(notices),
             misses=misses,
-            tool_calls=sum(1 for line in lines if line.get("kind") in ("tool", "mcp")),
+            tool_calls=sum(1 for line in agent_lines if line.get("kind") in ("tool", "mcp")),
             models={(str(line["call"]), str(line.get("model") or "")) for line in model},
             budget=numbers,
             budget_reason="" if refusal is None else str(refusal["reason"]),
@@ -781,6 +788,7 @@ class Runner:
         )
         result.wrote_after = wrote_count(write_check, result.judgement.left_out)
         result.write_skipped = write_check.skipped
+        result.scored = len(agent_lines) != len(lines)
         summary: dict[str, object] = {
             "answer": None if answer is None else redact_decoded(answer, self.scrub),
             "outcome": outcome,
@@ -2228,6 +2236,13 @@ def build_report(
     )
     mistakes += wrong
     notes += recorded
+    evaluator = config.agent.evaluator
+    ran_all = [r for r in results if r.outcome not in ("stopped", INFRA_ERROR)]
+    if evaluator and ran_all and not any(r.scored for r in ran_all):
+        notes.append(
+            f"no run recorded a call made inside the evaluator {evaluator}, so none was marked "
+            "as the scorer's; name the module its caller looks it up in, or remove evaluator"
+        )
     # The tool labels were checked against the tools list, or against the tools a run reported.
     # Only then is an unused tool mock a note rather than a possible typo.
     labels_checked = bool(config.agent.tools) or (

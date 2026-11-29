@@ -58,6 +58,7 @@ AGENT_KEYS = {
     "control_tls",
     "start",
     "writes",
+    "evaluator",
 }
 # An agent inside a web service: these go with service only.
 SERVICE_KEYS = (
@@ -495,6 +496,9 @@ class Agent:
     service_pieces: tuple[tuple[bool, str], ...] = ()  # with start: service, as start_pieces
     # The calls that change something, in the form real uses. None: not said; (): none.
     writes: tuple[str, ...] | None = None
+    # A function in the agent's own process that scores the run, as "package.module:function".
+    # Every call made while it runs is marked, so no check reads it as the agent's.
+    evaluator: str | None = None
 
     def tool_names(self) -> list[str]:
         """Every tool's final name: the one the model sees."""
@@ -502,8 +506,13 @@ class Agent:
         return [labels.tool_name(path, renames) for path in self.tools]
 
     def allowed_imports(self) -> list[str]:
-        """Prefixes the agent's process may import from: function's and tools' packages."""
-        paths = [*([self.function] if self.function else []), *self.tools]
+        """Prefixes the agent's process may import from: function's, tools' and evaluator's
+        packages."""
+        paths = [
+            *([self.function] if self.function else []),
+            *self.tools,
+            *([self.evaluator] if self.evaluator else []),
+        ]
         return sorted({path.split(".")[0].split(":")[0] + "." for path in paths})
 
 
@@ -1092,6 +1101,19 @@ def read_agent(table: dict[str, object], reader: Reader | None = None) -> Agent:
             raise ConfigError(f"{where} background_real: expected labels, got {entry!r}")
         background.append(labels.check(entry, f"{where} background_real", pattern=True))
     writes = read_writes(table, where) if "writes" in table else None
+    evaluator = None
+    if "evaluator" in table:
+        evaluator = import_path(text(table, "evaluator", where), f"{where} evaluator")
+        if evaluator == table.get("function"):
+            raise ConfigError(
+                f"{where} evaluator: is the same function as function, which would make every "
+                "call the agent makes the scorer's; name the function that scores the run"
+            )
+        if service:
+            raise ConfigError(
+                f"{where} evaluator: works only with function or command; a service's calls "
+                f"come from its requests, and no function of its own scores them; see {DOCS}"
+            )
     answer = table.get("answer")
     if answer is not None and not (isinstance(answer, str) and ANSWER_PATH.fullmatch(answer)):
         raise ConfigError(f"{where} answer: {answer!r} is not a path of the form 'field[-1].name'")
@@ -1141,6 +1163,7 @@ def read_agent(table: dict[str, object], reader: Reader | None = None) -> Agent:
         start_pieces=start_pieces,
         service_pieces=address_pieces,
         writes=writes,
+        evaluator=evaluator,
     )
     check_control(agent, where)
     names = agent.tool_names()

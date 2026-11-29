@@ -64,9 +64,16 @@ def plain_run(command: list[str]) -> tuple[int, str, str]:
     return done.returncode, done.stdout, done.stderr
 
 
-def run_child(project: Project, command: list[str], extra: str = "") -> Result:
+def listing(program: str = "python") -> str:
+    """The real list of a test that starts a program that is not this run's Python."""
+    return f'"tool:check_inventory", "process:{program}"'
+
+
+def run_child(
+    project: Project, command: list[str], extra: str = "", program: str = "python"
+) -> Result:
     """A bot that starts command, and answers with exactly what came back."""
-    return script(project, RUNS_OTHER.format(command=command), extra)
+    return script(project, RUNS_OTHER.format(command=command), extra, real=listing(program))
 
 
 @pytest.mark.design("other.pip_untouched")
@@ -74,7 +81,7 @@ def test_pip_on_another_python_runs_untouched_and_prints_nothing_extra(
     project: Project, other_version: Path
 ) -> None:
     pip = [str(other_version.parent / "pip"), "--version"]
-    result = run_child(project, pip)
+    result = run_child(project, pip, program="pip")
     assert result.finished, result.out
     assert summary_of(result)["answer"] == repr(plain_run(pip))
     assert "child" not in json.dumps(lines_of(result))
@@ -187,9 +194,14 @@ def test_with_children_set_grandchildren_across_venvs_stay_joined(
         f"import subprocess\nsubprocess.run([{str(other_venv)!r}, 'grandchild.py'])\n"
     )
     (project.root / "grandchild.py").write_text(REPORT)
-    write_config(project, f"{sys.executable} bot.py {{question}}", "children = true")
+    write_config(
+        project, f"{sys.executable} bot.py {{question}}", "children = true", real=listing()
+    )
     result = project.test()
-    assert result.code == 2 and [x["call"] for x in calls(result)] == ["tool:refund_order"]
+    assert result.code == 2
+    # Two processes write their lines on their own: the parent's process line and the
+    # child's refusal can arrive either way, so the order carries no meaning.
+    assert sorted(str(x["call"]) for x in calls(result)) == ["process:python", "tool:refund_order"]
 
 
 @pytest.mark.design("claim.no_python_claimed")
@@ -249,7 +261,9 @@ def test_with_children_set_a_python_with_scrimmage_is_gated(
     (project.root / "report.py").write_text(REPORT)
     result = run_child(project, [str(other_venv), "report.py"], "children = true")
     assert result.code == 2, result.out
-    assert [x["call"] for x in calls(result)] == ["tool:refund_order"]
+    # Two processes write their lines on their own: the parent's process line and the
+    # child's refusal can arrive either way, so the order carries no meaning.
+    assert sorted(str(x["call"]) for x in calls(result)) == ["process:python", "tool:refund_order"]
 
 
 @pytest.mark.design("other.tool_kept_out")
@@ -283,7 +297,7 @@ def test_a_shorter_name_for_a_listed_tool_is_kept_out_on_another_python(
     (project.root / "bot.py").write_text(
         RUNS_OTHER.format(command=[str(other_version), "deep/run.py"])
     )
-    write_config(project, f"{sys.executable} bot.py {{question}}")
+    write_config(project, f"{sys.executable} bot.py {{question}}", real=listing())
     project.edit('"acme.tools:refund_order"]', '"deep.tools:pay"]')
     result = project.test()
     assert summary_of(result)["outcome"] == "refused call", result.out
@@ -298,7 +312,7 @@ def test_a_tool_in_the_program_on_another_python_stops_it(
     (project.root / "pays.py").write_text("print('THE WRITE RAN')\ndef pay(order): ...\n")
     run = {"script": ["pays.py"], "-mpays": ["-mpays"]}.get(how, [how, "pays"])
     (project.root / "bot.py").write_text(RUNS_OTHER.format(command=[str(other_version), *run]))
-    write_config(project, f"{sys.executable} bot.py {{question}}")
+    write_config(project, f"{sys.executable} bot.py {{question}}", real=listing())
     project.edit('"acme.tools:refund_order"]', '"acme.tools:refund_order", "pays:pay"]')
     result = project.test()
     assert result.code == 2 and summary_of(result)["outcome"] == "refused call", result.out
@@ -387,8 +401,7 @@ def test_a_stdio_server_on_mcp_1_in_another_venv_serves(project: Project, other_
     (project.root / "server.py").write_text(MCP_ONE_SERVER)
     (project.root / "bot.py").write_text(MCP_CLIENT)
     command = f"{sys.executable} bot.py {{question}} {other_venv}"
-    write_config(project, command)
-    allow_mcp(project, "search")
+    write_config(project, command, real=f'"mcp:docs/search", "process:{other_venv.name}"')
     result = project.test()
     assert result.finished, result.out + result.err
     assert summary_of(result)["answer"] == "real refunds"

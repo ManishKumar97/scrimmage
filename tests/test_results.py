@@ -366,6 +366,13 @@ def test_writes_changes_the_row_hash() -> None:
     assert after[0] != before[0] and after[1] != before[1]
 
 
+@pytest.mark.design("results.evaluator_hash")
+def test_the_evaluator_changes_the_row_hash() -> None:
+    before = hashes(SOURCE)
+    after = hashes(SOURCE.replace("runs     = 3\n", 'runs     = 3\nevaluator = "a.b:score"\n'))
+    assert after[0] != before[0] and after[1] != before[1]
+
+
 @pytest.mark.design("results.allow_writes_hash")
 def test_allow_writes_changes_only_its_faults_row_hash() -> None:
     before = hashes(SOURCE)

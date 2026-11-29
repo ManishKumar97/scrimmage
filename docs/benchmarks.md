@@ -28,7 +28,7 @@ A local server in its own process takes the place of the network, so network tim
 Gated calls go through the real gates, a real control server and the real sender thread.
 Each measure was repeated 5 times; the range after each figure is the spread between those repeats.
 The first calls of each kind, which set up connections, are left out.
-The web reply is about 1 KB, and the model reply is 796 bytes.
+The web reply is about 1 KB, the OpenAI model reply is 796 bytes, and the Anthropic model reply is 576 bytes.
 
 ## Time added per gated call
 
@@ -47,10 +47,17 @@ The table gives the time added at the median and at the 99th percentile, in micr
 | Model call, sync, budget off | 1308.8 | 1794.1 | 485.2 (467.0 to 491.9) | 1517.0 | 2457.1 | 775.9 (368.5 to 1386.9) |
 | Model call, async, budget off | 1628.0 | 2240.3 | 611.8 (588.7 to 648.4) | 2326.8 | 3674.2 | 1720.1 (894.9 to 2568.7) |
 | MCP tool call, stdio, async | 1355.5 | 1688.3 | 341.0 (315.1 to 392.9) | 1717.8 | 2600.5 | 1082.8 (376.5 to 1184.3) |
+| Anthropic model call, sync, budget on | to be measured on the release commit | | | | | |
+| Anthropic model call, sync, budget off | to be measured on the release commit | | | | | |
+| Anthropic model call, async, budget on | to be measured on the release commit | | | | | |
+| Anthropic model call, async, budget off | to be measured on the release commit | | | | | |
 
 A mocked call makes no real call, so it has no ungated row to compare with.
 A mocked tool call takes 50.4 µs at the median, and a mocked web request 208.5 µs.
 A call that misses a mock with `args`, on a tool under `real` by name, runs for real and adds about 150 µs, as it looks for the nearest mock and keeps the evidence.
+
+The Anthropic rows have no numbers yet.
+The table is measured on the release commit, on an idle machine, and fills them then.
 
 A gated model call with a budget on makes one extra signed request to the runner, to hold the call's money.
 That is the largest part of the time it adds.
@@ -168,7 +175,7 @@ Nothing enforces a smaller slowdown.
 | Tool call, added | 500 µs |
 | Tool call that misses a mock, added | 1.5 ms |
 | Web request, added | 6 ms sync, 7.5 ms async |
-| Model call with a budget, added | 20 ms sync, 23 ms async |
+| Model call with a budget, added | 20 ms sync, 23 ms async, for OpenAI and Anthropic calls alike |
 | MCP tool call, added | 6 ms |
 | Startup, added to the first line | 800 ms |
 | Startup, added to process exit | 1150 ms |

@@ -19,9 +19,30 @@ def interpreter(path: str, env: dict[str, str]) -> tuple[str, list[str]] | None:
     except OSError:
         return None
     words = line[2:].decode(errors="replace").split() if line.startswith(b"#!") else []
-    for index, word in enumerate(words):
-        if PYTHON.fullmatch(os.path.basename(word)):
-            return shutil.which(word, path=env.get("PATH")) or word, words[index + 1 :]
+    index = python_word(words)
+    if index is None:
+        return None
+    word = words[index]
+    return shutil.which(word, path=env.get("PATH")) or word, words[index + 1 :]
+
+
+ENV_VALUE_FLAGS = {"-u", "--unset", "-C", "--chdir", "-P", "--default-path"}
+
+
+def python_word(words: list[str]) -> int | None:
+    """Where a shebang's Python is: the first word, or the word right after env and its flags
+    and assignments. Any other command that merely has python among its words is not Python."""
+    if not words:
+        return None
+    if PYTHON.fullmatch(os.path.basename(words[0])):
+        return 0
+    if os.path.basename(words[0]) != "env":
+        return None
+    at = 1
+    while at < len(words) and (words[at].startswith("-") or "=" in words[at]):
+        at += 2 if words[at] in ENV_VALUE_FLAGS else 1
+    if at < len(words) and PYTHON.fullmatch(os.path.basename(words[at])):
+        return at
     return None
 
 

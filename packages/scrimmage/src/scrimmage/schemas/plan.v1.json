@@ -731,6 +731,11 @@
         "type": "string"
       },
       "description": "The calls the team lists as writes. The gate keeps their lines, and the lines of a failed call, when its queue is full. Never read to decide a call."
+    },
+    "evaluator": {
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_.]*:[A-Za-z_][A-Za-z0-9_]*$",
+      "description": "The function in the agent's process that scores the run. Every call made while it runs gets a line marked evaluator, which no check reads as the agent's."
     }
   },
   "$defs": {

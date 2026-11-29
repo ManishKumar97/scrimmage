@@ -5,7 +5,8 @@ The two are linked by time and by process, not by what they touched: a write tha
 failed read ended, with no successful retry of that read between, is found.
 
 Standard library only, so that `show` can read it without the runner. It never raises on a line it
-cannot read; it skips it.
+cannot read; it skips it. It skips a line marked "evaluator" too: a scorer that replays the
+agent's reads and writes is not the agent.
 """
 
 from collections.abc import Callable, Mapping, Sequence
@@ -58,6 +59,8 @@ def timed(line: object) -> Timed | None:
     if not isinstance(line, Mapping):
         return None
     doc = cast(Doc, line)
+    if doc.get("evaluator") is True:  # the scorer's call, not the agent's
+        return None
     call, ms = doc.get("call"), doc.get("ms")
     start = read_time(doc.get("start"))
     if not isinstance(call, str) or start is None:

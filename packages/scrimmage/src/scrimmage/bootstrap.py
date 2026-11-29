@@ -148,7 +148,8 @@ def outside(plan: Plan, prefixes: list[str]) -> str | None:
     """The first import path in the plan that SCRIMMAGE_ALLOW_IMPORTS does not cover."""
     raises = [f.raises for f in plan.faults if f.raises and ":" in f.raises]
     made = [m.returns_from for m in plan.mocks if m.returns_from]
-    paths = [*plan.tools, *(m.type for m in plan.mocks if m.type), *made, *raises]
+    named = [plan.evaluator] if plan.evaluator else []
+    paths = [*plan.tools, *named, *(m.type for m in plan.mocks if m.type), *made, *raises]
     return next((path for path in paths if not allowed(path, prefixes)), None)
 
 
@@ -468,6 +469,8 @@ def start(*, mode: Mode = "program", target: str | None = None) -> None:
             sender.flush()
             stop(message)
     tool_gate.install(tools, dict(renames))
+    if plan is not None and plan.evaluator:
+        tool_gate.install_evaluator(plan.evaluator)
 
     def cannot_gate(message: str) -> None:
         sender.flush()

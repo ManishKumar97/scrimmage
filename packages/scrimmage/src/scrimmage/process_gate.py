@@ -5,6 +5,12 @@ skip the startup file, would run its writes with no gate and leave no line. Pyth
 every process start to an audit hook, which can refuse it. Only starts made from Python are
 seen: sh -c 'python x', env -i python and an exec from another program are not.
 
+In a function or a script, a start of the run's own Python is checked for a blind child, and
+every other start is decided as a service decides it: refused unless real lists its program,
+so a shell a tool runs, an rg or a git, never starts unlisted. The stdlib's own read-only
+machine queries, such as the uname -p the openai library triggers, and a probe's starts are
+not decided.
+
 In a service, a run is one request in a process that serves others, so nothing it does may
 reach another process: every start under a run is refused unless real lists its program, and
 so are a fork, a multiprocessing process, every multiprocessing send, and the process pools
@@ -44,6 +50,7 @@ from scrimmage.state import (
 
 BOOT = os.path.join("scrimmage", "_boot")  # the runner's, which may be in another venv
 EVENTS = ("subprocess.Popen", "os.exec", "os.posix_spawn")  # os.spawnv is exec here
+FUNCTION_EVENTS = (*EVENTS, "os.system")  # a function or a script run also decides a shell
 # In a service every start is watched, a fork and os.system too. On 3.14 a Popen raises
 # _posixsubprocess.fork_exec as well, the same start, decided once.
 SERVICE_EVENTS = (*EVENTS, "os.fork", "os.forkpty", "os.system", "_posixsubprocess.fork_exec")
@@ -99,7 +106,137 @@ def why_blind(env: dict[str, str], args: list[str]) -> str | None:
 
 
 def install(before_exec: Callable[[], None]) -> None:
+    hooks.on_import("subprocess", patch_popen)  # spends the start a Popen let through
+    tables()  # built here, before any run: a start inside the hook must import nothing
     sys.addaudithook(hook_for(before_exec))
+
+
+def located(program: str, folder: str, env: dict[str, str]) -> str | None:
+    """The file a start would run as this process can tell, or None. It is a hint only: the
+    start may find another file, since a child searches its own PATH after it changes folder,
+    and posix_spawnp and the exec calls search this process's. Every start is decided by its
+    name whether or not a file is found here."""
+    if "/" in program:
+        return program if os.path.exists(os.path.join(folder, program)) else None
+    return shutil.which(program, path=os.pathsep.join(os.get_exec_path(cast(Any, env))))
+
+
+# The stdlib's own read-only queries of the machine, which real libraries trigger at import or
+# at first use: each stdlib file, named by its path under the stdlib folder, and the programs
+# it may start. A pair outside this table is decided like any start.
+STDLIB_QUERIES: dict[str, tuple[str, ...]] = {
+    "platform.py": ("uname", "file"),  # the uname -p the openai library triggers
+    "ctypes/util.py": ("ldconfig", "gcc", "cc", "ld", "objdump"),  # find_library on Linux
+    "uuid.py": ("ifconfig", "ip", "arp", "netstat", "lanscan"),  # uuid1 and getnode
+}
+SYSTEM_FOLDERS = ("/bin", "/usr/bin", "/sbin", "/usr/sbin")  # where a query's program must be
+
+
+class Tables:
+    """What from_stdlib_query reads, built whole before it is used."""
+
+    def __init__(self) -> None:
+        import sysconfig
+
+        paths = sysconfig.get_paths()
+        folder = os.path.realpath(paths["stdlib"])
+        self.files = {
+            os.path.realpath(os.path.join(folder, *name.split("/"))): programs
+            for name, programs in STDLIB_QUERIES.items()
+        }
+        # Files a start passes on its way up from Popen: the stdlib's subprocess and this one.
+        self.passing = {os.path.realpath(os.path.join(folder, "subprocess.py"))}
+        self.passing.add(os.path.realpath(__file__))
+        # Wrappers a library puts round Popen, such as an error reporter's, live here.
+        self.packages = tuple(
+            os.path.realpath(paths[key]) + os.sep for key in ("purelib", "platlib")
+        )
+        self.system = {*SYSTEM_FOLDERS, *(os.path.realpath(d) for d in SYSTEM_FOLDERS)}
+
+
+_tables: Tables | None = None
+
+
+def tables() -> Tables:
+    global _tables
+    if _tables is None:
+        _tables = Tables()  # assigned once it is whole
+    return _tables
+
+
+def from_stdlib_query(program: str | None, found: str | None) -> bool:
+    """Whether the code that made this start is a stdlib file, found by its path and never by
+    a module name, that may start this program, and the program is a system one. The start is
+    then a read-only query of the machine made by the stdlib itself, on no command of the
+    agent's. Frames between the file and subprocess may only be a library's wrappers round
+    Popen, from site-packages: the team's own code in between, or the same program started
+    from the agent's code, is decided like any start."""
+    if program is None or found is None:
+        return False
+    table = tables()
+    # The folder the program was found in, as written: on some systems uname there is a link
+    # to a multicall binary elsewhere, which is still the system's own program.
+    # A relative path is read again by the child against its own working folder, which a
+    # thread can change between this check and the start: only a path written whole passes.
+    if not os.path.isabs(found) or os.path.dirname(os.path.abspath(found)) not in table.system:
+        return False
+    frame: Any = getattr(sys, "_getframe")()  # noqa: B009  # inspect would cost an import
+    while frame is not None:
+        path = os.path.realpath(frame.f_code.co_filename)
+        if path in table.files:
+            return program in table.files[path]
+        if path not in table.passing and not path.startswith(table.packages):
+            return False
+        frame = frame.f_back
+    return False
+
+
+_execvp = threading.local()  # the os._execvpe call whose program was decided
+
+
+def execvp_caller(event: str) -> Any:
+    """The os._execvpe frame that raised this exec event, or None for any other exec. It
+    raises one event for each PATH folder it tries, all for one program."""
+    if event != "os.exec":
+        return None
+    frame: Any = getattr(sys, "_getframe")(3)  # noqa: B009  # past this, its caller, the hook
+    execvpe = getattr(os, "_execvpe", None)  # os is frozen, so its code is told by identity
+    if execvpe is None or frame.f_code is not execvpe.__code__:
+        return None
+    # A copy of the code with other globals, whose path.join says what it likes, is no execvp.
+    return frame if frame.f_globals is vars(os) else None
+
+
+def repeated_execvp(event: str, args: tuple[Any, ...]) -> bool:
+    """A further PATH folder of an execvp whose program was decided: decided once per call."""
+    caller = execvp_caller(event)
+    return (
+        caller is not None
+        and getattr(_execvp, "frame", None) is caller
+        and getattr(_execvp, "name", None) == decided_name(args)
+    )
+
+
+def decided_name(args: tuple[Any, ...]) -> str:
+    """The program's base name in an exec event's arguments."""
+    return os.path.basename(os.fsdecode(args[0]))
+
+
+def note_execvp(event: str, args: tuple[Any, ...]) -> None:
+    _execvp.frame = execvp_caller(event)
+    _execvp.name = decided_name(args)
+
+
+def function_start(
+    run: RunState, event: str, args: tuple[Any, ...], found: str | None = None
+) -> None:
+    """A start in a function or a script that is not this run's Python: decided as in a
+    service. A probe has no real to list, so it decides none."""
+    if run.plan.probe or from_stdlib_query(program_of(event, args)[0], found):
+        return
+    if event == "os.posix_spawn" and popen_started(event, args):
+        return  # the start its Popen event decided already
+    start_decision(run, event, args)
 
 
 def hook_for(before_exec: Callable[[], None]) -> Callable[[str, tuple[Any, ...]], None]:
@@ -110,21 +247,28 @@ def hook_for(before_exec: Callable[[], None]) -> Callable[[str, tuple[Any, ...]]
         if in_service():
             service_hook(event, args)
             return
-        if event not in EVENTS:
+        if event not in FUNCTION_EVENTS:
             return
         run = current()
         if run is None:
             if event == "os.exec":
                 before_exec()
             return
+        if event == "os.system":  # always a shell
+            function_start(run, event, args)
+            return
         program, argv, folder, env = command(event, args)
-        found = program if "/" in program else shutil.which(program, path=env.get("PATH"))
+        found = located(program, folder, env)
         target = python_args.interpreter(os.path.join(folder, found), env) if found else None
-        why = None
-        if target is not None and is_this_python(target[0]) and not EXEMPT.get():
-            why = why_blind(env, target[1] + argv[1:])
-        if why is not None:
-            refuse(run, target[0] if target else program, argv, why)
+        if target is not None and is_this_python(target[0]):
+            why = None if EXEMPT.get() else why_blind(env, target[1] + argv[1:])
+            if why is not None:
+                refuse(run, target[0], argv, why)
+        elif not repeated_execvp(event, args):
+            # Decided by its name, found or not: the child may chdir, search another PATH or
+            # make the file before it execs, so no check of the files here could hold.
+            function_start(run, event, args, found)
+            note_execvp(event, args)
         if event == "os.exec":
             before_exec()
 
@@ -160,6 +304,11 @@ def service_start(event: str, args: tuple[Any, ...]) -> None:
     run = current()
     if run is None or (isinstance(run, Outside) and pool_internal()):
         return
+    start_decision(run, event, args)
+
+
+def start_decision(run: RunState, event: str, args: tuple[Any, ...]) -> None:
+    """A start under a run, decided: refused unless real lists its program."""
     program, line = program_of(event, args)
     if program is None:
         refuse_other(run, "process:fork", "os.fork", "a fork would carry this run into a copy")
@@ -225,7 +374,22 @@ def patch_popen(module: ModuleType) -> None:
     popen.__init__ = spent
 
 
+SHELLS = ("sh", "ash", "bash", "dash", "fish", "ksh", "zsh")
+
+
 def program_fix(program: str) -> str:
+    if not in_service():
+        fix = (
+            f"{program} was started inside a test run, and a test run refuses every process "
+            f'start that is not its own Python. Add "process:{program}" to [agent] real if '
+            "it is safe."
+        )
+        if program in SHELLS:  # the label is the shell's, not the command's
+            fix += (
+                " Listing it lets every shell command through, whatever command it runs, so "
+                "list it only if each command the agent can run is safe."
+            )
+        return fix
     return (
         f"{program} was started inside a test run, and service runs refuse every process "
         f'start. Add "process:{program}" to [agent] real if it is safe.'
@@ -237,7 +401,7 @@ def refused(run: RunState, step: Any, message: str) -> None:
     library's own shell-out reads as a test mistake to fix, by listing it."""
     if step.decision.reason == "orphan":  # code outside the run's context: its own rule
         run.fail(step, run.refusal(step))
-    run.refuse(step, "service_child")
+    run.refuse(step, "service_child" if in_service() else "program_start")
     step.extra["by_config"] = True
     run.fail(step, ScrimmageRefused(message), mistake=True)
 
