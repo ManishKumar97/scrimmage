@@ -391,11 +391,12 @@ class Sink:
         self.blobs: dict[str, bytes] = {}
         self.kept: list[bool] = []
 
-    def put(self, line: dict[str, Any], *, keep: bool = False) -> None:
+    def put(self, line: dict[str, Any], *, keep: bool = False) -> bool:
         if line.get("notice") == "newer_version":
-            return  # a release past the tested range adds it; it must not shift the lines read
+            return True  # a release past the tested range adds it; it must not shift the lines read
         self.lines.append(line)
         self.kept.append(keep)
+        return True
 
     def put_blob(self, sha: str, data: bytes) -> bool:
         self.blobs[sha] = data

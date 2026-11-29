@@ -29,6 +29,7 @@ from scrimmage.redact import redact
 
 QUEUE_SIZE = 10_000
 BATCH_LINES = 500
+FULL_WAIT_S = 0.005  # a put that keeps its line waits this long for room in a full queue
 BATCH_S = 0.1
 SETTLES_PER_RESERVE = 256  # about 20 KB; any more wait for the sender
 SETTLE_WAIT_S = 0.05  # how long a claim thread waits for a settle the sender is sending
@@ -334,6 +335,8 @@ class Sender:
     from a complete one.
     """
 
+    closes = False  # the last batch closes the record: a later put says False
+
     def __init__(
         self, client: ControlClient, run: str, proc: object = None, *, eager: bool = False
     ) -> None:
@@ -342,6 +345,8 @@ class Sender:
         self.proc = proc  # this process, as its record lines name it
         self.eager = eager  # send each line as it is made, with no thread
         self.on_closed: Callable[[], None] = lambda: None  # the run has ended
+        # Lines the runner refused because the run's record had closed: told, not kept.
+        self.on_lost: Callable[[list[dict[str, object]]], None] = lambda lines: None
         # A claimed run's plan as its state holds it now, read when the last batch is built.
         self.plan_of: Callable[[], dict[str, object]] | None = None
         self.since = time.monotonic()  # the control load in the last batch counts from here
@@ -351,6 +356,8 @@ class Sender:
     def _fresh(self) -> None:
         self.queue: queue.Queue[dict[str, object]] = queue.Queue(QUEUE_SIZE)
         self.made = 0  # lines handed to put, dropped ones included
+        self.closed = False  # the last batch is built: put says False
+        self.closing = False  # close() was called: the batch it sends is the last
         self.dropped = 0
         self.unsent: list[dict[str, object]] = []
         # Side-folder items, sent one at a time by this thread, kept and retried on
@@ -386,22 +393,31 @@ class Sender:
         self.eager = True
         self._fresh()
 
-    def put(self, line: dict[str, object], *, keep: bool = False) -> None:
+    def put(self, line: dict[str, object], *, keep: bool = False) -> bool:
         """Queue a line. keep: wait for room instead of dropping (refusals, model calls).
+
+        False when the record has closed: the last batch is built, so the line is in no
+        record and the caller must say it some other way. A line this returns True for is
+        counted in made, and is in the last batch or an earlier one.
 
         Never waits for the network: a gate only takes a short lock to count the line.
         """
-        with self._counts:
-            self.made += 1
-        if keep:
-            self.queue.put(line)
-        else:
-            try:
-                self.queue.put_nowait(line)
-            except queue.Full:
-                with self._counts:
-                    self.dropped += 1
+        while True:
+            with self._counts:
+                if self.closed:
+                    return False
+                try:
+                    self.queue.put_nowait(line)
+                    self.made += 1
+                    break
+                except queue.Full:
+                    if not keep:
+                        self.made += 1
+                        self.dropped += 1
+                        break
+            time.sleep(FULL_WAIT_S)  # room is made by the sender thread, never by this lock
         self._send_now()
+        return True
 
     def _send_now(self) -> None:
         if self.eager:
@@ -471,14 +487,24 @@ class Sender:
             self._thread.join(timeout=2 * TIMEOUT_S)
         self.draining = threading.get_ident()
         try:
-            while self._send_batch(block=False):
-                pass
+            # What is queued now, in batches, then the closing one: a thread that keeps
+            # putting cannot keep an exit, a SIGTERM or an exec waiting.
+            for _ in range(self.queue.qsize() // BATCH_LINES):
+                if not self._send_batch(block=False):
+                    break
             self._send_batch(block=False, final=True)
         finally:
             self.draining = None
             after, self.after_drain = self.after_drain, None
             if after is not None:
                 after()
+
+    def close(self) -> None:
+        """The program ends: flush, and no line is taken after the last batch. A child that
+        sends each line as it is made has no last batch to close."""
+        if not self.eager:
+            self.closing = True
+        self.flush()
 
     def defer_to_drain(self, then: Callable[[], None]) -> bool:
         """Called by a signal handler: if this thread is inside the exit drain, run then when
@@ -497,27 +523,37 @@ class Sender:
         while not self._stop.is_set():
             self._send_batch(block=True)
 
-    def _send_batch(self, *, block: bool, final: bool = False) -> bool:
-        """Send one batch. False when there was nothing to send or it failed."""
+    def _take(self) -> list[dict[str, object]]:
+        """Up to one batch of the queued lines, without waiting. A WAKE only ends a wait."""
         lines: list[dict[str, object]] = []
-        deadline = time.monotonic() + BATCH_S
         while len(lines) < BATCH_LINES:
-            wait = deadline - time.monotonic()
             try:
-                if block and wait > 0:
-                    line = self.queue.get(timeout=wait)
-                else:
-                    line = self.queue.get_nowait()
+                line = self.queue.get_nowait()
             except queue.Empty:
                 break
-            if line is WAKE:  # send what is here now; lines behind it still go
-                block = False
-                continue
-            lines.append(line)
+            if line is not WAKE:
+                lines.append(line)
+        return lines
+
+    def _send_batch(self, *, block: bool, final: bool = False) -> bool:
+        """Send one batch. False when there was nothing to send or it failed."""
         if not self.eager:
+            if block:  # wait for a full batch or the batch window, taking nothing yet
+                deadline = time.monotonic() + BATCH_S
+                with self.queue.not_empty:
+                    # len(queue.queue), as qsize() would take the lock this holds
+                    while len(self.queue.queue) < BATCH_LINES and not self._stop.is_set():
+                        remaining = deadline - time.monotonic()
+                        if remaining <= 0:
+                            break
+                        self.queue.not_empty.wait(remaining)
+            # The lines are taken under the send lock, so a close that holds it takes every
+            # line a put has accepted: none is taken here and posted after the last batch.
             with self._sending:
+                lines = self._take()
                 self._send_posts()
                 return self._post(lines, final=final)
+        lines = self._take()
         # No lock over the network here: each send has its own connection and the store
         # writes a line once. A main thread stopped inside a send must not hold up the line
         # of a call stopped on another thread.
@@ -530,6 +566,17 @@ class Sender:
 
     def _post(self, lines: list[dict[str, object]], *, final: bool) -> bool:
         with self._counts:
+            if final and not self.eager and (self.closes or self.closing):
+                # Closed and emptied under one lock, so a line put before it is in this
+                # batch and one put after it is refused: none is both sent and refused.
+                self.closed = True
+                while True:
+                    try:
+                        line = self.queue.get_nowait()
+                    except queue.Empty:
+                        break
+                    if line is not WAKE:
+                        lines.append(line)
             lines = self.unsent + lines
             self.unsent = []
             if len(lines) > QUEUE_SIZE:  # the server has been away a long time
@@ -550,13 +597,24 @@ class Sender:
             busy, p99 = self.client.load_since(self.since)
             batch.update(control_busy=busy, control_p99_ms=p99)
         try:
-            status, _ = self.client.request("POST", "/v1/records", batch)
+            status, reply = self.client.request("POST", "/v1/records", batch)
         except ControlError:
-            status = 0
+            status, reply = 0, {}
         if status == 200:
             return True
+        if status == 404 and reply.get("error") == "no_such_run":
+            self.on_closed()  # a run the runner never opened: no record for these to reach
+            with self._counts:
+                self.dropped += dropped + len(lines)
+            return False
         if status == 409:
             self.on_closed()
+            if reply.get("error") == "run_closed":  # nothing will take these lines now
+                with contextlib.suppress(Exception):
+                    self.on_lost(lines)
+                with self._counts:
+                    self.dropped += dropped
+                return False
         with self._counts:
             self.unsent = lines + self.unsent
             self.dropped += dropped
@@ -598,9 +656,11 @@ class Sender:
         self.unsent_posts = []
         for path, payload in pending:
             try:
-                status, _ = self.client.request("POST", path, payload)
+                status, reply = self.client.request("POST", path, payload)
             except ControlError:
-                status = 0
+                status, reply = 0, {}
+            if status == 409 and reply.get("error") == "run_closed":
+                continue  # the record has closed: this will never be taken
             if status != 200:
                 self.unsent_posts.append((path, payload))
 
@@ -608,6 +668,8 @@ class Sender:
 class RunSender(Sender):
     """One service run's lines: its own queue, counts and close, with no thread of its own.
     The process's one Senders thread sends a batch for each run that has lines."""
+
+    closes = True
 
     def start(self) -> None:
         """The process's Senders thread sends this run's batches."""
@@ -619,8 +681,12 @@ class RunSender(Sender):
     def close(self) -> None:
         """The run's record closes: send what is queued, then the last batch, with made."""
         try:
-            while self._send_batch(block=False):
-                pass
+            # Only what is queued now, in batches, then the last batch, whose drain takes
+            # whatever came meanwhile under the lock: a thread that keeps putting cannot
+            # keep this loop going.
+            for _ in range(self.queue.qsize() // BATCH_LINES):
+                if not self._send_batch(block=False):
+                    break
             self._send_batch(block=False, final=True)
         finally:
             self.client.senders.pop(self.run, None)

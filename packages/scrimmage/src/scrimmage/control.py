@@ -365,7 +365,9 @@ class ControlServer:
         mine = [line for line in lines if line.get("run") == run]
         with self.lock:  # one lock, so no line lands after the run's summary
             state = self.runs.get(run)
-            if state is None or not state.open:
+            if state is None:
+                return 404, {"error": "no_such_run"}  # never opened: not one that closed
+            if not state.open:
                 return 409, {"error": "run_closed"}
             claimer = state.claimed_by
             senders = {proc_key(line.get("proc")) for line in mine}
@@ -376,13 +378,15 @@ class ControlServer:
             if made is not None and claimer is not None and digest is None:
                 return 400, {"error": "bad_batch"}  # a claimed run's last batch names its plan
             state.dropped += dropped
+            # The lines first: made and ended are what a reader waits for, and it then reads
+            # the lines, so a line of the last batch must be stored before either is set.
+            accepted = self.store.add(run, mine)
             if made is not None:
                 state.made[proc_key(batch.get("proc"))] = made
                 state.control_busy, state.control_p99_ms = busy, p99
                 if claimer is not None:
                     state.claimed_plan_digest = digest
                     state.ended.set()
-            accepted = self.store.add(run, mine)
             reasons = [
                 str(x.get("reason", "unlisted")) for x in mine if x.get("action") == "refused"
             ]

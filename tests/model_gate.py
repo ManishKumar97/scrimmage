@@ -77,8 +77,9 @@ class Sink:
         self.blobs: dict[str, bytes] = {}
         self.settles: list[tuple[int, float]] = []
 
-    def put(self, line: dict[str, Any], *, keep: bool = False) -> None:
+    def put(self, line: dict[str, Any], *, keep: bool = False) -> bool:
         self.lines.append(line)
+        return True
 
     def put_blob(self, sha: str, data: bytes) -> bool:
         self.blobs[sha] = data
