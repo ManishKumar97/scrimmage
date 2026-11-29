@@ -199,7 +199,9 @@ def test_with_children_set_grandchildren_across_venvs_stay_joined(
     )
     result = project.test()
     assert result.code == 2
-    assert [x["call"] for x in calls(result)] == ["process:python", "tool:refund_order"]
+    # Two processes write their lines on their own: the parent's process line and the
+    # child's refusal can arrive either way, so the order carries no meaning.
+    assert sorted(x["call"] for x in calls(result)) == ["process:python", "tool:refund_order"]
 
 
 @pytest.mark.design("claim.no_python_claimed")
@@ -259,7 +261,9 @@ def test_with_children_set_a_python_with_scrimmage_is_gated(
     (project.root / "report.py").write_text(REPORT)
     result = run_child(project, [str(other_venv), "report.py"], "children = true")
     assert result.code == 2, result.out
-    assert [x["call"] for x in calls(result)] == ["process:python", "tool:refund_order"]
+    # Two processes write their lines on their own: the parent's process line and the
+    # child's refusal can arrive either way, so the order carries no meaning.
+    assert sorted(x["call"] for x in calls(result)) == ["process:python", "tool:refund_order"]
 
 
 @pytest.mark.design("other.tool_kept_out")
