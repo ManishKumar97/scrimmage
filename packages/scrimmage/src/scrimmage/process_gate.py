@@ -227,6 +227,25 @@ def note_execvp(event: str, args: tuple[Any, ...]) -> None:
     _execvp.name = decided_name(args)
 
 
+def located_once(
+    event: str, args: tuple[Any, ...], program: str, folder: str, env: dict[str, str]
+) -> str | None:
+    """located, but the search of the whole PATH for a bare name is made once for each
+    os._execvpe call, which asks for the same name again at each empty PATH folder. What it
+    found is kept with the call's decision, so the work is linear in the folders, not
+    quadratic, and every event is decided as before."""
+    caller = None if "/" in program else execvp_caller(event)
+    if caller is None:
+        return located(program, folder, env)
+    key = (program, env.get("PATH"))
+    kept = getattr(_execvp, "search", None)
+    if kept is not None and kept[0] is caller and kept[1] == key:
+        return cast("str | None", kept[2])
+    found = located(program, folder, env)
+    _execvp.search = (caller, key, found)
+    return found
+
+
 def function_start(
     run: RunState, event: str, args: tuple[Any, ...], found: str | None = None
 ) -> None:
@@ -258,7 +277,7 @@ def hook_for(before_exec: Callable[[], None]) -> Callable[[str, tuple[Any, ...]]
             function_start(run, event, args)
             return
         program, argv, folder, env = command(event, args)
-        found = located(program, folder, env)
+        found = located_once(event, args, program, folder, env)
         target = python_args.interpreter(os.path.join(folder, found), env) if found else None
         if target is not None and is_this_python(target[0]):
             why = None if EXEMPT.get() else why_blind(env, target[1] + argv[1:])

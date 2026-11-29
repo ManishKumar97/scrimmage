@@ -756,6 +756,25 @@ def test_execvp_trying_several_path_folders_leaves_one_line(project: Project) ->
     assert line["action"] == "real"
 
 
+@pytest.mark.design("shell.execvp_one_line")
+@pytest.mark.slow
+def test_execvp_over_a_long_path_costs_one_search_and_leaves_one_line(project: Project) -> None:
+    """Each empty folder makes execvp ask for the bare name again: the search of the whole
+    PATH for it is made once for the call, not once for each folder."""
+    start = (
+        "(open('t0', 'w').write(repr(__import__('time').time())), "
+        "os.environ.update(PATH=':' * 10000 + os.environ['PATH']), "
+        "os.execvp('sh', ['sh', '-c', CMD]))"
+    )
+    program = SHELL_PROGRAM.format(cmd="date +%s.%N > t1", start=start)
+    script(project, program)
+    result = again(project, '"process:sh"')
+    refusal_line(result)  # one line, not one for each of the 10,000 folders
+    began = float((project.root / "t0").read_text())
+    ended = float((project.root / "t1").read_text())
+    assert ended - began < 5.0, ended - began
+
+
 @pytest.mark.design("shell.execvp_forged")
 @pytest.mark.slow
 def test_a_copy_of_execvpe_with_forged_globals_is_no_execvp_and_every_start_is_decided(
