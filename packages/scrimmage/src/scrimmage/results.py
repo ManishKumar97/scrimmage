@@ -89,6 +89,11 @@ def row_hash(test: Test, fault: Fault | None, agent: Agent) -> str:
         "real": list(agent.real),
         "tools": list(agent.tools),
     }
+    # Only when set, so a file with neither keeps the hash it had before they existed.
+    if agent.writes:
+        doc["writes"] = list(agent.writes)
+    if fault is not None and fault.allow_writes:
+        doc["allow_writes"] = True
     canonical = json.dumps(
         as_written(doc), sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str
     )

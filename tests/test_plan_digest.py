@@ -292,7 +292,7 @@ def test_the_runner_digests_its_own_plan_not_the_claimers(bench: Bench) -> None:
 DIGESTED_KEYS = {
     "v", "run", "test", "row", "mocks", "faults", "tools", "real", "children", "time_limit_s",
     "model_hosts", "budget", "renames", "record", "probe", "service", "record_grace_s",
-    "background_real",
+    "background_real", "writes",
 }  # fmt: skip
 PLAN_FIELDS = {
     "run", "test", "row", "mocks", "faults", "tools", "real", "time_limit_s", "renames",
@@ -301,6 +301,7 @@ PLAN_FIELDS = {
     "children",
     "unavailable",
     "record", "probe", "elapsed_s", "scrub", "service", "record_grace_s", "background_real",
+    "writes",
 }  # fmt: skip
 
 
@@ -314,6 +315,7 @@ def test_a_new_plan_key_must_be_digested_or_listed_as_undigested() -> None:
         scrub=("x",),
         service=True,
         background_real=("tool:x",),
+        writes=("tool:refund_order",),
     )
     kept = set(full.to_json()) - set(protocol.UNDIGESTED)
     fields = {f.name for f in dataclasses.fields(Plan)}

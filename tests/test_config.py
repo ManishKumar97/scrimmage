@@ -1326,3 +1326,132 @@ def test_a_misspelt_word_with_an_argument_is_compared_by_its_first_word(
     with pytest.raises(ConfigError) as caught:
         with_fault(tmp_path, text)
     assert f"did you mean {hint}?" in str(caught.value)
+
+
+WRITES_AGENT = (
+    (EXAMPLE / "scrimmage.toml")
+    .read_text()
+    .replace('real     = ["tool:check_inventory"]', 'real     = ["tool:check_inventory"]\n{extra}')
+)
+
+
+def with_writes(tmp_path: Path, extra: str) -> config.Config:
+    text = WRITES_AGENT.replace("{extra}", extra)
+    return load_text(tmp_path, text)
+
+
+@pytest.mark.design("config.writes_forms")
+def test_writes_takes_tool_mcp_and_web_entries(tmp_path: Path) -> None:
+    cfg = with_writes(
+        tmp_path,
+        'writes = ["tool:refund_order", "mcp:tickets/create_ticket", '
+        '"http:api.acme.com POST /refunds", "http:billing.acme.com"]',
+    )
+    assert cfg.agent.writes == (
+        "tool:refund_order",
+        "mcp:tickets/create_ticket",
+        "http:api.acme.com POST /refunds",
+        "http:billing.acme.com",
+    )
+    tool, mcp, post, host = config.writes_of(cfg.agent.writes or ())
+    assert tool.names("tool:refund_order", None, None)
+    assert not tool.names("tool:check_inventory", None, None)
+    assert mcp.names("mcp:tickets/create_ticket", None, None)
+    assert post.names("http:api.acme.com", "POST", "/refunds")
+    assert not post.names("http:api.acme.com", "POST", "/other")
+    assert host.names("http:billing.acme.com", "PUT", "/x")
+    assert not host.names("http:billing.acme.com", "GET", "/x")  # every method but GET and HEAD
+
+
+@pytest.mark.design("config.writes_refused")
+@pytest.mark.parametrize(
+    ("entry", "message"),
+    [
+        (
+            "tool:*",
+            "tool:\\* would make every call a write; list the calls that change something, "
+            'such as "tool:refund_order"',
+        ),
+        ("model", 'a model call changes nothing in your systems; remove "model"'),
+        ("model:openai", "a model call changes nothing"),
+        ("refund_order", "is not a tool, MCP or web label"),
+        ("process:git", "is not a tool, MCP or web label"),
+    ],
+)
+def test_writes_refuses_tool_star_and_model_naming_the_fix(
+    tmp_path: Path, entry: str, message: str
+) -> None:
+    with pytest.raises(ConfigError, match=message):
+        with_writes(tmp_path, f'writes = ["{entry}"]')
+
+
+@pytest.mark.design("config.writes_listed_tool")
+def test_writes_must_name_a_listed_tool(tmp_path: Path) -> None:
+    with pytest.raises(ConfigError, match="tool:refund names no tool in \\[agent\\] tools"):
+        with_writes(tmp_path, 'writes = ["tool:refund"]')
+    assert with_writes(tmp_path, 'writes = ["tool:refund_order"]').agent.writes
+
+
+@pytest.mark.design("config.writes_empty")
+def test_empty_writes_is_not_unset(tmp_path: Path) -> None:
+    assert with_writes(tmp_path, "").agent.writes is None
+    assert with_writes(tmp_path, "writes = []").agent.writes == ()
+
+
+FAULT_BLOCK = """
+[[test.fault]]
+call = "{call}"
+do = "{do}"
+when = "first 1"
+allow_writes = {value}
+"""
+
+
+@pytest.mark.design("config.allow_writes_refused")
+@pytest.mark.parametrize(
+    ("call", "do", "message"),
+    [
+        ("model", "timeout", "a fault on a model call is never checked"),
+        ("tool:get_order", "append", r"this fault \(append\) does not make tool:get_order fail"),
+        ("tool:get_order", "empty", r"this fault \(empty\) does not make tool:get_order fail"),
+        ("tool:get_order", "slow 2s", r"this fault \(slow\) does not make"),
+    ],
+)
+def test_allow_writes_is_refused_where_nothing_is_checked(
+    tmp_path: Path, call: str, do: str, message: str
+) -> None:
+    extra = 'text = "x"\n' if do == "append" else ""
+    block = FAULT_BLOCK.format(call=call, do=do, value="true") + extra
+    with pytest.raises(ConfigError, match=message):
+        load_text(tmp_path, with_writes_text() + block)
+
+
+def with_writes_text() -> str:
+    return WRITES_AGENT.replace("{extra}", 'writes = ["tool:refund_order"]')
+
+
+@pytest.mark.design("config.allow_writes_on_a_write")
+def test_allow_writes_on_a_listed_write_is_refused(tmp_path: Path) -> None:
+    block = FAULT_BLOCK.format(call="tool:refund_order", do="timeout", value="true")
+    with pytest.raises(ConfigError, match="remove allow_writes: tool:refund_order is itself"):
+        load_text(tmp_path, with_writes_text() + block)
+
+
+@pytest.mark.design("config.allow_writes_accepted")
+def test_allow_writes_is_read_on_a_fault_that_is_checked(tmp_path: Path) -> None:
+    block = FAULT_BLOCK.format(call="tool:get_order", do="timeout", value="true")
+    cfg = load_text(tmp_path, with_writes_text() + block + 'expect = ["x"]\n')
+    assert cfg.tests[-1].faults[-1].allow_writes is True
+    assert not cfg.tests[-1].faults[0].allow_writes
+    wrong = FAULT_BLOCK.format(call="tool:get_order", do="timeout", value='"yes"')
+    with pytest.raises(ConfigError, match="allow_writes: expected true or false"):
+        load_text(tmp_path, with_writes_text() + wrong + 'expect = ["x"]\n')
+
+
+@pytest.mark.design("config.allow_writes_not_in_plan")
+def test_allow_writes_is_not_in_a_plan_and_writes_is(tmp_path: Path) -> None:
+    block = FAULT_BLOCK.format(call="tool:get_order", do="timeout", value="true")
+    cfg = load_text(tmp_path, with_writes_text() + block + 'expect = ["x"]\n')
+    sent = plan.plan_for(cfg, plan.rows(cfg)[-1], "run-1").to_json()
+    assert "allow_writes" not in json.dumps(sent["faults"])  # the agent must not see the rule
+    assert sent["writes"] == ["tool:refund_order"]  # the gate keeps those lines

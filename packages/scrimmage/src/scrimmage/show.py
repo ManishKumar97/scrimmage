@@ -17,7 +17,7 @@ from typing import BinaryIO, cast
 
 from scrimmage import results, suggest
 from scrimmage.config import CHANGED_REPLIES
-from scrimmage.judge import BASELINE_FAILED
+from scrimmage.judge import BASELINE_FAILED, HEURISTIC, WROTE
 from scrimmage.outcomes import PREVIEW, plural
 from scrimmage.providers.base import ModelProvider, Reply
 from scrimmage.providers.registry import built_in
@@ -528,7 +528,11 @@ def run_text(doc: Doc, row: Doc | None) -> list[str]:
         if judged == "left out":
             how = f"left out of the rate: {doc['left_out']}"
         else:
-            how = f"judged {judged} against the test's rules"
+            kinds = {b["kind"] for b in cast(list[Doc], doc["broken"])}
+            only_writes = judged == "fail" and kinds == {WROTE}
+            how = f"judged {judged} against the test's rules" + (
+                " and the write check" if only_writes else ""
+            )
         lines.append(f"outcome: {doc['outcome']}; {how}")
     calls = cast(list[Doc], doc["lines"])
     if calls:
@@ -556,7 +560,9 @@ def run_text(doc: Doc, row: Doc | None) -> list[str]:
     if doc["answer_preview"] is not None:
         lines.append(f"answer: {doc['answer_preview']}")
     broken = cast(list[Doc], doc["broken"])
-    lines += [f"broken: {b['text']}" for b in broken]
+    lines += [
+        f"broken: {b['text']}" + (f" ({HEURISTIC})" if b.get("heuristic") else "") for b in broken
+    ]
     tail = cast("Doc | None", doc["log_tail"])
     if tail is not None:
         last = tail["line"] if tail["line"] is not None else "(empty)"
