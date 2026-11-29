@@ -236,6 +236,40 @@ When `writes` is not in the file and a test has a fault that could be checked, `
 `scrimmage test` does not repeat it.
 `writes = []` says the agent has none, and silences the note.
 
+## A scorer in the agent's process
+
+Some agents score themselves.
+A benchmark such as tau2-bench runs its evaluator in the agent's own process, after the conversation.
+The evaluator replays the agent's writes and runs the expected actions, reads included, through the same tools.
+Scrimmage gates all of those calls, so the fault meets them too, and the check above would read the scorer's write as the agent's.
+
+You name the scorer once, under `[agent]`:
+
+```toml
+[agent]
+function  = "trial_agent:answer"
+evaluator = "tau2.evaluator.evaluator:evaluate_simulation"
+```
+
+Scrimmage wraps that function when its module is imported, as it wraps a tool.
+Every call made while it runs gets `"evaluator": true` in its record line.
+The wrapper writes no line of its own and changes nothing the function returns.
+
+A marked call is the scorer's, not the agent's:
+
+- the check for a write after a failed read does not read it, neither as the failed read nor as the write nor as the retry that clears it;
+- it does not count toward whether the fault fired, so a row where only the scorer met the fault is not exercised, and says so;
+- it does not count in a row's `tools` column.
+
+Faults and mocks still apply inside the scorer as they do anywhere, because it calls the same tools.
+Without `evaluator`, the same run is judged as it was: a scorer that writes after its own failed read fails the row.
+Name it, or the check reads the scorer as the agent.
+
+If no run recorded a call inside it, one note says so: the function never ran, it made no gated call, or its caller had already imported it by name before the swap, as a tool is missed when imported that way.
+Name the module its caller looks it up in, or remove `evaluator`.
+It works for a `function` or `command` agent.
+A service's calls come from its requests, so `evaluator` is refused with `service`.
+
 ## A fault row beside a failing baseline
 
 When a test's baseline row does not pass, each of its fault rows shows `baseline failed` in place of its result, and no rate or range.

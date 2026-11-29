@@ -976,3 +976,14 @@ def test_writes_survive_the_plan_round_trip() -> None:
     assert Plan.from_json(listed.to_json()).writes == listed.writes
     assert "writes" not in a_plan().to_json()
     assert Plan.from_json(a_plan().to_json()).writes == ()
+
+
+@pytest.mark.design("protocol.evaluator_survives_the_plan")
+def test_evaluator_survives_the_plan_round_trip() -> None:
+    """The agent's process wraps the scorer when its module loads, so the plan carries the path;
+    a plan with none carries no key."""
+    named = dataclasses.replace(a_plan(), evaluator="tau2.evaluator:evaluate_simulation")
+    assert named.to_json()["evaluator"] == "tau2.evaluator:evaluate_simulation"
+    assert Plan.from_json(named.to_json()).evaluator == named.evaluator
+    assert "evaluator" not in a_plan().to_json()
+    assert Plan.from_json(a_plan().to_json()).evaluator == ""

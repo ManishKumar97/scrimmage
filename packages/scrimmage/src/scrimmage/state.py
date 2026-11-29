@@ -110,6 +110,9 @@ SLOT: ContextVar["Joined | Marker | None"] = carried(ContextVar("scrimmage_slot"
 # A request a client in this process sends to an app in this process, such as a test
 # client's: the app's entry gate keeps the caller's slot.
 IN_PROCESS_CALL: ContextVar[bool] = carried(ContextVar("scrimmage_in_process", default=False))
+# Set while the function under [agent] evaluator runs: every line written meanwhile is marked,
+# and no check reads it as the agent's. Carried, so a thread the scorer starts is marked too.
+EVALUATING: ContextVar[bool] = carried(ContextVar("scrimmage_evaluating", default=False))
 
 
 class LineSink(Protocol):
@@ -985,6 +988,8 @@ class RunState:
             if fault.tool is not None:
                 fired["tool"] = redact(fault.tool, secrets)
             line["fault"] = fired
+        if EVALUATING.get():
+            line["evaluator"] = True
         if decision.mock is not None:
             line["mock"] = decision.mock
         if decision.under is not None:
