@@ -1279,6 +1279,21 @@ def test_a_slow_background_task_lands_in_the_record_within_the_grace(bench: Benc
     assert [x["action"] for x in late] == ["real"]
 
 
+@pytest.mark.design("service.late_notice")
+def test_a_notice_after_the_runs_last_batch_is_in_the_record_or_on_stderr(bench: Bench) -> None:
+    service = bench.start()
+    code, out = bench.test(service.port, path="/late-request", grace=0.2)
+    assert code == 0, out
+    eventually(lambda: "late-request-sent" in service.text, 15)
+    runs = [name for name in bench.summaries() if name.startswith("run-")]
+    told = [x for x in bench.lines(runs[0]) if x.get("notice") == "ungated"]
+    said = "urllib.request sent a GET request to 127.0.0.1 around the gate"
+    # The run's record had closed, so the notice is on stderr, once, naming its run, and not
+    # in the record: never both, never neither.
+    assert told == [] and service.text.count(said) == 1, service.text
+    assert re.search(rf"{said}.*\(in run (?:setup|run)-", service.text), service.text
+
+
 @pytest.mark.design("service.missing_last_batch")
 def test_a_missing_last_batch_is_an_infrastructure_error_after_the_wait(bench: Bench) -> None:
     service = bench.start()

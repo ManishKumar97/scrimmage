@@ -13,6 +13,7 @@ Several start from the [function agent](function-agent.md) and change one thing.
 | [A budget that stops a looping agent](budget.md) | `max_cost_usd`, a price of your own, "budget reached" on a fault row that retries, and a model with no price that is refused |
 | [A script and its child process](script-agent.md) | `command`, and a write in a child process that is refused, then mocked |
 | [LangGraph tools](langgraph.md) | A graph with no `tools` list, a tool error that crashes it, and the fix |
+| [OpenAI Agents SDK tools](openai-agents.md) | An agent on the Agents SDK with no `tools` list, a mock, and an `error` fault the SDK tells the model about |
 | [MCP tools](mcp.md) | A tool on an MCP server over stdio, mocked, timed out and failed |
 | [A web request inside a tool](web-request.md) | The tool runs for real, and the request inside it is mocked or gets a 503 |
 | [Judging an answer](judging.md) | `expect`, `forbid` and `pass_rate`, a rule that is too narrow, and the fix |

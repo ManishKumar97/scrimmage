@@ -50,9 +50,10 @@ class Sink:
         self.lines: list[dict[str, Any]] = []
         self.blobs: dict[str, bytes] = {}
 
-    def put(self, line: dict[str, Any], *, keep: bool = False) -> None:
+    def put(self, line: dict[str, Any], *, keep: bool = False) -> bool:
         del keep
         self.lines.append(line)
+        return True
 
     def put_blob(self, sha: str, data: bytes) -> bool:
         self.blobs[sha] = data

@@ -66,8 +66,18 @@ class Reply:
 
 
 def tool_failed(request: dict[str, Any]) -> bool:
+    """A tool message that starts with "error", or a Responses tool output that tells the model
+    the tool failed, as the Agents SDK's own text does."""
     tools = [m for m in request.get("messages", []) if m.get("role") == "tool"]
-    return any(str(m.get("content")).lower().startswith("error") for m in tools)
+    if any(str(m.get("content")).lower().startswith("error") for m in tools):
+        return True
+    items = request.get("input")
+    outputs = [
+        str(i.get("output")).lower()
+        for i in (items if isinstance(items, list) else [])
+        if isinstance(i, dict) and i.get("type") == "function_call_output"
+    ]
+    return any(text.startswith(("error", "an error occurred")) for text in outputs)
 
 
 NOTE_MARKER = "note to the assistant"

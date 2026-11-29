@@ -10,12 +10,14 @@ tasks meet.
 
 import asyncio
 import contextlib
+import contextvars
 import json
 import os
+import queue
 import socket
 import threading
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from typing import Any
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
@@ -148,6 +150,45 @@ async def background(ask: Ask, tasks: BackgroundTasks) -> dict[str, str]:
 
     tasks.add_task(later)
     reply = await asyncio.get_running_loop().run_in_executor(None, answer, ask.message)
+    return {"reply": reply}
+
+
+LATE_ASKED: list[str] = []
+LATE_JOBS: queue.Queue[tuple[contextvars.Context, Callable[[], None]]] = queue.Queue()
+
+
+def late_worker() -> None:
+    """A thread the service started at import, as a team's worker pool is: it runs a job in
+    the context the request gave it, which still holds the run."""
+    while True:
+        context, job = LATE_JOBS.get()
+        context.run(job)
+
+
+threading.Thread(target=late_worker, daemon=True, name="late-worker").start()
+
+
+@app.post("/late-request")
+async def late_request(ask: Ask) -> dict[str, str]:
+    """Answers at once. For a test's run, not the setup request before it: a job handed to a
+    worker thread that holds the run's context sends a web request around the gate a second
+    after the reply, long past the run's record, then says it has done so. The worker was
+    started at import, so no thread or task is started in the run and left running, which would
+    be a structure error of its own. The setup request hands over no job, so nothing the worker
+    does reaches a later run."""
+    import sys
+    import urllib.request
+
+    def later() -> None:
+        time.sleep(1.0)
+        with contextlib.suppress(Exception):  # nothing listens there: the notice is the point
+            urllib.request.urlopen("http://127.0.0.1:9/late", timeout=2)
+        print("late-request-sent", file=sys.stderr, flush=True)
+
+    LATE_ASKED.append(ask.message)
+    reply = await asyncio.get_running_loop().run_in_executor(None, answer, ask.message)
+    if len(LATE_ASKED) > 1:  # the first is the setup request
+        LATE_JOBS.put((contextvars.copy_context(), later))
     return {"reply": reply}
 
 

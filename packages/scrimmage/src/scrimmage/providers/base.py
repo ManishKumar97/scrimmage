@@ -10,6 +10,7 @@ Nothing here names a provider's API. Where an API differs, the provider decides:
 passes the request's path and fields, and the provider says what they mean.
 """
 
+import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, NoReturn, Protocol, SupportsIndex, final, runtime_checkable
@@ -102,11 +103,19 @@ class Given:
     prefixes: frozenset[tuple[int, bytes]] = frozenset()
 
 
+def definition_key(description: object, parameters: object) -> str:
+    """What a function tool says about itself to the model, as one text to compare."""
+    return json.dumps([description, parameters], sort_keys=True, default=str)
+
+
 @dataclass
 class Offered:
     """The tools a model request offers, sorted."""
 
     agent: list[str] = field(default_factory=list[str])  # names the agent runs itself
+    # For a function tool a provider can describe: its name, and each definition's key. A name
+    # a provider leaves out is one it did not describe.
+    described: dict[str, set[str]] = field(default_factory=dict[str, set[str]])
     hosted_reads: list[str] = field(default_factory=list[str])  # provider tools that only read
     hosted_writes: list[str] = field(default_factory=list[str])  # MCP server labels
     unknown: list[str] = field(default_factory=list[str])  # tool types not in the table

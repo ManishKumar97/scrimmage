@@ -89,6 +89,7 @@ nav:
       - "Example: a script and its child process": examples/script-agent.md
       - "Example: LangGraph tools": examples/langgraph.md
       - "Example: MCP tools": examples/mcp.md
+      - "Example: OpenAI Agents SDK tools": examples/openai-agents.md
       - "Example: a web request inside a tool": examples/web-request.md
       - "Example: judging an answer": examples/judging.md
       - "Example: a fault on one model": examples/one-model.md

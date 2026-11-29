@@ -22,6 +22,8 @@ Limits of the function, script, web service, Docker and Kubernetes shapes, and o
 
 - **`scrimmage init` reads the code, so it only guesses.** A tool made at run time, in a dict comprehension or by a framework has no mark the read can see, and the entry point is chosen by a heuristic.
   `--probe` finds tools by what the model is offered, at the first model request that offers tools: a tool offered after that is not seen.
+  The read finds an Agents SDK `function_tool` by `from agents import function_tool` (with or without `as`) or `import agents` (with or without `as`), when the installed `agents` package is the OpenAI Agents SDK and the project has no module named `agents`.
+  A `function_tool` that a helper of your own re-exports is not followed, so the draft lists it under `tools`, and `scrimmage test` tells you to remove the line.
 
 - **The editor schema checks shape only.** `scrimmage schema` cannot see a tool name against `tools`, a type outside your packages or a program on your `PATH`.
   `scrimmage check` decides.

@@ -47,6 +47,8 @@ MODEL_LIBRARIES = ("openai", "anthropic")  # those whose client speaks to a mode
 FRAMEWORKS = ("langchain", "langgraph")  # their tools reach a gate with no tools list
 WEB_SERVICES = ("fastapi", "flask", "starlette")
 TOOL_DECORATORS = ("tool", "is_tool", "function_tool")
+AGENTS_SDK = "agents"  # the OpenAI Agents SDK, whose function_tool the Agents SDK gate adapts
+AGENTS_TOOL = "function_tool"
 # Each client class, and the provider whose API it speaks.
 CLIENTS = {
     "OpenAI": "openai",
@@ -98,6 +100,7 @@ class Definition:
     model_name: str | None  # the name its decorator gives the model, if a literal one
     framework: bool  # a tool a framework's adapter sees, so it needs no tools list
     folder: str = ""  # the top-level folder it was read under, when its name cannot be imported
+    sdk: bool = False  # made with a function_tool the module imports from a package named agents
 
 
 @dataclass(frozen=True)
@@ -135,6 +138,7 @@ class Reading:
     candidates: list[Candidate] = field(default_factory=list[Candidate])
     hosts: set[tuple[str, str]] = field(default_factory=set[tuple[str, str]])  # host, provider
     web_service: bool = False
+    local_roots: set[str] = field(default_factory=set[str])  # top-level names of the read modules
 
 
 @dataclass(frozen=True)
@@ -430,6 +434,8 @@ def read_module(tree: ast.Module, module: str, relative: str, reading: Reading) 
     imports = imported(tree)
     reading.web_service = reading.web_service or any(root in imports for root in WEB_SERVICES)
     framework = any(has_library(imports, name) for name in FRAMEWORKS)
+    reading.local_roots.add(module.split(".")[0])
+    sdk = sdk_imports(tree)
     builds_client = False
     for node in ast.walk(tree):
         if isinstance(node, ast.Dict) and (name := spec_name(node)) is not None:
@@ -454,6 +460,7 @@ def read_module(tree: ast.Module, module: str, relative: str, reading: Reading) 
                     f"{module}:{statement.name}",
                     statement,
                     framework=framework,
+                    sdk=sdk,
                     folder=reading.here,
                 )
             )
@@ -462,7 +469,12 @@ def read_module(tree: ast.Module, module: str, relative: str, reading: Reading) 
                 reading.candidates.append(found)
         elif isinstance(statement, ast.ClassDef):
             read_class(
-                statement, f"{module}:{statement.name}", reading, framework=framework, nested=False
+                statement,
+                f"{module}:{statement.name}",
+                reading,
+                framework=framework,
+                sdk=sdk,
+                nested=False,
             )
 
 
@@ -484,16 +496,26 @@ def top_level(body: list[ast.stmt]) -> Iterator[ast.stmt]:
 
 
 def read_class(
-    node: ast.ClassDef, owner: str, reading: Reading, *, framework: bool, nested: bool
+    node: ast.ClassDef,
+    owner: str,
+    reading: Reading,
+    *,
+    framework: bool,
+    sdk: "SdkImports | None",
+    nested: bool,
 ) -> None:
     for item in node.body:
         if isinstance(item, ast.FunctionDef | ast.AsyncFunctionDef):
             path = f"{owner}.{item.name}"
             reading.definitions.append(
-                definition(path, item, framework=framework, nested=nested, folder=reading.here)
+                definition(
+                    path, item, framework=framework, sdk=sdk, nested=nested, folder=reading.here
+                )
             )
         elif isinstance(item, ast.ClassDef):
-            read_class(item, f"{owner}.{item.name}", reading, framework=framework, nested=True)
+            read_class(
+                item, f"{owner}.{item.name}", reading, framework=framework, sdk=sdk, nested=True
+            )
 
 
 def definition(
@@ -501,19 +523,79 @@ def definition(
     node: ast.FunctionDef | ast.AsyncFunctionDef,
     *,
     framework: bool,
+    sdk: "SdkImports | None" = None,
     nested: bool = False,
     folder: str = "",
 ) -> Definition:
+    """sdk: None when the module imports no function_tool from a package named agents."""
     tool = next((d for d in node.decorator_list if tool_decorator(d)), None)
+    made = sdk is not None and (
+        any(sdk.refers(d) for d in node.decorator_list) or node.name in sdk.wrapped
+    )
     return Definition(
         path,
         node.name,
         nested,
-        tool is not None,
+        tool is not None or made,
         None if tool is None else decorator_name(tool),
         framework and tool is not None,
         folder,
+        made,
     )
+
+
+@dataclass(frozen=True)
+class SdkImports:
+    """How a module reaches function_tool from a package named agents."""
+
+    names: frozenset[str]  # names bound to it, as in `from agents import function_tool as ft`
+    modules: frozenset[str]  # names bound to the package, as in `import agents as a`
+    wrapped: frozenset[str]  # the module's functions it is called on, as in function_tool(fn)
+
+    def refers(self, node: ast.expr) -> bool:
+        """Whether the decorator or call target is that function_tool."""
+        target = node.func if isinstance(node, ast.Call) else node
+        if isinstance(target, ast.Name):
+            return target.id in self.names
+        return (
+            isinstance(target, ast.Attribute)
+            and target.attr == AGENTS_TOOL
+            and isinstance(target.value, ast.Name)
+            and target.value.id in self.modules
+        )
+
+
+def sdk_imports(tree: ast.Module) -> SdkImports | None:
+    names: set[str] = set()
+    modules: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.level == 0:
+            if node.module in (AGENTS_SDK, f"{AGENTS_SDK}.tool"):
+                names.update(a.asname or a.name for a in node.names if a.name == AGENTS_TOOL)
+        elif isinstance(node, ast.Import):
+            modules.update(a.asname or a.name for a in node.names if a.name == AGENTS_SDK)
+    if not names and not modules:
+        return None
+    found = SdkImports(frozenset(names), frozenset(modules), frozenset())
+    wrapped = frozenset(
+        node.args[0].id
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and found.refers(node)
+        and node.args
+        and isinstance(node.args[0], ast.Name)
+    )
+    return SdkImports(found.names, found.modules, wrapped)
+
+
+def sdk_installed() -> bool:
+    """Whether a package named agents in this environment is the OpenAI Agents SDK."""
+    try:
+        import importlib.metadata
+
+        return "openai-agents" in importlib.metadata.packages_distributions().get(AGENTS_SDK, [])
+    except Exception:
+        return False
 
 
 def decorator_target(node: ast.expr) -> str:
@@ -691,7 +773,8 @@ def static_tools(reading: Reading) -> Tools:
             names[name] = [d for d in reading.definitions if d.name == name]
     for name in sorted(names):
         matches = names[name]
-        if matches and all(m.framework for m in matches):
+        sdk = sdk_installed() and AGENTS_SDK not in reading.local_roots
+        if matches and all(m.framework or (m.sdk and sdk) for m in matches):
             tools.adapter.append((name, "static"))
         else:
             place(tools, name, matches, "static")

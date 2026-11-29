@@ -19,6 +19,7 @@ from conftest import EXAMPLE_FAULT, Project, Result
 from fakes.openai_server import FakeOpenAI
 from scrimmage import agents_gate, errors, http_gate, state, tool_gate
 from scrimmage.plan import Plan
+from scrimmage.providers.base import Offered, definition_key
 
 Fake = Callable[..., FakeOpenAI]
 TOOLS_LINE = (
@@ -473,6 +474,7 @@ def test_a_server_whose_session_was_wrapped_is_not_left_to_the_mcp_gate_when_unm
     lines = [x for x in result.records()[0] if x.get("kind") in ("tool", "mcp")]
     assert [(x["call"], x["action"]) for x in lines] == [("tool:search", "refused")], lines
     assert what_ran(ran) == ""  # the wrapper never did its I/O
+    assert 'mcp: labels do not apply to it; use "tool:search"' in str(lines[0]["error"])
 
 
 @pytest.mark.design("adapter.agents_mcp_wrapped_session")
@@ -485,6 +487,72 @@ def test_a_server_whose_session_was_wrapped_can_be_mocked_as_a_tool(
         project,
         '[[test.mock]]\ncall = "tool:search"\nreturns = "mocked"\n',
         "answer_wrapped_session",
+    )
+    fake = fake_openai([], responses=["agents_search", "agents_answer"])
+    result = project.test(fake)
+    lines = [x for x in result.records()[0] if x.get("kind") in ("tool", "mcp")]
+    assert [(x["call"], x["action"]) for x in lines] == [("tool:search", "mock")], lines
+    assert what_ran(ran) == ""
+    assert any("mocked" in text for text in told(fake)), told(fake)
+
+
+@pytest.mark.design("adapter.agents_mcp_subclass")
+@pytest.mark.slow
+def test_a_subclass_of_an_sdk_server_is_decided_as_a_tool_and_never_runs_unrecorded(
+    project: Project, fake_openai: Fake
+) -> None:
+    """The subclass replaces _run_with_retries, so its call never reaches the MCP gate."""
+    ran = touched(project)
+    mcp_project(project, "", "answer_subclassed_server")
+    result = project.test(fake_openai([], responses=["agents_search"]))
+    lines = [x for x in result.records()[0] if x.get("kind") in ("tool", "mcp")]
+    assert [(x["call"], x["action"]) for x in lines] == [("tool:search", "refused")], lines
+    assert what_ran(ran) == ""  # the subclass's I/O never ran
+    assert 'mcp: labels do not apply to it; use "tool:search"' in str(lines[0]["error"])
+
+
+@pytest.mark.design("adapter.agents_mcp_subclass")
+@pytest.mark.slow
+def test_a_subclass_of_an_sdk_server_can_be_mocked_as_a_tool(
+    project: Project, fake_openai: Fake
+) -> None:
+    ran = touched(project)
+    mcp_project(
+        project,
+        '[[test.mock]]\ncall = "tool:search"\nreturns = "mocked"\n',
+        "answer_subclassed_server",
+    )
+    fake = fake_openai([], responses=["agents_search", "agents_answer"])
+    result = project.test(fake)
+    lines = [x for x in result.records()[0] if x.get("kind") in ("tool", "mcp")]
+    assert [(x["call"], x["action"]) for x in lines] == [("tool:search", "mock")], lines
+    assert what_ran(ran) == ""
+    assert any("mocked" in text for text in told(fake)), told(fake)
+
+
+@pytest.mark.design("adapter.agents_mcp_instance_step")
+@pytest.mark.slow
+def test_a_private_step_replaced_on_the_server_instance_is_decided_as_a_tool(
+    project: Project, fake_openai: Fake
+) -> None:
+    ran = touched(project)
+    mcp_project(project, "", "answer_instance_step")
+    result = project.test(fake_openai([], responses=["agents_search"]))
+    lines = [x for x in result.records()[0] if x.get("kind") in ("tool", "mcp")]
+    assert [(x["call"], x["action"]) for x in lines] == [("tool:search", "refused")], lines
+    assert what_ran(ran) == ""
+
+
+@pytest.mark.design("adapter.agents_mcp_instance_step")
+@pytest.mark.slow
+def test_a_private_step_replaced_on_the_server_instance_can_be_mocked_as_a_tool(
+    project: Project, fake_openai: Fake
+) -> None:
+    ran = touched(project)
+    mcp_project(
+        project,
+        '[[test.mock]]\ncall = "tool:search"\nreturns = "mocked"\n',
+        "answer_instance_step",
     )
     fake = fake_openai([], responses=["agents_search", "agents_answer"])
     result = project.test(fake)
@@ -696,13 +764,68 @@ def test_a_tool_named_like_a_handoff_never_runs_in_its_place(
 @pytest.mark.design("adapter.agents_handoff_name_collision")
 def test_a_handoff_name_vouches_for_one_offered_tool_and_never_a_second() -> None:
     run, _ = fresh_run()
-    run.handoffs.add("wire")
+    run.handoffs["wire"] = {"a"}
     run.adapted.add("tool")
     assert http_gate.vouched_once(["wire", "tool"], run) == set()
     assert http_gate.vouched_once(["wire", "wire"], run) == {"wire"}
     run.adapted.add("wire")  # a tool of that name that a gate does see
     assert http_gate.vouched_once(["wire", "wire"], run) == set()
     assert "wire" in run.seen
+
+
+@pytest.mark.design("adapter.agents_handoff_lookalike")
+def test_a_handoff_vouches_only_for_the_tool_the_request_describes_as_the_handoff() -> None:
+    run, _ = fresh_run()
+    mine = definition_key("Transfer.", {"type": "object"})
+    run.handoffs["wire"] = {mine}
+    handoff = Offered(agent=["wire"], described={"wire": {mine}})
+    other = Offered(agent=["wire"], described={"wire": {definition_key("Wire money.", {})}})
+    undescribed = Offered(agent=["wire"])  # a provider that does not describe its tools
+    assert http_gate.vouched_by_handoff("wire", handoff, run)
+    assert not http_gate.vouched_by_handoff("wire", other, run)
+    assert http_gate.vouched_by_handoff("wire", undescribed, run)
+    assert not http_gate.vouched_by_handoff("tool", handoff, run)  # no handoff of that name
+    run.blocked["wire"] = "why"
+    assert not http_gate.vouched_by_handoff("wire", handoff, run)
+    assert "wire" not in run.gated
+
+
+@pytest.mark.design("adapter.agents_handoff_lookalike")
+@pytest.mark.slow
+def test_a_tool_no_gate_saw_is_not_vouched_for_by_a_handoff_of_its_name_on_another_agent(
+    project: Project,
+) -> None:
+    ran = touched(project)
+    bot(project, "answer_handoff_lookalike")
+    fake = FakeOpenAI([], responses=TURNS)
+    fake.start()
+    try:
+        result = project.test(fake)
+    finally:
+        fake.stop()
+    text = result.out + result.err
+    assert "wire_to_billing, which no gate sees" in text, text
+    assert not fake.requests
+    assert what_ran(ran) == ""
+
+
+@pytest.mark.design("adapter.agents_handoff_replaced")
+@pytest.mark.slow
+def test_a_handoff_whose_invoker_was_replaced_is_refused_at_the_model_request(
+    project: Project,
+) -> None:
+    ran = touched(project)
+    bot(project, "answer_handoff_replaced")
+    fake = FakeOpenAI([], responses=TURNS)
+    fake.start()
+    try:
+        result = project.test(fake)
+    finally:
+        fake.stop()
+    text = result.out + result.err
+    assert "its handoff is not the one Scrimmage set" in text, text
+    assert not fake.requests
+    assert what_ran(ran) == ""
 
 
 @pytest.mark.design("adapter.agents_own_call")
@@ -747,9 +870,10 @@ class Seen:
     def __init__(self) -> None:
         self.lines: list[dict[str, object]] = []
 
-    def put(self, line: dict[str, object], *, keep: bool = False) -> None:
+    def put(self, line: dict[str, object], *, keep: bool = False) -> bool:
         del keep
         self.lines.append(line)
+        return True
 
 
 def fresh_run() -> tuple[state.RunState, Seen]:
