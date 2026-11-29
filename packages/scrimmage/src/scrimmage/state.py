@@ -303,6 +303,8 @@ class ProcessState:
         # Handoff names, which no tool is behind, each with the definitions its handoffs give the
         # model: a request vouches by name only for a tool that is one of them.
         self.handoffs: dict[str, set[str]] = {}
+        self.handoff_gate = ""  # the adapter that gates handoffs, once one has been made
+        self.team_handoffs: set[str] = set()  # handoff names whose invoker runs the team's code
         self.gates: dict[str, str] = {}  # each adapted name: the adapter that checked it
         self.blocked: dict[str, str] = {}  # names a call could skip a gate by, and why
         self.rechecks: list[Callable[[], None]] = []  # an adapter's check of its tools

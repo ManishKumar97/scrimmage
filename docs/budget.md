@@ -80,6 +80,8 @@ The table's last line says what the test spent, and a `test mistake:` line says 
 | money spent reached the limit | `the budget of $0.1 was reached: $0.1003 was spent, so the test stopped` |
 | a call could not fit, though spent money had not reached the limit | `a model call could not be reserved: it could cost up to $0.0331, $0.0800 was spent and $0.0000 was held by calls in flight, of a budget of $0.1, so the test stopped; ...` |
 | a call waited for calls in flight and still could not fit | the same, with the holds named, such as `(model:openai in run-3f2a $0.0331)`, and `after a wait of 30s for calls in flight` |
+| one call's hold alone is above the whole limit, and the request set no `max_tokens` | `a model call could not be reserved: one call's hold, $0.0589, is above the whole budget, $0.05, so it can never fit; set max_tokens on the request, lower [agent] reserve_output_tokens (4096), or give a higher --max-cost-usd (or [agent] max_cost_usd)` |
+| the same, when the request set its own `max_tokens`, as every Anthropic request does | `a model call could not be reserved: one call's hold, $0.0589, is above the whole budget, $0.05, so it can never fit; the request's max_tokens (100) sets its output hold: lower max_tokens or give a higher --max-cost-usd (or [agent] max_cost_usd)` |
 
 A run killed while one of its calls holds money, such as one that ignored SIGTERM, leaves that hold in place, as the call may have been sent.
 It counts as spent from then on: a call it keeps out is refused at once, and the refusal names it as `left by run-3f2a, which ended while still holding`.

@@ -286,11 +286,9 @@ def test_a_budget_that_cannot_cover_a_call_stops_the_test(
     assert result.code == 2, result.out
     assert fake.paths == ["/v1/embeddings"]  # the chat call, which cannot fit, never went
     assert {s["outcome"] for s in result.summaries()} == {"not reserved"}  # spent is below
-    assert "a model call could not be reserved: it could cost up to" in result.out
-    assert (
-        "of a budget of $1e-05, so the test stopped" in result.out
-        and "was reached" not in result.out
-    )
+    assert "a model call could not be reserved: one call's hold, $" in result.out
+    assert ", is above the whole budget, $1e-05, so it can never fit" in result.out
+    assert "calls in flight" not in result.out and "was reached" not in result.out
 
 
 @pytest.mark.design("budget.stop_with_parallel_runs")

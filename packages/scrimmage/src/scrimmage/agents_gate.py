@@ -361,6 +361,9 @@ def patch_handoffs(
         )
         with process.lock:
             process.handoffs.setdefault(self.tool_name, set()).add(key)
+            process.handoff_gate = GATE_NAME
+            if runs_team_code(getattr(self.on_invoke_handoff, INNER, self.on_invoke_handoff)):
+                process.team_handoffs.add(self.tool_name)
             made_here[id(self)] = self
         mine = recorded(self.on_invoke_handoff, process, self)
         setattr(self, MINE, mine)
