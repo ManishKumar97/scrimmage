@@ -117,6 +117,9 @@ def test_fired_counts_only_the_agents_fault_lines(project: Project, fake_openai:
     marked = run(project, fake_openai(ANSWERS_AT_ONCE))
     assert [s["fault_fired"] for s in summaries(marked)] == [False, False]
     assert "never fired" in marked.out + marked.err
+    # The note says where the fault did fire, not that it never did.
+    assert "not exercised, the fault fired only inside the evaluator" in marked.out
+    assert "not exercised, the fault did not fire" not in marked.out
     # Unmarked, the scorer's read is a fault line, and the row looks exercised.
     unmarked = run(project, fake_openai(ANSWERS_AT_ONCE), evaluator="")
     assert [s["fault_fired"] for s in summaries(unmarked)][-2:] == [True, True]

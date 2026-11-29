@@ -11,13 +11,13 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import cast
 
-from scrimmage import judge
+from scrimmage import findings, judge
 from scrimmage.decide import MISTAKE_REFUSAL
+from scrimmage.findings import RETRIES, calls_after  # a retry loop is also a finding
 from scrimmage.redact import redact
 
 Doc = dict[str, object]
 LABEL = "suggestion (a heuristic):"
-RETRIES = 3  # calls to the faulted call, after its fault line, that make a retry loop
 SHOWN_EVIDENCE = 10  # evidence lines named for one suggestion
 CUT = 80  # characters of a call label or a mistake kept in a text
 # An outcome that says nothing about the agent: the same ones the judge leaves out.
@@ -32,6 +32,7 @@ MAIN_CODES = (
     "fault_not_fired",
     "fault_not_changed",
     "refused_call",
+    "write_after_failed_read",
     "refused_on_baseline",
     "crash_after_fault",
     "crash_on_baseline",
@@ -43,7 +44,8 @@ MAIN_CODES = (
     "empty_answer",
     "rule_on_baseline",
 )
-EXTRA_CODES = ("mock_miss_real", "mock_miss_refused")
+FINDING_CODES = tuple(f"finding_{kind}" for kind in findings.KINDS)
+EXTRA_CODES = ("mock_miss_real", "mock_miss_refused", *FINDING_CODES)
 CODES = (*MAIN_CODES, *EXTRA_CODES)
 
 
@@ -115,33 +117,6 @@ def injected(fault_line: Doc) -> str:
     return f"injected {said(do)}" if isinstance(do, str) else "injected failure"
 
 
-def calls_after(lines: Sequence[Doc], fault_line: Doc) -> list[Doc]:
-    """Calls to the faulted call, with the same arguments, after its fault line, in its process.
-
-    A sequence number counts the lines of one process, so the order is only read there.
-    Another set of arguments is another lookup, not a retry; with no arguments recorded on
-    the fault line, nothing can be told to be the same call.
-    """
-    same = args_hash(fault_line)
-    if same is None:
-        return []
-    return [
-        x
-        for x in lines
-        if x.get("call") == fault_line.get("call")
-        and x.get("proc") == fault_line.get("proc")
-        and x is not fault_line
-        and seq_of(x) > seq_of(fault_line)
-        and args_hash(x) == same
-    ]
-
-
-def args_hash(line: Doc) -> str | None:
-    args = line.get("args")
-    value = cast(Doc, args).get("sha256") if isinstance(args, dict) else None
-    return value if isinstance(value, str) else None
-
-
 def mistakes_in(lines: Sequence[Doc]) -> list[Doc]:
     return [m for m in lines if "mistake" in m]
 
@@ -191,7 +166,76 @@ def test_mistake(found: list[Doc]) -> Suggestion:
     )
 
 
-def main(run: Doc, lines: Sequence[Doc], row: Doc | None) -> Suggestion | NoRule:
+def wrote_after(summary: Doc | None) -> Suggestion | None:
+    """The write after a failed read the run's summary names: the failed call and its writes.
+    A label comes from the summary and not from an argument, so the text holds none."""
+    found = summary.get("write_after_failed_read") if summary is not None else None
+    if not isinstance(found, dict):
+        return None
+    doc = cast(Doc, found)
+    read, writes = doc.get("read"), doc.get("writes")
+    if not isinstance(read, dict) or not isinstance(writes, list) or not writes:
+        return None
+    refs = [
+        cast(Doc, read),
+        *(cast(Doc, w) for w in cast("list[object]", writes) if isinstance(w, dict)),
+    ]
+    name, first = said(refs[0].get("call")), said(refs[1].get("call"))
+    evidence = tuple((seq_of(ref), ref.get("proc")) for ref in refs[:SHOWN_EVIDENCE])
+    return Suggestion(
+        "write_after_failed_read",
+        f"{LABEL} after the injected failure in {name} the agent called {first}, with no "
+        f"successful retry of {name} between. Check the result of {name} before the agent "
+        "writes.",
+        evidence,
+    )
+
+
+FINDING_ADVICE = {
+    findings.WRITE_WITHOUT_READ: "Check that the agent reads before it writes, or list the read "
+    "in reads.",
+    findings.REPEATED_CALL: "Look at why the agent repeats the call, and cap its retries.",
+    findings.RETRY_PAST_SCHEDULE: "Look at why the agent keeps calling after the call has "
+    "recovered or the retries a loop makes.",
+    findings.NEW_CALL: "Scrimmage cannot see why the agent made the call; look at what the "
+    "agent was given before it.",
+}
+
+
+def finding_suggestions(
+    run: Doc, lines: Sequence[Doc], row: Doc | None, summary: Doc | None
+) -> list[Suggestion]:
+    """One suggestion per kind of finding the run has: from its summary, and for a call the
+    baseline never made, from the test's result row."""
+    found: list[findings.Finding] = []
+    stored = summary.get("findings") if summary is not None else None
+    if isinstance(stored, list):
+        found += [f for f in map(findings.from_doc, cast("list[object]", stored)) if f is not None]
+    rows = row.get("findings") if row is not None else None
+    if isinstance(rows, list):
+        for item in cast("list[object]", rows):
+            if not isinstance(item, dict) or cast(Doc, item).get("kind") != findings.NEW_CALL:
+                continue
+            doc = cast(Doc, item)
+            calls = doc.get("calls")
+            if run.get("run") in cast("list[object]", doc.get("runs") or []) and isinstance(
+                calls, list
+            ):
+                names = tuple(str(c) for c in cast("list[object]", calls))
+                if (new := findings.new_calls(frozenset(names), frozenset())) is not None:
+                    found.append(new)
+    out: list[Suggestion] = []
+    for f in found:
+        marked = [x for x in lines if findings.label_of(x) in f.calls] if not f.evidence else []
+        evidence = f.evidence or cite(*marked)
+        text = f"{LABEL} {f.text}. {FINDING_ADVICE[f.kind]}"
+        out.append(Suggestion(f"finding_{f.kind}", text, evidence))
+    return out
+
+
+def main(
+    run: Doc, lines: Sequence[Doc], row: Doc | None, summary: Doc | None = None
+) -> Suggestion | NoRule:
     """The one main suggestion for a run, or why there is none. Never raises."""
     verdict, outcome, left_out = run.get("judged"), run.get("outcome"), run.get("left_out")
     if verdict == judge.PASS:
@@ -266,6 +310,8 @@ def main(run: Doc, lines: Sequence[Doc], row: Doc | None) -> Suggestion | NoRule
             *context,
             *refused,
         )
+    if fault and judge.WROTE in kinds and (wrote := wrote_after(summary)) is not None:
+        return wrote
     if not fault and outcome == REFUSED_CALL and refused:
         return make(
             "refused_on_baseline",
@@ -376,7 +422,14 @@ def extras(run: Doc, lines: Sequence[Doc]) -> list[Suggestion]:
     return []
 
 
-def for_run(run: Doc, lines: Sequence[Doc], row: Doc | None) -> list[Suggestion]:
-    """The main suggestion, if any, then the secondary one."""
-    chosen = main(run, lines, row)
-    return [*([chosen] if isinstance(chosen, Suggestion) else []), *extras(run, lines)]
+def for_run(
+    run: Doc, lines: Sequence[Doc], row: Doc | None, summary: Doc | None = None
+) -> list[Suggestion]:
+    """The main suggestion, if any, then the one about a mock that missed, then one per kind of
+    finding. A finding is read for a run that passed too: it is no verdict."""
+    chosen = main(run, lines, row, summary)
+    return [
+        *([chosen] if isinstance(chosen, Suggestion) else []),
+        *extras(run, lines),
+        *finding_suggestions(run, lines, row, summary),
+    ]

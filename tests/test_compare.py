@@ -592,3 +592,43 @@ def test_a_signal_after_a_refusal_keeps_the_refusals_reason_and_no_result(
     assert doc["stopped_by"] == "budget" and doc["result_file"] is None
     (folder,) = folders(project)
     assert not (folder / "result.json").exists()
+
+
+def with_findings(doc: Doc, *kinds: str) -> Doc:
+    return {**doc, "findings": [{"kind": k, "row": doc["row"], "runs": ["run-1"]} for k in kinds]}
+
+
+@pytest.mark.design("compare.findings_changed")
+def test_a_finding_that_appears_or_goes_is_a_note_and_changes_no_result() -> None:
+    kept = fault("tool:get_order")
+    earlier = result(
+        with_findings(row(3, 3), "repeated_call"),
+        with_findings(row(3, 3, fault=kept), "repeated_call", "new_call"),
+    )
+    later = result(
+        with_findings(row(3, 3), "repeated_call"),  # the same finding: nothing to say
+        with_findings(row(3, 3, fault=kept), "new_call", "write_without_read"),
+    )
+    compared = by_key(compare.rows(earlier, later))
+    assert compared[("order-status", "baseline")]["findings_changed"] == []
+    moved = compared[("order-status", "fault")]["findings_changed"]
+    assert moved == [
+        {"kind": "write_without_read", "moved": "appeared"},
+        {"kind": "repeated_call", "moved": "gone"},
+    ]
+    assert compared[("order-status", "fault")]["result_change"] == "pass -> pass"
+    assert compared[("order-status", "fault")]["change"] == "unclear"
+    text = compare.text(compare.document("before", earlier, list(compared.values())))
+    notes = [x for x in text if x.startswith("note: finding (a heuristic):")]
+    assert len(notes) == 2 and "appeared" in notes[0] and "gone" in notes[1]
+    assert all("tool:get_order timeout" in n and "wrong" not in n for n in notes)
+
+
+@pytest.mark.design("compare.findings_unknown")
+def test_a_result_without_findings_or_a_row_on_one_side_says_nothing_of_them() -> None:
+    old = row(3, 3)  # a result from before findings: no key at all
+    new = with_findings(row(3, 3), "repeated_call")
+    assert compare.rows(result(old), result(new))[0]["findings_changed"] == []
+    assert compare.rows(result(new), result(old))[0]["findings_changed"] == []
+    gone = compare.rows(result(with_findings(row(3, 3), "new_call")), result())
+    assert gone[0]["change"] == "gone" and gone[0]["findings_changed"] == []

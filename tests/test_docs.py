@@ -17,7 +17,18 @@ import yaml
 import scrimmage
 from conftest import EXAMPLE, doc_pages
 from k8s import cluster as kubernetes
-from scrimmage import cli, config, judge, mcp_gate, outcomes, prices, record, render, suggest
+from scrimmage import (
+    cli,
+    config,
+    findings,
+    judge,
+    mcp_gate,
+    outcomes,
+    prices,
+    record,
+    render,
+    suggest,
+)
 
 DOCS = Path(__file__).parents[1] / "docs"
 CLI_SCHEMA = json.loads((Path(scrimmage.__file__).parent / "schemas" / "cli.v1.json").read_text())
@@ -299,14 +310,37 @@ def test_every_command_flag_exit_code_and_json_field_is_documented() -> None:
     assert "## Checking the file in your editor" in page("configuration.md")
 
 
+# A field named kind also holds a finding's kind, in these objects. They are read by their path,
+# so that the rule's kind and the finding's kind are not taken for one field.
+SCOPED = ("findings", "findings_changed")
+
+
+def scoped_enums(node: object, inside: bool = False) -> list[set[str]]:
+    """The enums found under a key in SCOPED."""
+    found: list[set[str]] = []
+    if isinstance(node, dict):
+        table = cast(dict[str, object], node)
+        if inside and "enum" in table:
+            found.append(set(map(str, cast(list[object], table["enum"]))))
+        for key, value in table.items():
+            found += scoped_enums(value, inside or key in SCOPED)
+    elif isinstance(node, list):
+        for item in cast(list[object], node):
+            found += scoped_enums(item, inside)
+    return found
+
+
 def enum_values(node: object, name: str = "") -> dict[str, set[str]]:
-    """Every enum in the schema, by the name of the field that holds it."""
+    """Every enum in the schema, by the name of the field that holds it, but for those under a
+    key in SCOPED."""
     found: dict[str, set[str]] = {}
     if isinstance(node, dict):
         table = cast(dict[str, object], node)
         if "enum" in table:
             found.setdefault(name, set()).update(map(str, cast(list[object], table["enum"])))
         for key, value in table.items():
+            if key in SCOPED:
+                continue
             inner = name if key in ("enum", "items", "anyOf", "oneOf") else key
             for field, values in enum_values(value, inner).items():
                 found.setdefault(field, set()).update(values)
@@ -328,6 +362,8 @@ def test_the_docs_say_beside_each_enum_that_an_unknown_value_reads_as_other() ->
         listed = set(re.findall(r"`([^`]+)`", row.split("|")[2]))
         assert listed == values, (field, listed ^ values)
     assert "A reader that gets a value it does not know reads it as other." in text
+    # A finding's kind is read by its path: the two places it appears, the row and the comparison.
+    assert scoped_enums(CLI_SCHEMA) == [set(findings.KINDS)] * 2
 
 
 @pytest.mark.design("docs.recording")

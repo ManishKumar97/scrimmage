@@ -9,6 +9,7 @@ import json
 import math
 from typing import cast
 
+from scrimmage.findings import HEADS, KINDS, LABEL
 from scrimmage.judge import BASELINE_FAILED, wilson
 from scrimmage.render import fault_text
 from scrimmage.results import STOPPED_BY_SIGNAL, shape_problems
@@ -114,6 +115,32 @@ def tests_differ(before: Doc, after: Doc) -> bool | None:
     return one != two
 
 
+def finding_kinds(row: Doc) -> set[str] | None:
+    """The kinds of finding a row holds; None when the row says nothing of findings, as a result
+    from an earlier version does, so that a change cannot be told."""
+    found = row.get("findings")
+    if not isinstance(found, list):
+        return None
+    return {
+        str(cast(Doc, f).get("kind"))
+        for f in cast("list[object]", found)
+        if isinstance(f, dict) and cast(Doc, f).get("kind") in KINDS
+    }
+
+
+def findings_changed(before: Doc, after: Doc) -> list[Doc]:
+    """The kinds of finding that appear or go between two rows, in the order of KINDS. A finding
+    is a heuristic and changes no result; this only says it moved."""
+    one, two = finding_kinds(before), finding_kinds(after)
+    if one is None or two is None:
+        return []
+    return [
+        {"kind": kind, "moved": "appeared" if kind in two else "gone"}
+        for kind in KINDS
+        if (kind in one) != (kind in two)
+    ]
+
+
 def rows(earlier: Doc, later: Doc) -> list[Doc]:
     """Every row of both results, compared. A row that got worse in its result comes first."""
     old, new = keyed(earlier), keyed(later)
@@ -131,6 +158,7 @@ def rows(earlier: Doc, later: Doc) -> list[Doc]:
             "difference": None,
             "result_change": None,
             "test_changed": None,
+            "findings_changed": [],
         }
         if before is None or after is None:
             base["change"] = NEW if before is None else GONE
@@ -145,6 +173,7 @@ def rows(earlier: Doc, later: Doc) -> list[Doc]:
                 }
             base["result_change"] = f"{before['result']} -> {after['result']}"
             base["test_changed"] = tests_differ(before, after)
+            base["findings_changed"] = findings_changed(before, after)
         out.append(base)
     out.sort(key=lambda row: 0 if row["result_change"] == f"{PASS} -> {FAIL}" else 1)
     return out
@@ -222,6 +251,14 @@ def text(compared: Doc) -> list[str]:
         lines.append(f"note: {GONE_LINE}")
     if any(row["test_changed"] is True for row in listed):
         lines.append(f"note: {CHANGED_TEXT}")
+    for row in listed:
+        fault = cast("Doc | None", row["fault"])
+        where = f"{row['test']} {'baseline' if fault is None else fault_text(fault)}"
+        for item in cast("list[Doc]", row["findings_changed"]):
+            lines.append(
+                f"note: {LABEL} {where}: {item['moved']}: {HEADS[str(item['kind'])]}; "
+                "no result changed because of it"
+            )
     if any(row["test_changed"] is None and row["change"] not in (NEW, GONE) for row in listed):
         lines.append(
             "note: a row has no test hash of this format, so it cannot be told if the test changed"

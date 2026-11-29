@@ -58,6 +58,7 @@ AGENT_KEYS = {
     "control_tls",
     "start",
     "writes",
+    "reads",
     "evaluator",
 }
 # An agent inside a web service: these go with service only.
@@ -496,6 +497,9 @@ class Agent:
     service_pieces: tuple[tuple[bool, str], ...] = ()  # with start: service, as start_pieces
     # The calls that change something, in the form real uses. None: not said; (): none.
     writes: tuple[str, ...] | None = None
+    # The calls that only read, in the same form. None: not said. Never empty: a list of none
+    # would make every write a finding.
+    reads: tuple[str, ...] | None = None
     # A function in the agent's own process that scores the run, as "package.module:function".
     # Every call made while it runs is marked, so no check reads it as the agent's.
     evaluator: str | None = None
@@ -718,6 +722,13 @@ def check_references(config: Config) -> list[str]:
                 f"[agent] writes: {entry} names no tool in [agent] tools; fix the name, or add "
                 "the tool to tools"
             )
+    for entry in config.agent.reads or ():
+        name = entry.partition(":")[2]
+        if listed and labels.kind_of(entry) == "tool" and name not in names:
+            problems.append(
+                f"[agent] reads: {entry} names no tool in [agent] tools; fix the name, or add "
+                "the tool to tools"
+            )
     problems += write_fault_problems(config)
     for entry in config.agent.real:
         if labels.kind_of(entry) == "model":
@@ -771,6 +782,23 @@ def writes_unset_notes(config: Config) -> list[str]:
         'writes = ["tool:refund_order"], or writes = [] if there are none'
         for test in config.tests
         if any(failing_fault(f) and not f.allow_writes for f in test.faults)
+    ]
+
+
+def reads_unset_notes(config: Config) -> list[str]:
+    """One note per test, when the team set writes or reads but not both: the finding of a write
+    with no read before it needs both lists. A file that sets neither is not told, and
+    writes = [] says the agent has no writes, so there is nothing to look at."""
+    agent = config.agent
+    if agent.writes == () or (agent.writes is None) == (agent.reads is None):
+        return []
+    missing = "reads" if agent.reads is None else "writes"
+    fix = 'reads = ["tool:get_order"]' if missing == "reads" else 'writes = ["tool:refund_order"]'
+    return [
+        f"{test.name}: no write is checked for a read before it, as [agent] has no {missing}; "
+        f"list the calls that {'only read' if missing == 'reads' else 'change something'}, "
+        f"such as {fix}"
+        for test in config.tests
     ]
 
 
@@ -1101,6 +1129,7 @@ def read_agent(table: dict[str, object], reader: Reader | None = None) -> Agent:
             raise ConfigError(f"{where} background_real: expected labels, got {entry!r}")
         background.append(labels.check(entry, f"{where} background_real", pattern=True))
     writes = read_writes(table, where) if "writes" in table else None
+    reads = read_reads(table, where, writes) if "reads" in table else None
     evaluator = None
     if "evaluator" in table:
         evaluator = import_path(text(table, "evaluator", where), f"{where} evaluator")
@@ -1163,6 +1192,7 @@ def read_agent(table: dict[str, object], reader: Reader | None = None) -> Agent:
         start_pieces=start_pieces,
         service_pieces=address_pieces,
         writes=writes,
+        reads=reads,
         evaluator=evaluator,
     )
     check_control(agent, where)
@@ -1196,6 +1226,44 @@ def read_writes(table: dict[str, object], where: str) -> tuple[str, ...]:
                 '"tool:refund_order", "mcp:tickets/create_ticket" or "http:api.acme.com POST"'
             )
         found.append(kept(entry, labels.check(entry, f"{where} writes", pattern=True)))
+    return tuple(found)
+
+
+def read_reads(
+    table: dict[str, object], where: str, writes: tuple[str, ...] | None
+) -> tuple[str, ...]:
+    """The calls that only read, each a tool, MCP or web label, for the finding of a write with
+    no read before it. Scrimmage does not guess what a call does, so the team says."""
+    found: list[str] = []
+    items = as_list(table["reads"], f"{where} reads")
+    if not items:
+        raise ConfigError(
+            f"{where} reads: an empty list would make every write a finding; list the calls that "
+            "only read, or remove reads to turn the finding off"
+        )
+    for entry in items:
+        if not isinstance(entry, str):
+            raise ConfigError(f"{where} reads: expected labels, got {entry!r}")
+        kind = labels.kind_of(entry)
+        if entry == "tool:*":
+            raise ConfigError(
+                f"{where} reads: tool:* would make every call a read, a write too; list the calls "
+                'that only read, such as "tool:get_order"'
+            )
+        if kind == "model":
+            raise ConfigError(
+                f'{where} reads: a model call reads nothing in your systems; remove "{entry}"'
+            )
+        if kind not in ("tool", "mcp", "http"):
+            raise ConfigError(
+                f"{where} reads: {entry!r} is not a tool, MCP or web label, such as "
+                '"tool:get_order", "mcp:tickets/get_ticket" or "http:api.acme.com GET"'
+            )
+        if entry in (writes or ()):
+            raise ConfigError(
+                f"{where} reads: {entry} is also in writes; a call is one or the other"
+            )
+        found.append(kept(entry, labels.check(entry, f"{where} reads", pattern=True)))
     return tuple(found)
 
 

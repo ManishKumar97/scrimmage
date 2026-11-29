@@ -30,7 +30,16 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, TextIO, cast
 
-from scrimmage import after_failure, judge, labels, protocol, render, service_client, ungated
+from scrimmage import (
+    after_failure,
+    findings,
+    judge,
+    labels,
+    protocol,
+    render,
+    service_client,
+    ungated,
+)
 from scrimmage import plan as planner
 from scrimmage.budget import Ledger, too_big_text
 from scrimmage.config import (
@@ -206,6 +215,16 @@ class RunResult:
     write_skipped: str | None = None
     # The run's record holds a call made inside [agent] evaluator.
     scored: bool = False
+    # The fault fired on a call made inside [agent] evaluator: the scorer's replay met it.
+    scorer_fault: bool = False
+    # Findings: heuristic checks over the record, which never change a verdict. Empty when none
+    # was found or the run was not checked.
+    found: list[findings.Finding] = field(default_factory=list[findings.Finding])
+    # The calls the run made, by label, for the comparison with the baseline; None when the run
+    # was not judged or its record is not whole.
+    called: frozenset[str] | None = None
+    # Why a judged run could not be checked for findings: its record is not whole.
+    findings_skipped: str | None = None
 
     @property
     def miss_count(self) -> int:
@@ -285,6 +304,69 @@ def wrote_count(check: WriteCheck, left_out: str | None) -> int | None:
     return 0 if check.found is None else len(check.found.writes)
 
 
+def matcher(entries: tuple[str, ...]) -> Callable[[Any], bool]:
+    """Whether a record line is one of the calls the entries name."""
+
+    def listed(line: Any) -> bool:
+        method, path = line.get("method"), line.get("path")
+        return write_named(
+            entries,
+            str(line.get("call")),
+            str(method) if method else None,
+            str(path) if path else None,
+        )
+
+    return listed
+
+
+def find_in_run(
+    row: planner.Row,
+    agent: Agent,
+    lines: list[dict[str, object]],
+    whole: bool,
+    why: str,
+    left_out: str | None,
+) -> tuple[list[findings.Finding], frozenset[str] | None, str | None]:
+    """The findings of one run, the calls it made, and why it was not checked. A run that was
+    left out is not judged and is not read; a record that is not whole is not read either, as a
+    dropped line could be the very read or write."""
+    if left_out is not None:
+        return [], None, None
+    if not whole:
+        return [], None, why
+    found: list[findings.Finding] = []
+    if agent.writes and agent.reads:
+        missing = findings.write_without_read(lines, matcher(agent.writes), matcher(agent.reads))
+        if missing is not None:
+            found.append(missing)
+    fault = row.fault
+    late = None
+    if fault is not None and failing_fault(fault):
+        late = findings.retried_past(lines, fault.when)
+    # A retry loop on the faulted call is one finding, the retry, and not also a repeated call.
+    again = findings.repeated_call(lines, late.keys if late is not None else ())
+    found += [f for f in (again, late) if f is not None]
+    return found, findings.labels_called(lines), None
+
+
+def new_call_findings(
+    mine: list["RunResult"], baseline: list["RunResult"]
+) -> list[tuple[str, findings.Finding]]:
+    """For a fault row, the calls each of its runs made that no baseline run made. Only when the
+    baseline has at least one judged run, and none was left unread: a baseline read in part
+    would make every call look new."""
+    called = [r.called for r in baseline if r.called is not None]
+    if not called or any(r.findings_skipped for r in baseline):
+        return []
+    known = frozenset(label for labels_ in called for label in labels_)
+    out: list[tuple[str, findings.Finding]] = []
+    for r in mine:
+        found = None if r.called is None else findings.new_calls(r.called, known)
+        if found is not None:
+            out.append((r.run, found))
+    return out
+
+
 WRITES_SHOWN = 10  # the writes a record's summary names; the rest are counted
 
 
@@ -292,7 +374,9 @@ def wrote_text(found: after_failure.Found) -> str:
     """What the verdict says: labels and the fault word only, never an argument or a result."""
     fault = cast(dict[str, object], found.read.get("fault") or {})
     first = found.writes[0].get("call")
-    text = f"wrote {first} after {found.read.get('call')} failed ({fault.get('do')})"
+    # A write that raised reached the system and may have changed nothing: the line says so.
+    raised = " (raised)" if found.writes[0].get("error") else ""
+    text = f"wrote {first}{raised} after {found.read.get('call')} failed ({fault.get('do')})"
     more = len(found.writes) - 1
     return text if not more else f"{text}, and {more} more write{'s' if more != 1 else ''}"
 
@@ -789,6 +873,16 @@ class Runner:
         result.wrote_after = wrote_count(write_check, result.judgement.left_out)
         result.write_skipped = write_check.skipped
         result.scored = len(agent_lines) != len(lines)
+        result.found, result.called, result.findings_skipped = find_in_run(
+            row,
+            self.config.agent,
+            lines,
+            *unread_reason(incomplete, outcome, timed_out, gap or unfinished),
+            result.judgement.left_out,
+        )
+        result.scorer_fault = any(
+            line.get("evaluator") is True and line.get("action") == "fault" for line in lines
+        )
         summary: dict[str, object] = {
             "answer": None if answer is None else redact_decoded(answer, self.scrub),
             "outcome": outcome,
@@ -805,6 +899,8 @@ class Runner:
             summary["write_after_failed_read"] = wrote_summary(write_check.found)
         if write_check.skipped is not None:
             summary["write_check_skipped"] = write_check.skipped
+        if result.found:
+            summary["findings"] = [f.doc for f in result.found]
         if state.service:
             summary.update(
                 plan_digest=own_digest,
@@ -1942,6 +2038,8 @@ class RowReport:
     runs: list[RunResult]
     result: judge.RowResult
     baseline_failed: bool = False
+    # The heuristic findings of the row's runs, one per kind; they never change the result.
+    found: list[findings.RowFinding] = field(default_factory=list[findings.RowFinding])
 
     @property
     def where(self) -> str:
@@ -1973,7 +2071,13 @@ def row_reports(
         failed = baseline is not None and baseline.result.verdict != judge.PASS
         if failed and interrupted and baseline is not None:
             failed = baseline.result.verdict != judge.NO_RESULT  # that one was cut, not failed
-        reports.append(RowReport(row, mine, result, failed))
+        seen = [(r.run, f) for r in mine for f in r.found]
+        if baseline is not None:
+            seen += new_call_findings(mine, baseline.runs)
+        where = f"{row.test.name} {row.name}"
+        reports.append(
+            RowReport(row, mine, result, failed, findings.for_row(where, row.name, seen))
+        )
     return reports
 
 
@@ -2130,6 +2234,9 @@ class Report:
     misses: list[dict[str, object]] = field(default_factory=list[dict[str, object]])
     misses_left_out: int = 0
     control: ControlFacts | None = None  # a service test only
+    # One line per kind of heuristic finding per row, printed under the rule lines. A finding
+    # never changes a row's result or the exit code.
+    findings: list[str] = field(default_factory=list[str])
 
     @property
     def every_message(self) -> list[tuple[str, str]]:
@@ -2206,14 +2313,26 @@ def build_report(
             if line.get("notice") in ("left_group", "plan_changed")
         ]
         notes += [
+            f"{where}: {r.run}: not checked for findings, as {r.findings_skipped}; "
+            "this says nothing about whether the agent made one"
+            for r in mine
+            if r.findings_skipped
+        ]
+        notes += [
             f"{where}: {r.run}: not checked for a write after a failed read, as {r.write_skipped}; "
             "this says nothing about whether the agent wrote"
             for r in mine
             if r.write_skipped
         ]
-        ended = Counter(r.outcome for r in mine if not r.exercised)
+        ended = Counter(r.outcome for r in mine if not r.exercised and not r.scorer_fault)
         if ended:
             notes.append(f"{where}: not exercised, the fault did not fire: {counts(ended)}")
+        ended = Counter(r.outcome for r in mine if not r.exercised and r.scorer_fault)
+        if ended:
+            notes.append(
+                f"{where}: not exercised, the fault fired only inside the evaluator, never in "
+                f"the agent's own calls: {counts(ended)}"
+            )
         ended = Counter(r.outcome for r in mine if r.exercised and r.outcome != "answered")
         if ended:
             notes.append(f"{where}: {counts(ended)}")
@@ -2411,6 +2530,7 @@ def build_report(
         [doc for doc, _ in grouped[:MISS_JSON]],
         max(len(grouped) - MISS_JSON, 0),
         control_facts(runner) if config.agent.service else None,
+        [f.text for entry in reports for f in entry.found],
     )
 
 
@@ -2502,6 +2622,8 @@ def print_report(found: Report, out: TextIO) -> int:
         print(line, file=out)
     print("range: a 95% Wilson interval, from these runs alone", file=out)
     for line in found.failures:
+        print(line, file=out)
+    for line in found.findings:
         print(line, file=out)
     for entry in found.rows:  # the cap of 8 filling, before runs fail on it
         busy, p99 = control_load(entry.runs)
@@ -2631,6 +2753,7 @@ def row_json(entry: RowReport, agent: Agent) -> dict[str, object]:
             for rule, runs in broken_runs(entry)
         ],
         "mock_miss_count": sum(r.miss_count for r in mine),
+        "findings": [f.doc for f in entry.found],
         "run_details": [run_json(r) for r in mine],
         "test_sha256": row_hash(row.test, fault, agent),
         "test_sha256_v": HASH_VERSION,
