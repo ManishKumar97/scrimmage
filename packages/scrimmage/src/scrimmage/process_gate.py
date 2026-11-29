@@ -176,7 +176,9 @@ def from_stdlib_query(program: str | None, found: str | None) -> bool:
     table = tables()
     # The folder the program was found in, as written: on some systems uname there is a link
     # to a multicall binary elsewhere, which is still the system's own program.
-    if os.path.dirname(os.path.abspath(found)) not in table.system:
+    # A relative path is read again by the child against its own working folder, which a
+    # thread can change between this check and the start: only a path written whole passes.
+    if not os.path.isabs(found) or os.path.dirname(os.path.abspath(found)) not in table.system:
         return False
     frame: Any = getattr(sys, "_getframe")()  # noqa: B009  # inspect would cost an import
     while frame is not None:

@@ -790,3 +790,19 @@ def test_a_system_program_that_is_a_link_elsewhere_keeps_its_pass(
     exec(compile(code, str(STDLIB / "platform.py"), "exec"), names)
     assert names["f"](str(tmp_path / "bin" / "uname")) is True
     assert names["f"](str(tmp_path / "elsewhere" / "coreutils")) is False
+
+
+def test_a_system_program_found_by_a_relative_path_gets_no_pass(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A relative PATH entry is read again against the child's working folder, which another
+    thread can change after the check, so only a path written whole keeps the pass."""
+    monkeypatch.setattr(process_gate.tables(), "system", {str(tmp_path / "bin")})
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "bin" / "uname").write_text("")
+    monkeypatch.chdir(tmp_path)
+    code = "def f(found):\n    return check('uname', found)\n"
+    names: dict[str, Any] = {"check": process_gate.from_stdlib_query}
+    exec(compile(code, str(STDLIB / "platform.py"), "exec"), names)
+    assert names["f"](str(tmp_path / "bin" / "uname")) is True
+    assert names["f"]("bin/uname") is False
