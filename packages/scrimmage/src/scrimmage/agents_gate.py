@@ -48,6 +48,7 @@ SESSION_SERVER = "_MCPServerWithClientSession"  # the base of the SDK's session-
 # The team's function, kept on the SDK's invoker implementation: a mock is typed from it.
 WRAPPED = "__agents_function_tool_wrapped_callable__"
 RAW = "__scrimmage_raw_invoker__"  # on a gate: the SDK's own implementation it wraps
+GATE_NAME = "Agents SDK gate"  # what scrimmage init says gated a tool
 MCP = "mcp"  # the value of agents.tool.ToolOriginType for a tool made from an MCP server's tool
 
 
@@ -161,6 +162,7 @@ def patch_tools(
             # server of the team's own never goes through that gate, so this one decides it.
             if not handed_to_mcp(tool):
                 process.adapted.add(tool.name)  # offered to the model, it will reach the gate
+                process.gates[tool.name] = GATE_NAME
         else:
             process.blocked[tool.name] = reason
         return reason
