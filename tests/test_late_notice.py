@@ -196,6 +196,25 @@ def test_any_gate_notice_after_the_last_batch_reaches_stderr_and_not_the_record(
     assert not [x for x in svc.store.lines(name) if x.get("notice")]
 
 
+def test_a_call_that_finishes_after_the_last_batch_is_on_stderr_once_and_not_in_the_record(
+    svc: Service, capsys: pytest.CaptureFixture[str]
+) -> None:
+    name, sender = a_sender(svc)
+    plan = Plan(name, "t", "baseline", (), (), (), (), 60.0)
+    run = state.RunState(plan, sender, [], blobs=sender, process=svc.process)
+    run.proc = PROC
+    svc.process.register(run)
+    started = [run.begin("get_order", {}), run.begin("get_order", {}), run.begin("other", {})]
+    sender.close()  # the run's record closes while the calls are in flight
+    svc.closed(name)
+    for step in started:
+        run.finish(step, result="late")
+    err = capsys.readouterr().err
+    assert err.count("a call to tool:get_order (refused) in run") == 1, err
+    assert err.count("a call to tool:other (refused) in run") == 1, err
+    assert not [x for x in svc.store.lines(name) if x.get("call")]
+
+
 def test_a_plain_sender_takes_lines_after_a_flush_and_none_after_close(svc: Service) -> None:
     """A script or function: flush is also called before the program stops, and the lines
     made after it still go; close is the exit, after which nothing is sent."""

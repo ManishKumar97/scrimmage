@@ -268,6 +268,7 @@ class ProcessState:
         # A thread or task that held a run past its end and still made a gated call: its
         # name. The next run this process claims is told, as it cannot be a result.
         self.stale_worker: str | None = None
+        self.late_told: set[tuple[str, str]] = set()  # (run, label) of a late call told on stderr
         self.orphans_told: set[str] = set()  # runs an orphan's refusal was printed for
 
     def register(self, run: "RunState") -> None:
@@ -308,6 +309,20 @@ class ProcessState:
             run.notice(kind, library, message)  # tells stderr itself if its record has closed
             return
         self.unattached(kind, library, message)
+
+    def late_call(self, run: str, label: str, action: str) -> None:
+        """A call that finished after its run's record closed, told once for each run and
+        label."""
+        with self.lock:
+            if (run, label) in self.late_told:
+                return
+            self.late_told.add((run, label))
+        self.unattached(
+            "late_call",
+            "scrimmage",
+            f"a call to {label} ({action}) in run {run} finished after its record closed, "
+            "so it is not in the record",
+        )
 
     def unattached(self, kind: str, library: str, message: str) -> None:
         """A notice no open record holds: the startup report, and stderr."""
@@ -1023,7 +1038,13 @@ class RunState:
         write = write or step.call.kind == "process"
         keep = decision.action == "refused" or step.call.kind == "model" or write
         keep = keep or "mock_miss" in line
-        self.put(line, keep=keep)
+        if not self.put(line, keep=keep):
+            self.unrecorded(step.call.label, decision.action)
+
+    def unrecorded(self, label: str, action: str) -> None:
+        """A call's line was refused: its record has closed. Said on stderr, so the call is
+        not missing from the record with nobody told."""
+        self.process.late_call(self.name, label, action)
 
     @property
     def secrets(self) -> tuple[str, ...]:
@@ -1447,6 +1468,9 @@ class Orphan(RunState):
                 file=sys.stderr,
             )
         return False
+
+    def unrecorded(self, label: str, action: str) -> None:
+        """put has said it, with the refusal."""
 
     def _first_line(self) -> None:
         """A stand-in says nothing about the process: the run's own first line did."""
