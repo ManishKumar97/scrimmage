@@ -313,7 +313,9 @@ class ProcessState:
         if isinstance(run, Orphan):  # decided once, there: a close cannot come between two checks
             if run.tell_target(kind, library, message):
                 return
-        elif run is not None:
+            self.unattached(kind, library, message, run=run.name)  # its run's record has closed
+            return
+        if run is not None:
             run.notice(kind, library, message)  # tells stderr itself if its record has closed
             return
         self.unattached(kind, library, message)
