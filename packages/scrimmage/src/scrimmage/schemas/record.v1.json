@@ -785,6 +785,61 @@
               },
               "description": "The failed call the fault made and the writes after it, with no successful retry between. Labels, seq and proc only."
             },
+            "findings": {
+              "type": "array",
+              "minItems": 1,
+              "description": "Heuristic findings over this run's calls: a write with no read before it, a call repeated with the same arguments, a retry past the fault's schedule. Labels, seq and proc only.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "kind",
+                  "text",
+                  "heuristic",
+                  "calls",
+                  "evidence"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "description": "write_without_read, repeated_call, retry_past_schedule or new_call. A reader that gets another value reads it as a finding it does not know."
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "heuristic": {
+                    "const": true
+                  },
+                  "calls": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "evidence": {
+                    "type": "array",
+                    "maxItems": 10,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "seq",
+                        "proc"
+                      ],
+                      "properties": {
+                        "seq": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "proc": {
+                          "type": "object"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
             "write_check_skipped": {
               "type": "string",
               "description": "Why this run was not checked for a write after a failed read: its record is not whole."

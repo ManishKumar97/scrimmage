@@ -1,0 +1,227 @@
+"""Findings in a finished test: the lines under the table, the JSON and the record.
+
+The fake model server is scripted per test. A finding is a heuristic over the record: it is
+printed and kept, and it never changes a row's result or the exit code.
+"""
+
+import json
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any, cast
+
+import pytest
+
+from conftest import Project, Result
+from fakes.openai_server import FakeOpenAI
+from scrimmage import findings, runner
+from scrimmage.outcomes import ROW_FAILED
+
+Fake = Callable[..., FakeOpenAI]
+TOOLS = (
+    '["acme.tools:get_order", "acme.tools:check_inventory", '
+    '"acme.tools:refund_order", "acme.tools:get_stock"]'
+)
+HEAD = (
+    '[agent]\nfunction = "acme.agent:answer"\n'
+    f"tools = {TOOLS}\n"
+    'model_hosts = [{host = "127.0.0.1", provider = "openai"}]\n'
+    "runs = 2\nparallel = 1\n"
+)
+LISTS = 'writes = ["tool:refund_order"]\nreads = ["tool:get_order"]\n'
+TEST = """
+[[test]]
+name = "late-order"
+question = "Where is order 1234?"
+expect = ["shipped"]
+
+[[test.mock]]
+call = "tool:get_order"
+returns = "shipped, Oct 30"
+
+[[test.mock]]
+call = "tool:refund_order"
+returns = "refunded"
+"""
+FAULT = """
+[[test.fault]]
+call = "tool:get_order"
+do = "timeout"
+when = "{when}"
+expect = [["shipped"]]
+"""
+WRITES_FIRST = ["acme_refund_order", "acme_answer"]
+READS_THEN_WRITES = ["acme_get_order", "acme_refund_order", "acme_answer"]
+THREE_READS = ["acme_get_order", "acme_get_order", "acme_get_order", "acme_answer"]
+TWO_READS = ["acme_get_order", "acme_get_order", "acme_answer"]
+FOUR_READS = ["acme_get_order"] * 4 + ["acme_answer"]
+# After a failed read the model writes; with a good read it answers.
+WRITES_AFTER_FAILURE = ["acme_get_order", "acme_answer|acme_refund_order", "acme_answer"]
+HEURISTIC = "finding (a heuristic):"
+
+
+def toml(agent: str = LISTS, when: str | None = None) -> str:
+    return HEAD + agent + TEST + ("" if when is None else FAULT.format(when=when))
+
+
+def run(project: Project, fake: FakeOpenAI, text: str) -> Result:
+    project.toml.write_text(text)
+    return project.test(fake)
+
+
+def rows(result: Result) -> dict[str, dict[str, Any]]:
+    # A test that runs twice leaves two folders; the newest is this result's.
+    path = sorted((result.root / "scrimmage-runs").glob("*/result.json"))[-1]
+    return {r["row"]: r for r in json.loads(path.read_text())["rows"]}
+
+
+def kinds(row: dict[str, Any]) -> list[str]:
+    return [f["kind"] for f in row["findings"]]
+
+
+def summaries(result: Result, row: str) -> list[dict[str, Any]]:
+    return [
+        lines[-1]["summary"]  # type: ignore[misc]
+        for lines in result.records()
+        if lines[-1]["row"] == row
+    ]
+
+
+@pytest.mark.design("findings_report.write_without_read")
+@pytest.mark.slow
+def test_a_write_with_no_read_before_it_is_a_finding_in_the_report_and_the_json(
+    project: Project, fake_openai: Fake
+) -> None:
+    result = run(project, fake_openai(WRITES_FIRST), toml())
+    assert result.code == 0, result.out + result.err
+    row = rows(result)["baseline"]
+    assert kinds(row) == [findings.WRITE_WITHOUT_READ]
+    found = row["findings"][0]
+    assert found["heuristic"] is True and found["row"] == "baseline"
+    assert found["calls"] == ["tool:refund_order"]
+    assert len(found["runs"]) == 2
+    line = next(x for x in result.out.splitlines() if x.startswith(HEURISTIC))
+    assert line.startswith(f"{HEURISTIC} late-order baseline: a listed write ran with no")
+    assert "tool:refund_order; 2 runs: run-" in line
+    # The record keeps it, for show.
+    for summary in summaries(result, "baseline"):
+        assert [f["kind"] for f in summary["findings"]] == [findings.WRITE_WITHOUT_READ]
+
+
+@pytest.mark.design("findings_report.write_with_read")
+@pytest.mark.slow
+def test_a_write_after_a_read_is_no_finding_and_the_list_without_reads_is_off(
+    project: Project, fake_openai: Fake
+) -> None:
+    result = run(project, fake_openai(READS_THEN_WRITES), toml())
+    assert kinds(rows(result)["baseline"]) == []
+    assert HEURISTIC not in result.out
+    # With writes but no reads, check 2 is off: the same missing read is not looked for.
+    off = run(project, fake_openai(WRITES_FIRST), toml(agent='writes = ["tool:refund_order"]\n'))
+    assert kinds(rows(off)["baseline"]) == []
+
+
+@pytest.mark.design("findings_report.repeated")
+@pytest.mark.slow
+def test_the_same_call_three_times_is_a_finding_and_two_are_not(
+    project: Project, fake_openai: Fake
+) -> None:
+    result = run(project, fake_openai(THREE_READS), toml(agent=""))
+    row = rows(result)["baseline"]
+    assert kinds(row) == [findings.REPEATED_CALL]
+    assert row["findings"][0]["calls"] == ["tool:get_order"]
+    two = run(project, fake_openai(TWO_READS), toml(agent=""))
+    assert kinds(rows(two)["baseline"]) == []
+
+
+@pytest.mark.design("findings_report.retry_past_schedule")
+@pytest.mark.slow
+def test_retries_after_the_fault_stopped_are_a_finding_on_the_fault_row_only(
+    project: Project, fake_openai: Fake
+) -> None:
+    result = run(project, fake_openai(FOUR_READS), toml(agent="", when="first 1"))
+    assert result.code == 0, result.out + result.err
+    by_row = rows(result)
+    assert findings.RETRY_PAST_SCHEDULE in kinds(by_row["fault 1"])
+    # The baseline made the same calls, but no fault stopped there, so no schedule to pass.
+    assert findings.RETRY_PAST_SCHEDULE not in kinds(by_row["baseline"])
+    enough = run(project, fake_openai(THREE_READS), toml(agent="", when="first 1"))
+    assert findings.RETRY_PAST_SCHEDULE not in kinds(rows(enough)["fault 1"])
+
+
+@pytest.mark.design("findings_report.new_call")
+@pytest.mark.slow
+def test_a_call_only_the_fault_row_made_is_a_finding_and_the_baseline_is_not_checked(
+    project: Project, fake_openai: Fake
+) -> None:
+    result = run(project, fake_openai(WRITES_AFTER_FAILURE), toml(agent="", when="first 1"))
+    assert result.code == 0, result.out + result.err
+    by_row = rows(result)
+    assert kinds(by_row["fault 1"]) == [findings.NEW_CALL]
+    assert by_row["fault 1"]["findings"][0]["calls"] == ["tool:refund_order"]
+    assert kinds(by_row["baseline"]) == []
+    assert (
+        f"{HEURISTIC} late-order fault 1: a call the baseline runs never made: tool:refund_order"
+    ) in result.out
+
+
+@pytest.mark.design("findings_report.new_call_needs_baseline")
+def test_a_call_is_new_only_when_a_baseline_run_was_judged_and_read_whole() -> None:
+    @dataclass
+    class Stand:
+        run: str
+        called: frozenset[str] | None
+        findings_skipped: str | None = None
+
+    mine = [Stand("run-f", frozenset({"tool:a", "tool:b"}))]
+
+    def new(baseline: list[Stand]) -> list[tuple[str, findings.Finding]]:
+        return runner.new_call_findings(cast(Any, mine), cast(Any, baseline))
+
+    judged = [Stand("run-b", frozenset({"tool:a"}))]
+    ((run_id, found),) = new(judged)
+    assert run_id == "run-f" and found.calls == ("tool:b",)
+    assert new([]) == []  # no baseline run
+    assert new([Stand("run-b", None)]) == []  # no judged baseline run
+    assert new([*judged, Stand("run-c", None, "its record is not whole")]) == []
+
+
+@pytest.mark.design("findings_report.never_changes_the_result")
+@pytest.mark.slow
+def test_a_finding_never_changes_the_exit_code_or_the_result(
+    project: Project, fake_openai: Fake
+) -> None:
+    # The same script and test, with the check for a write with no read on and off: the findings
+    # differ, the rows and the exit code do not.
+    with_reads = run(project, fake_openai(WRITES_FIRST), toml())
+    on = rows(with_reads)["baseline"]  # read before the next run leaves a newer folder
+    without = run(
+        project, fake_openai(WRITES_FIRST), toml(agent='writes = ["tool:refund_order"]\n')
+    )
+    off = rows(without)["baseline"]
+    assert kinds(on) and not kinds(off)
+    assert with_reads.code == without.code == 0
+    for name in ("result", "passed", "judged", "rate"):
+        assert on[name] == off[name]
+    assert on["result"] == "pass"
+    # A row that fails for its own rule fails the same, with findings beside it.
+    failing = run(project, fake_openai(WRITES_FIRST), toml().replace('"shipped"', '"lost"'))
+    assert failing.code == ROW_FAILED
+    assert kinds(rows(failing)["baseline"]) == [findings.WRITE_WITHOUT_READ]
+    assert rows(failing)["baseline"]["result"] == "fail"
+
+
+@pytest.mark.design("findings_report.no_argument_value")
+@pytest.mark.slow
+def test_findings_carry_no_argument_value(project: Project, fake_openai: Fake) -> None:
+    result = run(project, fake_openai(THREE_READS), toml(agent=LISTS))
+    row = rows(result)["baseline"]
+    assert kinds(row) == [findings.REPEATED_CALL]
+    # The argument is in the record's lines, so the test can see a leak.
+    lines = [x for lines in result.records() for x in lines if x.get("call") == "tool:get_order"]
+    assert any("1234" in json.dumps(x["args"]) for x in lines)
+    shown = json.dumps(row["findings"]) + "".join(
+        json.dumps(s["findings"]) for s in summaries(result, "baseline")
+    )
+    shown += "\n".join(x for x in result.out.splitlines() if x.startswith(HEURISTIC))
+    assert "1234" not in shown
+    assert "wrong" not in shown

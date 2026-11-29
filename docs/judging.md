@@ -281,6 +281,37 @@ Every call made inside the named function is read as the scorer's, and no check 
 Name only a function that runs after the agent is done, as a scorer does.
 A function that makes the agent's own writes would hide them from the check.
 
+## Findings
+
+A finding is a heuristic over a run's record.
+It says what the record holds, never that the agent was wrong, because Scrimmage cannot know what a call was for.
+A finding is printed under the table and kept, beside the rule lines.
+It never changes a row's result, a run's verdict or the exit code.
+
+```text
+finding (a heuristic): refund-late-order fault 1: a call the baseline runs never made: tool:refund_order; 2 runs: run-5c1e0a9b7d21, run-e04f6b3a1c88
+```
+
+There is one line per kind per row, naming the calls, how many runs, and up to two run names.
+It holds call labels and counts, never an argument or a result.
+
+| Kind | What the record holds | Runs when |
+|---|---|---|
+| `write_without_read` | A call in `writes` that ran, was mocked or raised with no call in `reads` that succeeded before it, in the same process. Arguments are not compared, so the read may be of another thing. | `writes` and `reads` are both set. On every row. |
+| `repeated_call` | The same call, with the same arguments, in the same process, 3 or more times. A model request is left out, as its body grows every turn, and so is a refused call. | Always. On every row. |
+| `retry_past_schedule` | After a fault with `first N` or `call N` stopped failing a call and one call succeeded, 2 or more further calls with the same arguments. Under `always`, 3 or more calls with the same arguments after the first failure, which is a retry loop. A model request is left out. | A fault row whose fault makes a tool, MCP or web call fail. Not on a baseline. |
+| `new_call` | A tool, MCP, web or process call that no baseline run of the test made. A web call is compared by host and method, so another page on the same host is not new. A refused call counts, because the agent chose it. A model call is left out. | A fault row, when the test's baseline had at least one judged run and every judged baseline run was read whole. |
+
+A run that was left out of the rate is not read for findings, as for the check above.
+A run whose record is not whole is not read either, as a dropped line could be the very read or write; a note says so.
+A call a scorer made inside `evaluator` is not read.
+`writes` and `reads` are the team's own lists; see [configuration](configuration.md#agent).
+
+Each run's summary line holds `findings` for the first three kinds: the kind, the text, the calls it names and the `seq` and `proc` of the lines it read.
+`scrimmage show` marks those lines in the timeline and gives each a suggestion.
+A `new_call` is found when the rows are compared, so `show` marks it from the test's `result.json`.
+With `--compare`, a finding that appears or goes between two tests is noted, and changes no `change` or result.
+
 ## A fault row beside a failing baseline
 
 When a test's baseline row does not pass, each of its fault rows shows `baseline failed` in place of its result, and no rate or range.
@@ -325,3 +356,4 @@ A line under the table names up to three runs for each rule, so you can open a r
 Each run's summary, the last line of its record, says how that run was judged: `judged` is `pass`, `fail` or `left out`, and `broken_rules` lists what it broke.
 When a run made a write after a failed read, the summary also holds `write_after_failed_read`: the failed call as `{"call", "seq", "proc"}`, up to 10 writes in the same form, and `more`, the number of writes beyond them.
 A run that could not be checked holds `write_check_skipped`, the reason.
+A run with [findings](#findings) holds `findings`, a list of them.

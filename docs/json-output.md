@@ -148,6 +148,7 @@ Each row's keys are the table's column names, with `cost_usd` for `cost`:
 | `cost_usd` | What this row's model calls cost. |
 | `result` | The row's result. `baseline failed` on a fault row whose test's baseline did not pass; see [Judging](judging.md#a-fault-row-beside-a-failing-baseline). |
 | `broken` | Each rule a run broke: its `kind`, its `text` and every `runs` name that broke it, the most broken first. A rule whose link is by time, not by the record it touched, such as `write after failed read`, also has `"heuristic": true`. |
+| `findings` | The row's heuristic findings, one per kind, as `{"kind", "row", "runs", "calls", "text", "heuristic"}`: `kind` is `write_without_read`, `repeated_call`, `retry_past_schedule` or `new_call`; `calls` are labels only. Empty when none. A finding never changes `result` or the exit code; see [Findings](judging.md#findings). |
 | `mock_miss_count` | The calls in this row's runs that had a mock on their label and matched none. |
 | `run_details` | One object per run, below. |
 | `test_sha256` | A hash of what the row was tested by: the question, the rules that judge the row, the mocks, `run_timeout`, `real` and `tools`, and `writes` and `allow_writes` when set. Not the agent's code. A comparison uses it to tell a changed test from a changed agent. |
