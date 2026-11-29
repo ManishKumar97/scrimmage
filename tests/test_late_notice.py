@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from scrimmage import state, ungated
-from scrimmage.client import RunSender
+from scrimmage.client import RunSender, Sender
 from scrimmage.plan import Plan
 from service_harness import Service, eventually
 from service_harness import service as make_service
@@ -175,3 +175,39 @@ def test_a_notice_for_an_open_run_is_in_its_record_and_not_on_stderr(
     assert [x["notice"] for x in svc.store.lines(name) if x.get("notice") == "newer_version"]
     assert "is newer than tested" not in capsys.readouterr().err
     assert svc.process.report == []
+
+
+@pytest.mark.parametrize(
+    "tell",
+    [
+        lambda run: run.notice("mock_type", "scrimmage", "a mock has a note", extra={"mock": 0}),
+        lambda run: run.notice("structure", "scrimmage", "a gate cannot work"),
+        lambda run: run.newer_version("httpx", (9, 0), ((0, 20), (0, 28))),
+    ],
+    ids=["mock_type", "structure", "newer_version"],
+)
+def test_any_gate_notice_after_the_last_batch_reaches_stderr_and_not_the_record(
+    svc: Service, capsys: pytest.CaptureFixture[str], tell: Any
+) -> None:
+    name, run = a_run_with_a_closed_sender(svc)
+    tell(run)
+    err = capsys.readouterr().err
+    assert err.startswith("scrimmage: ") and len(svc.process.report) == 1, err
+    assert not [x for x in svc.store.lines(name) if x.get("notice")]
+
+
+def test_a_plain_sender_takes_lines_after_a_flush_and_none_after_close(svc: Service) -> None:
+    """A script or function: flush is also called before the program stops, and the lines
+    made after it still go; close is the exit, after which nothing is sent."""
+    name = "run-plain"
+    svc.server.open_run(name, "baseline", {}, service=False)
+    sender = Sender(svc.client, name, PROC)
+    assert sender.put(line(name, 1)) is True
+    sender.flush()
+    assert sender.put(line(name, 2)) is True
+    sender.close()
+    assert sender.put(line(name, 3), keep=True) is False
+    assert sender.put(line(name, 4)) is False
+    eventually(lambda: svc.server.runs[name].made)
+    assert kept(svc, name) == [1, 2]
+    assert made_of(svc, name) == 2

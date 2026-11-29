@@ -441,7 +441,7 @@ def start(*, mode: Mode = "program", target: str | None = None) -> None:
         tools, renames = plan.tools, plan.renames
         sender.start()
         run_state.announce()
-    atexit.register(sender.flush)
+    atexit.register(sender.close)
     atexit.register(run_state.stop_open)  # a call on a daemon thread, after the replies below
     if not tools and not child:  # registered after the flush, so it runs first
         # With no tools list the runner cannot know the names; a framework's adapter does.

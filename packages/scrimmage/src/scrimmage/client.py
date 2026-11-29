@@ -336,6 +336,7 @@ class Sender:
     """
 
     closes = False  # the last batch closes the record: a later put says False
+    closing = False  # close() was called: the batch it sends is the last
 
     def __init__(
         self, client: ControlClient, run: str, proc: object = None, *, eager: bool = False
@@ -493,6 +494,13 @@ class Sender:
             if after is not None:
                 after()
 
+    def close(self) -> None:
+        """The program ends: flush, and no line is taken after the last batch. A child that
+        sends each line as it is made has no last batch to close."""
+        if not self.eager:
+            self.closing = True
+        self.flush()
+
     def defer_to_drain(self, then: Callable[[], None]) -> bool:
         """Called by a signal handler: if this thread is inside the exit drain, run then when
         the drain ends and return True. The drain holds the send lock, and the handler runs on
@@ -543,7 +551,7 @@ class Sender:
 
     def _post(self, lines: list[dict[str, object]], *, final: bool) -> bool:
         with self._counts:
-            if final and self.closes:
+            if final and (self.closes or self.closing):
                 # Closed and emptied under one lock, so a line put before it is in this
                 # batch and one put after it is refused: none is both sent and refused.
                 self.closed = True

@@ -122,10 +122,8 @@ class Observer:
                     held = self.seen.setdefault(target, set())
                     new = key not in held
                     held.add(key)
-                # A record that has closed takes no line: the notice is told where a request
-                # with no run is, once for this run's request.
-                if new and not target.notice(KIND, library, text, extra=extra):
-                    self.process.unattached(KIND, library, text)
+                if new:
+                    target.notice(KIND, library, text, extra=extra)
         except Exception:  # watching must never break the agent's request
             return
 

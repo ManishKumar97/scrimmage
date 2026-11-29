@@ -304,7 +304,8 @@ class ProcessState:
         if isinstance(run, Orphan):  # decided once, there: a close cannot come between two checks
             if run.tell_target(kind, library, message):
                 return
-        elif run is not None and run.notice(kind, library, message):
+        elif run is not None:
+            run.notice(kind, library, message)  # tells stderr itself if its record has closed
             return
         self.unattached(kind, library, message)
 
@@ -802,9 +803,10 @@ class RunState:
         mistake: str | None = None,
         tools: list[str] | None = None,
         extra: dict[str, object] | None = None,
-    ) -> bool:
-        """A line that is not a call, such as a library version the gate cannot use. False
-        when the run's record has closed: the line is in no record, and the caller says it."""
+    ) -> None:
+        """A line that is not a call, such as a library version the gate cannot use. When the
+        run's record has closed the line is in no record, so it is told as a notice with no
+        run is: the startup report and stderr. No caller has to remember that."""
         self._first_line()
         line = self._head()
         line.update(notice=kind, library=library, message=message)
@@ -814,7 +816,8 @@ class RunState:
             line["tools"] = tools
         if extra is not None:
             line.update(extra)
-        return self.put(line, keep=True)
+        if not self.put(line, keep=True):
+            self.process.unattached(kind, library, message)
 
     def add_reply_fault_markers(self, label: str, gave: Given) -> None:
         """Keep what a fired fault in a model's reply gave the agent. Called where the faulted
@@ -1421,11 +1424,12 @@ class Orphan(RunState):
     def tell_target(self, kind: str, library: str, message: str) -> bool:
         """Give a notice to the run while its record is open; False if there is no such run.
         The one check: a close after it never prints a refusal. The line is handed to the run,
-        which says False if its record sent its last batch after the check."""
+        which tells stderr itself if its record sent its last batch after the check."""
         target = self.target
         if target is None or target.refused == CLOSED:
             return False
-        return target.notice(kind, library, message)
+        target.notice(kind, library, message)
+        return True
 
     def put(self, line: dict[str, object], *, keep: bool) -> bool:
         target = self.target
