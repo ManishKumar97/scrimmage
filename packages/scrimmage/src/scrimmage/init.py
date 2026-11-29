@@ -162,6 +162,7 @@ class Tools:
     adapter: list[tuple[str, str]] = field(default_factory=list[tuple[str, str]])  # name, found_by
     unresolved: list[Unresolved] = field(default_factory=list[Unresolved])
     gates: dict[str, str] = field(default_factory=dict[str, str])  # adapter tool: its adapter
+    team_handoffs: list[str] = field(default_factory=list[str])  # handoff:<name> running team code
 
 
 @dataclass
@@ -803,7 +804,13 @@ def probe_tools(result: Probe, reading: Reading) -> Tools:
     for offered in result.offered:
         name = str(offered["name"])
         paths = cast(list[str], offered["paths"])
-        if offered["adapter"]:
+        if offered.get("handoff"):
+            label = f"handoff:{name}"
+            tools.adapter.append((label, "probe"))
+            tools.gates[label] = str(offered.get("gate", "framework adapter"))
+            if offered.get("team_code"):
+                tools.team_handoffs.append(label)
+        elif offered["adapter"]:
             tools.adapter.append((name, "probe"))
             tools.gates[name] = str(offered.get("gate", "framework adapter"))
         elif len(paths) == 1:
@@ -1344,6 +1351,13 @@ def real_lines(tools: Tools) -> list[str]:
         lines.append(
             toml_write.comment(
                 f"These only look like reads by their names (a heuristic): {', '.join(reads)}"
+            )
+        )
+    if tools.team_handoffs:
+        lines.append(
+            toml_write.comment(
+                "A handoff whose callback runs your code is refused unless listed: put it in real, "
+                f"or the first test fails: {', '.join(tools.team_handoffs)}"
             )
         )
     lines.append(f"{'real'.ljust(WIDTH)} = []")

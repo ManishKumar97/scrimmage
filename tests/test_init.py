@@ -2175,3 +2175,47 @@ def test_a_py_symlink_that_leaves_the_folder_is_not_read(
     notes = messages(doc, "notes")
     assert "skipped 1 .py symlinks that point outside the folder: out.py" in notes
     assert doc["entry"] is None
+
+
+HANDOFFS = (
+    "import asyncio\n\nfrom agents import Agent, Runner, handoff\n\n\n"
+    "def on_refunds(context):\n    pass\n\n\n"
+    "def answer(question):\n"
+    '    billing = Agent(name="Billing Agent", instructions="Answer.", model="gpt-4o-mini")\n'
+    '    refunds = Agent(name="Refunds Agent", instructions="Answer.", model="gpt-4o-mini")\n'
+    "    triage = Agent(\n"
+    '        name="Triage", instructions="Route.", model="gpt-4o-mini",\n'
+    "        handoffs=[billing, handoff(agent=refunds, on_handoff=on_refunds)],\n"
+    "    )\n"
+    "    return str(asyncio.run(Runner.run(triage, question)).final_output)\n"
+)
+
+
+@pytest.mark.slow
+@pytest.mark.design("init.adapter_tools")
+def test_agents_sdk_handoffs_are_gated_and_a_callback_one_is_to_be_listed(
+    tmp_path: Path,
+    fake_openai: Callable[..., FakeOpenAI],
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    write(tmp_path, {"bot.py": HANDOFFS})
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-dummy-not-real")
+    code, doc = probed(capsys, tmp_path, fake_openai([]), monkeypatch)
+    assert code == OK
+    assert names_found(doc, "adapter_tools") == [
+        "handoff:transfer_to_billing_agent",
+        "handoff:transfer_to_refunds_agent",
+    ]
+    assert doc["unresolved"] == []
+    text = (tmp_path / "draft.toml").read_text()
+    # Only the callback one is named, and in a comment: nothing is listed for the team.
+    assert text.count("handoff:transfer_to_refunds_agent") == 1
+    assert "handoff:transfer_to_billing_agent" not in text.replace("adapter", "")
+    assert agent_table(tmp_path / "draft.toml")["real"] == []
+    (tmp_path / "draft.toml").unlink()
+    capsys.readouterr()
+    argv = ["init", str(tmp_path), "--probe", "bot:answer", "--out", str(tmp_path / "draft.toml")]
+    assert cli.main(argv) == OK
+    out = capsys.readouterr().out
+    assert "tools: 2 offered to the model, all gated (2 by the Agents SDK gate)" in out
