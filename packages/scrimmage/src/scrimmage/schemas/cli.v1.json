@@ -567,7 +567,8 @@
                       "empty",
                       "crashed",
                       "timed out",
-                      "refused"
+                      "refused",
+                      "write after failed read"
                     ]
                   },
                   {
@@ -578,6 +579,10 @@
               },
               "text": {
                 "type": "string"
+              },
+              "heuristic": {
+                "const": true,
+                "description": "Present on a rule whose link is by time, not by the record it touched: a write after a failed read."
               },
               "runs": {
                 "type": "array",
@@ -684,6 +689,21 @@
         "mock_miss_count": {
           "type": "integer",
           "minimum": 0
+        },
+        "writes_after_failed_read": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "How many of the run's writes started after the fault failed a call, before a successful retry of it. null when the run was not checked, 0 when it was checked and made none."
+        },
+        "write_check_skipped": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Why a run that should have been checked for a write after a failed read could not be: its record is not whole. null otherwise."
         },
         "control_busy": {
           "type": [

@@ -862,8 +862,10 @@ def run_check(
         "service_tier": agent.service_tier,
         "price_sources": prices.source_list(agent.prices, config.team_prices),
     }
+    setup_notes = settings.writes_unset_notes(config)
     if found is not None:
         found.fields["summary"] = summary
+        found.messages += [(NOTES, n) for n in setup_notes]
         return OK
     tools = plural(len(agent.tools), "tool") if agent.tools else "no tools list"
     budget = "no budget"
@@ -887,6 +889,8 @@ def run_check(
             "names no provider Scrimmage knows, so no price in it is used",
             file=sys.stderr,
         )
+    for note in setup_notes:
+        print(f"note: {note}")
     if agent.start:  # the runner starts it, with every setting: nothing is set by hand
         print(f"the service starts with: {agent.start_written}")
     elif agent.service and hint:

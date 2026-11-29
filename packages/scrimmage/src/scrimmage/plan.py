@@ -87,6 +87,9 @@ class Plan:
     record_grace_s: float = 0.0  # in a service: the record stays open this long after the reply
     # In a service: calls work outside any request may make for real while this run is open.
     background_real: tuple[str, ...] = ()
+    # [agent] writes: the gate keeps a write's line and the line of a failed call, rather than
+    # drop it under a full queue, because the check for a write after a failed read needs both.
+    writes: tuple[str, ...] = ()
 
     @cached_property
     def registry(self) -> ProviderRegistry:
@@ -157,6 +160,8 @@ class Plan:
             doc["service"] = True
             doc["record_grace_s"] = self.record_grace_s
             doc["background_real"] = list(self.background_real)
+        if self.writes:
+            doc["writes"] = list(self.writes)
         return doc
 
     @staticmethod
@@ -223,6 +228,7 @@ class Plan:
             background_real=tuple(str(r) for r in items(doc, "background_real"))
             if "background_real" in doc
             else (),
+            writes=tuple(str(w) for w in items(doc, "writes")) if "writes" in doc else (),
         )
 
 
@@ -442,6 +448,7 @@ def plan_for(config: Config, row: Row, run: str) -> Plan:
         service=bool(config.agent.service),
         record_grace_s=config.agent.record_grace_s if config.agent.service else 0.0,
         background_real=config.agent.background_real,
+        writes=config.agent.writes or (),
     )
 
 

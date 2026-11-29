@@ -20,10 +20,11 @@ import shutil
 import tomllib
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
 from typing import cast
 
-from scrimmage import labels, prices, python_args
+from scrimmage import after_failure, labels, prices, python_args
 from scrimmage.errors import ConfigError, docs_url
 from scrimmage.judge import Rules, impossible, normal
 from scrimmage.mocks import allowed
@@ -56,6 +57,7 @@ AGENT_KEYS = {
     "control",
     "control_tls",
     "start",
+    "writes",
 }
 # An agent inside a web service: these go with service only.
 SERVICE_KEYS = (
@@ -80,12 +82,13 @@ MOCK_KEYS = {"call", "returns", "returns_from", "type", "recorded", "args"}
 WEB_MOCK_KEYS = {"call", "method", "path", "status", "headers", "json", "text", "recorded"}
 # text and find belong to append and replace. On a model call only replace takes them.
 CHANGE_KEYS = {"text", "find"}
-FAULT_KEYS = {"call", "do", "when", "raises", *CHANGE_KEYS, *RULE_KEYS}
-MODEL_FAULT_KEYS = {*FAULT_KEYS, "model", "retry_after", "form", "tool"}
+FAULT_KEYS = {"call", "do", "when", "raises", "allow_writes", *CHANGE_KEYS, *RULE_KEYS}
+# A model fault is never checked for a write after it, so it has no allow_writes.
+MODEL_FAULT_KEYS = {*(FAULT_KEYS - {"allow_writes"}), "model", "retry_after", "form", "tool"}
 MCP_MOCK_KEYS = {"call", "returns", "recorded", "args"}
-MCP_FAULT_KEYS = {"call", "do", "when", *CHANGE_KEYS, *RULE_KEYS}
+MCP_FAULT_KEYS = {"call", "do", "when", "allow_writes", *CHANGE_KEYS, *RULE_KEYS}
 WEB_FAULT_KEYS = {
-    "call", "do", "when", "method", "path", "retry_after", *CHANGE_KEYS, *RULE_KEYS,
+    "call", "do", "when", "method", "path", "retry_after", "allow_writes", *CHANGE_KEYS, *RULE_KEYS,
 }  # fmt: skip
 # A mock's body is sent as written, so these could only make the reply lie about it.
 BODY_HEADERS = {"content-length", "content-encoding", "transfer-encoding"}
@@ -400,6 +403,8 @@ class Fault:
     retry_after: int | None = None  # status 429 and 503: the reply's Retry-After, in seconds
     form: str | None = None  # refuse: "plain", the default, or "classifier"
     tool: str | None = None  # unknown tool: the name the made-up call asks for
+    # Never in a plan. A write after this fault's failed call is right, so it is not checked.
+    allow_writes: bool = False
 
     @property
     def target(self) -> str:
@@ -488,6 +493,8 @@ class Agent:
     start_written: str = ""  # start as the file writes it, ${NAME} and {port} and all
     start_pieces: tuple[tuple[tuple[bool, str], ...], ...] = ()
     service_pieces: tuple[tuple[bool, str], ...] = ()  # with start: service, as start_pieces
+    # The calls that change something, in the form real uses. None: not said; (): none.
+    writes: tuple[str, ...] | None = None
 
     def tool_names(self) -> list[str]:
         """Every tool's final name: the one the model sees."""
@@ -695,6 +702,14 @@ def check_references(config: Config) -> list[str]:
                     f"[[test]] {test.name!r}: {key} {path} is outside the agent's packages "
                     f"({', '.join(config.agent.allowed_imports())}), so it is refused"
                 )
+    for entry in config.agent.writes or ():
+        name = entry.partition(":")[2]
+        if listed and labels.kind_of(entry) == "tool" and name not in names:
+            problems.append(
+                f"[agent] writes: {entry} names no tool in [agent] tools; fix the name, or add "
+                "the tool to tools"
+            )
+    problems += write_fault_problems(config)
     for entry in config.agent.real:
         if labels.kind_of(entry) == "model":
             problems.append(
@@ -705,6 +720,64 @@ def check_references(config: Config) -> list[str]:
         if listed and labels.kind_of(entry) == "tool" and name != "*" and name not in names:
             problems.append(f"[agent] real: {entry} names no tool in [agent] tools")
     return problems
+
+
+@cache
+def writes_of(entries: tuple[str, ...]) -> tuple["Write", ...]:
+    """The matchers of [agent] writes."""
+    found: list[Write] = []
+    for entry in entries:
+        if labels.kind_of(entry) == "http":
+            host, _, rest = entry.partition(" ")
+            method, _, path = rest.partition(" ")
+            found.append(Write(entry, host=host, method=method or None, path=path or None))
+        else:
+            found.append(Write(entry, frozenset({entry})))
+    return tuple(found)
+
+
+def write_named(entries: tuple[str, ...], label: str, method: str | None, path: str | None) -> bool:
+    """Whether a call is one of the listed writes. A tool, an MCP tool by its short name too, or
+    a web request by host, and method and path when the entry names them."""
+    return any(w.names(label, method, path) for w in writes_of(entries))
+
+
+def failing_fault(fault: Fault | None) -> bool:
+    """A fault that makes its call fail, on a call the check for a write after it reads."""
+    return (
+        fault is not None
+        and labels.kind_of(fault.call) in after_failure.CHECKED_KINDS
+        and after_failure.fails(fault.do)
+    )
+
+
+def writes_unset_notes(config: Config) -> list[str]:
+    """One note per test that has a fault the check could use, when [agent] says nothing about
+    writes: for scrimmage check, the setup review, and not for every scrimmage test."""
+    if config.agent.writes is not None:
+        return []
+    return [
+        f"{test.name}: no row would be checked for a write after a failed read, as [agent] has "
+        "no writes; list the calls that change something, such as "
+        'writes = ["tool:refund_order"], or writes = [] if there are none'
+        for test in config.tests
+        if any(failing_fault(f) and not f.allow_writes for f in test.faults)
+    ]
+
+
+def write_fault_problems(config: Config) -> list[str]:
+    """allow_writes on a fault whose write nothing would check: the switch must never sit
+    there doing nothing."""
+    out: list[str] = []
+    entries = config.agent.writes or ()
+    for test in config.tests:
+        for i, fault in enumerate(test.faults, 1):
+            if fault.allow_writes and write_named(entries, fault.call, fault.method, fault.path):
+                out.append(
+                    f"[[test]] {test.name!r} fault {i}: remove allow_writes: {fault.call} is "
+                    "itself a write, so no write is checked after it"
+                )
+    return out
 
 
 @dataclass(frozen=True)
@@ -1018,6 +1091,7 @@ def read_agent(table: dict[str, object], reader: Reader | None = None) -> Agent:
         if not isinstance(entry, str):
             raise ConfigError(f"{where} background_real: expected labels, got {entry!r}")
         background.append(labels.check(entry, f"{where} background_real", pattern=True))
+    writes = read_writes(table, where) if "writes" in table else None
     answer = table.get("answer")
     if answer is not None and not (isinstance(answer, str) and ANSWER_PATH.fullmatch(answer)):
         raise ConfigError(f"{where} answer: {answer!r} is not a path of the form 'field[-1].name'")
@@ -1066,6 +1140,7 @@ def read_agent(table: dict[str, object], reader: Reader | None = None) -> Agent:
         start_written=str(table["start"]) if "start" in table else "",
         start_pieces=start_pieces,
         service_pieces=address_pieces,
+        writes=writes,
     )
     check_control(agent, where)
     names = agent.tool_names()
@@ -1073,6 +1148,32 @@ def read_agent(table: dict[str, object], reader: Reader | None = None) -> Agent:
         if names.count(name) > 1:
             raise ConfigError(f"{where} tools: two tools are named {name!r}")
     return agent
+
+
+def read_writes(table: dict[str, object], where: str) -> tuple[str, ...]:
+    """The calls that change something, each a tool, MCP or web label. Scrimmage does not guess
+    what a call does, so the team says."""
+    found: list[str] = []
+    for entry in as_list(table["writes"], f"{where} writes"):
+        if not isinstance(entry, str):
+            raise ConfigError(f"{where} writes: expected labels, got {entry!r}")
+        kind = labels.kind_of(entry)
+        if entry == "tool:*":
+            raise ConfigError(
+                f"{where} writes: tool:* would make every call a write; list the calls that "
+                'change something, such as "tool:refund_order"'
+            )
+        if kind == "model":
+            raise ConfigError(
+                f'{where} writes: a model call changes nothing in your systems; remove "{entry}"'
+            )
+        if kind not in ("tool", "mcp", "http"):
+            raise ConfigError(
+                f"{where} writes: {entry!r} is not a tool, MCP or web label, such as "
+                '"tool:refund_order", "mcp:tickets/create_ticket" or "http:api.acme.com POST"'
+            )
+        found.append(kept(entry, labels.check(entry, f"{where} writes", pattern=True)))
+    return tuple(found)
 
 
 def control_address_of(value: str) -> tuple[str, int] | None:
@@ -1542,6 +1643,11 @@ def read_fault(table: dict[str, object], where: str) -> Fault:
     # First, so text on a model fault is told why, not that the key is unknown.
     if kind == "model" and isinstance(table.get("do"), str) and carried(str(table["do"])):
         carried_on_a_model(call, str(table["do"]), "model" in table, where)
+    if kind == "model" and "allow_writes" in table:
+        raise ConfigError(
+            f"{where} allow_writes: remove it; a fault on a model call is never checked for a "
+            "write after it"
+        )
     known = {"http": WEB_FAULT_KEYS, "mcp": MCP_FAULT_KEYS, "model": MODEL_FAULT_KEYS}
     keys = known.get(kind, FAULT_KEYS)
     check_keys(table, keys, where)
@@ -1617,9 +1723,17 @@ def read_fault(table: dict[str, object], where: str) -> Fault:
     tool = table.get("tool")
     if "tool" in table and (problem := tool_problem(do, tool)):
         raise ConfigError(f"{where} tool: {problem}; see {DOCS}")
+    allow_writes = table.get("allow_writes", False)
+    if not isinstance(allow_writes, bool):
+        raise ConfigError(f"{where} allow_writes: expected true or false, got {allow_writes!r}")
+    if allow_writes and not after_failure.fails(do):
+        raise ConfigError(
+            f"{where} allow_writes: remove allow_writes: this fault ({do.partition(' ')[0]}) "
+            f"does not make {call} fail, so no write is checked"
+        )
     return Fault(
         call, do, when, raises, method, path, expect, forbid, rate, model, injected, find, wait,
-        cast(str | None, form), cast(str | None, tool),
+        cast(str | None, form), cast(str | None, tool), allow_writes,
     )  # fmt: skip
 
 

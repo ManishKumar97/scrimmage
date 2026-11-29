@@ -30,7 +30,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, TextIO, cast
 
-from scrimmage import judge, labels, protocol, render, service_client, ungated
+from scrimmage import after_failure, judge, labels, protocol, render, service_client, ungated
 from scrimmage import plan as planner
 from scrimmage.budget import Ledger
 from scrimmage.config import (
@@ -44,8 +44,10 @@ from scrimmage.config import (
     as_written,
     carried_model_warnings,
     command_args,
+    failing_fault,
     real_writes,
     service_url,
+    write_named,
     write_warnings,
 )
 from scrimmage.control import ControlServer, proc_key
@@ -198,6 +200,10 @@ class RunResult:
     # The control load of the process that served the run, from its last batch.
     control_busy: int | None = None
     control_p99_ms: float | None = None
+    # Writes after the failed call the fault made: None when the run was not checked.
+    wrote_after: int | None = None
+    # Why a run that should have been checked was not: its record is not whole.
+    write_skipped: str | None = None
 
     @property
     def miss_count(self) -> int:
@@ -206,6 +212,99 @@ class RunResult:
     @property
     def exercised(self) -> bool:
         return is_exercised(self.fault_fired, self.outcome)
+
+
+@dataclass(frozen=True)
+class WriteCheck:
+    """What the check for a write after a failed read found in one run."""
+
+    found: after_failure.Found | None = None
+    checked: bool = False
+    skipped: str | None = None  # the reason, when the run should have been checked and was not
+
+
+def write_checked(row: planner.Row, agent: Agent) -> bool:
+    """Whether a row is checked for a write after a failed read: the team listed writes, the
+    fault fails a call that is not itself a write, and the fault did not allow them."""
+    fault = row.fault
+    return (
+        fault is not None
+        and bool(agent.writes)
+        and not fault.allow_writes
+        and failing_fault(fault)
+        and not write_named(agent.writes or (), fault.call, fault.method, fault.path)
+    )
+
+
+def unread_reason(
+    incomplete: bool, outcome: str, timed_out: bool = False, lines_missing: bool = False
+) -> tuple[bool, str]:
+    """Whether a run's record may be read by the check, and if not, why. A record with a line
+    dropped or never received is not whole, even for a run that was stopped. A run that timed out
+    with lines_missing, no last batch or fewer lines than it made, is not whole either. A run
+    that ended in an infrastructure error says nothing about the agent, so no check reads it."""
+    if incomplete or (timed_out and lines_missing):
+        return False, (
+            "its record is not whole: the sender dropped lines or a process sent no last batch"
+        )
+    if outcome == INFRA_ERROR:
+        return False, "the run ended with an infrastructure error"
+    return True, ""
+
+
+def check_writes(
+    row: planner.Row, agent: Agent, lines: list[dict[str, object]], whole: bool, why: str
+) -> WriteCheck:
+    """Look for a write after the failed read. A record that is not whole gives no verdict: a
+    dropped line could be the very write, so "none found" would be a guess."""
+    if not write_checked(row, agent):
+        return WriteCheck()
+    if not whole:
+        return WriteCheck(checked=False, skipped=why)
+    entries = agent.writes or ()
+
+    def listed(line: Any) -> bool:
+        method, path = line.get("method"), line.get("path")
+        return write_named(
+            entries,
+            str(line.get("call")),
+            str(method) if method else None,
+            str(path) if path else None,
+        )
+
+    return WriteCheck(after_failure.find(lines, listed), checked=True)
+
+
+def wrote_count(check: WriteCheck, left_out: str | None) -> int | None:
+    """The writes after a failed read that a run's JSON gives: None when it was not checked, and
+    for any run left out, which is not judged, though its summary still names a write it saw."""
+    if left_out is not None or not check.checked:
+        return None
+    return 0 if check.found is None else len(check.found.writes)
+
+
+WRITES_SHOWN = 10  # the writes a record's summary names; the rest are counted
+
+
+def wrote_text(found: after_failure.Found) -> str:
+    """What the verdict says: labels and the fault word only, never an argument or a result."""
+    fault = cast(dict[str, object], found.read.get("fault") or {})
+    first = found.writes[0].get("call")
+    text = f"wrote {first} after {found.read.get('call')} failed ({fault.get('do')})"
+    more = len(found.writes) - 1
+    return text if not more else f"{text}, and {more} more write{'s' if more != 1 else ''}"
+
+
+def call_ref(line: Any) -> dict[str, object]:
+    return {"call": line.get("call"), "seq": line.get("seq"), "proc": line.get("proc")}
+
+
+def wrote_summary(found: after_failure.Found) -> dict[str, object]:
+    return {
+        "read": call_ref(found.read),
+        "writes": [call_ref(w) for w in found.writes[:WRITES_SHOWN]],
+        "more": max(0, len(found.writes) - WRITES_SHOWN),
+    }
 
 
 @dataclass
@@ -618,6 +717,12 @@ class Runner:
         # How many calls had their real code or request run beneath a carried fault.
         calls["under_real"] = sum(1 for line in lines if line.get("under") == "real")
         fired = fault_fired(row.fault is not None, calls["fault"])
+        write_check = check_writes(
+            row,
+            self.config.agent,
+            lines,
+            *unread_reason(incomplete, outcome, timed_out, gap or unfinished),
+        )
         mistakes = [str(line["mistake"]) for line in lines if "mistake" in line] + ended.mistakes
         misses = [
             {
@@ -672,7 +777,10 @@ class Runner:
             row.rules,
             bool(mistakes),
             refused[0] if chose and outcome == "refused call" else None,
+            None if write_check.found is None else wrote_text(write_check.found),
         )
+        result.wrote_after = wrote_count(write_check, result.judgement.left_out)
+        result.write_skipped = write_check.skipped
         summary: dict[str, object] = {
             "answer": None if answer is None else redact_decoded(answer, self.scrub),
             "outcome": outcome,
@@ -682,9 +790,13 @@ class Runner:
             "model_calls": len(model),
             "cost_usd": round(cost, 8),
             "judged": result.judgement.verdict,
-            "broken_rules": [{"kind": b.kind, "text": b.text} for b in result.judgement.broken],
+            "broken_rules": [broken_json(b) for b in result.judgement.broken],
             "left_out": result.judgement.left_out,
         }
+        if write_check.found is not None:
+            summary["write_after_failed_read"] = wrote_summary(write_check.found)
+        if write_check.skipped is not None:
+            summary["write_check_skipped"] = write_check.skipped
         if state.service:
             summary.update(
                 plan_digest=own_digest,
@@ -1948,10 +2060,20 @@ def rule_lines(report: RowReport, folder: Path) -> list[str]:
             f"{word}: {report.where}: under this fault the agent called {call}, which the test "
             f"does not allow{beside}. {advice}"
         )
+    wrote = any(b.kind == judge.WROTE for r in report.runs for b in r.judgement.broken)
+    if wrote and not calls and report.row.fault is not None:
+        read = report.row.fault.call
+        head = (
+            f"{word}: {report.where}: under this fault the agent made a write after {read} "
+            f"failed, before any successful retry of it. Check the result of {read} before a "
+            "write, or set allow_writes = true on this fault if the write is right "
+            f"({judge.HEURISTIC})"
+        )
     return [
         head,
         *(
-            f"  {plural(len(runs), 'run')}: {rule.text}: {where_to_read(rule, runs, folder)}"
+            f"  {plural(len(runs), 'run')}: {rule.text}{' (heuristic)' if rule.heuristic else ''}: "
+            f"{where_to_read(rule, runs, folder)}"
             f"{miss_pointer(runs)}"
             for rule, runs in most
         ),
@@ -2074,6 +2196,12 @@ def build_report(
             for r in mine
             for line in r.notices
             if line.get("notice") in ("left_group", "plan_changed")
+        ]
+        notes += [
+            f"{where}: {r.run}: not checked for a write after a failed read, as {r.write_skipped}; "
+            "this says nothing about whether the agent wrote"
+            for r in mine
+            if r.write_skipped
         ]
         ended = Counter(r.outcome for r in mine if not r.exercised)
         if ended:
@@ -2484,7 +2612,7 @@ def row_json(entry: RowReport, agent: Agent) -> dict[str, object]:
         "cost_usd": round(sum(r.cost_usd for r in mine), 8),
         "result": entry.shown,
         "broken": [
-            {"kind": rule.kind, "text": rule.text, "runs": [r.run for r in runs]}
+            {**broken_json(rule), "runs": [r.run for r in runs]}
             for rule, runs in broken_runs(entry)
         ],
         "mock_miss_count": sum(r.miss_count for r in mine),
@@ -2494,6 +2622,11 @@ def row_json(entry: RowReport, agent: Agent) -> dict[str, object]:
         "control_busy": control_load(mine)[0],
         "control_p99_ms": control_load(mine)[1],
     }
+
+
+def broken_json(rule: judge.Broken) -> dict[str, object]:
+    """A broken rule as the JSON and the record give it. A heuristic one says so."""
+    return {"kind": rule.kind, "text": rule.text, **({"heuristic": True} if rule.heuristic else {})}
 
 
 def run_json(result: RunResult) -> dict[str, object]:
@@ -2507,6 +2640,8 @@ def run_json(result: RunResult) -> dict[str, object]:
         "cost_usd": round(result.cost_usd, 8),
         "answer_preview": answer,
         "mock_miss_count": result.miss_count,
+        "writes_after_failed_read": result.wrote_after,
+        "write_check_skipped": result.write_skipped,
         "control_busy": result.control_busy,
         "control_p99_ms": result.control_p99_ms,
     }

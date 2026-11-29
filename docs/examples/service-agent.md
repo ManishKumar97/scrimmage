@@ -78,6 +78,7 @@ scrimmage check
 
 ```text title="Output"
 scrimmage check: scrimmage.toml is valid: 1 test, 2 rows, 6 runs, 2 tools, a budget of $5, OpenAI prices as of 2026-11-22, Anthropic prices as of 2026-11-25
+note: order-status: no row would be checked for a write after a failed read, as [agent] has no writes; list the calls that change something, such as writes = ["tool:refund_order"], or writes = [] if there are none
 the service starts with: uvicorn shop.service:app --port {port} --loop asyncio
 ```
 
