@@ -409,9 +409,9 @@ def every_record_line_matches_the_public_schema(
         if (message := schema_error(line)) is not None:
             bad.append(message)
 
-    def checked_put(self: RunState, line: dict[str, object], *, keep: bool) -> None:
+    def checked_put(self: RunState, line: dict[str, object], *, keep: bool) -> bool:
         note(line)
-        put(self, line, keep=keep)
+        return put(self, line, keep=keep)
 
     monkeypatch.setattr(RunState, "put", checked_put)
     if request.node.get_closest_marker("stub_record_lines") is None:

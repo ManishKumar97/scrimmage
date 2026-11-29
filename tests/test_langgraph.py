@@ -169,8 +169,9 @@ def test_three_parallel_tool_calls_get_three_distinct_numbers(
 @pytest.mark.design("run.counters_shared_safely")
 def test_calls_at_the_same_moment_never_share_a_number() -> None:
     class Lines:
-        def put(self, line: dict[str, object], *, keep: bool = False) -> None:
+        def put(self, line: dict[str, object], *, keep: bool = False) -> bool:
             del line, keep
+            return True
 
     fault = Fault("tool:t", "error", "always")
     plan = Plan("run-1", "t", "fault 1", (), (fault,), (), (), 60.0)
@@ -720,9 +721,10 @@ class Sink:
     def __init__(self) -> None:
         self.lines: list[dict[str, object]] = []
 
-    def put(self, line: dict[str, object], *, keep: bool = False) -> None:
+    def put(self, line: dict[str, object], *, keep: bool = False) -> bool:
         del keep
         self.lines.append(line)
+        return True
 
 
 def fresh_run() -> tuple[state.RunState, Sink]:

@@ -1178,8 +1178,9 @@ class Sink:
     def __init__(self) -> None:
         self.lines: list[dict[str, object]] = []
 
-    def put(self, line: dict[str, object], *, keep: bool = False) -> None:
+    def put(self, line: dict[str, object], *, keep: bool = False) -> bool:
         self.lines.append({**line, "keep": keep})
+        return True
 
 
 def stopper(stops: list[str]) -> Callable[[str], None]:

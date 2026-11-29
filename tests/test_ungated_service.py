@@ -119,7 +119,7 @@ def test_a_notice_from_a_lost_thread_of_a_closed_run_prints_no_refusal(
     err = capsys.readouterr().err
     assert "is refused" not in err
     if closed:
-        assert "scrimmage: httpx: httpx 9.0 is newer than tested" in err
+        assert "scrimmage: httpx 9.0 is newer than tested" in err
         assert [x["notice"] for x in service.report] == ["newer_version"]
     else:
         assert [x["notice"] for x in told_lines(run)] == ["newer_version"]
