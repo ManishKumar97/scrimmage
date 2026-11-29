@@ -37,6 +37,8 @@ COUNTS = {
     "http_mock": 1000,
     "model_sync": 400,
     "model_async": 400,
+    "claude_sync": 400,
+    "claude_async": 400,
     "mcp_async": 400,
 }
 BATCHES = 12
@@ -53,6 +55,18 @@ CHAT: dict[str, Any] = {
                 "name": "tool_sync",
                 "parameters": {"type": "object", "properties": {"order_id": {"type": "string"}}},
             },
+        }
+    ],
+}
+MESSAGE: dict[str, Any] = {
+    "model": "claude-haiku-5-5",
+    "max_tokens": 50,
+    "messages": [{"role": "user", "content": "Where is order 1234?"}],
+    "tools": [
+        {
+            "name": "tool_sync",
+            "description": "Look up an order.",
+            "input_schema": {"type": "object", "properties": {"order_id": {"type": "string"}}},
         }
     ],
 }
@@ -222,6 +236,25 @@ def case_model_async(rec: Recorder) -> None:
     asyncio.run(go())
 
 
+def case_claude_sync(rec: Recorder) -> None:
+    import anthropic
+
+    client = anthropic.Anthropic(base_url=os.environ["BENCH_BASE"], api_key="bench", max_retries=0)
+    rec.take("claude_sync", lambda: client.messages.create(**MESSAGE))
+
+
+def case_claude_async(rec: Recorder) -> None:
+    import anthropic
+
+    async def go() -> None:
+        client = anthropic.AsyncAnthropic(
+            base_url=os.environ["BENCH_BASE"], api_key="bench", max_retries=0
+        )
+        await rec.take_async("claude_async", lambda: client.messages.create(**MESSAGE))
+
+    asyncio.run(go())
+
+
 def case_mcp_async(rec: Recorder) -> None:
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
@@ -247,6 +280,8 @@ CASES: dict[str, Callable[[Recorder], None]] = {
     "http_mock": case_http_mock,
     "model_sync": case_model_sync,
     "model_async": case_model_async,
+    "claude_sync": case_claude_sync,
+    "claude_async": case_claude_async,
     "mcp_async": case_mcp_async,
 }
 

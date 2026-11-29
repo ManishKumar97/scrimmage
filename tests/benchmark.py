@@ -47,11 +47,15 @@ CALLS: tuple[tuple[str, str, bool], ...] = (
     ("model call, sync, budget on", "model_sync", True),
     ("model call, async, budget on", "model_async", True),
     ("MCP tool call, stdio, async", "mcp_async", True),
+    ("Anthropic model call, sync, budget on", "claude_sync", True),
+    ("Anthropic model call, async, budget on", "claude_async", True),
 )
-NO_BUDGET_CASES = ("model_sync", "model_async")
+NO_BUDGET_CASES = ("model_sync", "model_async", "claude_sync", "claude_async")
 NO_BUDGET_NAMES = {
     "model_sync": "model call, sync, budget off",
     "model_async": "model call, async, budget off",
+    "claude_sync": "Anthropic model call, sync, budget off",
+    "claude_async": "Anthropic model call, async, budget off",
 }
 GATED_CASES = ",".join(case for _, case, _ in CALLS)
 PLAIN_CASES = ",".join(case for _, case, has_plain in CALLS if has_plain)
@@ -78,6 +82,9 @@ CALL_BUDGETS_US = {
     "model_sync": 20000.0,  # 1.6 ms quiet with the budget on, 5.9 ms seen under load
     # Raised from 20000: 11.4 ms was seen under load, and 20000 was 1.75x that. 23000 is 2.02x.
     "model_async": 23000.0,  # 2.1 ms quiet, 11.4 ms seen under load
+    # Set as the OpenAI rows are, until RA-6 measures these on a quiet machine.
+    "claude_sync": 20000.0,
+    "claude_async": 23000.0,
     "mcp_async": 6000.0,  # 257 µs quiet, 4.3 ms seen under load
 }
 PROCESS_BUDGETS_MS = {
@@ -100,9 +107,16 @@ ROUND_TRIPS = {
     "http_mock": 0.0,
     "model_sync": 1.0,  # the reservation against the budget
     "model_async": 1.0,
+    "claude_sync": 1.0,
+    "claude_async": 1.0,
     "mcp_async": 0.0,
 }
-ROUND_TRIPS_BUDGET_OFF = {"model_sync": 0.0, "model_async": 0.0}
+ROUND_TRIPS_BUDGET_OFF = {
+    "model_sync": 0.0,
+    "model_async": 0.0,
+    "claude_sync": 0.0,
+    "claude_async": 0.0,
+}
 # Modules the CLI's import must not load: the runner and what it brings, and the libraries
 # that would pass the time ceiling. The runner is imported when a test or a recording runs.
 NOT_IMPORTED_BY_CLI = (
@@ -162,7 +176,10 @@ def toml(*, budget: str, mocks: bool, miss: bool = False, scrub: bool = False) -
         function = "benchmark_agent:answer"
         tools = [{tools}]
         real = [{reals}]
-        model_hosts = [{{host = "127.0.0.1", provider = "openai"}}]
+        model_hosts = [
+            {{host = "127.0.0.1", provider = "openai"}},
+            {{host = "127.0.0.1", provider = "anthropic"}},
+        ]
         runs = 1
         parallel = 1
         run_timeout = 900
