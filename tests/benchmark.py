@@ -82,7 +82,7 @@ CALL_BUDGETS_US = {
     "model_sync": 20000.0,  # 1.6 ms quiet with the budget on, 5.9 ms seen under load
     # Raised from 20000: 11.4 ms was seen under load, and 20000 was 1.75x that. 23000 is 2.02x.
     "model_async": 23000.0,  # 2.1 ms quiet, 11.4 ms seen under load
-    # Set as the OpenAI rows are, until RA-6 measures these on a quiet machine.
+    # Set as the OpenAI rows are, until the release-commit run measures these on a quiet machine.
     "claude_sync": 20000.0,
     "claude_async": 23000.0,
     "mcp_async": 6000.0,  # 257 µs quiet, 4.3 ms seen under load
