@@ -573,10 +573,15 @@ def passes_probe(
     return None
 
 
-def offered_tool(name: str, run: RunState, root: Any) -> dict[str, object]:
+def offered_tool(name: str, run: RunState, root: Any, offered: Offered) -> dict[str, object]:
     """One tool the probe's request offered, as init is told of it. A handoff is offered as a
-    function tool, and gated as handoff:<name>; one that runs the team's code says so."""
-    if name in run.handoffs and name not in run.adapted and name not in run.listed:
+    function tool, and gated as handoff:<name>; one that runs the team's code says so. A tool
+    that only has a handoff's name, or a handoff that is blocked, is a plain tool here."""
+    if (
+        vouched_by_handoff(name, offered, run)
+        and name not in run.adapted
+        and name not in run.listed
+    ):
         return {
             "name": redact(name),
             "paths": [],
@@ -604,8 +609,12 @@ def stop_probe(
     host, path, method = host_of(url), path_of(url), str(step.call.method)
     with contextlib.suppress(Exception):  # the probe only reads, so it fails no call
         run.recheck_tools()
-    names = [] if fields is None else provider_for(run, step).offered(str(url.path), fields).agent
-    tools = [offered_tool(name, run, ctx.root) for name in dict.fromkeys(names)]
+    offered = None if fields is None else provider_for(run, step).offered(str(url.path), fields)
+    tools = (
+        []
+        if offered is None
+        else [offered_tool(name, run, ctx.root, offered) for name in dict.fromkeys(offered.agent)]
+    )
     extra: dict[str, object] = {
         "tools": tools,
         "model_request": {
