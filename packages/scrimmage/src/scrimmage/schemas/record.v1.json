@@ -265,6 +265,7 @@
             "ambiguous_label",
             "blind_child",
             "service_child",
+            "program_start",
             "orphan",
             "no_plan",
             "probe",

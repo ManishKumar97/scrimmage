@@ -41,6 +41,29 @@ Limits of the function, script, web service, Docker and Kubernetes shapes, and o
 ## A function or a script agent
 
 - **`process:sh` lets any shell command through.** A start is decided by the program's name alone, so listing `process:sh` makes every `shell=True` call and every `os.system` real, whatever the command.
+  The line in the record and the message name `sh`, never the command inside it.
+
+- **A program started by a function or a script needs its line.** Every program start in a run, other than this run's own Python, is refused unless `real` lists `process:<program>`: a shell, `rg`, `git`, `npx`, another Python, whatever the arguments.
+  An agent whose baseline started one before this rule needs the line now, and the error names it.
+  A tool listed under `real` that starts a program, such as an agent's `execute` tool, needs the program listed too.
+  A program started by a program is not seen: only a start made from your Python is decided, so listing `process:sh` also lets through what the shell then starts.
+  A start is decided by its program's name, whether or not this process can find a file of that name: a child can search another `PATH`, after it changes folder, or in a folder only `posix_spawnp` and the `exec` calls know, so a name nothing holds is refused too.
+  So a program that is not there is refused too, and `os.execvp` leaves one line for the program, not one for each `PATH` folder it tries.
+  The Python standard library's own read-only queries of the machine are not decided, as every function agent on the openai library would otherwise need `process:uname`: `platform` starting `uname` or `file`, `ctypes.util` starting `ldconfig`, `gcc`, `cc`, `ld` or `objdump`, and `uuid` starting `ifconfig`, `ip`, `arp`, `netstat` or `lanscan`.
+  The file that makes the start is found by its path in your Python's own standard library folder, so a `platform.py` of your own gets no pass, and your own code starting the same program is decided.
+  A refused start has the reason `program_start` in the record.
+  The stdlib query must name a program in `/bin`, `/usr/bin`, `/sbin` or `/usr/sbin`, so a `uname` of your own earlier on `PATH` is decided.
+  A library that wraps `Popen` from `site-packages`, such as an error reporter, does not lose a query's pass, but your own code between the stdlib file and `subprocess` does.
+  A program started from a signal handler that fires during another start may end the run as crashed.
+  A wrapper installed outside your venv's own `site-packages`, such as a `uv run --with` overlay, gets no pass, so `platform`'s `uname` is refused; the trusted folders are not widened to `sys.path`, since your own code is on it.
+  The sentry-sdk library runs `git` to name a release when `sentry_sdk.init` is given none, which is refused until `real` lists `process:git`, or the call passes a `release` and `SENTRY_AGENT_HINTS=0` is set, as sentry-sdk 3.0.1 also runs `git` when it sees a coding agent's environment variables.
+  `scrimmage init --probe` decides no start.
+
+- **A deep agent's sub-agents share the test's counters.** The `task` tool runs a sub-agent in the same process, so its model calls count against the test's budget and the call counters of each label, and `when = "call 2"` on `model` may land on the sub-agent's call.
+  Give the sub-agent its own `model` and name that model in the fault, as in [Agents on a framework](../frameworks.md#a-deep-agent).
+
+- **Native code starts programs unseen.** `ctypes.CDLL(None).system(...)`, and a C or Rust extension that forks or execs, raise no audit event, so what they start runs with no gate and no line.
+  Only starts made through Python's own calls are decided.
 
 - **A command that clears Scrimmage's path.** `env PYTHONPATH=. python bot.py` replaces the startup folder, so the program runs with no gates, its writes are real, and only then does the run read infrastructure error.
   Add to `PYTHONPATH` in the environment of `scrimmage test` instead.
@@ -52,16 +75,18 @@ Limits of the function, script, web service, Docker and Kubernetes shapes, and o
   The cure is the same: rename the module.
 
 - **A blind child not started from Python.** A Python child with its own `env`, or with `-I`, `-E` or `-S`, is refused when your Python code starts it.
-  Only those starts are seen, so `sh -c 'python x'`, `env -i python x`, `os.system`, and any exec from a program that is not Python, such as a shell script or a wrapper, are missed: the child runs with no gate and no line.
+  Only those starts are seen, so `env -i python x` inside a shell you listed under `real`, and any exec from a program that is not Python, such as a shell script or a wrapper, are missed: the child runs with no gate and no line.
   A shell script that runs Python has the same gap if it clears the environment.
 
-- **A blind child on another Python.** A Python that is not the run's, with its own `env`, passes the check and is not kept from a listed tool.
+- **A blind child on another Python.** A Python that is not the run's is a program start like any other: it runs only if `real` lists it, as `process:<its file name>`, such as `process:python3.12`.
+  Once listed it passes the check with its own `env` and is not kept from a listed tool.
   That includes a venv elsewhere made from the same binary.
-  The base binary of your venv counts as this Python, and is refused.
+  The base binary of your venv counts as this Python, and is refused as a blind child.
 
 - **multiprocessing after an edit of the environment.** `spawn` and `forkserver` start their workers through a call no audit event reports.
   A worker inherits `os.environ`, so it joins, unless your code removed `PYTHONPATH` or `SCRIMMAGE_TOKEN` from it first.
   Then it runs blind, with no refusal.
+  `multiprocessing.set_executable` pointing at another program starts that program the same way, with no decision.
 
 - **Refusals that can surprise you.** Each is a `process:python` refusal, fixed by the message:
   `pip install` of a source package on the run's Python, as pip builds it under a `PYTHONPATH` of its own;
@@ -231,6 +256,7 @@ Limits of the function, script, web service, Docker and Kubernetes shapes, and o
 
 - **A service run refuses every process start, a library's own too.** The openai library runs `uname -p` through `platform` to name its machine, so a service whose agent calls OpenAI needs `"process:uname"` under `real`.
   The setup request finds it before any run and names the entry to add.
+  A function or a script run has the same rule for any program that is not its own Python, so a library that shells out meets it there too.
 
 - **A service run that queues 10,000 record lines it cannot send waits.** Each run keeps up to 10,000 lines while the runner is away.
   Once full, a refusal or a model call waits for room in the request that made it, so that request slows until the runner answers again; other lines are dropped and counted.
