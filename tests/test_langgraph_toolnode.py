@@ -1,8 +1,9 @@
 """The tool shape deepagents builds runs through LangGraph's ToolNode, and the gate sees it.
 
-deepagents makes its tools with StructuredTool.from_function and an agent graph runs them
-through ToolNode. This file builds that shape from LangChain and LangGraph alone, so the
-repo does not depend on deepagents, and fails if a LangChain change ungates it.
+deepagents makes its tools with StructuredTool.from_function and builds its agent with
+langchain.agents.create_agent, whose ToolNode runs them. This file builds that shape from
+LangChain and LangGraph alone, so the repo does not depend on deepagents, and fails if a
+LangChain change ungates it.
 """
 
 import pytest
@@ -28,7 +29,10 @@ def test_a_structured_tool_in_an_agent_graph_takes_a_mock_and_a_fault(
     ]
     fault = row(result, "fault 1")
     assert fault[-1]["summary"]["fault_fired"] is True  # type: ignore[index]
-    assert tool_lines(fault)[0]["call"] == "tool:get_order"
+    assert (tool_lines(fault)[0]["call"], tool_lines(fault)[0]["action"]) == (
+        "tool:get_order",
+        "fault",
+    )
 
 
 @pytest.mark.design("adapter.toolnode_refusal")

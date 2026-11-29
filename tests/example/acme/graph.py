@@ -9,6 +9,7 @@ import subprocess
 import sys
 from typing import Annotated, Any, NotRequired, TypedDict, cast
 
+from langchain.agents import create_agent
 from langchain_core.messages import AnyMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool, StructuredTool, Tool, ToolException, tool
@@ -20,7 +21,6 @@ from langgraph.prebuilt import (
     InjectedStore,
     ToolNode,
     ToolRuntime,
-    create_react_agent,
     tools_condition,
 )
 from langgraph.store.memory import InMemoryStore
@@ -101,8 +101,8 @@ def where_it_ran(sku: str) -> str:
 
 
 def answer_deepagents_shaped(question: str) -> dict[str, Any]:
-    """The tool shape deepagents builds: StructuredTool.from_function, run by an agent graph's
-    ToolNode, with no @tool decorator and no tools list."""
+    """The shape deepagents builds: StructuredTool.from_function tools in a create_agent graph,
+    whose ToolNode runs them inside the agent middleware, with no @tool and no tools list."""
     tools: list[BaseTool] = [
         StructuredTool.from_function(
             cast(StructuredTool, get_order).func,
@@ -124,7 +124,7 @@ def answer_deepagents_shaped(question: str) -> dict[str, Any]:
         ),
     ]
     model = ChatOpenAI(model="gpt-4o-mini", max_retries=0)
-    return create_react_agent(model, tools).invoke({"messages": [("user", question)]})  # type: ignore[no-any-return]
+    return create_agent(model, tools).invoke({"messages": [("user", question)]})  # type: ignore[no-any-return]
 
 
 def answer_with_runtime(question: str) -> dict[str, Any]:
