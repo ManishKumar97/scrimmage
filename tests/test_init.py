@@ -1601,6 +1601,37 @@ def gate_of_offered_tools(root: Path) -> list[str | None]:
 
 @pytest.mark.slow
 @pytest.mark.design("init.adapter_tools")
+def test_the_probe_names_the_agents_sdk_gate_for_a_function_tool(
+    tmp_path: Path,
+    fake_openai: Callable[..., FakeOpenAI],
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    code = (
+        "from agents import Agent, Runner, function_tool, set_tracing_disabled\n\n"
+        "set_tracing_disabled(True)\n\n\n"
+        "@function_tool\ndef get_order(order_id: str) -> str:\n"
+        '    """Look up an order."""\n    return ""\n\n\n'
+        "def answer(question):\n"
+        '    agent = Agent(name="A", instructions="x", tools=[get_order], model="gpt-4o-mini")\n'
+        "    Runner.run_sync(agent, question)\n    return 'done'\n"
+    )
+    write(tmp_path, {"bot.py": code})
+    fake = fake_openai([])
+    rc, doc = probed(capsys, tmp_path, fake, monkeypatch)
+    assert rc == OK and fake.received == [], doc
+    assert names_found(doc, "adapter_tools") == ["get_order"]
+    assert gate_of_offered_tools(tmp_path) == ["Agents SDK gate"]
+    capsys.readouterr()
+    args = ["init", str(tmp_path), "--probe", "bot:answer", "--out", str(tmp_path / "again.toml")]
+    assert cli.main(args) == OK
+    assert "tools: 1 offered to the model, all gated (1 by the Agents SDK gate)\n" in (
+        capsys.readouterr().out
+    )
+
+
+@pytest.mark.slow
+@pytest.mark.design("init.adapter_tools")
 def test_the_probe_lists_a_framework_s_tools_as_adapter_tools(
     tmp_path: Path,
     fake_openai: Callable[..., FakeOpenAI],

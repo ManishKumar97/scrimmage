@@ -228,6 +228,7 @@ BEFORE: dict[str, object] = {
     "reserve_output_tokens": 4096,
     "prices": (),
     "service_tier": None,
+    "writes": None,
     "answer": None,
     "command": (),
     "children": False,

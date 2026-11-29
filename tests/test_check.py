@@ -181,6 +181,9 @@ def test_a_valid_file_gets_one_line_with_what_it_holds(
         f"scrimmage check: {project.toml} is valid: 1 test, 2 rows, 6 runs, 4 tools, "
         f"a budget of $5, OpenAI prices as of {dict(prices.shipped().sections)['openai'].as_of}, "
         f"Anthropic prices as of {dict(prices.shipped().sections)['anthropic'].as_of}\n"
+        "note: order-status: no row would be checked for a write after a failed read, as [agent] "
+        "has no writes; list the calls that change something, such as writes = "
+        '["tool:refund_order"], or writes = [] if there are none\n'
     )
     project.edit("[agent]\n", '[agent]\nmax_cost_usd = "none"\nruns = 1\n')
     project.edit(
@@ -189,7 +192,7 @@ def test_a_valid_file_gets_one_line_with_what_it_holds(
         "",
     )
     assert cli.main(["check", str(project.toml)]) == outcomes.OK
-    assert capsys.readouterr().out.endswith("1 test, 2 rows, 2 runs, no tools list, no budget\n")
+    assert "1 test, 2 rows, 2 runs, no tools list, no budget\n" in capsys.readouterr().out
 
 
 def test_check_reads_scrimmage_toml_in_the_current_folder_by_default(

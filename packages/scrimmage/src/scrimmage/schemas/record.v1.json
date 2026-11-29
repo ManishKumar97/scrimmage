@@ -15,6 +15,28 @@
     }
   ],
   "$defs": {
+    "call_ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "call",
+        "seq",
+        "proc"
+      ],
+      "properties": {
+        "call": {
+          "type": "string"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "proc": {
+          "type": "object"
+        }
+      },
+      "description": "A call named by its label and where its line is, never by an argument or a result."
+    },
     "head": {
       "type": "object",
       "required": [
@@ -122,7 +144,7 @@
         },
         "call": {
           "type": "string",
-          "pattern": "^(tool:[A-Za-z0-9_-]+|model:[a-z*]+(/[a-z_]+)?|http:.+|mcp:.+|process:(?:[A-Za-z0-9_][A-Za-z0-9._+-]*|\\?)(?![\\s\\S]))$"
+          "pattern": "^(tool:[A-Za-z0-9_-]+|handoff:[A-Za-z0-9_-]+|model:[a-z*]+(/[a-z_]+)?|http:.+|mcp:.+|process:(?:[A-Za-z0-9_][A-Za-z0-9._+-]*|\\?)(?![\\s\\S]))$"
         },
         "kind": {
           "enum": [
@@ -219,8 +241,9 @@
           "format": "date-time"
         },
         "ms": {
-          "type": "integer",
-          "minimum": 0
+          "type": "number",
+          "minimum": 0,
+          "description": "How long the call took, in milliseconds, to the microsecond."
         },
         "reason": {
           "enum": [
@@ -712,11 +735,15 @@
                       "empty",
                       "crashed",
                       "timed out",
-                      "refused"
+                      "refused",
+                      "write after failed read"
                     ]
                   },
                   "text": {
                     "type": "string"
+                  },
+                  "heuristic": {
+                    "const": true
                   }
                 }
               }
@@ -726,6 +753,37 @@
                 "string",
                 "null"
               ]
+            },
+            "write_after_failed_read": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "read",
+                "writes",
+                "more"
+              ],
+              "properties": {
+                "read": {
+                  "$ref": "#/$defs/call_ref"
+                },
+                "writes": {
+                  "type": "array",
+                  "maxItems": 10,
+                  "items": {
+                    "$ref": "#/$defs/call_ref"
+                  }
+                },
+                "more": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Writes found beyond the ten listed."
+                }
+              },
+              "description": "The failed call the fault made and the writes after it, with no successful retry between. Labels, seq and proc only."
+            },
+            "write_check_skipped": {
+              "type": "string",
+              "description": "Why this run was not checked for a write after a failed read: its record is not whole."
             },
             "control_busy": {
               "type": "integer",
