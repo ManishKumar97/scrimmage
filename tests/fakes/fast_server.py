@@ -3,7 +3,8 @@
 python fast_server.py
 
 It answers at once over a kept-alive connection, and prints its port when it is ready.
-A chat completions request gets a saved real reply; anything else gets a small JSON body.
+A chat completions request, or a messages request, gets a saved real reply; anything else gets a
+small JSON body.
 """
 
 import asyncio
@@ -11,7 +12,10 @@ import sys
 from pathlib import Path
 
 CHAT_PATH = b"/v1/chat/completions"
-CHAT_BODY = (Path(__file__).parents[1] / "fixtures" / "openai" / "chat_answer.json").read_bytes()
+MESSAGES_PATH = b"/v1/messages"
+FIXTURES = Path(__file__).parents[1] / "fixtures"
+CHAT_BODY = (FIXTURES / "openai" / "chat_answer.json").read_bytes()
+MESSAGES_BODY = (FIXTURES / "anthropic" / "real_answer.json").read_bytes()
 DATA_BODY = (
     b'{"items": [' + b", ".join(b'{"id": %d, "status": "ok"}' % n for n in range(40)) + b"]}"
 )
@@ -22,7 +26,7 @@ def reply(body: bytes) -> bytes:
     return head % len(body) + body
 
 
-CHAT, DATA = reply(CHAT_BODY), reply(DATA_BODY)
+CHAT, MESSAGES, DATA = reply(CHAT_BODY), reply(MESSAGES_BODY), reply(DATA_BODY)
 
 
 def body_length(head: bytes) -> int:
@@ -56,7 +60,8 @@ class Answer(asyncio.Protocol):
                 return
             self.buffer = rest[length:]
             path = head.split(b" ", 2)[1]
-            self.transport.write(CHAT if path == CHAT_PATH else DATA)
+            replies = {CHAT_PATH: CHAT, MESSAGES_PATH: MESSAGES}
+            self.transport.write(replies.get(path, DATA))
 
 
 async def serve() -> None:
