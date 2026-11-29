@@ -2,8 +2,12 @@
 function tools, and a handoff is seen and recorded, never refused."""
 
 import asyncio
+import re
+import subprocess
+import sys
+import time
 import types
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -487,6 +491,48 @@ def test_a_server_whose_session_was_wrapped_can_be_mocked_as_a_tool(
     assert [(x["call"], x["action"]) for x in lines] == [("tool:search", "mock")], lines
     assert what_ran(ran) == ""
     assert any("mocked" in text for text in told(fake)), told(fake)
+
+
+READY = re.compile(r"running on (http://127\.0\.0\.1:\d+)")
+
+
+@pytest.fixture
+def docs_over_http(project: Project) -> Iterator[Path]:
+    """The documents MCP server on a free local port, as test_mcp.py starts it."""
+    log = project.root / "received.log"
+    said = project.root / "server.err"
+    command = [sys.executable, str(SERVER), "http", "docs", str(log), "ok", "0"]
+    with said.open("wb") as errors:
+        server = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=errors)
+        try:
+            deadline = time.monotonic() + 30
+            while (ready := READY.search(said.read_text())) is None:
+                assert time.monotonic() < deadline, said.read_text()
+                time.sleep(0.02)
+            project.monkeypatch.setenv("DOCS_URL", f"{ready.group(1)}/mcp")
+            yield log
+        finally:
+            server.kill()
+            server.wait(timeout=60)
+
+
+@pytest.mark.design("adapter.agents_mcp_streamable_http")
+@pytest.mark.slow
+def test_a_tool_from_a_streamable_http_server_is_decided_by_the_mcp_gate(
+    project: Project, fake_openai: Fake, docs_over_http: Path
+) -> None:
+    """Its call_tool is the SDK's own, with retries, so the MCP gate sees it once."""
+    mcp_project(
+        project,
+        f'[[test.mock]]\ncall = "{SEARCH}"\nreturns = {{hits = ["mocked docs"], total = 1}}\n',
+        "answer_mcp_http",
+    )
+    fake = fake_openai([], responses=["agents_search", "agents_answer"])
+    result = project.test(fake)
+    lines = [x for x in result.records()[0] if x.get("kind") in ("tool", "mcp")]
+    assert [(x["call"], x["action"]) for x in lines] == [(SEARCH, "mock")], lines
+    assert not docs_over_http.exists() or "search" not in docs_over_http.read_text()
+    assert any("mocked docs" in text for text in told(fake)), told(fake)
 
 
 @pytest.mark.design("adapter.agents_mcp_once")

@@ -43,7 +43,8 @@ FORMAT = "maybe_invoke_function_tool_failure_error_function"  # the SDK's failur
 # What ends a run and must never be turned into text for the model, as under LangChain.
 ENDS_RUN = (ScrimmageTimeLimit, ScrimmageStopped, ScrimmageMockError)
 INNER = "__scrimmage_inner_handoff__"  # on a handoff gate: the SDK's own invoker it wraps
-SESSION_CALL = "_MCPServerWithClientSession.call_tool"  # the server call the MCP gate sees
+SDK_SERVERS = "agents.mcp.server"  # where the SDK defines its servers and their call_tool
+SESSION_SERVER = "_MCPServerWithClientSession"  # the base of the SDK's session-backed ones
 # The team's function, kept on the SDK's invoker implementation: a mock is typed from it.
 WRAPPED = "__agents_function_tool_wrapped_callable__"
 RAW = "__scrimmage_raw_invoker__"  # on a gate: the SDK's own implementation it wraps
@@ -249,11 +250,18 @@ def client_session(session: object) -> bool:
 
 def session_backed(server: object) -> bool:
     """Whether the server's calls go through an mcp.ClientSession, where the MCP gate sits:
-    its call_tool is the SDK's own, defined on _MCPServerWithClientSession and not replaced,
+    its call_tool is the SDK's own, on a subclass of _MCPServerWithClientSession and not replaced,
     and the session it holds now is the library's, with nothing wrapped around it. The session
     is read at each call, as connect() sets it and a team can replace it."""
     call = getattr(type(server), "call_tool", None)
-    if getattr(call, "__qualname__", "") != SESSION_CALL:
+    # The SDK's own call_tool on any of its session-backed servers: the stdio and SSE ones use
+    # the base's, and the Streamable HTTP one adds retries round the same session. A call_tool
+    # of the team's is defined in the team's module and is not this.
+    if getattr(call, "__module__", "") != SDK_SERVERS:
+        return False
+    if not any(
+        c.__name__ == SESSION_SERVER and c.__module__ == SDK_SERVERS for c in type(server).__mro__
+    ):
         return False
     return client_session(getattr(server, "session", None))
 

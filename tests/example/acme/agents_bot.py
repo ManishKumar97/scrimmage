@@ -331,3 +331,21 @@ async def ask_wrapped(question: str) -> str:
 
 def answer_wrapped_session(question: str) -> str:
     return asyncio.run(ask_wrapped(question))
+
+
+async def ask_over_http(question: str) -> str:
+    from agents.mcp import MCPServerStreamableHttp
+
+    server = MCPServerStreamableHttp(
+        params={"url": os.environ["DOCS_URL"]}, client_session_timeout_seconds=30
+    )
+    async with server:
+        agent = Agent(
+            name="Acme", instructions="Answer.", mcp_servers=[server], model="gpt-4o-mini"
+        )
+        return str((await Runner.run(agent, question)).final_output)
+
+
+def answer_mcp_http(question: str) -> str:
+    """The same bot with its tools from a Streamable HTTP server, whose call_tool retries."""
+    return asyncio.run(ask_over_http(question))
