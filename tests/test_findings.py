@@ -238,7 +238,7 @@ def test_a_scorers_calls_are_not_retries() -> None:
 def test_a_call_no_baseline_run_made_is_a_finding() -> None:
     baseline = findings.labels_called(numbered(line("tool:get_order", 0)))
     run = numbered(line("tool:get_order", 0), line("tool:refund_order", 20))
-    found = findings.new_calls(run, baseline)
+    found = findings.new_calls(findings.labels_called(run), baseline)
     assert found is not None
     assert found.calls == ("tool:refund_order",)
     assert found.text == "tool:refund_order was called, and no baseline run made it"
@@ -248,13 +248,13 @@ def test_a_call_no_baseline_run_made_is_a_finding() -> None:
 def test_calls_the_baseline_made_are_not_findings() -> None:
     base = numbered(line("tool:get_order", 0), line("tool:refund_order", 20))
     run = numbered(line("tool:refund_order", 0), line("tool:get_order", 20))
-    assert findings.new_calls(run, findings.labels_called(base)) is None
+    assert findings.new_calls(findings.labels_called(run), findings.labels_called(base)) is None
 
 
 @pytest.mark.design("findings.new_call_kinds")
 def test_model_calls_and_scorer_calls_are_never_new_calls() -> None:
     run = numbered(line("model:openai", 0, kind="model"), line("tool:score", 10, evaluator=True))
-    assert findings.new_calls(run, frozenset()) is None
+    assert findings.new_calls(findings.labels_called(run), frozenset()) is None
 
 
 @pytest.mark.design("findings.new_call_web")
@@ -263,8 +263,11 @@ def test_a_web_call_is_new_by_host_and_method_not_path() -> None:
         return line("http:api.acme.com", 0, kind="http", method=method, path=path)
 
     baseline = findings.labels_called(numbered(web("GET", "/orders/1")))
-    assert findings.new_calls(numbered(web("GET", "/orders/2")), baseline) is None
-    found = findings.new_calls(numbered(web("POST", "/orders/2")), baseline)
+    assert (
+        findings.new_calls(findings.labels_called(numbered(web("GET", "/orders/2"))), baseline)
+        is None
+    )
+    found = findings.new_calls(findings.labels_called(numbered(web("POST", "/orders/2"))), baseline)
     assert found is not None
     assert found.calls == ("http:api.acme.com POST",)
 
@@ -272,7 +275,7 @@ def test_a_web_call_is_new_by_host_and_method_not_path() -> None:
 @pytest.mark.design("findings.new_call_refused")
 def test_a_refused_call_the_baseline_never_made_is_a_finding() -> None:
     run = numbered(line("tool:refund_order", 0, action="refused"))
-    assert findings.new_calls(run, frozenset()) is not None
+    assert findings.new_calls(findings.labels_called(run), frozenset()) is not None
 
 
 # --- reading and saying ------------------------------------------------------------------
@@ -285,7 +288,7 @@ def test_a_line_that_cannot_be_read_is_skipped_by_every_check() -> None:
     assert findings.repeated_call(junk) is None
     assert findings.retried_past(junk, "always") is None
     assert findings.retried_past(junk, "first 1") is None
-    assert findings.new_calls(junk, frozenset()) is None
+    assert findings.new_calls(findings.labels_called(junk), frozenset()) is None
 
 
 @pytest.mark.design("findings.round_trip")

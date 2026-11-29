@@ -294,21 +294,17 @@ def labels_called(lines: Sequence[object]) -> frozenset[str]:
     return frozenset(label_of(x) for x in agents_lines(lines) if x.get("kind") in CALLS_KINDS)
 
 
-def new_calls(lines: Sequence[object], baseline: frozenset[str]) -> Finding | None:
-    """Calls this run made that no baseline run of the test made. A refused call counts: the
-    agent chose it."""
-    seen: dict[str, Doc] = {}
-    for line in agents_lines(lines):
-        label = label_of(line)
-        if line.get("kind") in CALLS_KINDS and label not in baseline:
-            seen.setdefault(label, line)
-    if not seen:
+def new_calls(called: frozenset[str], baseline: frozenset[str]) -> Finding | None:
+    """Calls a run made, by labels_called, that no baseline run of the test made. A refused call
+    counts: the agent chose it. The lines are not at hand when the baseline is known, so the
+    finding cites none; `show` marks the calls by label."""
+    calls = tuple(sorted(called - baseline))
+    if not calls:
         return None
-    calls = tuple(sorted(seen))
-    text = (
-        f"{named(calls)} {'was' if len(calls) == 1 else 'were'} called, and no baseline run made it"
+    verb = "was" if len(calls) == 1 else "were"
+    return Finding(
+        NEW_CALL, f"{named(calls)} {verb} called, and no baseline run made it", calls, ()
     )
-    return Finding(NEW_CALL, text, calls, evidence_of(list(seen.values())))
 
 
 @dataclass(frozen=True)
