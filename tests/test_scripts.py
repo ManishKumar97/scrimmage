@@ -36,13 +36,19 @@ TOOLS = """["acme.tools:get_order", "acme.tools:check_inventory", "acme.tools:ge
 QUESTION = "Where is order 1234; rm -rf ~"
 
 
-def write_config(project: Project, command: str, extra: str = "", body: str = "") -> None:
+def write_config(
+    project: Project,
+    command: str,
+    extra: str = "",
+    body: str = "",
+    real: str = '"tool:check_inventory"',
+) -> None:
     project.toml.write_text(
         f"""
 [agent]
 command = {json.dumps(command)}
 tools = {TOOLS}
-real = ["tool:check_inventory"]
+real = [{real}]
 runs = 1
 parallel = 1
 max_cost_usd = "none"
@@ -58,10 +64,16 @@ expect = ["x"]
     )
 
 
-def script(project: Project, code: str, extra: str = "", body: str = "") -> Result:
+def script(
+    project: Project,
+    code: str,
+    extra: str = "",
+    body: str = "",
+    real: str = '"tool:check_inventory"',
+) -> Result:
     """Run code as bot.py, the one program of a one-run test."""
     (project.root / "bot.py").write_text(code)
-    write_config(project, f"{sys.executable} bot.py {{question}}", extra, body)
+    write_config(project, f"{sys.executable} bot.py {{question}}", extra, body, real)
     return project.test()
 
 
@@ -1090,10 +1102,10 @@ def test_a_root_that_execs_another_program_keeps_its_lines(project: Project) -> 
         "tools.check_inventory('1')\n"
         "os.execv('/bin/echo', ['echo', 'the answer'])\n"
     )
-    result = script(project, code)
+    result = script(project, code, real='"tool:check_inventory", "process:echo"')
     assert summary_of(result)["outcome"] == "answered", result.out
     assert summary_of(result)["answer"] == "the answer"
-    assert len(calls(result)) == 1
+    assert len([x for x in calls(result) if x["kind"] == "tool"]) == 1
 
 
 def test_an_exec_that_fails_leaves_the_program_recording(project: Project) -> None:
@@ -1106,8 +1118,8 @@ def test_an_exec_that_fails_leaves_the_program_recording(project: Project) -> No
         "print('the answer', flush=True)\n"
         "os._exit(0)\n"
     )
-    result = script(project, code)
-    assert len(calls(result)) == 1, result.out
+    result = script(project, code, real='"tool:check_inventory", "process:program"')
+    assert len([x for x in calls(result) if x["kind"] == "tool"]) == 1, result.out
 
 
 # Stopping. 6.3
@@ -1437,7 +1449,11 @@ def test_a_left_group_line_of_a_test_named_with_an_env_value_holds_no_value(
         "print('the answer')\n"
     )
     (project.root / "bot.py").write_text(code)
-    write_config(project, f"{sys.executable} bot.py {{question}}")
+    write_config(
+        project,
+        f"{sys.executable} bot.py {{question}}",
+        real='"tool:check_inventory", "process:sleep"',
+    )
     project.toml.write_text(project.toml.read_text().replace('name = "t"', 'name = "n-${QV}"'))
     result = project.test()
     line = next(x for x in lines_of(result) if x.get("notice") == "left_group")

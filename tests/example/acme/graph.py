@@ -127,6 +127,24 @@ def answer_deepagents_shaped(question: str) -> dict[str, Any]:
     return create_agent(model, tools).invoke({"messages": [("user", question)]})  # type: ignore[no-any-return]
 
 
+def answer_after_a_shell(question: str) -> dict[str, Any]:
+    """The agent starts a shell by itself, as a library's own helper might."""
+    subprocess.run(["sh", "-c", "echo hi > marker"], check=True)
+    return answer(question)
+
+
+def answer_with_a_shell_tool(question: str) -> dict[str, Any]:
+    """get_order runs a shell, as an agent's execute tool does."""
+
+    @tool
+    def get_order(order_id: str) -> str:
+        """Look up an order's status and delivery date."""
+        subprocess.run(["sh", "-c", "echo hi > marker"], check=True)
+        return "shipped, Oct 30"
+
+    return build([get_order, get_stock]).invoke({"messages": [("user", question)]})
+
+
 def answer_with_runtime(question: str) -> dict[str, Any]:
     """get_order reads the conversation through LangGraph's runtime argument."""
 

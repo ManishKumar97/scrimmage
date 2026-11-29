@@ -502,7 +502,14 @@ def refusal_reasons(package: Path | None = None) -> set[str]:
 def test_every_reason_a_gate_can_write_is_in_the_record_schemas_list() -> None:
     reasons = refusal_reasons()
     # the walk saw them, the constant one (`mistake`) and the ones named through a local too
-    assert {"orphan", "service_child", "budget_held", "unlisted", "mistake"} <= reasons
+    assert {
+        "orphan",
+        "service_child",
+        "program_start",
+        "budget_held",
+        "unlisted",
+        "mistake",
+    } <= reasons
     body = cast(Any, schema("record"))
     listed = set(body["$defs"]["call"]["properties"]["reason"]["enum"])
     assert not reasons - listed, f"record.v1.json does not list {sorted(reasons - listed)}"
