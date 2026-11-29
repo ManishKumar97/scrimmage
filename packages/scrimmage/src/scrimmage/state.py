@@ -254,7 +254,12 @@ class ProcessState:
         self.rechecks: list[Callable[[], None]] = []  # an adapter's check of its tools
         self.service = service
         # Notices made with no run, such as a library version at import: the startup report.
+        # Bounded: a long-lived service tells a late notice for many runs, and the probe
+        # reply that carries this must stay small. Distinct notices only, with a count of
+        # how often each came and of the ones left out.
         self.report: list[dict[str, object]] = []
+        self.report_counts: dict[tuple[str, str, str], int] = {}
+        self.report_more = 0
         # A service listens from the entry gate's first call. A gate that breaks after that
         # marks the process broken instead of ending it: run requests are then refused.
         self.listening = False
@@ -268,7 +273,7 @@ class ProcessState:
         # A thread or task that held a run past its end and still made a gated call: its
         # name. The next run this process claims is told, as it cannot be a result.
         self.stale_worker: str | None = None
-        self.late_told: set[tuple[str, str]] = set()  # (run, label) of a late call told on stderr
+        self.late_told: set[tuple[str, str]] = set()  # (run, label) of a late call told, bounded
         self.orphans_told: set[str] = set()  # runs an orphan's refusal was printed for
 
     def register(self, run: "RunState") -> None:
@@ -312,24 +317,54 @@ class ProcessState:
 
     def late_call(self, run: str, label: str, action: str) -> None:
         """A call that finished after its run's record closed, told once for each run and
-        label."""
+        label. The runs and labels told are bounded: past that, they are only counted."""
         with self.lock:
             if (run, label) in self.late_told:
+                return
+            if len(self.late_told) >= LATE_TOLD_MAX:
+                self.report_more += 1
                 return
             self.late_told.add((run, label))
         self.unattached(
             "late_call",
             "scrimmage",
-            f"a call to {label} ({action}) in run {run} finished after its record closed, "
-            "so it is not in the record",
+            f"a call to {label} ({action}) finished after its record closed, so it is not "
+            "in the record",
+            run=run,
         )
 
-    def unattached(self, kind: str, library: str, message: str) -> None:
-        """A notice no open record holds: the startup report, and stderr."""
+    def unattached(self, kind: str, library: str, message: str, *, run: str = "") -> None:
+        """A notice no open record holds: the startup report, and stderr. The report keeps one
+        entry for each distinct notice, whatever run it came from, and at most REPORT_MAX of
+        them; stderr gets every one, with its run named."""
+        key = (kind, library, message)
         with self.lock:
-            self.report.append({"notice": kind, "library": library, "message": message})
-        about = "" if library == "scrimmage" else f"{library}: "  # never "scrimmage: scrimmage:"
-        print(f"scrimmage: {about}{message}", file=sys.stderr)
+            if key in self.report_counts:
+                self.report_counts[key] += 1
+            elif len(self.report) < REPORT_MAX:
+                self.report.append({"notice": kind, "library": library, "message": message})
+                self.report_counts[key] = 1
+            else:
+                self.report_more += 1
+        # Never "scrimmage: scrimmage:", and never the library twice.
+        about = "" if library == "scrimmage" or message.startswith(library) else f"{library}: "
+        where = f" (in run {run})" if run else ""
+        with contextlib.suppress(Exception):  # a closed stderr must not raise in the agent's call
+            print(f"scrimmage: {about}{message}{where}", file=sys.stderr)
+
+    def notices(self) -> list[dict[str, object]]:
+        """The startup report, as the probe sends it."""
+        with self.lock:
+            found = [dict(entry) for entry in self.report]
+            if self.report_more:
+                found.append(
+                    {
+                        "notice": "more",
+                        "library": "scrimmage",
+                        "message": f"{self.report_more} more notices were left out",
+                    }
+                )
+        return found
 
     def newer_version(
         self,
@@ -832,7 +867,21 @@ class RunState:
         if extra is not None:
             line.update(extra)
         if not self.put(line, keep=True):
-            self.process.unattached(kind, library, message)
+            self.process.unattached(kind, library, message, run=self.name)
+
+    def lost(self, lines: list[dict[str, object]]) -> None:
+        """Lines the runner refused because the run's record had closed: the notices and calls
+        among them are told, as a line refused here is."""
+        for line in lines:
+            if "notice" in line and line["notice"] != "process":
+                self.process.unattached(
+                    str(line["notice"]),
+                    str(line.get("library", "scrimmage")),
+                    str(line.get("message", "")),
+                    run=self.name,
+                )
+            elif "call" in line:
+                self.process.late_call(self.name, str(line["call"]), str(line.get("action", "")))
 
     def add_reply_fault_markers(self, label: str, gave: Given) -> None:
         """Keep what a fired fault in a model's reply gave the agent. Called where the faulted
@@ -1058,6 +1107,9 @@ class RunState:
         False when the record has closed."""
         return self.sink.put(cast("dict[str, object]", scrubbed(line, self.secrets)), keep=keep)
 
+
+REPORT_MAX = 50  # distinct late notices the startup report keeps
+LATE_TOLD_MAX = 1000  # late (run, call) pairs remembered, so each is told once
 
 MISS_CAP = 2048  # a miss on a line, as JSON text; a batch over 4 MB is refused with a 413
 DIFFERS_CAP, KEY_CUT = 20, 64

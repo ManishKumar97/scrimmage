@@ -437,6 +437,7 @@ def start(*, mode: Mode = "program", target: str | None = None) -> None:
     )
     sender.proc = run_state.proc
     sender.on_closed = run_state.run_closed
+    sender.on_lost = run_state.lost
     if plan is not None:
         tools, renames = plan.tools, plan.renames
         sender.start()

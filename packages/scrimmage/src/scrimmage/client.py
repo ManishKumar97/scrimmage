@@ -336,7 +336,6 @@ class Sender:
     """
 
     closes = False  # the last batch closes the record: a later put says False
-    closing = False  # close() was called: the batch it sends is the last
 
     def __init__(
         self, client: ControlClient, run: str, proc: object = None, *, eager: bool = False
@@ -346,6 +345,8 @@ class Sender:
         self.proc = proc  # this process, as its record lines name it
         self.eager = eager  # send each line as it is made, with no thread
         self.on_closed: Callable[[], None] = lambda: None  # the run has ended
+        # Lines the runner refused because the run's record had closed: told, not kept.
+        self.on_lost: Callable[[list[dict[str, object]]], None] = lambda lines: None
         # A claimed run's plan as its state holds it now, read when the last batch is built.
         self.plan_of: Callable[[], dict[str, object]] | None = None
         self.since = time.monotonic()  # the control load in the last batch counts from here
@@ -356,6 +357,8 @@ class Sender:
         self.queue: queue.Queue[dict[str, object]] = queue.Queue(QUEUE_SIZE)
         self.made = 0  # lines handed to put, dropped ones included
         self.closed = False  # the last batch is built: put says False
+        self.closing = False  # close() was called: the batch it sends is the last
+        self.heard = False  # the runner has taken a batch from this run
         self.dropped = 0
         self.unsent: list[dict[str, object]] = []
         # Side-folder items, sent one at a time by this thread, kept and retried on
@@ -551,7 +554,7 @@ class Sender:
 
     def _post(self, lines: list[dict[str, object]], *, final: bool) -> bool:
         with self._counts:
-            if final and (self.closes or self.closing):
+            if final and not self.eager and (self.closes or self.closing):
                 # Closed and emptied under one lock, so a line put before it is in this
                 # batch and one put after it is refused: none is both sent and refused.
                 self.closed = True
@@ -582,13 +585,23 @@ class Sender:
             busy, p99 = self.client.load_since(self.since)
             batch.update(control_busy=busy, control_p99_ms=p99)
         try:
-            status, _ = self.client.request("POST", "/v1/records", batch)
+            status, reply = self.client.request("POST", "/v1/records", batch)
         except ControlError:
-            status = 0
+            status, reply = 0, {}
         if status == 200:
+            self.heard = True
             return True
         if status == 409:
             self.on_closed()
+            if reply.get("error") == "run_closed":  # nothing will take these lines now
+                # Told only when the runner took lines from this run before: a run it never
+                # heard of is a stand-in or a test's, not one that closed under this process.
+                if self.heard:
+                    with contextlib.suppress(Exception):
+                        self.on_lost(lines)
+                with self._counts:
+                    self.dropped += dropped
+                return False
         with self._counts:
             self.unsent = lines + self.unsent
             self.dropped += dropped

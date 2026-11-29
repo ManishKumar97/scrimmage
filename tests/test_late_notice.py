@@ -1,6 +1,7 @@
 """A line put after a run's last batch is refused, so its notice is told on stderr instead."""
 
 import contextvars
+import json
 import threading
 from collections.abc import Iterator
 from pathlib import Path
@@ -11,6 +12,7 @@ import pytest
 from scrimmage import state, ungated
 from scrimmage.client import RunSender, Sender
 from scrimmage.plan import Plan
+from scrimmage.state import LATE_TOLD_MAX, REPORT_MAX
 from service_harness import Service, eventually
 from service_harness import service as make_service
 
@@ -143,7 +145,7 @@ def test_a_notice_for_a_run_whose_last_batch_is_sent_is_told_on_stderr_not_the_r
 ) -> None:
     name, run = a_run_with_a_closed_sender(svc)
     joined(run).run(svc.process.notice, "newer_version", "httpx", "httpx 9.0 is newer than tested")
-    assert "scrimmage: httpx: httpx 9.0 is newer than tested" in capsys.readouterr().err
+    assert "scrimmage: httpx 9.0 is newer than tested" in capsys.readouterr().err
     assert [x["notice"] for x in svc.process.report] == ["newer_version"]
     assert not [x for x in svc.store.lines(name) if x.get("notice")]
 
@@ -210,9 +212,71 @@ def test_a_call_that_finishes_after_the_last_batch_is_on_stderr_once_and_not_in_
     for step in started:
         run.finish(step, result="late")
     err = capsys.readouterr().err
-    assert err.count("a call to tool:get_order (refused) in run") == 1, err
-    assert err.count("a call to tool:other (refused) in run") == 1, err
+    assert err.count("a call to tool:get_order (refused) finished after") == 1, err
+    assert err.count("a call to tool:other (refused) finished after") == 1, err
     assert not [x for x in svc.store.lines(name) if x.get("call")]
+
+
+def test_the_startup_report_stays_small_over_many_runs_with_late_notices(
+    svc: Service, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A long-lived service: each of thousands of runs tells the same late notice and call.
+    The probe reply that carries the report is read up to PROBE_MAX, so it must not grow."""
+    process = svc.process
+    for i in range(3000):
+        process.unattached("ungated", "requests", "requests sent a GET request", run=f"run-{i}")
+        process.late_call(f"run-{i}", "tool:get_order", "real")
+    for i in range(300):  # and notices that are all different
+        process.unattached("structure", "scrimmage", f"a distinct mistake {i}")
+    capsys.readouterr()
+    notices = process.notices()
+    assert len(json.dumps(notices)) < 20_000
+    assert len(process.report) <= REPORT_MAX and len(process.late_told) <= LATE_TOLD_MAX
+    assert [x["notice"] for x in notices].count("ungated") == 1
+    assert notices[-1]["notice"] == "more"
+
+
+def test_a_child_whose_batch_the_runner_refuses_as_closed_tells_its_lines_once(
+    svc: Service, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A subprocess sends each line as it is made. The run has closed, so the runner answers
+    409 run_closed: its notice and call lines are told on its stderr, and not kept to resend."""
+    name = "run-child"
+    svc.server.open_run(name, "baseline", {}, service=False)
+    plan = Plan(name, "t", "baseline", (), (), (), (), 60.0)
+    sender = Sender(svc.client, name, PROC, eager=True)
+    run = state.RunState(plan, sender, [], blobs=sender, process=svc.process)
+    run.proc = PROC
+    sender.on_lost = run.lost
+    run.notice("newer_version", "httpx", "httpx 9.0 is newer than tested")
+    svc.server.close_run(name)
+    run.notice("structure", "scrimmage", "a gate cannot work")
+    step = run.begin("get_order", {})
+    run.finish(step, result="x")
+    run.finish(run.begin("get_order", {}), result="y")
+    err = capsys.readouterr().err
+    assert err.count("a gate cannot work (in run run-child)") == 1, err
+    assert err.count("a call to tool:get_order (refused) finished after") == 1, err
+    assert sender.unsent == []
+
+
+def test_a_closed_stderr_does_not_raise_in_the_agents_call(svc: Service) -> None:
+    class Shut:
+        def write(self, text: str) -> int:
+            raise ValueError("I/O operation on closed file")
+
+        def flush(self) -> None:
+            raise ValueError("I/O operation on closed file")
+
+    import sys
+
+    was = sys.stderr
+    sys.stderr = Shut()  # type: ignore[assignment]
+    try:
+        svc.process.unattached("structure", "scrimmage", "a gate cannot work")
+    finally:
+        sys.stderr = was
+    assert [x["notice"] for x in svc.process.report] == ["structure"]
 
 
 def test_a_plain_sender_takes_lines_after_a_flush_and_none_after_close(svc: Service) -> None:
