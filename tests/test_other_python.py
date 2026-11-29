@@ -201,7 +201,7 @@ def test_with_children_set_grandchildren_across_venvs_stay_joined(
     assert result.code == 2
     # Two processes write their lines on their own: the parent's process line and the
     # child's refusal can arrive either way, so the order carries no meaning.
-    assert sorted(x["call"] for x in calls(result)) == ["process:python", "tool:refund_order"]
+    assert sorted(str(x["call"]) for x in calls(result)) == ["process:python", "tool:refund_order"]
 
 
 @pytest.mark.design("claim.no_python_claimed")
@@ -263,7 +263,7 @@ def test_with_children_set_a_python_with_scrimmage_is_gated(
     assert result.code == 2, result.out
     # Two processes write their lines on their own: the parent's process line and the
     # child's refusal can arrive either way, so the order carries no meaning.
-    assert sorted(x["call"] for x in calls(result)) == ["process:python", "tool:refund_order"]
+    assert sorted(str(x["call"]) for x in calls(result)) == ["process:python", "tool:refund_order"]
 
 
 @pytest.mark.design("other.tool_kept_out")
