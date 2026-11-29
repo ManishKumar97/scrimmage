@@ -42,6 +42,7 @@ LIBRARIES: dict[str, tuple[str, str, tuple[tuple[str, str], ...]]] = {
     ),
     "langgraph": ("langchain-ai/langgraph", "libs/langgraph", ()),
     "mcp": ("modelcontextprotocol/python-sdk", "", ()),
+    "openai-agents": ("openai/openai-agents-python", "", ()),
 }
 
 
