@@ -4,14 +4,33 @@ Limits of the tools Scrimmage gates, of MCP tools, and of web requests and recor
 
 ## Tools and frameworks
 
-- **Tools, web requests and model calls.** Scrimmage gates the tools you list under `tools`, the LangChain tools it finds by itself, requests sent with httpx or httpx2, and model calls.
+- **Tools, web requests and model calls.** Scrimmage gates the tools you list under `tools`, the LangChain tools and the Agents SDK's function tools it finds by itself, requests sent with httpx or httpx2, and model calls.
   See [Safety](../safety.md).
 
 - **asyncio only for async agents.** An async model call outside asyncio, such as under trio, is refused and ends its run, because Scrimmage cannot budget it.
   Synchronous agents are not affected.
 
-- **One framework.** LangChain tools, which LangGraph runs, have an adapter.
+- **Two frameworks.** LangChain tools, which LangGraph runs, and the OpenAI Agents SDK's function tools have an adapter.
   A tool on another framework is not gated, so offering it to the model stops the test.
+
+- **Agents SDK handoffs take no fault.** A handoff with no `on_handoff` callback runs no code of yours, so it is recorded as `handoff:<name>` and never refused, and a mock or a fault that names one is a mistake.
+  One with an `on_handoff` callback runs your code, so it is refused unless `[agent] real` lists it.
+  A fault on an agent switch has no documented origin yet.
+
+- **The Agents SDK's websocket Responses transport is not gated.** It is off by default, and a model call over it does not pass the model gate, so it is neither budgeted nor faulted.
+  Tool calls are still gated.
+  Use the default HTTP transport in a test.
+
+- **Streamed Agents SDK runs.** A run made with `Runner.run_streamed` is not tested.
+  A streamed model reply cannot take `replace` or `append`; see the limit on streaming replies on the [limits page](../limits.md).
+
+- **On Anthropic, a handoff name vouches by name alone.** The check that a request's tool is the handoff compares the tool's description and schema, and an Anthropic request does not carry them in a form Scrimmage compares.
+  So on an Anthropic model a tool of the same name as a handoff, which no gate sees, is not caught by the model gate.
+
+- **A tool made to look like a handoff.** A `FunctionTool` built with `object.__new__` that copies a handoff's name, description and schema is vouched for by that handoff.
+  That takes code written to get around the gate; see [Safety](../safety.md#what-the-gates-assume).
+
+- **An MCP session swapped after the call is decided.** The Agents SDK adapter reads an MCP server's session when it decides the call, and the SDK reads it again later, so a session your own code swaps between the two is not seen.
 
 - **A tool's function called directly.** `my_tool.func(...)` or `my_tool.coroutine(...)` skips the gate, so nothing refuses or records it.
 
@@ -40,6 +59,9 @@ Limits of the tools Scrimmage gates, of MCP tools, and of web requests and recor
 
 - **LangChain versions.** Tested with langchain-core 1.8.
   A newer one gets a notice; an older one gets none.
+
+- **Agents SDK versions.** Tested with openai-agents 0.20 to 0.26.
+  A newer minor version gets a notice; an older one gets none.
 
 - **A library that changes its tool functions** stops the program.
   Faults are not dropped with refusals kept, because the error type is part of what the gate relies on.

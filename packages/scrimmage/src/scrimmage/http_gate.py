@@ -50,7 +50,7 @@ from scrimmage.errors import ScrimmageMockError, ScrimmageRefused
 from scrimmage.labels import shown_name
 from scrimmage.plan import Plan
 from scrimmage.prices import Rates
-from scrimmage.providers.base import NO_FIELDS, Fields, ModelProvider, ServerChains
+from scrimmage.providers.base import NO_FIELDS, Fields, ModelProvider, Offered, ServerChains
 from scrimmage.redact import redact, redacted
 from scrimmage.state import (
     BLOB_CAP,
@@ -637,7 +637,17 @@ def refuse(run: RunState, step: Step, detail: str) -> NoReturn:
 def vouched_once(offered: list[str], run: RunState) -> set[str]:
     """Names offered twice that only a handoff vouches for: it covers one tool, not two."""
     twice = {n for n, c in collections.Counter(offered).items() if c > 1}
-    return (twice & run.handoffs) - run.listed - run.adapted
+    return (twice & run.handoffs.keys()) - run.listed - run.adapted
+
+
+def vouched_by_handoff(name: str, tools: Offered, run: RunState) -> bool:
+    """Whether a handoff covers the offered tool of this name: the request's definition of it is
+    one a handoff gives the model. A provider that does not describe its tools cannot tell, and
+    the name is taken as the handoff's."""
+    if name not in run.handoffs or name in run.blocked:
+        return False
+    described = tools.described.get(name)
+    return described is None or bool(described & run.handoffs[name])
 
 
 def check_tools(ctx: Bound, run: RunState, step: Step, fields: Fields, path: str) -> None:
@@ -672,8 +682,12 @@ def check_tools(ctx: Bound, run: RunState, step: Step, fields: Fields, path: str
                 "if it is safe",
             )
     run.recheck_tools()
-    seen = run.seen
-    unseen = sorted(name for name in set(tools.agent) if name not in seen)
+    seen = run.gated
+    unseen = sorted(
+        name
+        for name in set(tools.agent)
+        if name not in seen and not vouched_by_handoff(name, tools, run)
+    )
     # A handoff vouches for one tool of its name only: another of the same name is unseen.
     unseen = sorted({*unseen, *vouched_once(tools.agent, run)})
     if unseen:

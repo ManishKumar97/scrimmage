@@ -10,7 +10,7 @@ Every other limit is on one of the pages listed below, by area.
   Either name a gateway that speaks OpenAI's or Anthropic's format under `model_hosts`, or list the provider's host under `real`, where its calls run with no budget and no faults; see [Use a gateway](model-faults.md#use-a-gateway).
   Anthropic's Messages API is recognized and its calls are counted, and the shipped price file prices the current Claude models, so a call with a budget on runs; a model it does not list is refused until you add a price under `[agent.prices]`.
   `replace`, `garble`, `truncate`, `refuse` and `unknown tool` work on an Anthropic reply, and `bad tool args` never will be: see [Reply faults on an Anthropic call](model-faults.md#reply-faults-on-an-anthropic-call) and [`bad tool args` on an Anthropic call](model-faults.md#bad-tool-args-on-an-anthropic-call).
-- **LangChain only.** LangChain tools, which LangGraph runs, are found by themselves; a tool on another framework is not gated.
+- **LangChain and the Agents SDK only.** LangChain tools, which LangGraph runs, and the OpenAI Agents SDK's function tools are found by themselves; a tool on another framework is not gated.
   List each tool's function under `tools`; see [the `tools` setting](configuration.md#agent).
 - **httpx only.** Web requests through httpx and httpx2 are gated; `requests`, `aiohttp`, `urllib.request`, `http.client` and raw sockets are not gated: nothing mocks, faults or refuses their requests, a request through `http.client`, `requests`, `urllib3`, `urllib.request` or `aiohttp`, the five reported libraries, leaves only an `ungated` notice line in the record, and a raw socket leaves nothing.
   A write through `requests` or `aiohttp` reaches the real system.

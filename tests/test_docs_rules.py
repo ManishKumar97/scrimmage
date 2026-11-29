@@ -37,6 +37,7 @@ PAGES = [
     "examples/budget.md",
     "examples/langgraph.md",
     "examples/mcp.md",
+    "examples/openai-agents.md",
     "examples/service-agent.md",
     "examples/web-request.md",
 ]
@@ -62,6 +63,7 @@ ROWS_PER_PAGE = {
     "examples/budget.md": 1,
     "examples/langgraph.md": 1,
     "examples/mcp.md": 2,
+    "examples/openai-agents.md": 1,
     "examples/service-agent.md": 1,
     "examples/web-request.md": 1,
     "scrimmage.toml": 2,

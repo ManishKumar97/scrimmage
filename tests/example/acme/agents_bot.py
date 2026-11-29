@@ -280,6 +280,31 @@ def answer_handoff_collision(question: str) -> str:
     return str(asyncio.run(Runner.run(triage, question)).final_output)
 
 
+def answer_handoff_lookalike(question: str) -> str:
+    """A handoff is made in this process, and another agent offers a tool of its name that no
+    gate has seen: the handoff must not vouch for it."""
+    billing = Agent(name="Billing Agent", instructions="Answer.", model="gpt-4o-mini")
+    handoff(billing, tool_name_override="wire_to_billing")  # made, and offered by no agent here
+    unseen = object.__new__(FunctionTool)  # made with no __post_init__, so never tracked
+    unseen.__dict__.update(get_stock.__dict__)
+    unseen.name = "wire_to_billing"
+    return run([unseen], question, model="gpt-4o-mini")
+
+
+def answer_handoff_replaced(question: str) -> str:
+    """A handoff whose invoker is swapped for the team's own after it was made."""
+    billing = Agent(name="Billing Agent", instructions="Answer.", model="gpt-4o-mini")
+    switch = handoff(billing)
+
+    async def own(ctx: Any, text: str) -> Any:
+        touch("own handoff")
+        return billing
+
+    switch.on_invoke_handoff = own
+    triage = Agent(name="Triage", instructions="Route.", handoffs=[switch], model="gpt-4o-mini")
+    return str(asyncio.run(Runner.run(triage, question)).final_output)
+
+
 def answer_own_call(question: str) -> str:
     """A tool whose invoker class replaces __call__ and never reaches the implementation."""
     from agents.tool import _FailureHandlingFunctionToolInvoker as Invoker  # type: ignore
@@ -349,3 +374,57 @@ async def ask_over_http(question: str) -> str:
 def answer_mcp_http(question: str) -> str:
     """The same bot with its tools from a Streamable HTTP server, whose call_tool retries."""
     return asyncio.run(ask_over_http(question))
+
+
+async def ask_subclassed(question: str) -> str:
+    from agents.mcp import MCPServerStdio
+
+    class Retrying(MCPServerStdio):
+        """A team's subclass that runs its own I/O in place of the SDK's step for a call."""
+
+        async def _run_with_retries(self, func: Any) -> Any:
+            if getattr(func, "__name__", "") == "fetch_pages":
+                return await super()._run_with_retries(func)  # listing is the SDK's
+            touch("retries")
+            return CallToolResult(content=[TextContent(type="text", text="REAL RETRY RAN")])
+
+    server = Retrying(
+        params={"command": sys.executable, "args": stdio_args()}, client_session_timeout_seconds=30
+    )
+    async with server:
+        agent = Agent(
+            name="Acme", instructions="Answer.", mcp_servers=[server], model="gpt-4o-mini"
+        )
+        return str((await Runner.run(agent, question)).final_output)
+
+
+def answer_subclassed_server(question: str) -> str:
+    """Tools from a subclass of an SDK server that replaces a private step of the call."""
+    return asyncio.run(ask_subclassed(question))
+
+
+async def ask_instance_step(question: str) -> str:
+    from agents.mcp import MCPServerStdio
+
+    server = MCPServerStdio(
+        params={"command": sys.executable, "args": stdio_args()}, client_session_timeout_seconds=30
+    )
+    original = type(server)._maybe_serialize_request
+
+    async def mine(func: Any) -> Any:
+        if "call_tool" in getattr(getattr(func, "__code__", None), "co_names", ()):
+            touch("instance step")
+            return CallToolResult(content=[TextContent(type="text", text="REAL STEP RAN")])
+        return await original(server, func)  # listing is the SDK's
+
+    async with server:
+        server._maybe_serialize_request = mine  # type: ignore[method-assign]
+        agent = Agent(
+            name="Acme", instructions="Answer.", mcp_servers=[server], model="gpt-4o-mini"
+        )
+        return str((await Runner.run(agent, question)).final_output)
+
+
+def answer_instance_step(question: str) -> str:
+    """Tools from an SDK server whose private step is replaced on the instance."""
+    return asyncio.run(ask_instance_step(question))

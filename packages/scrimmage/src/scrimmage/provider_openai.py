@@ -24,6 +24,7 @@ from scrimmage.providers.base import Given as Given
 from scrimmage.providers.base import Offered as Offered
 from scrimmage.providers.base import Reply as Reply
 from scrimmage.providers.base import Usage as Usage
+from scrimmage.providers.base import definition_key
 from scrimmage.providers.impl.marks import among, digest, keyed, normalised, running
 from scrimmage.providers.impl.wire import fields_dict, reply_value, wrap_fields
 
@@ -986,7 +987,9 @@ def offered(path: str, wire: Fields) -> Offered:
         kind = str(tool.get("type") or "(no type)")
         if not responses:
             if kind in CHAT_AGENT:
-                found.agent.append(_name(_obj(tool.get(kind)) or tool))
+                inner = _obj(tool.get(kind)) or tool
+                found.agent.append(_name(inner))
+                _describe(found, kind, inner)
             else:
                 found.unknown.append(kind)
             continue
@@ -1004,9 +1007,17 @@ def offered(path: str, wire: Fields) -> Offered:
             found.agent += [_name(_obj(inner)) for inner in _list(tool.get("tools"))]
         elif kind in RESPONSES_AGENT:
             found.agent.append(_name(tool))
+            _describe(found, kind, tool)
         else:
             found.unknown.append(kind)
     return found
+
+
+def _describe(found: Offered, kind: str, tool: dict[str, object]) -> None:
+    """Note a function tool's definition, so a name can be told from another tool of its name."""
+    if kind == "function":
+        key = definition_key(tool.get("description"), tool.get("parameters"))
+        found.described.setdefault(_name(tool), set()).add(key)
 
 
 def _name(tool: dict[str, object]) -> str:
