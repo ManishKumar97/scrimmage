@@ -1,6 +1,7 @@
 """A line put after a run's last batch is refused, so its notice is told on stderr instead."""
 
 import contextvars
+import hashlib
 import json
 import threading
 import time
@@ -11,7 +12,7 @@ from typing import Any
 import pytest
 
 from scrimmage import state, ungated
-from scrimmage.client import RunSender, Sender
+from scrimmage.client import BATCH_LINES, BATCH_S, RunSender, Sender
 from scrimmage.plan import Plan
 from scrimmage.state import LATE_TOLD_MAX, REPORT_MAX
 from service_harness import Service, eventually
@@ -434,6 +435,61 @@ def test_a_plain_senders_exit_drain_returns_while_a_thread_keeps_putting(
     stop.set()
     producer.join(10)
     assert not stuck
+
+
+def test_a_plain_sender_sends_a_full_batch_at_once_not_at_the_end_of_the_window(
+    svc: Service, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With a batch already queued the sender thread posts it now. Waiting out the 100 ms window
+    each time would cap it near 5,000 lines a second, and a faster producer would lose lines
+    at the queue's cap. The wait is measured to the post, so a loaded box cannot fail it."""
+    name = "run-full"
+    svc.server.open_run(name, "baseline", {}, service=False)
+    sender = Sender(svc.client, name, PROC)
+    for i in range(1, BATCH_LINES + 1):
+        sender.put(line(name, i))
+    posted: list[float] = []
+    post = sender._post  # type: ignore[reportPrivateUsage]
+
+    def timed(lines: list[dict[str, object]], *, final: bool) -> bool:
+        posted.append(time.monotonic())
+        return post(lines, final=final)
+
+    monkeypatch.setattr(sender, "_post", timed)
+    began = time.monotonic()
+    assert sender._send_batch(block=True) is True  # type: ignore[reportPrivateUsage]
+    assert posted[0] - began < BATCH_S / 2, posted[0] - began
+    assert len(svc.store.lines(name)) == BATCH_LINES
+
+
+def test_a_plain_sender_with_a_trickle_still_waits_out_its_window(svc: Service) -> None:
+    name = "run-trickle"
+    svc.server.open_run(name, "baseline", {}, service=False)
+    sender = Sender(svc.client, name, PROC)
+    sender.put(line(name, 1))
+    began = time.monotonic()
+    assert sender._send_batch(block=True) is True  # type: ignore[reportPrivateUsage]
+    assert time.monotonic() - began >= BATCH_S * 0.9
+
+
+def test_an_eager_childs_lines_for_a_run_that_never_existed_are_dropped_and_counted(
+    svc: Service,
+) -> None:
+    sender = Sender(svc.client, "run-nobody", PROC, eager=True)
+    for i in range(1, 4):
+        sender.put(line("run-nobody", i))
+    assert sender.unsent == [] and sender.dropped == 3
+
+
+def test_a_side_folder_item_refused_as_closed_is_dropped_not_sent_again(svc: Service) -> None:
+    name = "run-blobs"
+    svc.server.open_run(name, "baseline", {}, service=False)
+    sender = Sender(svc.client, name, PROC)
+    data = b"x" * 10
+    assert sender.put_blob(hashlib.sha256(data).hexdigest(), data) is True
+    svc.server.close_run(name)
+    sender.flush()
+    assert sender.unsent_posts == []
 
 
 def test_a_closed_stderr_does_not_raise_in_the_agents_call(svc: Service) -> None:

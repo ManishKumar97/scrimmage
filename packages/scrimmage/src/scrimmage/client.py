@@ -538,12 +538,15 @@ class Sender:
     def _send_batch(self, *, block: bool, final: bool = False) -> bool:
         """Send one batch. False when there was nothing to send or it failed."""
         if not self.eager:
-            if block:  # wait for a line, and for the batch window, taking nothing yet
+            if block:  # wait for a full batch or the batch window, taking nothing yet
                 deadline = time.monotonic() + BATCH_S
                 with self.queue.not_empty:
-                    if not self.queue.queue:  # qsize() would take the lock this holds
-                        self.queue.not_empty.wait(BATCH_S)
-                self._stop.wait(max(0.0, deadline - time.monotonic()))
+                    # len(queue.queue), as qsize() would take the lock this holds
+                    while len(self.queue.queue) < BATCH_LINES and not self._stop.is_set():
+                        remaining = deadline - time.monotonic()
+                        if remaining <= 0:
+                            break
+                        self.queue.not_empty.wait(remaining)
             # The lines are taken under the send lock, so a close that holds it takes every
             # line a put has accepted: none is taken here and posted after the last batch.
             with self._sending:
@@ -600,7 +603,10 @@ class Sender:
         if status == 200:
             return True
         if status == 404 and reply.get("error") == "no_such_run":
-            self.on_closed()  # a run the runner never opened: nothing to tell, lines kept
+            self.on_closed()  # a run the runner never opened: no record for these to reach
+            with self._counts:
+                self.dropped += dropped + len(lines)
+            return False
         if status == 409:
             self.on_closed()
             if reply.get("error") == "run_closed":  # nothing will take these lines now
@@ -650,9 +656,11 @@ class Sender:
         self.unsent_posts = []
         for path, payload in pending:
             try:
-                status, _ = self.client.request("POST", path, payload)
+                status, reply = self.client.request("POST", path, payload)
             except ControlError:
-                status = 0
+                status, reply = 0, {}
+            if status == 409 and reply.get("error") == "run_closed":
+                continue  # the record has closed: this will never be taken
             if status != 200:
                 self.unsent_posts.append((path, payload))
 
