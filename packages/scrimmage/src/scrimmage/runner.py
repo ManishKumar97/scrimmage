@@ -32,7 +32,7 @@ from typing import Any, TextIO, cast
 
 from scrimmage import after_failure, judge, labels, protocol, render, service_client, ungated
 from scrimmage import plan as planner
-from scrimmage.budget import Ledger
+from scrimmage.budget import Ledger, too_big_text
 from scrimmage.config import (
     REPLY_FAULTS,
     Agent,
@@ -2663,6 +2663,8 @@ def budget_line(reason: str, numbers: dict[str, object], agent: Agent) -> str:
     )
     if spent >= limit:
         return f"the budget of ${limit:g} was reached: ${spent:.4f} was spent, so the test stopped"
+    if usd > limit:
+        return f"a model call could not be reserved: {too_big_text(usd, limit)}"
     wait = f", after a wait of {waited:.0f}s for calls in flight" if reason == "budget_held" else ""
     holds = [planner.obj(h) for h in cast(list[object], numbers.get("holds") or [])]
     who = ", ".join(

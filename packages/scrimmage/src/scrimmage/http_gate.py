@@ -34,7 +34,7 @@ from typing import TYPE_CHECKING, Any, NoReturn, Protocol, cast
 
 from scrimmage import changes, credentials, delay, hooks, threads
 from scrimmage import probe as probing
-from scrimmage.budget import ASK_MAX_S, Held, Shortfall
+from scrimmage.budget import ASK_MAX_S, Held, Shortfall, too_big_text
 from scrimmage.changes import Changed, Unchangeable
 from scrimmage.client import ControlError
 from scrimmage.config import BUILT_REPLIES, CONNECTION, REPLY_FAULTS, Fault, slow_seconds
@@ -1261,6 +1261,8 @@ def waits_on_itself(short: Shortfall, run: str) -> bool:
 
 def shortfall_text(short: Shortfall, waited: float, plan: Plan, own: bool) -> str:
     """What the call could cost, what is spent and who holds the rest, and what to change."""
+    if short.usd > short.limit:
+        return too_big_text(short.usd, short.limit)
     text = (
         f"it could cost up to ${short.usd:.4f}; ${short.spent:.4f} is spent and "
         f"${short.held:.4f} is held by calls in flight, of a budget of ${short.limit:g}"

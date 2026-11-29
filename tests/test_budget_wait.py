@@ -16,6 +16,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 
@@ -877,6 +878,7 @@ import os
 import sys
 import time
 from pathlib import Path
+from typing import Any, cast
 
 import openai
 from scrimmage import http_gate
@@ -1189,6 +1191,28 @@ def test_the_report_says_reached_only_when_money_spent_reached_the_limit() -> No
     held = budget_line("budget_held", {**numbers, "waited_s": 30.0}, agent_)
     assert "after a wait of 30s for calls in flight" in held
     assert reached(full) and not reached(numbers)
+
+
+@pytest.mark.design("wait.report_advice_fits")
+def test_a_hold_above_the_whole_limit_is_not_blamed_on_calls_in_flight() -> None:
+    from scrimmage.http_gate import shortfall_text
+    from scrimmage.runner import budget_line
+
+    numbers: dict[str, object] = {"usd": 0.0589, "spent": 0.0, "held": 0.0, "limit": 0.05}
+    for own in (False, True):
+        line = budget_line("budget", {**numbers, "own": own}, config_agent(parallel=1))
+        assert line.startswith(
+            "a model call could not be reserved: one call's hold, $0.0589, is above the whole "
+            "budget, $0.05, so it can never fit; set max_tokens on the request, "
+        )
+        assert "[agent] reserve_output_tokens" in line and "--max-cost-usd" in line
+        assert "in flight" not in line and "close a stream" not in line
+        short = Shortfall("spent", 0.0589, 0.0, 0.0, 0.05)
+        said = shortfall_text(short, 0.0, cast(Any, None), own)  # the plan is not read
+        assert said.startswith("one call's hold, $0.0589, is above the whole budget, $0.05")
+        assert "in flight" not in said and "close" not in said
+    fits = budget_line("budget", {**numbers, "usd": 0.05}, config_agent(parallel=1))
+    assert "one call's hold" not in fits
 
 
 @pytest.mark.design("wait.report_advice_fits")

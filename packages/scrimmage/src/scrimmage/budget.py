@@ -39,6 +39,16 @@ def ask_again_s(ahead: int) -> float:
     return min(ASK_MAX_S, ASK_FIRST_S + ASK_STEP_S * ahead)
 
 
+def too_big_text(usd: float, limit: float) -> str:
+    """Said when one call's hold alone is above the whole limit: no call in flight is to blame,
+    and waiting or closing a stream cannot help."""
+    return (
+        f"one call's hold, ${usd:.4f}, is above the whole budget, ${limit:g}, so it can never "
+        "fit; set max_tokens on the request, lower [agent] reserve_output_tokens, or give a "
+        "higher --max-cost-usd (or [agent] max_cost_usd)"
+    )
+
+
 @dataclass(frozen=True)
 class Held:
     """One hold, by the run and the call that has it."""
