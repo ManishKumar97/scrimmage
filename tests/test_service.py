@@ -1294,6 +1294,20 @@ def test_a_notice_after_the_runs_last_batch_is_in_the_record_or_on_stderr(bench:
     assert re.search(rf"{said}.*\(in run (?:setup|run)-", service.text), service.text
 
 
+@pytest.mark.design("service.late_notice")
+def test_a_notice_from_a_background_task_that_outlived_its_run_is_on_stderr_once(
+    bench: Bench,
+) -> None:
+    service = bench.start()
+    # The task outlives the run: an infrastructure error on 3.12 and later, so the exit code
+    # is not asserted. The notice is what this checks.
+    bench.test(service.port, path="/late-background", grace=0.2)
+    eventually(lambda: "late-background-sent" in service.text, 15)
+    said = "urllib.request sent a GET request to 127.0.0.1 around the gate"
+    assert service.text.count(said) == 1, service.text
+    assert re.search(rf"{said}.*\(in run (?:setup|run)-", service.text), service.text
+
+
 @pytest.mark.design("service.missing_last_batch")
 def test_a_missing_last_batch_is_an_infrastructure_error_after_the_wait(bench: Bench) -> None:
     service = bench.start()

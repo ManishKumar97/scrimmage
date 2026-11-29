@@ -192,6 +192,28 @@ async def late_request(ask: Ask) -> dict[str, str]:
     return {"reply": reply}
 
 
+@app.post("/late-background")
+async def late_background(ask: Ask, tasks: BackgroundTasks) -> dict[str, str]:
+    """Answers at once. For a test's run, not the setup request before it: a background task
+    started in the request sends a web request around the gate a second after the reply,
+    long past the run's record, then says it has done so. The run holds a task that outlived
+    it, which is a structure error on 3.12 and later; the notice must still reach stderr."""
+    import sys
+    import urllib.request
+
+    def later() -> None:
+        time.sleep(1.0)
+        with contextlib.suppress(Exception):  # nothing listens there: the notice is the point
+            urllib.request.urlopen("http://127.0.0.1:9/late", timeout=2)
+        print("late-background-sent", file=sys.stderr, flush=True)
+
+    LATE_ASKED.append(ask.message)
+    reply = await asyncio.get_running_loop().run_in_executor(None, answer, ask.message)
+    if len(LATE_ASKED) > 1:  # the first is the setup request
+        tasks.add_task(later)
+    return {"reply": reply}
+
+
 @app.post("/dies")
 async def dies(ask: Ask, tasks: BackgroundTasks) -> dict[str, str]:
     """Answers; for a question that asks it to, the worker then ends before the run's record
