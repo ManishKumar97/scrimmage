@@ -15,7 +15,8 @@ import asyncio
 
 from agents import Agent, Runner, function_tool, set_tracing_disabled
 
-# The SDK uploads traces to api.openai.com in a background thread, a web request of its own.
+# The SDK uploads traces to api.openai.com in a background thread. Scrimmage refuses that
+# request as a web write, which stops the test as a mistake, so a test turns tracing off.
 set_tracing_disabled(True)
 
 

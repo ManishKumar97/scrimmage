@@ -104,6 +104,10 @@ A newer minor version gets a notice at startup.
 A version that no longer has the parts the adapter relies on stops the program with exit 3 and names what is missing.
 [OpenAI Agents SDK tools](examples/openai-agents.md) is a complete project with its output.
 
+The SDK also uploads traces to `api.openai.com` in a background thread.
+Scrimmage refuses that request as a web write, `POST /v1/traces/ingest`, and the test stops as a mistake, so call `set_tracing_disabled(True)` or set `OPENAI_AGENTS_DISABLE_TRACING=1` for a test run.
+Or list `"http:api.openai.com POST /v1/traces/ingest"` under `[agent] real` to let the upload through.
+
 A label uses the name the model sees, so `@function_tool(name_override="lookup")` is `tool:lookup`.
 The SDK hands the gate the model's arguments as JSON text.
 Scrimmage reads them, so a mock with `args` matches them, and the record holds them as an object.

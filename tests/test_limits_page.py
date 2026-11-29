@@ -142,6 +142,7 @@ ALL_TITLES = [
     "No streaming replies.",
     "Not part of this version.",
     "Nothing between the runner and the agent.",
+    "On Anthropic, a handoff name vouches by name alone.",
     "On Python 3.11, a task built outside `create_task` is not seen at a run's close.",
     "One Job at a time against one `scrimmage` Service.",
     "One `runs` for every row.",

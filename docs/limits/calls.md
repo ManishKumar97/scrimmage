@@ -24,6 +24,9 @@ Limits of the tools Scrimmage gates, of MCP tools, and of web requests and recor
 - **Streamed Agents SDK runs.** A run made with `Runner.run_streamed` is not tested.
   A streamed model reply cannot take `replace` or `append`; see the limit on streaming replies on the [limits page](../limits.md).
 
+- **On Anthropic, a handoff name vouches by name alone.** The check that a request's tool is the handoff compares the tool's description and schema, and an Anthropic request does not carry them in a form Scrimmage compares.
+  So on an Anthropic model a tool of the same name as a handoff, which no gate sees, is not caught by the model gate.
+
 - **An MCP session swapped after the call is decided.** The Agents SDK adapter reads an MCP server's session when it decides the call, and the SDK reads it again later, so a session your own code swaps between the two is not seen.
 
 - **A tool's function called directly.** `my_tool.func(...)` or `my_tool.coroutine(...)` skips the gate, so nothing refuses or records it.
