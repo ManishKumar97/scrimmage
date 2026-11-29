@@ -110,9 +110,25 @@ SLOT: ContextVar["Joined | Marker | None"] = carried(ContextVar("scrimmage_slot"
 # A request a client in this process sends to an app in this process, such as a test
 # client's: the app's entry gate keeps the caller's slot.
 IN_PROCESS_CALL: ContextVar[bool] = carried(ContextVar("scrimmage_in_process", default=False))
-# Set while the function under [agent] evaluator runs: every line written meanwhile is marked,
-# and no check reads it as the agent's. Carried, so a thread the scorer starts is marked too.
-EVALUATING: ContextVar[bool] = carried(ContextVar("scrimmage_evaluating", default=False))
+
+
+class Scope:
+    """One run of the function under [agent] evaluator. It is active while the function runs
+    and inactive after, so a context that outlives it, such as a pool worker's, reads as the
+    agent's: a leak can only show a scorer's call as the agent's, never hide the agent's."""
+
+    def __init__(self) -> None:
+        self.active = True
+
+
+# The scope the code running here belongs to. A line is marked only while that scope is active.
+EVALUATING: ContextVar[Scope | None] = ContextVar("scrimmage_evaluating", default=None)
+
+
+def scoring() -> bool:
+    """Whether this code is running inside the evaluator, now."""
+    scope = EVALUATING.get()
+    return scope is not None and scope.active
 
 
 class LineSink(Protocol):
@@ -988,7 +1004,7 @@ class RunState:
             if fault.tool is not None:
                 fired["tool"] = redact(fault.tool, secrets)
             line["fault"] = fired
-        if EVALUATING.get():
+        if scoring():
             line["evaluator"] = True
         if decision.mock is not None:
             line["mock"] = decision.mock

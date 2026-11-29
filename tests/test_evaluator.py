@@ -6,7 +6,11 @@ same tools, as tau2-bench's evaluator replays an agent's actions. The fault fail
 
 import asyncio
 import dataclasses
+import subprocess
+import sys
+import threading
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import pytest
@@ -21,6 +25,7 @@ from scrimmage.errors import ConfigError
 from scrimmage.outcomes import ROW_FAILED
 
 Fake = Callable[..., FakeOpenAI]
+ORIGINAL = (threading.Thread.start, ThreadPoolExecutor.submit)
 TOOLS = (
     '["acme.tools:get_order", "acme.tools:check_inventory", '
     '"acme.tools:refund_order", "acme.tools:get_stock"]'
@@ -154,24 +159,95 @@ def test_the_mark_is_set_while_the_evaluator_runs_and_reset_after_it_returns_or_
     seen: list[bool] = []
 
     def good() -> str:
-        seen.append(states.EVALUATING.get())
+        seen.append(states.scoring())
         return "scored"
 
     def bad() -> None:
-        seen.append(states.EVALUATING.get())
+        seen.append(states.scoring())
         raise ValueError("no")
 
     assert tool_gate.evaluating(good)() == "scored"
     with pytest.raises(ValueError):
         tool_gate.evaluating(bad)()
-    assert seen == [True, True] and states.EVALUATING.get() is False
+    assert seen == [True, True] and not states.scoring()
 
     async def later() -> str:
-        seen.append(states.EVALUATING.get())
+        seen.append(states.scoring())
         return "scored"
 
+    async def later_bad() -> None:
+        seen.append(states.scoring())
+        raise ValueError("no")
+
     assert asyncio.run(tool_gate.evaluating(later)()) == "scored"
-    assert seen[-1] is True and states.EVALUATING.get() is False
+    with pytest.raises(ValueError):
+        asyncio.run(tool_gate.evaluating(later_bad)())
+    assert seen[-2:] == [True, True] and not states.scoring()
+    assert states.EVALUATING.get() is None
+
+
+@pytest.mark.design("evaluator.pool_leak")
+def test_a_pool_first_used_inside_the_scorer_does_not_keep_the_mark() -> None:
+    """A worker started inside the scorer may copy its context for good, as 3.14 does under
+    thread_inherit_context. The scope is inactive once the scorer returns, so it reads as the
+    agent's: a leak can show a scorer's call as the agent's, and never hide the agent's."""
+    pool = ThreadPoolExecutor(1)
+    try:
+        inside = tool_gate.evaluating(lambda: pool.submit(states.scoring).result())()
+        assert inside is True
+        assert pool.submit(states.scoring).result() is False
+    finally:
+        pool.shutdown()
+
+
+@pytest.mark.design("evaluator.pool_leak_inherit")
+@pytest.mark.slow
+@pytest.mark.skipif(sys.version_info < (3, 14), reason="thread_inherit_context is 3.14's")
+def test_the_pool_leak_is_closed_under_thread_inherit_context() -> None:
+    code = (
+        "from concurrent.futures import ThreadPoolExecutor\n"
+        "from scrimmage import state, tool_gate\n"
+        "pool = ThreadPoolExecutor(1)\n"
+        "tool_gate.evaluating(lambda: pool.submit(lambda: None).result())()\n"
+        "print(pool.submit(state.scoring).result())\n"
+        "pool.shutdown()\n"
+    )
+    done = subprocess.run(
+        [sys.executable, "-X", "thread_inherit_context=1", "-c", code],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert done.stdout.strip() == "False"
+
+
+@pytest.mark.design("evaluator.threads_carry")
+def test_a_thread_and_a_pool_task_the_scorer_starts_are_marked_and_others_are_not() -> None:
+    seen: dict[str, bool] = {}
+    early = ThreadPoolExecutor(1)
+    early.submit(lambda: None).result()  # a worker the agent started before the scorer
+
+    def thread(name: str) -> None:
+        seen[name] = states.scoring()
+
+    def score() -> None:
+        started = threading.Thread(target=thread, args=("thread",))
+        started.start()
+        started.join()
+        seen["early pool"] = early.submit(states.scoring).result()
+        with ThreadPoolExecutor(1) as late:
+            seen["new pool"] = late.submit(states.scoring).result()
+
+    try:
+        tool_gate.evaluating(score)()
+        after = threading.Thread(target=thread, args=("after",))
+        after.start()
+        after.join()
+        assert seen == {"thread": True, "early pool": True, "new pool": True, "after": False}
+        assert early.submit(states.scoring).result() is False
+        assert (threading.Thread.start, ThreadPoolExecutor.submit) == ORIGINAL
+    finally:
+        early.shutdown()
 
 
 @pytest.mark.design("evaluator.config")
@@ -182,5 +258,7 @@ def test_the_evaluator_is_read_as_an_import_path_and_refused_on_a_service() -> N
     assert read_agent({"function": "a.b:c"}).evaluator is None
     with pytest.raises(ConfigError, match="evaluator"):
         read_agent({"function": "a.b:c", "evaluator": "not a path"})
+    with pytest.raises(ConfigError, match="evaluator: is the same function as function"):
+        read_agent({"function": "a.b:c", "evaluator": "a.b:c"})
     with pytest.raises(ConfigError, match="evaluator: works only with function or command"):
         read_agent({"service": "http://127.0.0.1:8000/ask", "evaluator": "a.b:c"})

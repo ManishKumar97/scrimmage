@@ -82,5 +82,7 @@ Limits of judging an answer, and of what a record keeps and removes.
 
 - **`evaluator` marks one function in the agent's own process.** A scorer that runs in another process, a child the agent starts or a service, is not marked, so the check reads its calls as the agent's.
   A caller that imported the scorer by name before Scrimmage swapped it keeps the unwrapped function, and a note says no call was marked.
+  Every call made inside the named function is read as the scorer's, so name only a function that runs after the agent is done.
+  A thread the scorer starts with `threading`, and a task it submits to a `ThreadPoolExecutor`, are marked; work a library starts by other means, such as a native thread, is not.
   It does not stop faults and mocks inside the scorer: a fault on a write would reach the scorer's replay and change its score.
   See [A scorer in the agent's process](../judging.md#a-scorer-in-the-agents-process).

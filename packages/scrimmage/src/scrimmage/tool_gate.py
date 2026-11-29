@@ -9,9 +9,11 @@ import functools
 import importlib.machinery
 import inspect
 import sys
+import threading
 import typing
-from collections.abc import Callable, Sequence, Set
-from contextlib import AbstractContextManager, nullcontext
+from collections.abc import Callable, Generator, Sequence, Set
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass
 from types import ModuleType
 from typing import Any, NoReturn
@@ -519,29 +521,84 @@ def swap_method(
         cannot_gate(seen, f"{where} its class does not let Scrimmage set the gate on it: {exc}")
 
 
+_scopes = threading.Lock()
+_open_scopes = 0
+_unpatched: tuple[Any, Any] | None = None
+
+
+def carrying(scope: states.Scope, function: Callable[..., Any]) -> Callable[..., Any]:
+    """The function, run inside the scope: for a thread or a pool task the scorer starts."""
+
+    @functools.wraps(function)
+    def inside_scope(*args: Any, **kwargs: Any) -> Any:
+        token = states.EVALUATING.set(scope)
+        try:
+            return function(*args, **kwargs)
+        finally:
+            states.EVALUATING.reset(token)
+
+    return inside_scope
+
+
+@contextmanager
+def scored() -> Generator[None]:
+    """Run the evaluator's body inside a new scope. While any scope is open, a thread started
+    or a pool task submitted in it carries the scope, so its calls are marked too; the patches
+    are taken off when the last scope closes. The scope is inactive after, wherever it leaked."""
+    global _open_scopes, _unpatched
+    scope = states.Scope()
+    token = states.EVALUATING.set(scope)
+    with _scopes:
+        _open_scopes += 1
+        if _open_scopes == 1:
+            start, submit = threading.Thread.start, ThreadPoolExecutor.submit
+            _unpatched = (start, submit)
+
+            def start_in_scope(self: threading.Thread) -> None:
+                current_scope = states.EVALUATING.get()
+                if current_scope is not None and current_scope.active:
+                    self.run = carrying(current_scope, self.run)  # type: ignore[method-assign]
+                start(self)
+
+            def submit_in_scope(
+                self: ThreadPoolExecutor, fn: Callable[..., Any], /, *args: Any, **kwargs: Any
+            ) -> Any:
+                current_scope = states.EVALUATING.get()
+                if current_scope is not None and current_scope.active:
+                    fn = carrying(current_scope, fn)
+                return submit(self, fn, *args, **kwargs)
+
+            threading.Thread.start = start_in_scope  # type: ignore[method-assign]
+            ThreadPoolExecutor.submit = submit_in_scope  # type: ignore[method-assign]
+    try:
+        yield
+    finally:
+        scope.active = False
+        states.EVALUATING.reset(token)
+        with _scopes:
+            _open_scopes -= 1
+            if _open_scopes == 0 and _unpatched is not None:
+                threading.Thread.start, ThreadPoolExecutor.submit = _unpatched  # type: ignore[method-assign]
+                _unpatched = None
+
+
 def evaluating(function: Callable[..., Any]) -> Callable[..., Any]:
     """A function that scores the run, wrapped so every call made while it runs is marked. The
-    wrapper writes no line of its own and changes no result; it only sets a context variable,
-    which follows await and the threads Scrimmage carries it into."""
+    wrapper writes no line of its own and changes no result; it opens a scope that is active
+    only while the function runs."""
     if inspect.iscoroutinefunction(function):
 
         @functools.wraps(function)
         async def scoring_async(*args: Any, **kwargs: Any) -> Any:
-            token = states.EVALUATING.set(True)
-            try:
+            with scored():
                 return await function(*args, **kwargs)
-            finally:
-                states.EVALUATING.reset(token)
 
         return mark_evaluator(scoring_async)
 
     @functools.wraps(function)
     def scoring(*args: Any, **kwargs: Any) -> Any:
-        token = states.EVALUATING.set(True)
-        try:
+        with scored():
             return function(*args, **kwargs)
-        finally:
-            states.EVALUATING.reset(token)
 
     return mark_evaluator(scoring)
 

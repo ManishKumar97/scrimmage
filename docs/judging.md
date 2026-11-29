@@ -253,6 +253,8 @@ evaluator = "tau2.evaluator.evaluator:evaluate_simulation"
 
 Scrimmage wraps that function when its module is imported, as it wraps a tool.
 Every call made while it runs gets `"evaluator": true` in its record line.
+That includes a call on a thread the scorer starts, or a task it submits to a thread pool, while it runs.
+A thread or pool worker that outlives the scorer is read as the agent's again once it returns.
 The wrapper writes no line of its own and changes nothing the function returns.
 
 A marked call is the scorer's, not the agent's:
@@ -269,6 +271,11 @@ If no run recorded a call inside it, one note says so: the function never ran, i
 Name the module its caller looks it up in, or remove `evaluator`.
 It works for a `function` or `command` agent.
 A service's calls come from its requests, so `evaluator` is refused with `service`.
+`evaluator` cannot be the same function as `function`.
+
+Every call made inside the named function is read as the scorer's, and no check reads it.
+Name only a function that runs after the agent is done, as a scorer does.
+A function that makes the agent's own writes would hide them from the check.
 
 ## A fault row beside a failing baseline
 

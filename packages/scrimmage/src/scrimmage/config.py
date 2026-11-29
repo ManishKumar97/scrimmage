@@ -1104,6 +1104,11 @@ def read_agent(table: dict[str, object], reader: Reader | None = None) -> Agent:
     evaluator = None
     if "evaluator" in table:
         evaluator = import_path(text(table, "evaluator", where), f"{where} evaluator")
+        if evaluator == table.get("function"):
+            raise ConfigError(
+                f"{where} evaluator: is the same function as function, which would make every "
+                "call the agent makes the scorer's; name the function that scores the run"
+            )
         if service:
             raise ConfigError(
                 f"{where} evaluator: works only with function or command; a service's calls "
