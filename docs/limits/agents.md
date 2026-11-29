@@ -51,6 +51,9 @@ Limits of the function, script, web service, Docker and Kubernetes shapes, and o
   A refused start has the reason `program_start` in the record.
   `scrimmage init --probe` decides no start.
 
+- **A deep agent's sub-agents share the test's counters.** The `task` tool runs a sub-agent in the same process, so its model calls count against the test's budget and the call counters of each label, and `when = "call 2"` on `model` may land on the sub-agent's call.
+  Give the sub-agent its own `model` and name that model in the fault, as in [Agents on a framework](../frameworks.md#a-deep-agent).
+
 - **A command that clears Scrimmage's path.** `env PYTHONPATH=. python bot.py` replaces the startup folder, so the program runs with no gates, its writes are real, and only then does the run read infrastructure error.
   Add to `PYTHONPATH` in the environment of `scrimmage test` instead.
   A flag that does the same, `python -E`, is refused when the file is read.

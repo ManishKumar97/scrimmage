@@ -85,6 +85,8 @@ List `task` for a sub-agent to run at all.
 On the default backend the files are held in the graph's state, in memory, so all eight work on nothing outside the run, and listing them is safe.
 A backend that reaches anything outside the run, such as your disk, a store, a remote service or a shell, is not: `write_file`, `edit_file` and `delete` then make lasting changes, and a shell backend adds an `execute` tool that runs commands.
 Mock those, or leave them out of `real`.
+A shell backend's `execute` runs `/bin/sh`, and a disk backend's `grep` runs `rg`.
+Each start is also decided by the [process gate](safety.md#child-processes), so a program stays refused until `real` lists `process:sh` or `process:rg`, even with the tool listed.
 
 Its `task` tool runs a sub-agent in the same process.
 The sub-agent's model calls share the test's budget and the call counters of each label, so `when = "call 2"` on `model` may land on the sub-agent's call.
