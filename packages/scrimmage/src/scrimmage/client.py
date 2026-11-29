@@ -29,6 +29,7 @@ from scrimmage.redact import redact
 
 QUEUE_SIZE = 10_000
 BATCH_LINES = 500
+FULL_WAIT_S = 0.005  # a put that keeps its line waits this long for room in a full queue
 BATCH_S = 0.1
 SETTLES_PER_RESERVE = 256  # about 20 KB; any more wait for the sender
 SETTLE_WAIT_S = 0.05  # how long a claim thread waits for a settle the sender is sending
@@ -334,6 +335,8 @@ class Sender:
     from a complete one.
     """
 
+    closes = False  # the last batch closes the record: a later put says False
+
     def __init__(
         self, client: ControlClient, run: str, proc: object = None, *, eager: bool = False
     ) -> None:
@@ -351,6 +354,7 @@ class Sender:
     def _fresh(self) -> None:
         self.queue: queue.Queue[dict[str, object]] = queue.Queue(QUEUE_SIZE)
         self.made = 0  # lines handed to put, dropped ones included
+        self.closed = False  # the last batch is built: put says False
         self.dropped = 0
         self.unsent: list[dict[str, object]] = []
         # Side-folder items, sent one at a time by this thread, kept and retried on
@@ -386,22 +390,31 @@ class Sender:
         self.eager = True
         self._fresh()
 
-    def put(self, line: dict[str, object], *, keep: bool = False) -> None:
+    def put(self, line: dict[str, object], *, keep: bool = False) -> bool:
         """Queue a line. keep: wait for room instead of dropping (refusals, model calls).
+
+        False when the record has closed: the last batch is built, so the line is in no
+        record and the caller must say it some other way. A line this returns True for is
+        counted in made, and is in the last batch or an earlier one.
 
         Never waits for the network: a gate only takes a short lock to count the line.
         """
-        with self._counts:
-            self.made += 1
-        if keep:
-            self.queue.put(line)
-        else:
-            try:
-                self.queue.put_nowait(line)
-            except queue.Full:
-                with self._counts:
-                    self.dropped += 1
+        while True:
+            with self._counts:
+                if self.closed:
+                    return False
+                try:
+                    self.queue.put_nowait(line)
+                    self.made += 1
+                    break
+                except queue.Full:
+                    if not keep:
+                        self.made += 1
+                        self.dropped += 1
+                        break
+            time.sleep(FULL_WAIT_S)  # room is made by the sender thread, never by this lock
         self._send_now()
+        return True
 
     def _send_now(self) -> None:
         if self.eager:
@@ -530,6 +543,17 @@ class Sender:
 
     def _post(self, lines: list[dict[str, object]], *, final: bool) -> bool:
         with self._counts:
+            if final and self.closes:
+                # Closed and emptied under one lock, so a line put before it is in this
+                # batch and one put after it is refused: none is both sent and refused.
+                self.closed = True
+                while True:
+                    try:
+                        line = self.queue.get_nowait()
+                    except queue.Empty:
+                        break
+                    if line is not WAKE:
+                        lines.append(line)
             lines = self.unsent + lines
             self.unsent = []
             if len(lines) > QUEUE_SIZE:  # the server has been away a long time
@@ -608,6 +632,8 @@ class Sender:
 class RunSender(Sender):
     """One service run's lines: its own queue, counts and close, with no thread of its own.
     The process's one Senders thread sends a batch for each run that has lines."""
+
+    closes = True
 
     def start(self) -> None:
         """The process's Senders thread sends this run's batches."""

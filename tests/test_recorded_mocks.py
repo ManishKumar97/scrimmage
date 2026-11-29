@@ -124,8 +124,9 @@ class Lines:
     def __init__(self) -> None:
         self.lines: list[dict[str, object]] = []
 
-    def put(self, line: dict[str, object], *, keep: bool = False) -> None:
+    def put(self, line: dict[str, object], *, keep: bool = False) -> bool:
         self.lines.append(line)
+        return True
 
 
 @pytest.fixture

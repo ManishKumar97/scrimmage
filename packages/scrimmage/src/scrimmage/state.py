@@ -113,7 +113,9 @@ IN_PROCESS_CALL: ContextVar[bool] = carried(ContextVar("scrimmage_in_process", d
 
 
 class LineSink(Protocol):
-    def put(self, line: dict[str, object], *, keep: bool = False) -> None: ...
+    def put(self, line: dict[str, object], *, keep: bool = False) -> bool:
+        """Take a line. False when its record has closed: the line is in no record."""
+        ...
 
 
 class BlobSink(Protocol):
@@ -296,14 +298,18 @@ class ProcessState:
 
     def notice(self, kind: str, library: str, message: str) -> None:
         """A notice that may come with no run: it goes to the run, if there is one, else to
-        the startup report and stderr."""
+        the startup report and stderr. A run whose record has closed takes none, so it goes
+        there too."""
         run = self.current()
         if isinstance(run, Orphan):  # decided once, there: a close cannot come between two checks
             if run.tell_target(kind, library, message):
                 return
-        elif run is not None:
-            run.notice(kind, library, message)
+        elif run is not None and run.notice(kind, library, message):
             return
+        self.unattached(kind, library, message)
+
+    def unattached(self, kind: str, library: str, message: str) -> None:
+        """A notice no open record holds: the startup report, and stderr."""
         with self.lock:
             self.report.append({"notice": kind, "library": library, "message": message})
         about = "" if library == "scrimmage" else f"{library}: "  # never "scrimmage: scrimmage:"
@@ -796,8 +802,9 @@ class RunState:
         mistake: str | None = None,
         tools: list[str] | None = None,
         extra: dict[str, object] | None = None,
-    ) -> None:
-        """A line that is not a call, such as a library version the gate cannot use."""
+    ) -> bool:
+        """A line that is not a call, such as a library version the gate cannot use. False
+        when the run's record has closed: the line is in no record, and the caller says it."""
         self._first_line()
         line = self._head()
         line.update(notice=kind, library=library, message=message)
@@ -807,7 +814,7 @@ class RunState:
             line["tools"] = tools
         if extra is not None:
             line.update(extra)
-        self.put(line, keep=True)
+        return self.put(line, keep=True)
 
     def add_reply_fault_markers(self, label: str, gave: Given) -> None:
         """Keep what a fired fault in a model's reply gave the agent. Called where the faulted
@@ -1022,9 +1029,10 @@ class RunState:
         plan = self._plan
         return () if plan is None else plan.scrub
 
-    def put(self, line: dict[str, object], *, keep: bool) -> None:
-        """Every text a line holds goes without this run's values, whatever field holds it."""
-        self.sink.put(cast("dict[str, object]", scrubbed(line, self.secrets)), keep=keep)
+    def put(self, line: dict[str, object], *, keep: bool) -> bool:
+        """Every text a line holds goes without this run's values, whatever field holds it.
+        False when the record has closed."""
+        return self.sink.put(cast("dict[str, object]", scrubbed(line, self.secrets)), keep=keep)
 
 
 MISS_CAP = 2048  # a miss on a line, as JSON text; a batch over 4 MB is refused with a 413
@@ -1358,8 +1366,9 @@ def internal_call(team: bool = False) -> Generator[None]:
 class NoSink:
     """Where a stand-in's own line goes: nowhere, as the runs it concerns have theirs."""
 
-    def put(self, line: dict[str, object], *, keep: bool = False) -> None:
+    def put(self, line: dict[str, object], *, keep: bool = False) -> bool:
         del line, keep
+        return True
 
 
 def worker_name() -> str:
@@ -1412,19 +1421,18 @@ class Orphan(RunState):
     def tell_target(self, kind: str, library: str, message: str) -> bool:
         """Give a notice to the run while its record is open; False if there is no such run.
         The one check: a close after it never prints a refusal. The line is handed to the run,
-        which may drop it if its record has already sent its last batch."""
+        which says False if its record sent its last batch after the check."""
         target = self.target
         if target is None or target.refused == CLOSED:
             return False
-        target.notice(kind, library, message)
-        return True
+        return target.notice(kind, library, message)
 
-    def put(self, line: dict[str, object], *, keep: bool) -> None:
+    def put(self, line: dict[str, object], *, keep: bool) -> bool:
         target = self.target
         if target is not None and target.refused != CLOSED:
             line.update(seq=target.next_seq(), proc=target.proc)
-            target.put(line, keep=keep)
-            return
+            if target.put(line, keep=keep):
+                return True
         with self.process.lock:
             told = self.name in self.process.orphans_told
             self.process.orphans_told.add(self.name)
@@ -1434,6 +1442,7 @@ class Orphan(RunState):
                 "closed, and is refused",
                 file=sys.stderr,
             )
+        return False
 
     def _first_line(self) -> None:
         """A stand-in says nothing about the process: the run's own first line did."""

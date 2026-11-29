@@ -90,9 +90,10 @@ class Lines:
         self.lines: list[dict[str, object]] = []
         self.kept: list[bool] = []
 
-    def put(self, line: dict[str, object], *, keep: bool = False) -> None:
+    def put(self, line: dict[str, object], *, keep: bool = False) -> bool:
         self.lines.append(line)
         self.kept.append(keep)
+        return True
 
 
 @pytest.fixture

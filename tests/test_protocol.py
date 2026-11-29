@@ -100,8 +100,9 @@ def test_a_fetched_plan_puts_the_runs_start_back_by_its_age() -> None:
     """A child fetches its plan late, and its time still counts from the run's start."""
 
     class Sink:
-        def put(self, line: dict[str, object], *, keep: bool = False) -> None:
+        def put(self, line: dict[str, object], *, keep: bool = False) -> bool:
             del line, keep
+            return True
 
     aged = dataclasses.replace(a_plan(), elapsed_s=45.0)
     run = state.RunState(None, Sink(), [], load=lambda: aged)
@@ -605,9 +606,10 @@ def test_a_call_stopped_and_then_ended_has_one_line() -> None:
     lines: list[dict[str, object]] = []
 
     class Sink:
-        def put(self, line: dict[str, object], *, keep: bool = False) -> None:
+        def put(self, line: dict[str, object], *, keep: bool = False) -> bool:
             del keep
             lines.append(line)
+            return True
 
     run = state.RunState(a_plan(), Sink(), [])
     step = run.begin("a", {})
@@ -621,8 +623,9 @@ def test_a_failed_plan_fetch_refuses_one_call_and_is_tried_again() -> None:
     answers = [no_plan("run-1", "the server was busy"), a_plan()]
 
     class Sink:
-        def put(self, line: dict[str, object], *, keep: bool = False) -> None:
+        def put(self, line: dict[str, object], *, keep: bool = False) -> bool:
             del line, keep
+            return True
 
     run = state.RunState(None, Sink(), [], load=lambda: answers.pop(0))
     first = run.begin("a", {})

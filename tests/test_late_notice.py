@@ -1,0 +1,177 @@
+"""A line put after a run's last batch is refused, so its notice is told on stderr instead."""
+
+import contextvars
+import threading
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from scrimmage import state, ungated
+from scrimmage.client import RunSender
+from scrimmage.plan import Plan
+from service_harness import Service, eventually
+from service_harness import service as make_service
+
+PROC: dict[str, object] = {"host": "h", "pid": 1, "started": "2026-11-29T00:00:00Z"}
+
+pytestmark = pytest.mark.design("service.late_notice")
+
+
+@pytest.fixture
+def svc(tmp_path: Path) -> Iterator[Service]:
+    yield from make_service(tmp_path / "records")
+
+
+def a_sender(svc: Service) -> tuple[str, RunSender]:
+    name = svc.open()
+    svc.client.claim(name, PROC)
+    sender = RunSender(svc.client, name, PROC)
+    sender.plan_of = lambda: {"run": name}  # a claimed run's last batch names its plan
+    return name, sender
+
+
+def line(name: str, i: int) -> dict[str, object]:
+    return {
+        "v": 1,
+        "run": name,
+        "test": "t",
+        "row": "baseline",
+        "seq": i,
+        "proc": PROC,
+        "notice": "newer_version",
+        "library": "httpx",
+        "message": f"line {i}",
+    }
+
+
+def made_of(svc: Service, name: str) -> int:
+    """The line count the run's last batch carried."""
+    return next(iter(svc.server.runs[name].made.values()))
+
+
+def kept(svc: Service, name: str) -> list[int]:
+    return [int(str(x["seq"])) for x in svc.closed(name) if x.get("message", "").startswith("line")]
+
+
+def test_a_put_after_the_last_batch_says_false_and_is_in_no_record(svc: Service) -> None:
+    name, sender = a_sender(svc)
+    assert sender.put(line(name, 1)) is True
+    sender.close()
+    assert sender.put(line(name, 2), keep=True) is False
+    assert sender.put(line(name, 3)) is False
+    assert kept(svc, name) == [1]
+    assert made_of(svc, name) == 1
+
+
+def test_a_put_while_the_last_batch_is_in_flight_says_false_and_is_in_no_record(
+    svc: Service, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    name, sender = a_sender(svc)
+    assert sender.put(line(name, 1)) is True
+    request = svc.client.request
+    in_flight, go = threading.Event(), threading.Event()
+
+    def held(method: str, path: str, body: Any = None, **kwargs: Any) -> Any:
+        if path == "/v1/records" and "made" in body:
+            in_flight.set()
+            assert go.wait(10)
+        return request(method, path, body, **kwargs)
+
+    monkeypatch.setattr(svc.client, "request", held)
+    closing = threading.Thread(target=sender.close)
+    closing.start()
+    assert in_flight.wait(10)
+    assert sender.put(line(name, 2), keep=True) is False  # the batch is built: no room in it
+    go.set()
+    closing.join(10)
+    assert kept(svc, name) == [1]
+    assert made_of(svc, name) == 1
+
+
+@pytest.mark.parametrize("keep", [False, True])
+def test_every_put_that_says_true_is_in_the_record_and_none_that_says_false_is(
+    svc: Service, keep: bool
+) -> None:
+    """Putters race the close: a line is in the record if and only if its put said True, and
+    the count the last batch carries is the number that said True."""
+    name, sender = a_sender(svc)
+    accepted: list[int] = []
+    refused: list[int] = []
+    lock = threading.Lock()
+    started = threading.Barrier(5)
+
+    def putter(base: int) -> None:
+        started.wait(10)
+        for i in range(base, base + 400):
+            taken = sender.put(line(name, i), keep=keep)
+            with lock:
+                (accepted if taken else refused).append(i)
+
+    threads = [threading.Thread(target=putter, args=(n * 1000,)) for n in range(4)]
+    for thread in threads:
+        thread.start()
+    started.wait(10)
+    sender.close()
+    for thread in threads:
+        thread.join(20)
+    in_record = kept(svc, name)
+    assert sorted(in_record) == sorted(accepted)
+    assert not set(in_record) & set(refused)
+    assert made_of(svc, name) == len(accepted)
+
+
+def a_run_with_a_closed_sender(svc: Service) -> tuple[str, state.RunState]:
+    name, sender = a_sender(svc)
+    plan = Plan(name, "t", "baseline", (), (), (), (), 60.0)
+    run = state.RunState(plan, sender, [], blobs=sender, process=svc.process)
+    svc.process.register(run)
+    sender.close()
+    svc.closed(name)
+    return name, run
+
+
+def joined(run: state.RunState) -> contextvars.Context:
+    context = contextvars.copy_context()
+    context.run(state.SLOT.set, state.Joined(run.name, run))
+    return context
+
+
+def test_a_notice_for_a_run_whose_last_batch_is_sent_is_told_on_stderr_not_the_record(
+    svc: Service, capsys: pytest.CaptureFixture[str]
+) -> None:
+    name, run = a_run_with_a_closed_sender(svc)
+    joined(run).run(svc.process.notice, "newer_version", "httpx", "httpx 9.0 is newer than tested")
+    assert "scrimmage: httpx: httpx 9.0 is newer than tested" in capsys.readouterr().err
+    assert [x["notice"] for x in svc.process.report] == ["newer_version"]
+    assert not [x for x in svc.store.lines(name) if x.get("notice")]
+
+
+def test_an_ungated_request_after_the_last_batch_is_told_on_stderr_once(
+    svc: Service, capsys: pytest.CaptureFixture[str]
+) -> None:
+    name, run = a_run_with_a_closed_sender(svc)
+    observer = ungated.Observer(svc.process)
+    for _ in range(3):
+        joined(run).run(observer.observe, "requests", "api.acme.com", "POST")
+    err = capsys.readouterr().err
+    assert err.count("requests sent a POST request to api.acme.com around the gate") == 1
+    assert [x["notice"] for x in svc.process.report] == ["ungated"]
+    assert not [x for x in svc.store.lines(name) if x.get("notice")]
+
+
+def test_a_notice_for_an_open_run_is_in_its_record_and_not_on_stderr(
+    svc: Service, capsys: pytest.CaptureFixture[str]
+) -> None:
+    name, sender = a_sender(svc)
+    plan = Plan(name, "t", "baseline", (), (), (), (), 60.0)
+    run = state.RunState(plan, sender, [], blobs=sender, process=svc.process)
+    run.proc = PROC
+    svc.process.register(run)
+    joined(run).run(svc.process.notice, "newer_version", "httpx", "httpx 9.0 is newer than tested")
+    sender.close()
+    eventually(lambda: svc.server.runs[name].made)
+    assert [x["notice"] for x in svc.store.lines(name) if x.get("notice") == "newer_version"]
+    assert "is newer than tested" not in capsys.readouterr().err
+    assert svc.process.report == []

@@ -410,9 +410,10 @@ def test_two_runs_with_different_scrub_lists_remove_only_their_own() -> None:
     lines: list[dict[str, object]] = []
 
     class Sink:
-        def put(self, line: dict[str, object], *, keep: bool = False) -> None:
+        def put(self, line: dict[str, object], *, keep: bool = False) -> bool:
             del keep
             lines.append(line)
+            return True
 
     one, two = "first-secret-value", "second-secret-value"
     a = state.RunState(
