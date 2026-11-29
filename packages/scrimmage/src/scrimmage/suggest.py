@@ -13,11 +13,11 @@ from typing import cast
 
 from scrimmage import judge
 from scrimmage.decide import MISTAKE_REFUSAL
+from scrimmage.findings import RETRIES, calls_after  # a retry loop is also a finding
 from scrimmage.redact import redact
 
 Doc = dict[str, object]
 LABEL = "suggestion (a heuristic):"
-RETRIES = 3  # calls to the faulted call, after its fault line, that make a retry loop
 SHOWN_EVIDENCE = 10  # evidence lines named for one suggestion
 CUT = 80  # characters of a call label or a mistake kept in a text
 # An outcome that says nothing about the agent: the same ones the judge leaves out.
@@ -113,33 +113,6 @@ def injected(fault_line: Doc) -> str:
     fault = fault_line.get("fault")
     do = cast(Doc, fault).get("do") if isinstance(fault, dict) else None
     return f"injected {said(do)}" if isinstance(do, str) else "injected failure"
-
-
-def calls_after(lines: Sequence[Doc], fault_line: Doc) -> list[Doc]:
-    """Calls to the faulted call, with the same arguments, after its fault line, in its process.
-
-    A sequence number counts the lines of one process, so the order is only read there.
-    Another set of arguments is another lookup, not a retry; with no arguments recorded on
-    the fault line, nothing can be told to be the same call.
-    """
-    same = args_hash(fault_line)
-    if same is None:
-        return []
-    return [
-        x
-        for x in lines
-        if x.get("call") == fault_line.get("call")
-        and x.get("proc") == fault_line.get("proc")
-        and x is not fault_line
-        and seq_of(x) > seq_of(fault_line)
-        and args_hash(x) == same
-    ]
-
-
-def args_hash(line: Doc) -> str | None:
-    args = line.get("args")
-    value = cast(Doc, args).get("sha256") if isinstance(args, dict) else None
-    return value if isinstance(value, str) else None
 
 
 def mistakes_in(lines: Sequence[Doc]) -> list[Doc]:
