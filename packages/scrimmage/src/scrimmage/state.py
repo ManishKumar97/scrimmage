@@ -112,6 +112,48 @@ SLOT: ContextVar["Joined | Marker | None"] = carried(ContextVar("scrimmage_slot"
 IN_PROCESS_CALL: ContextVar[bool] = carried(ContextVar("scrimmage_in_process", default=False))
 
 
+def running_task() -> object | None:
+    """The asyncio task this code runs in, or None when no loop runs on this thread. asyncio is
+    read from sys.modules, never imported: the SDK loads no heavy library at start, and code
+    that never imported asyncio has no task."""
+    module = sys.modules.get("asyncio")
+    if module is None:
+        return None
+    try:
+        return module.current_task()  # type: ignore[no-any-return]
+    except RuntimeError:
+        return None
+
+
+class Scope:
+    """One run of the function under [agent] evaluator. It is active while the function runs,
+    and it names the thread and the asyncio task it ran in. A line is marked only for a call
+    made there while the scope is active, so a context copied into another thread, a pool
+    worker, or a task the scorer created, such as a lazily started worker of a shared client,
+    reads as the agent's. That can only show a scorer's call
+    as the agent's, never hide the agent's."""
+
+    def __init__(self) -> None:
+        self.active = True
+        self.thread = threading.get_ident()
+        self.task = running_task()
+
+
+# The scope the code running here may belong to. It is a hint, not a fact: scoring() checks it.
+EVALUATING: ContextVar[Scope | None] = ContextVar("scrimmage_evaluating", default=None)
+
+
+def scoring() -> bool:
+    """Whether this code is running inside the evaluator, now, on the thread it began on."""
+    scope = EVALUATING.get()
+    return (
+        scope is not None
+        and scope.active
+        and scope.thread == threading.get_ident()
+        and scope.task is running_task()
+    )
+
+
 class LineSink(Protocol):
     def put(self, line: dict[str, object], *, keep: bool = False) -> bool:
         """Take a line. False when its record has closed: the line is in no record."""
@@ -1070,6 +1112,8 @@ class RunState:
             if fault.tool is not None:
                 fired["tool"] = redact(fault.tool, secrets)
             line["fault"] = fired
+        if scoring():
+            line["evaluator"] = True
         if decision.mock is not None:
             line["mock"] = decision.mock
         if decision.under is not None:

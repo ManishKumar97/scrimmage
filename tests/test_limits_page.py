@@ -219,6 +219,7 @@ ALL_TITLES = [
     "`bad tool args` breaks the JSON only.",
     "`context too long` is a saved real reply, not your model's.",
     "`empty` needs a declared type with an empty value.",
+    "`evaluator` marks one function in the agent's own process.",
     "`first N` in children.",
     "`garble` is one form of corrupted output.",
     "`mcp:search` before the second server is known.",

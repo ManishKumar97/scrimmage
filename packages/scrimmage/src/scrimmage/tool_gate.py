@@ -10,8 +10,8 @@ import importlib.machinery
 import inspect
 import sys
 import typing
-from collections.abc import Callable, Sequence, Set
-from contextlib import AbstractContextManager, nullcontext
+from collections.abc import Callable, Generator, Sequence, Set
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass
 from types import ModuleType
 from typing import Any, NoReturn
@@ -24,6 +24,7 @@ from scrimmage.errors import ScrimmageMockError
 from scrimmage.state import RunState, Step, current, inside
 
 GATED = "__scrimmage_gate__"
+EVALUATOR = "__scrimmage_evaluator__"
 
 
 def mark(function: Callable[..., Any]) -> Callable[..., Any]:
@@ -531,6 +532,65 @@ def swap_method(
             setattr(owner, name, gated)
     except (TypeError, AttributeError) as exc:  # a metaclass that refuses new attributes
         cannot_gate(seen, f"{where} its class does not let Scrimmage set the gate on it: {exc}")
+
+
+@contextmanager
+def scored() -> Generator[None]:
+    """Run the evaluator's body inside a new scope, active only until it returns. The scope
+    names the thread it was opened on, and only calls made there are marked."""
+    scope = states.Scope()
+    token = states.EVALUATING.set(scope)
+    try:
+        yield
+    finally:
+        scope.active = False
+        states.EVALUATING.reset(token)
+
+
+def evaluating(function: Callable[..., Any]) -> Callable[..., Any]:
+    """A function that scores the run, wrapped so every call made while it runs is marked. The
+    wrapper writes no line of its own and changes no result; it opens a scope that is active
+    only while the function runs."""
+    if inspect.iscoroutinefunction(function):
+
+        @functools.wraps(function)
+        async def scoring_async(*args: Any, **kwargs: Any) -> Any:
+            with scored():
+                return await function(*args, **kwargs)
+
+        return mark_evaluator(scoring_async)
+
+    @functools.wraps(function)
+    def scoring(*args: Any, **kwargs: Any) -> Any:
+        with scored():
+            return function(*args, **kwargs)
+
+    return mark_evaluator(scoring)
+
+
+def mark_evaluator(function: Callable[..., Any]) -> Callable[..., Any]:
+    setattr(function, EVALUATOR, True)
+    return function
+
+
+def mark_evaluator_in(module: ModuleType, name: str) -> None:
+    """Wrap the evaluator in its module, once. A module with no such function is a gate that
+    cannot be built, as a listed tool that is missing is."""
+    function = getattr(module, name, None)
+    if not callable(function) or isinstance(function, type):
+        cannot_gate(
+            name,
+            f"{module.__name__}:{name} is listed under [agent] evaluator, but "
+            f"{module.__name__} has no function {name}",
+        )
+    if not getattr(function, EVALUATOR, False):
+        setattr(module, name, evaluating(function))
+
+
+def install_evaluator(path: str) -> None:
+    """Wrap the evaluator when its module is imported, before the agent can look it up."""
+    module, _, name = path.partition(":")
+    hooks.on_import(module, functools.partial(mark_evaluator_in, name=name))
 
 
 class ImportedDuringLookup(Exception):
