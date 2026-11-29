@@ -52,6 +52,7 @@ Limits of the function, script, web service, Docker and Kubernetes shapes, and o
   A refused start has the reason `program_start` in the record.
   The stdlib query must name a program in `/bin`, `/usr/bin`, `/sbin` or `/usr/sbin`, so a `uname` of your own earlier on `PATH` is decided.
   A library that wraps `Popen` from `site-packages`, such as an error reporter, does not lose a query's pass, but your own code between the stdlib file and `subprocess` does.
+  A program started from a signal handler that fires during another start may end the run as crashed.
   A wrapper installed outside your venv's own `site-packages`, such as a `uv run --with` overlay, gets no pass, so `platform`'s `uname` is refused; the trusted folders are not widened to `sys.path`, since your own code is on it.
   The sentry-sdk library runs `git` to name a release when `sentry_sdk.init` is given none, which is refused until `real` lists `process:git`, or the call passes a `release` and `SENTRY_AGENT_HINTS=0` is set, as sentry-sdk 3.0.1 also runs `git` when it sees a coding agent's environment variables.
   `scrimmage init --probe` decides no start.

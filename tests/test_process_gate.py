@@ -755,3 +755,21 @@ def test_execvp_trying_several_path_folders_leaves_one_line(project: Project) ->
     assert (project.root / "marker").exists(), result.out
     line = refusal_line(result)  # one line, not one for each PATH folder tried
     assert line["action"] == "real"
+
+
+@pytest.mark.design("shell.execvp_forged")
+@pytest.mark.slow
+def test_a_copy_of_execvpe_with_forged_globals_is_no_execvp_and_every_start_is_decided(
+    project: Project,
+) -> None:
+    """Its path.join says git first and sh second: listing git must not let the sh through."""
+    start = (
+        "(lambda names: __import__('types').FunctionType(os._execvpe.__code__, {**vars(os), "
+        "'path': __import__('types').SimpleNamespace(join=lambda *a: next(names), "
+        "dirname=lambda p: b'')})('git', ['sh', '-c', CMD], None))"
+        "(iter([b'/nonexistent/git', b'/bin/sh']))"
+    )
+    result = shell_run(project, start, listed='"process:git"')
+    assert not (project.root / "marker").exists()
+    assert summary_of(result)["outcome"] == "refused call", result.out
+    assert [x["call"] for x in process_lines(calls(result))] == ["process:git", "process:sh"]

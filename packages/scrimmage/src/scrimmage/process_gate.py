@@ -107,6 +107,7 @@ def why_blind(env: dict[str, str], args: list[str]) -> str | None:
 
 def install(before_exec: Callable[[], None]) -> None:
     hooks.on_import("subprocess", patch_popen)  # spends the start a Popen let through
+    tables()  # built here, before any run: a start inside the hook must import nothing
     sys.addaudithook(hook_for(before_exec))
 
 
@@ -196,17 +197,30 @@ def execvp_caller(event: str) -> Any:
         return None
     frame: Any = getattr(sys, "_getframe")(3)  # noqa: B009  # past this, its caller, the hook
     execvpe = getattr(os, "_execvpe", None)  # os is frozen, so its code is told by identity
-    return frame if execvpe is not None and frame.f_code is execvpe.__code__ else None
+    if execvpe is None or frame.f_code is not execvpe.__code__:
+        return None
+    # A copy of the code with other globals, whose path.join says what it likes, is no execvp.
+    return frame if frame.f_globals is vars(os) else None
 
 
-def repeated_execvp(event: str) -> bool:
+def repeated_execvp(event: str, args: tuple[Any, ...]) -> bool:
     """A further PATH folder of an execvp whose program was decided: decided once per call."""
     caller = execvp_caller(event)
-    return caller is not None and getattr(_execvp, "frame", None) is caller
+    return (
+        caller is not None
+        and getattr(_execvp, "frame", None) is caller
+        and getattr(_execvp, "name", None) == decided_name(args)
+    )
 
 
-def note_execvp(event: str) -> None:
+def decided_name(args: tuple[Any, ...]) -> str:
+    """The program's base name in an exec event's arguments."""
+    return os.path.basename(os.fsdecode(args[0]))
+
+
+def note_execvp(event: str, args: tuple[Any, ...]) -> None:
     _execvp.frame = execvp_caller(event)
+    _execvp.name = decided_name(args)
 
 
 def function_start(
@@ -246,11 +260,11 @@ def hook_for(before_exec: Callable[[], None]) -> Callable[[str, tuple[Any, ...]]
             why = None if EXEMPT.get() else why_blind(env, target[1] + argv[1:])
             if why is not None:
                 refuse(run, target[0], argv, why)
-        elif not repeated_execvp(event):
+        elif not repeated_execvp(event, args):
             # Decided by its name, found or not: the child may chdir, search another PATH or
             # make the file before it execs, so no check of the files here could hold.
             function_start(run, event, args, found)
-            note_execvp(event)
+            note_execvp(event, args)
         if event == "os.exec":
             before_exec()
 
