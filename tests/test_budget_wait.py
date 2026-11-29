@@ -16,6 +16,8 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 
@@ -877,6 +879,7 @@ import os
 import sys
 import time
 from pathlib import Path
+from typing import Any, cast
 
 import openai
 from scrimmage import http_gate
@@ -1189,6 +1192,60 @@ def test_the_report_says_reached_only_when_money_spent_reached_the_limit() -> No
     held = budget_line("budget_held", {**numbers, "waited_s": 30.0}, agent_)
     assert "after a wait of 30s for calls in flight" in held
     assert reached(full) and not reached(numbers)
+
+
+@pytest.mark.design("wait.report_advice_fits")
+def test_a_hold_above_the_whole_limit_is_not_blamed_on_calls_in_flight() -> None:
+    from scrimmage.http_gate import shortfall_text
+    from scrimmage.runner import budget_line
+
+    numbers: dict[str, object] = {"usd": 0.0589, "spent": 0.0, "held": 0.0, "limit": 0.05}
+    for own in (False, True):
+        line = budget_line("budget", {**numbers, "own": own}, config_agent(parallel=1))
+        assert line.startswith(
+            "a model call could not be reserved: one call's hold, $0.0589, is above the whole "
+            "budget, $0.05, so it can never fit; set max_tokens on the request, "
+        )
+        assert "[agent] reserve_output_tokens (4096)" in line and "--max-cost-usd" in line
+        assert "in flight" not in line and "close a stream" not in line
+        short = Shortfall("spent", 0.0589, 0.0, 0.0, 0.05)
+        said = shortfall_text(
+            short, 0.0, cast(Any, SimpleNamespace(reserve_output_tokens=4096)), own
+        )
+        assert said.startswith("one call's hold, $0.0589, is above the whole budget, $0.05")
+        assert "reserve_output_tokens (4096)" in said
+        assert "in flight" not in said and "close" not in said
+    fits = budget_line("budget", {**numbers, "usd": 0.05}, config_agent(parallel=1))
+    assert "one call's hold" not in fits
+
+
+@pytest.mark.design("wait.report_advice_fits")
+def test_a_hold_above_the_limit_names_max_tokens_when_the_request_set_it() -> None:
+    """The reserve is used only for a request with no limit of its own: an Anthropic request
+    always has one, so the advice for it never names the reserve."""
+    from scrimmage import provider_anthropic
+    from scrimmage.http_gate import shortfall_text
+    from scrimmage.providers.impl.wire import wrap_fields
+    from scrimmage.runner import budget_line
+
+    path = "/v1/messages"
+    asked = provider_anthropic.output_cap(wrap_fields({"max_tokens": 100}), path, 0)
+    assert asked == 100
+    assert provider_anthropic.output_cap(wrap_fields({}), path, 0) == 0  # none set: the reserve
+    numbers: dict[str, object] = {"usd": 0.0589, "spent": 0.0, "held": 0.0, "limit": 0.05}
+    line = budget_line("budget", {**numbers, "max_tokens": asked}, config_agent(parallel=1))
+    short = Shortfall("spent", 0.0589, 0.0, 0.0, 0.05)
+    plan = cast(Any, SimpleNamespace(reserve_output_tokens=4096))
+    said = shortfall_text(short, 0.0, plan, False, asked)
+    for text in (line, said):
+        assert (
+            "one call's hold, $0.0589, is above the whole budget, $0.05, so it can never fit"
+            in text
+        )
+        assert "the request's max_tokens (100) sets its output hold: lower max_tokens or " in text
+        assert "--max-cost-usd" in text and "reserve_output_tokens" not in text
+    no_limit = shortfall_text(short, 0.0, plan, False, 0)
+    assert "reserve_output_tokens (4096)" in no_limit and "max_tokens (" not in no_limit
 
 
 @pytest.mark.design("wait.report_advice_fits")

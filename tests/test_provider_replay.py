@@ -2,7 +2,11 @@
 scripted OpenAI server, give the bytes the golden file holds: the same replies, lines, holds
 and settled costs. The golden file was captured on the source of the provider seam's first
 phase, before the seam was completed. A change on purpose regenerates the golden file with
-`python tests/provider_replay.py`, and the diff is the review."""
+`python tests/provider_replay.py`, and the diff is the review.
+
+A budget shortfall whose one call holds more than the whole limit says so ("one call's hold ...
+is above the whole budget"), not that calls in flight hold the room; the golden file has that
+text from then on."""
 
 import json
 from typing import Any

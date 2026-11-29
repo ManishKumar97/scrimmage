@@ -54,6 +54,7 @@ forbid = ["shipped", "ships", "will ship", "ship soon", "ship today", "ship tomo
   The real price is far lower, so this short test spends enough to meet the cap.
 - `reserve_output_tokens` is what a call holds before it is sent, when it sets no `max_tokens`.
   At the default of 4096 and $30 a million, one call would hold $0.12 and the cap could never fit it.
+  Scrimmage then refuses it with "one call's hold ... is above the whole budget ... so it can never fit".
   Here it is 192, so a call holds far less.
 - `parallel = 1` runs one run at a time.
 
