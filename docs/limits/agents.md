@@ -46,13 +46,14 @@ Limits of the function, script, web service, Docker and Kubernetes shapes, and o
   A tool listed under `real` that starts a program, such as an agent's `execute` tool, needs the program listed too.
   A program started by a program is not seen: only a start made from your Python is decided, so listing `process:sh` also lets through what the shell then starts.
   A start is decided by its program's name, whether or not this process can find a file of that name: a child can search another `PATH`, after it changes folder, or in a folder only `posix_spawnp` and the `exec` calls know, so a name nothing holds is refused too.
-  A path that names a file that is not there starts nothing and is left to fail as usual.
+  So a program that is not there is refused too, and `os.execvp` leaves one line for the program, not one for each `PATH` folder it tries.
   The Python standard library's own read-only queries of the machine are not decided, as every function agent on the openai library would otherwise need `process:uname`: `platform` starting `uname` or `file`, `ctypes.util` starting `ldconfig`, `gcc`, `cc`, `ld` or `objdump`, and `uuid` starting `ifconfig`, `ip`, `arp`, `netstat` or `lanscan`.
   The file that makes the start is found by its path in your Python's own standard library folder, so a `platform.py` of your own gets no pass, and your own code starting the same program is decided.
   A refused start has the reason `program_start` in the record.
   The stdlib query must name a program in `/bin`, `/usr/bin`, `/sbin` or `/usr/sbin`, so a `uname` of your own earlier on `PATH` is decided.
   A library that wraps `Popen` from `site-packages`, such as an error reporter, does not lose a query's pass, but your own code between the stdlib file and `subprocess` does.
-  The sentry-sdk library runs `git` to name a release when `sentry_sdk.init` is given none, which is refused until `real` lists `process:git` or the call passes a `release`.
+  A wrapper installed outside your venv's own `site-packages`, such as a `uv run --with` overlay, gets no pass, so `platform`'s `uname` is refused; the trusted folders are not widened to `sys.path`, since your own code is on it.
+  The sentry-sdk library runs `git` to name a release when `sentry_sdk.init` is given none, which is refused until `real` lists `process:git`, or the call passes a `release` and `SENTRY_AGENT_HINTS=0` is set, as sentry-sdk 3.0.1 also runs `git` when it sees a coding agent's environment variables.
   `scrimmage init --probe` decides no start.
 
 - **A deep agent's sub-agents share the test's counters.** The `task` tool runs a sub-agent in the same process, so its model calls count against the test's budget and the call counters of each label, and `when = "call 2"` on `model` may land on the sub-agent's call.

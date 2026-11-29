@@ -1118,8 +1118,8 @@ def test_an_exec_that_fails_leaves_the_program_recording(project: Project) -> No
         "print('the answer', flush=True)\n"
         "os._exit(0)\n"
     )
-    result = script(project, code)
-    assert len(calls(result)) == 1, result.out
+    result = script(project, code, real='"tool:check_inventory", "process:program"')
+    assert len([x for x in calls(result) if x["kind"] == "tool"]) == 1, result.out
 
 
 # Stopping. 6.3

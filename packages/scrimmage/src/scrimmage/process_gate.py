@@ -186,6 +186,29 @@ def from_stdlib_query(program: str | None, found: str | None) -> bool:
     return False
 
 
+_execvp = threading.local()  # the os._execvpe call whose program was decided
+
+
+def execvp_caller(event: str) -> Any:
+    """The os._execvpe frame that raised this exec event, or None for any other exec. It
+    raises one event for each PATH folder it tries, all for one program."""
+    if event != "os.exec":
+        return None
+    frame: Any = getattr(sys, "_getframe")(3)  # noqa: B009  # past this, its caller, the hook
+    execvpe = getattr(os, "_execvpe", None)  # os is frozen, so its code is told by identity
+    return frame if execvpe is not None and frame.f_code is execvpe.__code__ else None
+
+
+def repeated_execvp(event: str) -> bool:
+    """A further PATH folder of an execvp whose program was decided: decided once per call."""
+    caller = execvp_caller(event)
+    return caller is not None and getattr(_execvp, "frame", None) is caller
+
+
+def note_execvp(event: str) -> None:
+    _execvp.frame = execvp_caller(event)
+
+
 def function_start(
     run: RunState, event: str, args: tuple[Any, ...], found: str | None = None
 ) -> None:
@@ -217,18 +240,17 @@ def hook_for(before_exec: Callable[[], None]) -> Callable[[str, tuple[Any, ...]]
             function_start(run, event, args)
             return
         program, argv, folder, env = command(event, args)
-        if "/" in program and not os.path.exists(os.path.join(folder, program)):
-            if event == "os.exec":  # execvp tries each PATH folder: nothing starts from a miss
-                before_exec()
-            return
         found = located(program, folder, env)
         target = python_args.interpreter(os.path.join(folder, found), env) if found else None
         if target is not None and is_this_python(target[0]):
             why = None if EXEMPT.get() else why_blind(env, target[1] + argv[1:])
             if why is not None:
                 refuse(run, target[0], argv, why)
-        else:  # a name this process cannot find may still start, so it is decided by its name
+        elif not repeated_execvp(event):
+            # Decided by its name, found or not: the child may chdir, search another PATH or
+            # make the file before it execs, so no check of the files here could hold.
             function_start(run, event, args, found)
+            note_execvp(event)
         if event == "os.exec":
             before_exec()
 

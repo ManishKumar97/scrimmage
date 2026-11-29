@@ -706,3 +706,52 @@ def test_a_program_outside_the_system_folders_gets_no_pass(tmp_path: Path) -> No
         names: dict[str, Any] = {"check": process_gate.from_stdlib_query}
         exec(compile(code % found, str(STDLIB / "platform.py"), "exec"), names)
         assert names["f"]() is passes, found
+
+
+@pytest.mark.design("shell.child_changes_the_file")
+@pytest.mark.parametrize("name", ["chdir", "made"])
+@pytest.mark.slow
+def test_a_child_that_changes_folder_or_makes_the_file_before_exec_is_still_decided(
+    project: Project, name: str
+) -> None:
+    """The file is checked nowhere: a preexec_fn runs in the child, after the gate, and may
+    move the working folder or create the program the start names."""
+    setup = (
+        "[__import__('shutil').copy('/bin/sh', 'sub/mysh2'), os.makedirs('empty', exist_ok=True)], "
+    )
+    (project.root / "sub").mkdir()
+    starts = {
+        "chdir": (
+            "subprocess.run(['sub/mysh2', '-c', CMD], cwd='empty', "
+            "preexec_fn=lambda: os.chdir('..'))",
+            "mysh2",
+        ),
+        "made": (
+            "subprocess.run(['made/mysh', '-c', CMD], preexec_fn=lambda: "
+            "(os.makedirs('made'), __import__('shutil').copy('/bin/sh', 'made/mysh')))",
+            "mysh",
+        ),
+    }
+    start, program = starts[name]
+    result = shell_run(project, setup + start)
+    assert not (project.root / "marker").exists()
+    assert not (project.root / "made").exists()
+    assert summary_of(result)["outcome"] == "refused call", result.out
+    refusal_line(result, program)
+
+
+@pytest.mark.design("shell.execvp_one_line")
+@pytest.mark.slow
+def test_execvp_trying_several_path_folders_leaves_one_line(project: Project) -> None:
+    start = (
+        "(os.environ.update(PATH='/nope1:/nope2:' + os.environ['PATH']), "
+        "os.execvp('sh', ['sh', '-c', CMD]))"
+    )
+    refused = shell_run(project, start)
+    assert not (project.root / "marker").exists()
+    assert summary_of(refused)["outcome"] == "refused call", refused.out
+    refusal_line(refused)
+    result = shell_run(project, start, listed='"process:sh"')
+    assert (project.root / "marker").exists(), result.out
+    line = refusal_line(result)  # one line, not one for each PATH folder tried
+    assert line["action"] == "real"
