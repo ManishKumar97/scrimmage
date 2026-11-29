@@ -34,6 +34,11 @@ LIBRARIES: dict[str, tuple[str, str, tuple[tuple[str, str], ...]]] = {
     "anthropic": ("anthropics/anthropic-sdk-python", "", ()),
     "httpx": ("encode/httpx", "", ()),
     "httpx2": ("pydantic/httpx2", "src/httpx2", (("httpcore2", "src/httpcore2"),)),
+    "langchain": (
+        "langchain-ai/langchain",
+        "libs/langchain_v1",
+        (("langchain-core", "libs/core"),),
+    ),
     "langchain-core": ("langchain-ai/langchain", "libs/core", ()),
     "langchain-openai": (
         "langchain-ai/langchain",
