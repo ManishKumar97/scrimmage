@@ -273,7 +273,9 @@ class ProcessState:
         # A thread or task that held a run past its end and still made a gated call: its
         # name. The next run this process claims is told, as it cannot be a result.
         self.stale_worker: str | None = None
-        self.late_told: set[tuple[str, str]] = set()  # (run, label) of a late call told, bounded
+        # (run, label) of a late call told, oldest first: the oldest is forgotten at the cap, so
+        # telling never stops.
+        self.late_told: dict[tuple[str, str], None] = {}
         self.orphans_told: set[str] = set()  # runs an orphan's refusal was printed for
 
     def register(self, run: "RunState") -> None:
@@ -317,14 +319,14 @@ class ProcessState:
 
     def late_call(self, run: str, label: str, action: str) -> None:
         """A call that finished after its run's record closed, told once for each run and
-        label. The runs and labels told are bounded: past that, they are only counted."""
+        label. Only the newest LATE_TOLD_MAX pairs are remembered, so an old run's
+        repeat is told again."""
         with self.lock:
             if (run, label) in self.late_told:
                 return
             if len(self.late_told) >= LATE_TOLD_MAX:
-                self.report_more += 1
-                return
-            self.late_told.add((run, label))
+                del self.late_told[next(iter(self.late_told))]
+            self.late_told[(run, label)] = None
         self.unattached(
             "late_call",
             "scrimmage",

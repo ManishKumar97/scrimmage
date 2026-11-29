@@ -365,7 +365,9 @@ class ControlServer:
         mine = [line for line in lines if line.get("run") == run]
         with self.lock:  # one lock, so no line lands after the run's summary
             state = self.runs.get(run)
-            if state is None or not state.open:
+            if state is None:
+                return 404, {"error": "no_such_run"}  # never opened: not one that closed
+            if not state.open:
                 return 409, {"error": "run_closed"}
             claimer = state.claimed_by
             senders = {proc_key(line.get("proc")) for line in mine}

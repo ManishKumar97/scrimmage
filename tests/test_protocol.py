@@ -394,7 +394,9 @@ def test_bad_requests_are_refused(server: ControlServer) -> None:
     client = ControlClient(server.url, TOKEN)
     assert client.request("POST", "/v1/records", {"lines": []})[1]["error"] == "bad_batch"
     assert client.request("GET", "/v1/other")[1]["error"] == "not_found"
-    assert client.request("POST", "/v1/records", {"run": "run-9", "lines": []})[0] == 409
+    assert (
+        client.request("POST", "/v1/records", {"run": "run-9", "lines": []})[0] == 404
+    )  # never opened: not a closed run (409)
     big = {protocol.TIME: "1", "Content-Length": str(60 * 1024 * 1024)}
     assert raw_status(server, big) == 413
 

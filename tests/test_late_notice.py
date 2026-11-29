@@ -3,6 +3,7 @@
 import contextvars
 import json
 import threading
+import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -258,6 +259,152 @@ def test_a_child_whose_batch_the_runner_refuses_as_closed_tells_its_lines_once(
     assert err.count("a gate cannot work (in run run-child)") == 1, err
     assert err.count("a call to tool:get_order (refused) finished after") == 1, err
     assert sender.unsent == []
+
+
+def test_telling_a_late_call_never_stops_at_the_cap(
+    svc: Service, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for i in range(LATE_TOLD_MAX + 500):
+        svc.process.late_call(f"run-{i}", "tool:get_order", "real")
+    err = capsys.readouterr().err
+    assert err.count("finished after its record closed") == LATE_TOLD_MAX + 500
+    assert len(svc.process.late_told) == LATE_TOLD_MAX
+    assert ("run-0", "tool:get_order") not in svc.process.late_told  # the oldest was forgotten
+    assert (f"run-{LATE_TOLD_MAX + 499}", "tool:get_order") in svc.process.late_told
+
+
+def test_a_child_whose_first_line_comes_after_its_run_closed_still_tells_it(
+    svc: Service, capsys: pytest.CaptureFixture[str]
+) -> None:
+    name = "run-child-late"
+    svc.server.open_run(name, "baseline", {}, service=False)
+    plan = Plan(name, "t", "baseline", (), (), (), (), 60.0)
+    sender = Sender(svc.client, name, PROC, eager=True)
+    run = state.RunState(plan, sender, [], blobs=sender, process=svc.process)
+    run.proc = PROC
+    sender.on_lost = run.lost
+    svc.server.close_run(name)  # before the runner took any line from this process
+    run.notice("structure", "scrimmage", "a gate cannot work")
+    run.finish(run.begin("get_order", {}), result="x")
+    err = capsys.readouterr().err
+    assert "a gate cannot work (in run run-child-late)" in err, err
+    assert "a call to tool:get_order (refused) finished after" in err, err
+    assert sender.unsent == []
+
+
+def test_a_run_the_runner_never_opened_answers_404_and_nothing_is_told(
+    svc: Service, capsys: pytest.CaptureFixture[str]
+) -> None:
+    status, reply = svc.client.request(
+        "POST", "/v1/records", {"run": "run-never", "lines": [line("run-never", 1)]}
+    )
+    assert (status, reply["error"]) == (404, "no_such_run")
+    sender = Sender(svc.client, "run-never", PROC, eager=True)
+    sender.on_lost = lambda lines: pytest.fail("told lines of a run that never existed")
+    assert sender.put(line("run-never", 1)) is True
+    assert capsys.readouterr().err == ""
+
+
+def one_close_under_a_pump(svc: Service) -> None:
+    name, sender = a_sender(svc)
+    stop = threading.Event()
+    accepted: list[int] = []
+
+    def pump() -> None:
+        while not stop.is_set():
+            sender.send_some()
+
+    def produce() -> None:
+        i = 0
+        while not stop.is_set():
+            i += 1
+            if sender.put(line(name, i), keep=True):
+                accepted.append(i)
+                time.sleep(0.0002)  # fast, but not past the queue, where a line is dropped
+            else:
+                return
+
+    threads = [threading.Thread(target=pump), threading.Thread(target=produce)]
+    for thread in threads:
+        thread.start()
+    threading.Event().wait(0.02)
+    sender.close()
+    stop.set()
+    for thread in threads:
+        thread.join(10)
+    assert sender.unsent == []
+    assert sorted(kept(svc, name)) == sorted(accepted)
+    assert made_of(svc, name) == len(accepted)
+
+
+def test_lines_taken_by_the_pump_during_close_are_never_posted_after_the_last_batch(
+    svc: Service,
+) -> None:
+    """The process's sender thread sends a run's batch while the run closes. Every line a put
+    accepted is in a batch before the last one, or in it: the runner never gets one after, so
+    the run is never an infrastructure error."""
+    for _ in range(15):
+        one_close_under_a_pump(svc)
+
+
+def test_the_pump_that_reaches_the_send_lock_after_close_takes_no_line_the_close_took(
+    svc: Service,
+) -> None:
+    """The pump is about to send when close holds the lock. A line it took before the lock
+    would be posted after the last batch: the runner would refuse it and the run would be
+    an infrastructure error."""
+    name, sender = a_sender(svc)
+    entered, go = threading.Event(), threading.Event()
+    real = sender._sending  # type: ignore[reportPrivateUsage]
+
+    class Held:
+        def __enter__(self) -> bool:
+            if threading.current_thread().name == "pump":
+                entered.set()
+                assert go.wait(10)
+            return real.__enter__()
+
+        def __exit__(self, *args: object) -> None:
+            real.release()
+
+    sender._sending = Held()  # type: ignore[reportPrivateUsage,assignment]
+    assert sender.put(line(name, 1)) is True
+    pump = threading.Thread(target=sender.send_some, name="pump")
+    pump.start()
+    assert entered.wait(10)
+    sender.close()
+    svc.closed(name)
+    svc.server.close_run(name)  # the runner has its last batch: a later one is refused
+    go.set()
+    pump.join(10)
+    assert kept(svc, name) == [1]
+    assert made_of(svc, name) == 1
+    assert sender.unsent == []
+
+
+def test_close_returns_while_a_thread_keeps_putting_faster_than_a_batch_goes(
+    svc: Service,
+) -> None:
+    name, sender = a_sender(svc)
+    stop = threading.Event()
+
+    def produce() -> None:
+        i = 0
+        while not stop.is_set():
+            i += 1
+            sender.put(line(name, i))
+
+    producer = threading.Thread(target=produce)
+    producer.start()
+    threading.Event().wait(0.05)
+    began = time.monotonic()
+    closer = threading.Thread(target=sender.close)
+    closer.start()
+    closer.join(90)
+    took = time.monotonic() - began
+    stop.set()
+    producer.join(10)
+    assert not closer.is_alive(), took
 
 
 def test_a_closed_stderr_does_not_raise_in_the_agents_call(svc: Service) -> None:
