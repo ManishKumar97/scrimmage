@@ -395,6 +395,10 @@
             },
             "own": {
               "type": "boolean"
+            },
+            "max_tokens": {
+              "type": "integer",
+              "description": "The output limit the refused request set, which the hold used; absent when it set none."
             }
           }
         },
@@ -996,6 +1000,14 @@
                   "gate": {
                     "type": "string",
                     "description": "The adapter that gates this tool, such as the LangChain adapter or the MCP gate."
+                  },
+                  "handoff": {
+                    "type": "boolean",
+                    "description": "True when the model was offered this name as a handoff, which the gate sees as handoff:<name>."
+                  },
+                  "team_code": {
+                    "type": "boolean",
+                    "description": "On a handoff: whether its callback runs the team's code, so it must be listed under real."
                   }
                 }
               }
