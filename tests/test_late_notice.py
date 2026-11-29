@@ -492,6 +492,29 @@ def test_a_side_folder_item_refused_as_closed_is_dropped_not_sent_again(svc: Ser
     assert sender.unsent_posts == []
 
 
+def test_a_reader_woken_by_the_last_batch_finds_every_line_of_that_batch(
+    svc: Service, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """made and ended are what the runner waits for before it reads the record. Both must be
+    set after the batch's lines are stored, or the reader finds the record short. The store is
+    slowed so the order, not the luck of the timing, is what is tested."""
+    name, sender = a_sender(svc)
+    for i in range(1, 6):
+        sender.put(line(name, i))
+    add = svc.store.add
+
+    def slow(run: str, lines: list[dict[str, object]]) -> int:
+        threading.Event().wait(0.3)
+        return add(run, lines)
+
+    monkeypatch.setattr(svc.store, "add", slow)
+    closing = threading.Thread(target=sender.close)
+    closing.start()
+    eventually(lambda: svc.server.runs[name].made)
+    assert [x.get("seq") for x in svc.store.lines(name) if "seq" in x] == [1, 2, 3, 4, 5]
+    closing.join(10)
+
+
 def test_a_closed_stderr_does_not_raise_in_the_agents_call(svc: Service) -> None:
     class Shut:
         def write(self, text: str) -> int:
