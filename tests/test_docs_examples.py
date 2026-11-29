@@ -53,6 +53,7 @@ class Example:
     provider: str = "openai"  # the API the agent speaks, so the fake server that answers it
     own_host: bool = False  # the page names its model host itself, so the test adds no line
     port: int = 0  # the port the page's address names, which a run copy moves to a free one
+    responses: list[str] | None = None  # the fake's reply for each turn of a Responses agent
 
 
 @dataclass(frozen=True)
@@ -104,6 +105,10 @@ EXAMPLES = {
     "examples/script-agent.md": Example(ONE_TOOL, [MISTAKE, OK], base="examples/function-agent.md"),
     "examples/langgraph.md": Example(ONE_TOOL, [ROW_FAILED, OK]),
     "examples/mcp.md": Example(["docs_search", "docs_answer|docs_admits"], [OK]),
+    # The Agents SDK speaks the Responses API: one fixture per turn, the last changed by a failure.
+    "examples/openai-agents.md": Example(
+        [], [OK], responses=["agents_get_order", "agents_order_answer|agents_order_admits"]
+    ),
     "examples/unknown-tool.md": Example(
         [],
         [ROW_FAILED, OK, MISTAKE, OK],
@@ -215,7 +220,9 @@ def check_page(
         monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
     else:
         moved = free_port() if example.port else 0
-        fake = fake_openai(example.replies, by_model=example.by_model, port=moved)
+        fake = fake_openai(
+            example.replies, by_model=example.by_model, port=moved, responses=example.responses
+        )
         monkeypatch.setenv("OPENAI_BASE_URL", fake.base_url)
         monkeypatch.setenv("OPENAI_API_KEY", "test")
     # A page runs `python`: the venv's, whatever else PATH holds.
