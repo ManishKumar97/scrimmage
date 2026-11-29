@@ -242,6 +242,7 @@ async def claimed(gate: Gate, name: str) -> tuple[RunState, RunSender]:
     run = RunState(plan, sender, gate.prefixes, process=gate.process, blobs=sender, asked=began)
     run.proc = gate.proc
     sender.on_closed = run.run_closed
+    sender.on_lost = run.lost
     # The digest is of the plan this run's state holds when its last batch is built, not of
     # the reply that carried it, so a plan changed in this process after the claim shows.
     sender.plan_of = lambda: run.plan.to_json()
@@ -444,7 +445,7 @@ def startup_report(gate: Gate, control: dict[str, object]) -> dict[str, object]:
         "libraries": found,
         "chained_sitecustomize": bool(chained) and not is_own_boot(chained),
         "tools": sorted(labels.tool_name(path, renames) for path in gate.tools),
-        "notices": [dict(entry) for entry in gate.process.report],
+        "notices": gate.process.notices(),
         "control": control,
     }
 

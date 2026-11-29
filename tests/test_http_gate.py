@@ -43,8 +43,9 @@ class Sink:
         self.blobs: dict[str, bytes] = {}
         self.settles: list[tuple[int, float]] = []
 
-    def put(self, line: dict[str, object], *, keep: bool = False) -> None:
+    def put(self, line: dict[str, object], *, keep: bool = False) -> bool:
         self.lines.append(line)
+        return True
 
     def put_blob(self, sha: str, data: bytes) -> bool:
         self.blobs[sha] = data
@@ -1106,8 +1107,9 @@ def test_a_model_line_waits_for_room_rather_than_being_dropped(gated: None) -> N
     kept: list[bool] = []
 
     class Keeping(Sink):
-        def put(self, line: dict[str, object], *, keep: bool = False) -> None:
+        def put(self, line: dict[str, object], *, keep: bool = False) -> bool:
             kept.append(keep)
+            return True
 
     run = state.RunState(make_plan(), Keeping(), [])
     state.install(run)

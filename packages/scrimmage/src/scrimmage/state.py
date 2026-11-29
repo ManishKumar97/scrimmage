@@ -113,7 +113,9 @@ IN_PROCESS_CALL: ContextVar[bool] = carried(ContextVar("scrimmage_in_process", d
 
 
 class LineSink(Protocol):
-    def put(self, line: dict[str, object], *, keep: bool = False) -> None: ...
+    def put(self, line: dict[str, object], *, keep: bool = False) -> bool:
+        """Take a line. False when its record has closed: the line is in no record."""
+        ...
 
 
 class BlobSink(Protocol):
@@ -255,7 +257,12 @@ class ProcessState:
         self.rechecks: list[Callable[[], None]] = []  # an adapter's check of its tools
         self.service = service
         # Notices made with no run, such as a library version at import: the startup report.
+        # Bounded: a long-lived service tells a late notice for many runs, and the probe
+        # reply that carries this must stay small. Distinct notices only, with a count of
+        # how often each came and of the ones left out.
         self.report: list[dict[str, object]] = []
+        self.report_counts: dict[tuple[str, str, str], int] = {}
+        self.report_more = 0
         # A service listens from the entry gate's first call. A gate that breaks after that
         # marks the process broken instead of ending it: run requests are then refused.
         self.listening = False
@@ -269,6 +276,9 @@ class ProcessState:
         # A thread or task that held a run past its end and still made a gated call: its
         # name. The next run this process claims is told, as it cannot be a result.
         self.stale_worker: str | None = None
+        # (run, label) of a late call told, oldest first: the oldest is forgotten at the cap, so
+        # telling never stops.
+        self.late_told: dict[tuple[str, str], None] = {}
         self.orphans_told: set[str] = set()  # runs an orphan's refusal was printed for
 
     def register(self, run: "RunState") -> None:
@@ -299,18 +309,69 @@ class ProcessState:
 
     def notice(self, kind: str, library: str, message: str) -> None:
         """A notice that may come with no run: it goes to the run, if there is one, else to
-        the startup report and stderr."""
+        the startup report and stderr. A run whose record has closed takes none, so it goes
+        there too."""
         run = self.current()
         if isinstance(run, Orphan):  # decided once, there: a close cannot come between two checks
             if run.tell_target(kind, library, message):
                 return
-        elif run is not None:
-            run.notice(kind, library, message)
+            self.unattached(kind, library, message, run=run.name)  # its run's record has closed
             return
+        if run is not None:
+            run.notice(kind, library, message)  # tells stderr itself if its record has closed
+            return
+        self.unattached(kind, library, message)
+
+    def late_call(self, run: str, label: str, action: str) -> None:
+        """A call that finished after its run's record closed, told once for each run and
+        label. Only the newest LATE_TOLD_MAX pairs are remembered, so an old run's
+        repeat is told again."""
         with self.lock:
-            self.report.append({"notice": kind, "library": library, "message": message})
-        about = "" if library == "scrimmage" else f"{library}: "  # never "scrimmage: scrimmage:"
-        print(f"scrimmage: {about}{message}", file=sys.stderr)
+            if (run, label) in self.late_told:
+                return
+            if len(self.late_told) >= LATE_TOLD_MAX:
+                del self.late_told[next(iter(self.late_told))]
+            self.late_told[(run, label)] = None
+        self.unattached(
+            "late_call",
+            "scrimmage",
+            f"a call to {label} ({action}) finished after its record closed, so it is not "
+            "in the record",
+            run=run,
+        )
+
+    def unattached(self, kind: str, library: str, message: str, *, run: str = "") -> None:
+        """A notice no open record holds: the startup report, and stderr. The report keeps one
+        entry for each distinct notice, whatever run it came from, and at most REPORT_MAX of
+        them; stderr gets every one, with its run named."""
+        key = (kind, library, message)
+        with self.lock:
+            if key in self.report_counts:
+                self.report_counts[key] += 1
+            elif len(self.report) < REPORT_MAX:
+                self.report.append({"notice": kind, "library": library, "message": message})
+                self.report_counts[key] = 1
+            else:
+                self.report_more += 1
+        # Never "scrimmage: scrimmage:", and never the library twice.
+        about = "" if library == "scrimmage" or message.startswith(library) else f"{library}: "
+        where = f" (in run {run})" if run else ""
+        with contextlib.suppress(Exception):  # a closed stderr must not raise in the agent's call
+            print(f"scrimmage: {about}{message}{where}", file=sys.stderr)
+
+    def notices(self) -> list[dict[str, object]]:
+        """The startup report, as the probe sends it."""
+        with self.lock:
+            found = [dict(entry) for entry in self.report]
+            if self.report_more:
+                found.append(
+                    {
+                        "notice": "more",
+                        "library": "scrimmage",
+                        "message": f"{self.report_more} more notices were left out",
+                    }
+                )
+        return found
 
     def newer_version(
         self,
@@ -809,7 +870,9 @@ class RunState:
         tools: list[str] | None = None,
         extra: dict[str, object] | None = None,
     ) -> None:
-        """A line that is not a call, such as a library version the gate cannot use."""
+        """A line that is not a call, such as a library version the gate cannot use. When the
+        run's record has closed the line is in no record, so it is told as a notice with no
+        run is: the startup report and stderr. No caller has to remember that."""
         self._first_line()
         line = self._head()
         line.update(notice=kind, library=library, message=message)
@@ -819,7 +882,22 @@ class RunState:
             line["tools"] = tools
         if extra is not None:
             line.update(extra)
-        self.put(line, keep=True)
+        if not self.put(line, keep=True):
+            self.process.unattached(kind, library, message, run=self.name)
+
+    def lost(self, lines: list[dict[str, object]]) -> None:
+        """Lines the runner refused because the run's record had closed: the notices and calls
+        among them are told, as a line refused here is."""
+        for line in lines:
+            if "notice" in line and line["notice"] != "process":
+                self.process.unattached(
+                    str(line["notice"]),
+                    str(line.get("library", "scrimmage")),
+                    str(line.get("message", "")),
+                    run=self.name,
+                )
+            elif "call" in line:
+                self.process.late_call(self.name, str(line["call"]), str(line.get("action", "")))
 
     def add_reply_fault_markers(self, label: str, gave: Given) -> None:
         """Keep what a fired fault in a model's reply gave the agent. Called where the faulted
@@ -1030,7 +1108,13 @@ class RunState:
         # The check for a write after a failed read reads these two lines, so a full queue must
         # not drop either: a listed write, and the call the fault made fail.
         keep = keep or self.read_by_the_write_check(step, decision)
-        self.put(line, keep=keep)
+        if not self.put(line, keep=keep):
+            self.unrecorded(step.call.label, decision.action)
+
+    def unrecorded(self, label: str, action: str) -> None:
+        """A call's line was refused: its record has closed. Said on stderr, so the call is
+        not missing from the record with nobody told."""
+        self.process.late_call(self.name, label, action)
 
     def read_by_the_write_check(self, step: Step, decision: engine.Decision) -> bool:
         """Whether a line is one the check for a write after a failed read reads."""
@@ -1049,10 +1133,14 @@ class RunState:
         plan = self._plan
         return () if plan is None else plan.scrub
 
-    def put(self, line: dict[str, object], *, keep: bool) -> None:
-        """Every text a line holds goes without this run's values, whatever field holds it."""
-        self.sink.put(cast("dict[str, object]", scrubbed(line, self.secrets)), keep=keep)
+    def put(self, line: dict[str, object], *, keep: bool) -> bool:
+        """Every text a line holds goes without this run's values, whatever field holds it.
+        False when the record has closed."""
+        return self.sink.put(cast("dict[str, object]", scrubbed(line, self.secrets)), keep=keep)
 
+
+REPORT_MAX = 50  # distinct late notices the startup report keeps
+LATE_TOLD_MAX = 1000  # late (run, call) pairs remembered, so each is told once
 
 MISS_CAP = 2048  # a miss on a line, as JSON text; a batch over 4 MB is refused with a 413
 DIFFERS_CAP, KEY_CUT = 20, 64
@@ -1385,8 +1473,9 @@ def internal_call(team: bool = False) -> Generator[None]:
 class NoSink:
     """Where a stand-in's own line goes: nowhere, as the runs it concerns have theirs."""
 
-    def put(self, line: dict[str, object], *, keep: bool = False) -> None:
+    def put(self, line: dict[str, object], *, keep: bool = False) -> bool:
         del line, keep
+        return True
 
 
 def worker_name() -> str:
@@ -1439,19 +1528,19 @@ class Orphan(RunState):
     def tell_target(self, kind: str, library: str, message: str) -> bool:
         """Give a notice to the run while its record is open; False if there is no such run.
         The one check: a close after it never prints a refusal. The line is handed to the run,
-        which may drop it if its record has already sent its last batch."""
+        which tells stderr itself if its record sent its last batch after the check."""
         target = self.target
         if target is None or target.refused == CLOSED:
             return False
         target.notice(kind, library, message)
         return True
 
-    def put(self, line: dict[str, object], *, keep: bool) -> None:
+    def put(self, line: dict[str, object], *, keep: bool) -> bool:
         target = self.target
         if target is not None and target.refused != CLOSED:
             line.update(seq=target.next_seq(), proc=target.proc)
-            target.put(line, keep=keep)
-            return
+            if target.put(line, keep=keep):
+                return True
         with self.process.lock:
             told = self.name in self.process.orphans_told
             self.process.orphans_told.add(self.name)
@@ -1461,6 +1550,10 @@ class Orphan(RunState):
                 "closed, and is refused",
                 file=sys.stderr,
             )
+        return False
+
+    def unrecorded(self, label: str, action: str) -> None:
+        """put has said it, with the refusal."""
 
     def _first_line(self) -> None:
         """A stand-in says nothing about the process: the run's own first line did."""
