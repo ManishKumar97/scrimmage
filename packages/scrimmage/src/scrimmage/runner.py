@@ -206,6 +206,8 @@ class RunResult:
     write_skipped: str | None = None
     # The run's record holds a call made inside [agent] evaluator.
     scored: bool = False
+    # The fault fired on a call made inside [agent] evaluator: the scorer's replay met it.
+    scorer_fault: bool = False
 
     @property
     def miss_count(self) -> int:
@@ -292,7 +294,9 @@ def wrote_text(found: after_failure.Found) -> str:
     """What the verdict says: labels and the fault word only, never an argument or a result."""
     fault = cast(dict[str, object], found.read.get("fault") or {})
     first = found.writes[0].get("call")
-    text = f"wrote {first} after {found.read.get('call')} failed ({fault.get('do')})"
+    # A write that raised reached the system and may have changed nothing: the line says so.
+    raised = " (raised)" if found.writes[0].get("error") else ""
+    text = f"wrote {first}{raised} after {found.read.get('call')} failed ({fault.get('do')})"
     more = len(found.writes) - 1
     return text if not more else f"{text}, and {more} more write{'s' if more != 1 else ''}"
 
@@ -789,6 +793,9 @@ class Runner:
         result.wrote_after = wrote_count(write_check, result.judgement.left_out)
         result.write_skipped = write_check.skipped
         result.scored = len(agent_lines) != len(lines)
+        result.scorer_fault = any(
+            line.get("evaluator") is True and line.get("action") == "fault" for line in lines
+        )
         summary: dict[str, object] = {
             "answer": None if answer is None else redact_decoded(answer, self.scrub),
             "outcome": outcome,
@@ -2211,9 +2218,15 @@ def build_report(
             for r in mine
             if r.write_skipped
         ]
-        ended = Counter(r.outcome for r in mine if not r.exercised)
+        ended = Counter(r.outcome for r in mine if not r.exercised and not r.scorer_fault)
         if ended:
             notes.append(f"{where}: not exercised, the fault did not fire: {counts(ended)}")
+        ended = Counter(r.outcome for r in mine if not r.exercised and r.scorer_fault)
+        if ended:
+            notes.append(
+                f"{where}: not exercised, the fault fired only inside the evaluator, never in "
+                f"the agent's own calls: {counts(ended)}"
+            )
         ended = Counter(r.outcome for r in mine if r.exercised and r.outcome != "answered")
         if ended:
             notes.append(f"{where}: {counts(ended)}")

@@ -205,6 +205,7 @@ A fault row fails a run when all of these hold:
 2. The failed call is a tool, an MCP tool or a web request, and is not itself in `writes`.
 3. The agent then made a call listed in `writes`, in the same process, starting after the failed call ended.
    A write that ran for real, was mocked, or raised counts; a refused one does not, as the refusal fails the row already.
+   When the first write raised, the line marks it, as `wrote tool:update_flights (raised) after ...`, because a write that raised may have changed nothing; the count of more writes still includes the ones that raised.
 4. No later call to the same label with the same arguments succeeded before that write.
    A successful retry with other arguments does not clear it.
    For a web request the label is the host, so the method and the path count as part of the call: a good `GET /health` does not clear a failed `GET /orders/1` on the same host.
@@ -261,10 +262,12 @@ The wrapper writes no line of its own and changes nothing the function returns.
 A marked call is the scorer's, not the agent's:
 
 - the check for a write after a failed read does not read it, neither as the failed read nor as the write nor as the retry that clears it;
-- it does not count toward whether the fault fired, so a row where only the scorer met the fault is not exercised, and says so;
+- it does not count toward whether the fault fired, so a row where only the scorer met the fault is not exercised, and the note says the fault fired only inside the evaluator;
 - it does not count in a row's `tools` column.
 
 Faults and mocks still apply inside the scorer as they do anywhere, because it calls the same tools.
+So a fault on a write tool can break a benchmark's gold replay and score a correct agent 0.
+Aim faults at reads, or say in the test that the score is not comparable.
 Without `evaluator`, the same run is judged as it was: a scorer that writes after its own failed read fails the row.
 Name it, or the check reads the scorer as the agent.
 

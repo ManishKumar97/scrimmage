@@ -315,3 +315,21 @@ def test_a_run_left_out_has_no_count_though_it_saw_a_write() -> None:
         assert runner.wrote_count(seen, why) is None
     assert runner.wrote_count(runner.WriteCheck(checked=True), None) == 0
     assert runner.wrote_count(runner.WriteCheck(), None) is None
+
+
+@pytest.mark.design("write_after_failed_read.raised_write_named")
+def test_a_write_that_raised_is_marked_in_the_line() -> None:
+    read: dict[str, object] = {"call": "tool:get_order", "fault": {"do": "timeout"}}
+    raised: dict[str, object] = {"call": "tool:update_flights", "error": "Flight not available"}
+    changed: dict[str, object] = {"call": "tool:update_baggages", "error": None}
+    text = runner.wrote_text(after_failure.Found(read, [raised, changed, changed]))
+    assert text == (
+        "wrote tool:update_flights (raised) after tool:get_order failed (timeout), "
+        "and 2 more writes"
+    )
+    # A write that did not raise carries no mark, and the count still holds the raised ones.
+    plain = runner.wrote_text(after_failure.Found(read, [changed, raised]))
+    assert (
+        plain
+        == "wrote tool:update_baggages after tool:get_order failed (timeout), and 1 more write"
+    )
