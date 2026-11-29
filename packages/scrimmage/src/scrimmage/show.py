@@ -461,7 +461,7 @@ def log_tail(folder: Path, run: str) -> Doc | None:
     return {"path": str(path), "line": text[:LOG_TAIL] if text else None}
 
 
-WROTE_MARK = "write after failed read"
+WROTE_MARK = "write after failed read; a heuristic"
 MARKS = {
     findings.WRITE_WITHOUT_READ: "no read before this write",
     findings.REPEATED_CALL: "the same call again",

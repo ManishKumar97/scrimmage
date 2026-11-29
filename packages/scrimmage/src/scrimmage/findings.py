@@ -163,6 +163,7 @@ def calls_after(lines: Sequence[L], fault_line: Mapping[str, object]) -> list[L]
         if x.get("call") == fault_line.get("call")
         and x.get("proc") == fault_line.get("proc")
         and x is not fault_line
+        and x.get("action") != "refused"  # a refused call never ran, so it retried nothing
         and seq_of(x) > seq_of(fault_line)
         and args_hash(x) == same
     ]
@@ -203,12 +204,15 @@ def write_without_read(
     return Finding(WRITE_WITHOUT_READ, text, calls, evidence_of([w.line for w in found]))
 
 
-def repeated_call(lines: Sequence[object]) -> Finding | None:
+def repeated_call(lines: Sequence[object], leave_out: Sequence[str] = ()) -> Finding | None:
     """The same call, with the same arguments and process, made REPEATS or more times. A model
-    request is left out: its body grows every turn. A refused call never ran."""
+    request is left out: its body grows every turn. A refused call never ran. leave_out names
+    calls another finding already says, so one retry loop is not told twice."""
     groups: dict[tuple[str | None, ...], list[Doc]] = {}
     for line in agents_lines(lines):
         if line.get("kind") == "model" or line.get("action") not in ("real", "mock", "fault"):
+            continue
+        if label_of(line) in leave_out:
             continue
         sha = args_hash(line)
         if sha is None:

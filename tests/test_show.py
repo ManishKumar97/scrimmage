@@ -602,9 +602,15 @@ def test_each_write_after_the_failed_read_is_marked_in_the_timeline(
     )
     done = shown(capsys, str(folder), "--run", FAULT_CRASH, "--json")
     marks = [x["marks"] for x in timeline(done)]
-    assert marks == [[], [], ["write after failed read"]]  # only the line the summary names
+    assert marks == [
+        [],
+        [],
+        ["write after failed read; a heuristic"],
+    ]  # only the line the summary names
     text = shown(capsys, str(folder), "--run", FAULT_CRASH).out
-    last = next(line for line in text.splitlines() if "(write after failed read)" in line)
+    last = next(
+        line for line in text.splitlines() if "(write after failed read; a heuristic)" in line
+    )
     assert last.split()[:2] == ["415", "model:openai"]
     (run,) = cast("list[Doc]", done.doc["runs"])
     codes = [s["code"] for s in cast("list[Doc]", run["suggestions"])]

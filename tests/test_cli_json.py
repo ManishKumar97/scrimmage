@@ -30,6 +30,7 @@ from scrimmage import (
     compare,
     config,
     entry,
+    findings,
     judge,
     outcomes,
     prices,
@@ -438,7 +439,11 @@ def test_a_usage_error_stays_text_even_with_json(capsys: pytest.CaptureFixture[s
 
 
 def enums(schema: object) -> dict[str, list[object]]:
-    """Every enum in the schema, by the name of the property or definition that holds it."""
+    """Every enum in the schema, by the name of the property or definition that holds it.
+
+    A finding's kind is also called kind, so an enum under findings or findings_changed is
+    listed by its path, as "finding kind", and not with the rule's kind beside it.
+    """
     found: dict[str, list[object]] = {}
 
     def walk(node: object, name: str) -> None:
@@ -448,6 +453,12 @@ def enums(schema: object) -> dict[str, list[object]]:
                 found.setdefault(name, []).extend(cast(list[object], table["enum"]))
             for key, value in table.items():
                 inner = name if key in ("enum", "items", "anyOf", "oneOf", "allOf") else key
+                if key in ("findings", "findings_changed"):
+                    inner = "finding kind"
+                elif (name == "finding kind" and key == "properties") or (
+                    name == "finding kind" and key == "kind"
+                ):
+                    inner = name
                 walk(value, inner)
         elif isinstance(node, list):
             for item in cast(list[object], node):
@@ -517,6 +528,7 @@ def test_each_enum_lists_every_value_the_code_gives() -> None:
     assert found["judged"] == list(judge.RUN_VERDICTS)
     assert found["outcome"] == list(outcomes.OUTCOMES)
     assert found["kind"] == list(judge.KINDS)
+    assert found["finding kind"] == [*findings.KINDS] * 2  # a row's, and a compared row's
     # A test's, which adds the signal that stopped it, then a record's.
     assert found["stopped_by"] == [
         *runner.STOPPED_BY,

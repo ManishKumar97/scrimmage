@@ -378,7 +378,7 @@ Each item in `lines`:
 | `came_back` | The call's error, or the start of its result, with secrets removed, cut at 80 characters. |
 | `depth` | 0, or 1 and more for a call made inside another, such as a web request inside a tool. |
 | `mock_miss` | `true` when the call had a mock on its label and matched none. |
-| `marks` | What the run's record says of this call, as text: `write after failed read`, or a finding that names it, such as `the same call again; a heuristic`. A finding's mark says it is a heuristic. Empty for most calls. |
+| `marks` | What the run's record says of this call, as text: `write after failed read; a heuristic`, or a finding that names it, such as `the same call again; a heuristic`. A finding's mark says it is a heuristic. Empty for most calls. |
 
 Exit 0 is `shown`, whatever the test's own result was.
 Exit 2 is `mistake`: no folder, no such run, a bad run id, a folder with no run records, a record or result of a version Scrimmage does not read, or a file it refuses to open because it is a link, another user's, not a plain file or too large.

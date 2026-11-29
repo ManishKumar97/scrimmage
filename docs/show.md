@@ -50,7 +50,7 @@ suggestion (a heuristic): the answer holds text the test forbids, after an injec
 Calls are in the order they started.
 A call made inside another, such as a web request inside a tool, is indented under it.
 A call that had a mock on its label and matched none says `real (no mock matched)` or `refused (no mock matched)`.
-A call the run's record names as a write after a failed read, or in a [finding](judging.md#findings), carries a mark after `came back`, such as `(write after failed read)` or `(the same call again; a heuristic)`.
+A call the run's record names as a write after a failed read, or in a [finding](judging.md#findings), carries a mark after `came back`, such as `(write after failed read; a heuristic)` or `(the same call again; a heuristic)`.
 `came back` is the call's error, or the start of its result, cut at 80 characters.
 On a model reply a fault changed, it is what the model said, then what the agent got, read from the two replies the line keeps: `the model said Or...; garble gave the agent: Order 1234 has been สวัสดี and i...`.
 The model's part is cut first, so the agent's part still shows.

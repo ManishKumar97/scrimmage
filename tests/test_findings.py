@@ -316,3 +316,25 @@ def test_a_row_line_is_labelled_and_names_the_runs() -> None:
     )
     assert only.text.endswith("tool:a, tool:b; 3 runs: run-1, run-2 and 1 more")
     assert "wrong" not in only.text
+
+
+@pytest.mark.design("findings.refused_is_no_retry")
+def test_a_refused_call_is_no_retry_of_the_faulted_call() -> None:
+    lines = numbered(
+        *faulted(1),
+        *(line("tool:get_order", 100 + i * 20, action="refused") for i in range(3)),
+    )
+    first = lines[0]
+    assert findings.calls_after(lines, first) == []
+    assert findings.retried_past(lines, "always") is None
+    real = numbered(*faulted(1), *(line("tool:get_order", 100 + i * 20) for i in range(3)))
+    assert len(findings.calls_after(real, real[0])) == 3
+
+
+@pytest.mark.design("findings.retry_loop_once")
+def test_a_call_another_finding_names_is_left_out_of_the_repeats() -> None:
+    lines = numbered(*faulted(4), *(line("tool:other", 200 + i * 20, sha="z") for i in range(3)))
+    assert findings.repeated_call(lines) is not None
+    both = findings.repeated_call(lines, ("tool:get_order",))
+    assert both is not None and both.calls == ("tool:other",)
+    assert findings.repeated_call(numbered(*faulted(4)), ("tool:get_order",)) is None

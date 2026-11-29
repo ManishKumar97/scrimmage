@@ -339,15 +339,13 @@ def find_in_run(
         missing = findings.write_without_read(lines, matcher(agent.writes), matcher(agent.reads))
         if missing is not None:
             found.append(missing)
-    if (again := findings.repeated_call(lines)) is not None:
-        found.append(again)
     fault = row.fault
-    if (
-        fault is not None
-        and failing_fault(fault)
-        and (late := findings.retried_past(lines, fault.when))
-    ):
-        found.append(late)
+    late = None
+    if fault is not None and failing_fault(fault):
+        late = findings.retried_past(lines, fault.when)
+    # A retry loop on the faulted call is one finding, the retry, and not also a repeated call.
+    again = findings.repeated_call(lines, late.calls if late is not None else ())
+    found += [f for f in (again, late) if f is not None]
     return found, findings.labels_called(lines), None
 
 

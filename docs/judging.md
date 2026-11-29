@@ -298,9 +298,13 @@ It holds call labels and counts, never an argument or a result.
 | Kind | What the record holds | Runs when |
 |---|---|---|
 | `write_without_read` | A call in `writes` that ran, was mocked or raised with no call in `reads` that succeeded before it, in the same process. Arguments are not compared, so the read may be of another thing. | `writes` and `reads` are both set. On every row. |
-| `repeated_call` | The same call, with the same arguments, in the same process, 3 or more times. A model request is left out, as its body grows every turn, and so is a refused call. | Always. On every row. |
+| `repeated_call` | The same call, with the same arguments, in the same process, 3 or more times. A model request is left out, as its body grows every turn, and so is a refused call. The faulted call is left out of it when `retry_past_schedule` is found in the same run, so one retry loop is told once. | Always. On every row. |
 | `retry_past_schedule` | After a fault with `first N` or `call N` stopped failing a call and one call succeeded, 2 or more further calls with the same arguments. Under `always`, 3 or more calls with the same arguments after the first failure, which is a retry loop. A model request is left out. | A fault row whose fault makes a tool, MCP or web call fail. Not on a baseline. |
 | `new_call` | A tool, MCP, web or process call that no baseline run of the test made. A web call is compared by host and method, so another page on the same host is not new. A refused call counts, because the agent chose it. A model call is left out. | A fault row, when the test's baseline had at least one judged run and every judged baseline run was read whole. |
+
+A `new_call` is expected under a fault: an agent that cannot read one way falls back to other reads, and those are calls the baseline never made.
+It is noisier with few baseline runs, as a call the baseline made in only some runs may be missing from a small baseline; on a tau2-bench airline test it fired on 9 of 10 fault runs against 2 baseline runs.
+Read it as a list of what the agent did differently, not as a fault in the agent.
 
 A run that was left out of the rate is not read for findings, as for the check above.
 A run whose record is not whole is not read either, as a dropped line could be the very read or write; a note says so.

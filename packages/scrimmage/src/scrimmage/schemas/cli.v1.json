@@ -610,8 +610,20 @@
             ],
             "properties": {
               "kind": {
-                "type": "string",
-                "description": "write_without_read, repeated_call, retry_past_schedule or new_call. A reader that gets another value reads it as a finding it does not know."
+                "anyOf": [
+                  {
+                    "enum": [
+                      "write_without_read",
+                      "repeated_call",
+                      "retry_past_schedule",
+                      "new_call"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "$comment": "open: a value this release does not know; read as another finding"
+                  }
+                ]
               },
               "row": {
                 "type": "string"
@@ -2814,8 +2826,20 @@
             ],
             "properties": {
               "kind": {
-                "type": "string",
-                "description": "write_without_read, repeated_call, retry_past_schedule or new_call."
+                "anyOf": [
+                  {
+                    "enum": [
+                      "write_without_read",
+                      "repeated_call",
+                      "retry_past_schedule",
+                      "new_call"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "$comment": "open: a value this release does not know; read as another finding"
+                  }
+                ]
               },
               "moved": {
                 "type": "string",
