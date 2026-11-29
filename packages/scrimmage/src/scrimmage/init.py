@@ -47,6 +47,8 @@ MODEL_LIBRARIES = ("openai", "anthropic")  # those whose client speaks to a mode
 FRAMEWORKS = ("langchain", "langgraph")  # their tools reach a gate with no tools list
 WEB_SERVICES = ("fastapi", "flask", "starlette")
 TOOL_DECORATORS = ("tool", "is_tool", "function_tool")
+AGENTS_SDK = "agents"  # the OpenAI Agents SDK, whose function_tool the Agents SDK gate adapts
+AGENTS_TOOL = "function_tool"
 # Each client class, and the provider whose API it speaks.
 CLIENTS = {
     "OpenAI": "openai",
@@ -430,6 +432,7 @@ def read_module(tree: ast.Module, module: str, relative: str, reading: Reading) 
     imports = imported(tree)
     reading.web_service = reading.web_service or any(root in imports for root in WEB_SERVICES)
     framework = any(has_library(imports, name) for name in FRAMEWORKS)
+    sdk = sdk_wrapped(tree) if AGENTS_SDK in imports else None
     builds_client = False
     for node in ast.walk(tree):
         if isinstance(node, ast.Dict) and (name := spec_name(node)) is not None:
@@ -454,6 +457,7 @@ def read_module(tree: ast.Module, module: str, relative: str, reading: Reading) 
                     f"{module}:{statement.name}",
                     statement,
                     framework=framework,
+                    sdk=sdk,
                     folder=reading.here,
                 )
             )
@@ -462,7 +466,12 @@ def read_module(tree: ast.Module, module: str, relative: str, reading: Reading) 
                 reading.candidates.append(found)
         elif isinstance(statement, ast.ClassDef):
             read_class(
-                statement, f"{module}:{statement.name}", reading, framework=framework, nested=False
+                statement,
+                f"{module}:{statement.name}",
+                reading,
+                framework=framework,
+                sdk=sdk,
+                nested=False,
             )
 
 
@@ -484,16 +493,26 @@ def top_level(body: list[ast.stmt]) -> Iterator[ast.stmt]:
 
 
 def read_class(
-    node: ast.ClassDef, owner: str, reading: Reading, *, framework: bool, nested: bool
+    node: ast.ClassDef,
+    owner: str,
+    reading: Reading,
+    *,
+    framework: bool,
+    sdk: frozenset[str] | None,
+    nested: bool,
 ) -> None:
     for item in node.body:
         if isinstance(item, ast.FunctionDef | ast.AsyncFunctionDef):
             path = f"{owner}.{item.name}"
             reading.definitions.append(
-                definition(path, item, framework=framework, nested=nested, folder=reading.here)
+                definition(
+                    path, item, framework=framework, sdk=sdk, nested=nested, folder=reading.here
+                )
             )
         elif isinstance(item, ast.ClassDef):
-            read_class(item, f"{owner}.{item.name}", reading, framework=framework, nested=True)
+            read_class(
+                item, f"{owner}.{item.name}", reading, framework=framework, sdk=sdk, nested=True
+            )
 
 
 def definition(
@@ -501,18 +520,36 @@ def definition(
     node: ast.FunctionDef | ast.AsyncFunctionDef,
     *,
     framework: bool,
+    sdk: frozenset[str] | None = None,
     nested: bool = False,
     folder: str = "",
 ) -> Definition:
+    """sdk: None when the module does not import the Agents SDK, else the names of its functions
+    that the module passes to function_tool(...), which makes them Agents SDK tools too."""
     tool = next((d for d in node.decorator_list if tool_decorator(d)), None)
+    agents = sdk is not None and (
+        any(decorator_target(d) == AGENTS_TOOL for d in node.decorator_list) or node.name in sdk
+    )
     return Definition(
         path,
         node.name,
         nested,
-        tool is not None,
+        tool is not None or agents,
         None if tool is None else decorator_name(tool),
-        framework and tool is not None,
+        (framework and tool is not None) or agents,
         folder,
+    )
+
+
+def sdk_wrapped(tree: ast.Module) -> frozenset[str]:
+    """The names a module passes to function_tool(name): the SDK's tool made from a function."""
+    return frozenset(
+        node.args[0].id
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and decorator_target(node) == AGENTS_TOOL
+        and node.args
+        and isinstance(node.args[0], ast.Name)
     )
 
 

@@ -459,6 +459,12 @@ def swap_one(
             f"{path} is listed under [agent] tools, but it is a class, so it cannot be "
             f"gated as a tool; list each of its tool methods as {path}.method",
         )
+    if is_agents_tool(tool):
+        cannot_gate(
+            seen,
+            f"{path} is an OpenAI Agents SDK tool, which Scrimmage gates without a "
+            "[agent] tools entry; remove the line",
+        )
     if not callable(tool):
         cannot_gate(
             name,
@@ -467,6 +473,13 @@ def swap_one(
         )
     if not is_gate(tool):
         setattr(module, name, gate(tool, seen))
+
+
+def is_agents_tool(tool: object) -> bool:
+    """A FunctionTool of the OpenAI Agents SDK, which its own adapter gates."""
+    return any(
+        c.__name__ == "FunctionTool" and c.__module__ == "agents.tool" for c in type(tool).__mro__
+    )
 
 
 def swap_method(

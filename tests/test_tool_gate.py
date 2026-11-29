@@ -540,6 +540,33 @@ def test_a_gate_builds_its_tools_signature_once(
     assert built == [get_text, get_more]
 
 
+@pytest.mark.design("tools.listed_agents_tool")
+def test_a_listed_agents_sdk_tool_says_the_adapter_gates_it(
+    lines: Lines, tmp_path: object, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from pathlib import Path
+
+    folder = Path(str(tmp_path))
+    (folder / "airline2.py").write_text(
+        "from agents import function_tool\n\n\n"
+        "@function_tool\ndef faq_lookup_tool(q: str) -> str:\n    return 'REAL FAQ'\n"
+    )
+    monkeypatch.syspath_prepend(str(folder))
+    install(lines)
+    before = list(sys.meta_path)
+    tool_gate.install(["airline2:faq_lookup_tool"])
+    try:
+        with pytest.raises(
+            tool_gate.ListedToolMissing,
+            match=r"airline2:faq_lookup_tool is an OpenAI Agents SDK tool, which Scrimmage "
+            r"gates without a \[agent\] tools entry; remove the line",
+        ):
+            import airline2  # type: ignore[import-not-found]  # noqa: F401
+    finally:
+        sys.meta_path[:] = before
+        sys.modules.pop("airline2", None)
+
+
 @pytest.mark.design("tools.listed_missing_stops")
 def test_a_listed_tool_that_does_not_exist_fails_the_import_and_the_run(
     lines: Lines, tmp_path: object, monkeypatch: pytest.MonkeyPatch

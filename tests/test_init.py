@@ -329,6 +329,39 @@ def test_a_framework_tool_is_an_adapter_tool_with_no_tools_key(
     assert "tools" not in agent_table(tmp_path / "scrimmage.toml") and doc["tools"] == []
 
 
+@pytest.mark.design("init.adapter_tools")
+def test_an_agents_sdk_function_tool_is_an_adapter_tool_with_no_tools_key(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code = (
+        "from agents import function_tool\nimport openai\n\n\n"
+        "@function_tool\ndef get_order(order_id):\n    return order_id\n\n\n"
+        '@function_tool(name_override="lookup")\ndef find(q):\n    return q\n\n\n'
+        "def stock(sku):\n    return sku\n\n\n"
+        "stock_tool = function_tool(stock)\n\n\n"
+        "def answer(question):\n    return question\n"
+    )
+    write(tmp_path, {"bot.py": code})
+    _, doc = run(capsys, str(tmp_path))
+    assert names_found(doc, "adapter_tools") == ["get_order", "lookup", "stock"]
+    assert "tools" not in agent_table(tmp_path / "scrimmage.toml") and doc["tools"] == []
+
+
+@pytest.mark.design("init.adapter_tools")
+def test_a_function_tool_of_another_package_is_still_a_mapped_tool(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code = (
+        "from acme_kit import function_tool\nimport openai\n\n\n"
+        "@function_tool\ndef get_order(order_id):\n    return order_id\n\n\n"
+        "def answer(question):\n    return question\n"
+    )
+    write(tmp_path, {"bot.py": code})
+    _, doc = run(capsys, str(tmp_path))
+    assert names_found(doc, "adapter_tools") == []
+    assert tool_paths(doc) == ["bot:get_order"]
+
+
 @pytest.mark.design("init.methods")
 def test_methods_on_a_top_level_class_and_the_draft_checks(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
