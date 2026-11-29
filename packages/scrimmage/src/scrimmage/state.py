@@ -247,7 +247,9 @@ class ProcessState:
     def __init__(self, tools: Iterable[str] = (), *, service: bool = False) -> None:
         self.listed = set(tools)  # names gates will reach
         self.adapted: set[str] = set()  # names a framework's adapter has checked
-        self.handoffs: set[str] = set()  # handoff names, which no tool is behind
+        # Handoff names, which no tool is behind, each with the definitions its handoffs give the
+        # model: a request vouches by name only for a tool that is one of them.
+        self.handoffs: dict[str, set[str]] = {}
         self.gates: dict[str, str] = {}  # each adapted name: the adapter that checked it
         self.blocked: dict[str, str] = {}  # names a call could skip a gate by, and why
         self.rechecks: list[Callable[[], None]] = []  # an adapter's check of its tools
@@ -460,7 +462,7 @@ class RunState:
         return self.process.adapted
 
     @property
-    def handoffs(self) -> set[str]:
+    def handoffs(self) -> dict[str, set[str]]:
         return self.process.handoffs
 
     @property
@@ -480,7 +482,12 @@ class RunState:
         """Names a gate reaches, as the model sees them, as the process knows them: a tool
         learned before any run is seen by every run. A request carries only names, so one
         tool that can skip its gate blocks every tool of that name."""
-        return (self.listed | self.adapted | self.handoffs) - self.blocked.keys()
+        return (self.listed | self.adapted | self.handoffs.keys()) - self.blocked.keys()
+
+    @property
+    def gated(self) -> set[str]:
+        """Names a gate reaches as tools: a handoff's name is not one."""
+        return (self.listed | self.adapted) - self.blocked.keys()
 
     def recheck_tools(self) -> None:
         """Bring the names up to date: a class can change after its tools were made."""

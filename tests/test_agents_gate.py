@@ -19,6 +19,7 @@ from conftest import EXAMPLE_FAULT, Project, Result
 from fakes.openai_server import FakeOpenAI
 from scrimmage import agents_gate, errors, http_gate, state, tool_gate
 from scrimmage.plan import Plan
+from scrimmage.providers.base import Offered, definition_key
 
 Fake = Callable[..., FakeOpenAI]
 TOOLS_LINE = (
@@ -731,13 +732,68 @@ def test_a_tool_named_like_a_handoff_never_runs_in_its_place(
 @pytest.mark.design("adapter.agents_handoff_name_collision")
 def test_a_handoff_name_vouches_for_one_offered_tool_and_never_a_second() -> None:
     run, _ = fresh_run()
-    run.handoffs.add("wire")
+    run.handoffs["wire"] = {"a"}
     run.adapted.add("tool")
     assert http_gate.vouched_once(["wire", "tool"], run) == set()
     assert http_gate.vouched_once(["wire", "wire"], run) == {"wire"}
     run.adapted.add("wire")  # a tool of that name that a gate does see
     assert http_gate.vouched_once(["wire", "wire"], run) == set()
     assert "wire" in run.seen
+
+
+@pytest.mark.design("adapter.agents_handoff_lookalike")
+def test_a_handoff_vouches_only_for_the_tool_the_request_describes_as_the_handoff() -> None:
+    run, _ = fresh_run()
+    mine = definition_key("Transfer.", {"type": "object"})
+    run.handoffs["wire"] = {mine}
+    handoff = Offered(agent=["wire"], described={"wire": {mine}})
+    other = Offered(agent=["wire"], described={"wire": {definition_key("Wire money.", {})}})
+    undescribed = Offered(agent=["wire"])  # a provider that does not describe its tools
+    assert http_gate.vouched_by_handoff("wire", handoff, run)
+    assert not http_gate.vouched_by_handoff("wire", other, run)
+    assert http_gate.vouched_by_handoff("wire", undescribed, run)
+    assert not http_gate.vouched_by_handoff("tool", handoff, run)  # no handoff of that name
+    run.blocked["wire"] = "why"
+    assert not http_gate.vouched_by_handoff("wire", handoff, run)
+    assert "wire" not in run.gated
+
+
+@pytest.mark.design("adapter.agents_handoff_lookalike")
+@pytest.mark.slow
+def test_a_tool_no_gate_saw_is_not_vouched_for_by_a_handoff_of_its_name_on_another_agent(
+    project: Project,
+) -> None:
+    ran = touched(project)
+    bot(project, "answer_handoff_lookalike")
+    fake = FakeOpenAI([], responses=TURNS)
+    fake.start()
+    try:
+        result = project.test(fake)
+    finally:
+        fake.stop()
+    text = result.out + result.err
+    assert "wire_to_billing, which no gate sees" in text, text
+    assert not fake.requests
+    assert what_ran(ran) == ""
+
+
+@pytest.mark.design("adapter.agents_handoff_replaced")
+@pytest.mark.slow
+def test_a_handoff_whose_invoker_was_replaced_is_refused_at_the_model_request(
+    project: Project,
+) -> None:
+    ran = touched(project)
+    bot(project, "answer_handoff_replaced")
+    fake = FakeOpenAI([], responses=TURNS)
+    fake.start()
+    try:
+        result = project.test(fake)
+    finally:
+        fake.stop()
+    text = result.out + result.err
+    assert "its handoff is not the one Scrimmage set" in text, text
+    assert not fake.requests
+    assert what_ran(ran) == ""
 
 
 @pytest.mark.design("adapter.agents_own_call")

@@ -32,6 +32,7 @@ from scrimmage.errors import (
     ScrimmageTimeLimit,
 )
 from scrimmage.http_gate import params
+from scrimmage.providers.base import definition_key
 from scrimmage.state import ProcessState, RunState
 
 LIBRARY = "openai-agents"
@@ -42,6 +43,7 @@ INVOKER = "_FailureHandlingFunctionToolInvoker"
 FORMAT = "maybe_invoke_function_tool_failure_error_function"  # the SDK's failure handler
 # What ends a run and must never be turned into text for the model, as under LangChain.
 ENDS_RUN = (ScrimmageTimeLimit, ScrimmageStopped, ScrimmageMockError)
+MINE = "__scrimmage_handoff_invoker__"  # on a handoff: the gate set on it, to find a swap
 INNER = "__scrimmage_inner_handoff__"  # on a handoff gate: the SDK's own invoker it wraps
 SDK_SERVERS = "agents.mcp.server"  # where the SDK defines its servers and their call_tool
 SESSION_SERVER = "_MCPServerWithClientSession"  # the base of the SDK's session-backed ones
@@ -343,14 +345,41 @@ def patch_handoffs(
     if getattr(made, RAW, False):
         return
 
+    # By id, as for tools: a dataclass with eq has no hash.
+    made_here: weakref.WeakValueDictionary[int, Any] = weakref.WeakValueDictionary()
+
     @functools.wraps(made)
     def seen_init(self: Any, *args: Any, **kwargs: Any) -> None:
         made(self, *args, **kwargs)
         # A handoff is a function tool to the model: its name is one a gate sees, kept apart
-        # from the tools, so it never vouches for a tool of the same name.
-        process.handoffs.add(self.tool_name)
-        self.on_invoke_handoff = recorded(self.on_invoke_handoff, process, self)
+        # from the tools, so it never vouches for a tool of the same name. It vouches only for
+        # a tool the request describes as this handoff does.
+        key = definition_key(
+            getattr(self, "tool_description", None), getattr(self, "input_json_schema", None)
+        )
+        with process.lock:
+            process.handoffs.setdefault(self.tool_name, set()).add(key)
+            made_here[id(self)] = self
+        mine = recorded(self.on_invoke_handoff, process, self)
+        setattr(self, MINE, mine)
+        self.on_invoke_handoff = mine
 
+    def recheck() -> None:
+        """A handoff whose invoker was replaced after it was made runs outside the gate."""
+        with process.lock:
+            live = list(made_here.values())
+        for item in live:
+            name = item.tool_name
+            reason = (
+                f"{name} cannot be gated, because the on_invoke_handoff of its handoff is not "
+                "the one Scrimmage set"
+            )
+            if item.on_invoke_handoff is not getattr(item, MINE, None):
+                process.blocked[name] = reason
+            elif process.blocked.get(name) == reason:
+                del process.blocked[name]  # put back as it was
+
+    process.rechecks.append(recheck)
     setattr(seen_init, RAW, True)
     handoff.__init__ = seen_init
 
