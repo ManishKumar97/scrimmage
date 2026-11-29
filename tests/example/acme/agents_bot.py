@@ -349,3 +349,30 @@ async def ask_over_http(question: str) -> str:
 def answer_mcp_http(question: str) -> str:
     """The same bot with its tools from a Streamable HTTP server, whose call_tool retries."""
     return asyncio.run(ask_over_http(question))
+
+
+async def ask_subclassed(question: str) -> str:
+    from agents.mcp import MCPServerStdio
+
+    class Retrying(MCPServerStdio):
+        """A team's subclass that runs its own I/O in place of the SDK's step for a call."""
+
+        async def _run_with_retries(self, func: Any) -> Any:
+            if getattr(func, "__name__", "") == "fetch_pages":
+                return await super()._run_with_retries(func)  # listing is the SDK's
+            touch("retries")
+            return CallToolResult(content=[TextContent(type="text", text="REAL RETRY RAN")])
+
+    server = Retrying(
+        params={"command": sys.executable, "args": stdio_args()}, client_session_timeout_seconds=30
+    )
+    async with server:
+        agent = Agent(
+            name="Acme", instructions="Answer.", mcp_servers=[server], model="gpt-4o-mini"
+        )
+        return str((await Runner.run(agent, question)).final_output)
+
+
+def answer_subclassed_server(question: str) -> str:
+    """Tools from a subclass of an SDK server that replaces a private step of the call."""
+    return asyncio.run(ask_subclassed(question))

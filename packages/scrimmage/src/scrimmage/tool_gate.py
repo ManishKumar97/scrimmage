@@ -102,6 +102,8 @@ class Gated:
     content: Callable[[object], tuple[object, Callable[[object], object]]] = whole
     # Why an empty fault cannot be carried out on this tool whatever its type, and the fix.
     no_empty: str | None = None
+    # Added to a refusal of this call: what else the caller must know to fix the test.
+    fix: str = ""
 
 
 Describe = Callable[[tuple[Any, ...], dict[str, Any]], Gated | None]
@@ -112,7 +114,7 @@ def apply(state: RunState, step: Step, gated: Gated) -> object:
     decision = step.decision
     if decision.action == "refused":
         # The message names the two fixes, so it belongs in the run table.
-        state.fail(step, state.refusal(step), mistake=decision.reason == "unlisted")
+        state.fail(step, state.refusal(step, gated.fix), mistake=decision.reason == "unlisted")
     if decision.action == "fault":
         assert decision.fault is not None
         fault = state.plan.faults[decision.fault]

@@ -473,6 +473,7 @@ def test_a_server_whose_session_was_wrapped_is_not_left_to_the_mcp_gate_when_unm
     lines = [x for x in result.records()[0] if x.get("kind") in ("tool", "mcp")]
     assert [(x["call"], x["action"]) for x in lines] == [("tool:search", "refused")], lines
     assert what_ran(ran) == ""  # the wrapper never did its I/O
+    assert 'mcp: labels do not apply to it; use "tool:search"' in str(lines[0]["error"])
 
 
 @pytest.mark.design("adapter.agents_mcp_wrapped_session")
@@ -485,6 +486,40 @@ def test_a_server_whose_session_was_wrapped_can_be_mocked_as_a_tool(
         project,
         '[[test.mock]]\ncall = "tool:search"\nreturns = "mocked"\n',
         "answer_wrapped_session",
+    )
+    fake = fake_openai([], responses=["agents_search", "agents_answer"])
+    result = project.test(fake)
+    lines = [x for x in result.records()[0] if x.get("kind") in ("tool", "mcp")]
+    assert [(x["call"], x["action"]) for x in lines] == [("tool:search", "mock")], lines
+    assert what_ran(ran) == ""
+    assert any("mocked" in text for text in told(fake)), told(fake)
+
+
+@pytest.mark.design("adapter.agents_mcp_subclass")
+@pytest.mark.slow
+def test_a_subclass_of_an_sdk_server_is_decided_as_a_tool_and_never_runs_unrecorded(
+    project: Project, fake_openai: Fake
+) -> None:
+    """The subclass replaces _run_with_retries, so its call never reaches the MCP gate."""
+    ran = touched(project)
+    mcp_project(project, "", "answer_subclassed_server")
+    result = project.test(fake_openai([], responses=["agents_search"]))
+    lines = [x for x in result.records()[0] if x.get("kind") in ("tool", "mcp")]
+    assert [(x["call"], x["action"]) for x in lines] == [("tool:search", "refused")], lines
+    assert what_ran(ran) == ""  # the subclass's I/O never ran
+    assert 'mcp: labels do not apply to it; use "tool:search"' in str(lines[0]["error"])
+
+
+@pytest.mark.design("adapter.agents_mcp_subclass")
+@pytest.mark.slow
+def test_a_subclass_of_an_sdk_server_can_be_mocked_as_a_tool(
+    project: Project, fake_openai: Fake
+) -> None:
+    ran = touched(project)
+    mcp_project(
+        project,
+        '[[test.mock]]\ncall = "tool:search"\nreturns = "mocked"\n',
+        "answer_subclassed_server",
     )
     fake = fake_openai([], responses=["agents_search", "agents_answer"])
     result = project.test(fake)

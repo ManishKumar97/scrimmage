@@ -258,16 +258,27 @@ def session_backed(server: object) -> bool:
     """Whether the server's calls go through an mcp.ClientSession, where the MCP gate sits:
     its call_tool is the SDK's own, on a subclass of _MCPServerWithClientSession and not replaced,
     and the session it holds now is the library's, with nothing wrapped around it. The session
-    is read at each call, as connect() sets it and a team can replace it."""
+    is read when the call is decided, as connect() sets it and a team can replace it."""
     call = getattr(type(server), "call_tool", None)
     # The SDK's own call_tool on any of its session-backed servers: the stdio and SSE ones use
     # the base's, and the Streamable HTTP one adds retries round the same session. A call_tool
     # of the team's is defined in the team's module and is not this.
     if getattr(call, "__module__", "") != SDK_SERVERS:
         return False
-    if not any(
-        c.__name__ == SESSION_SERVER and c.__module__ == SDK_SERVERS for c in type(server).__mro__
-    ):
+    # Every class down to the session-backed base is the SDK's own. A team's subclass can
+    # replace a private step of the call, such as _run_with_retries, so it is left to this gate.
+    mro = type(server).__mro__
+    base = next(
+        (
+            i
+            for i, c in enumerate(mro)
+            if c.__name__ == SESSION_SERVER and c.__module__ == SDK_SERVERS
+        ),
+        None,
+    )
+    if base is None or any(c.__module__ != SDK_SERVERS for c in mro[: base + 1]):
+        return False
+    if any(name in vars(server) for name in ("call_tool", "_run_with_retries")):
         return False
     return client_session(getattr(server, "session", None))
 
@@ -307,7 +318,13 @@ def gate_impl(impl: Callable[..., Any], own: Callable[[], Any]) -> Callable[...,
         name = tool.name if tool is not None else getattr(context, "tool_name", None)
         if not isinstance(name, str) or not name:
             raise ScrimmageRefused("an Agents SDK tool was called with no name, so it is refused")
-        return tool_gate.Gated(name, parsed(text), function, RuntimeError)
+        fix = ""
+        if tool is not None and from_mcp(tool):  # the MCP gate does not decide this call
+            fix = (
+                f" This tool comes from an MCP server Scrimmage does not gate, so mcp: labels "
+                f'do not apply to it; use "tool:{name}" instead.'
+            )
+        return tool_gate.Gated(name, parsed(text), function, RuntimeError, fix=fix)
 
     gated = tool_gate.gate_with(impl, describe)
     setattr(gated, RAW, original)
