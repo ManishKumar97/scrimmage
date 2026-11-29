@@ -16,6 +16,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
@@ -1205,11 +1206,14 @@ def test_a_hold_above_the_whole_limit_is_not_blamed_on_calls_in_flight() -> None
             "a model call could not be reserved: one call's hold, $0.0589, is above the whole "
             "budget, $0.05, so it can never fit; set max_tokens on the request, "
         )
-        assert "[agent] reserve_output_tokens" in line and "--max-cost-usd" in line
+        assert "[agent] reserve_output_tokens (4096)" in line and "--max-cost-usd" in line
         assert "in flight" not in line and "close a stream" not in line
         short = Shortfall("spent", 0.0589, 0.0, 0.0, 0.05)
-        said = shortfall_text(short, 0.0, cast(Any, None), own)  # the plan is not read
+        said = shortfall_text(
+            short, 0.0, cast(Any, SimpleNamespace(reserve_output_tokens=4096)), own
+        )
         assert said.startswith("one call's hold, $0.0589, is above the whole budget, $0.05")
+        assert "reserve_output_tokens (4096)" in said
         assert "in flight" not in said and "close" not in said
     fits = budget_line("budget", {**numbers, "usd": 0.05}, config_agent(parallel=1))
     assert "one call's hold" not in fits

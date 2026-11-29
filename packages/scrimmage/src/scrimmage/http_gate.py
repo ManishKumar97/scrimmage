@@ -1271,7 +1271,7 @@ def waits_on_itself(short: Shortfall, run: str) -> bool:
 def shortfall_text(short: Shortfall, waited: float, plan: Plan, own: bool) -> str:
     """What the call could cost, what is spent and who holds the rest, and what to change."""
     if short.usd > short.limit:
-        return too_big_text(short.usd, short.limit)
+        return too_big_text(short.usd, short.limit, plan.reserve_output_tokens)
     text = (
         f"it could cost up to ${short.usd:.4f}; ${short.spent:.4f} is spent and "
         f"${short.held:.4f} is held by calls in flight, of a budget of ${short.limit:g}"
