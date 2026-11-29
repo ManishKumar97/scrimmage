@@ -12,7 +12,7 @@ import pytest
 
 from conftest import Project, Result
 from fakes.openai_server import FakeOpenAI
-from scrimmage import cli, config, judge, runner
+from scrimmage import after_failure, cli, config, judge, runner
 from scrimmage import plan as planner
 from scrimmage.outcomes import ROW_FAILED
 
@@ -113,6 +113,11 @@ def test_a_write_after_the_faulted_read_fails_the_row_with_no_expect(
     row = next(r for r in json.loads(path.read_text())["rows"] if r["row"] == "fault 1")
     assert row["broken"][0]["heuristic"] is True and row["broken"][0]["kind"] == judge.WROTE
     # show names the same label beside the broken rule.
+    project.capsys.readouterr()
+    assert cli.main(["show", str(path.parent)]) == 0
+    assert (
+        "outcome: answered; judged fail against the test's rules and the write check"
+    ) in project.capsys.readouterr().out
     project.capsys.readouterr()
     assert cli.main(["show", str(path.parent)]) == 0
     assert (
@@ -283,3 +288,30 @@ def test_a_record_with_a_dropped_line_is_never_read_even_when_the_run_was_stoppe
     assert not whole and "not whole" in why  # the record's gap is named, not the error
     whole, why = runner.unread_reason(False, "infrastructure error")
     assert not whole and "infrastructure error" in why
+
+
+@pytest.mark.design("write_after_failed_read.timed_out_unsent")
+def test_a_timed_out_run_with_lines_missing_is_not_whole() -> None:
+    whole, why = runner.unread_reason(False, "timed out", True, True)
+    assert not whole and "not whole" in why
+    assert runner.unread_reason(False, "timed out", True, False) == (True, "")
+    assert runner.unread_reason(False, "answered", False, True) == (True, "")
+    fault = config.Fault("tool:get_order", "timeout", "always")
+    row = planner.Row(config.Test("t", "q", (), (), (fault,)), "fault 1", fault)
+    agent = config.Agent(
+        function="a:b", runs=1, parallel=1, run_timeout=1.0, tools=(), real=(),
+        writes=("tool:refund_order",),
+    )  # fmt: skip
+    check = runner.check_writes(row, agent, [], whole, why)
+    assert check.skipped == why and not check.checked
+
+
+@pytest.mark.design("write_after_failed_read.left_out_has_no_count")
+def test_a_run_left_out_has_no_count_though_it_saw_a_write() -> None:
+    found = after_failure.Found({"call": "tool:get_order"}, [{"call": "tool:refund_order"}])
+    seen = runner.WriteCheck(found, checked=True)
+    assert runner.wrote_count(seen, None) == 1
+    for why in ("budget reached", "not reserved", "stopped"):
+        assert runner.wrote_count(seen, why) is None
+    assert runner.wrote_count(runner.WriteCheck(checked=True), None) == 0
+    assert runner.wrote_count(runner.WriteCheck(), None) is None

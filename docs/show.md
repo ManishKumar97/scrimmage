@@ -18,7 +18,7 @@ A test that SIGINT (Ctrl-C) or SIGTERM stopped writes one for the runs that had 
 A write that fails is one warning, and the test's exit code does not change.
 `--json` adds `result_file`, the file's path.
 
-Each row in the file carries the rules that judge it, including a fault's own `expect`, `forbid` and `pass_rate`, and `test_sha256`, a hash of what the row was tested by: the question, those rules, the mocks, `run_timeout`, `real` and `tools`.
+Each row in the file carries the rules that judge it, including a fault's own `expect`, `forbid` and `pass_rate`, and `test_sha256`, a hash of what the row was tested by: the question, those rules, the mocks, `run_timeout`, `real` and `tools`, and `writes` and `allow_writes` when set.
 The agent's own code, prompts and model are not in the hash, because changing those is what a comparison measures.
 `tools` is hashed in the order the file lists it, so a different order is a different hash.
 

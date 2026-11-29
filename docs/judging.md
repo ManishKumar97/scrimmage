@@ -207,6 +207,8 @@ A fault row fails a run when all of these hold:
    A write that ran for real, was mocked, or raised counts; a refused one does not, as the refusal fails the row already.
 4. No later call to the same label with the same arguments succeeded before that write.
    A successful retry with other arguments does not clear it.
+   For a web request the label is the host, so the method and the path count as part of the call: a good `GET /health` does not clear a failed `GET /orders/1` on the same host.
+   A query string is not recorded, so two queries on one path count as the same call.
 
 The fault was injected, so the row fails.
 But the link from the write to the failed call is a heuristic: it is by time, not by what either touched.
@@ -228,6 +230,8 @@ With more than one write it names the first and counts the rest.
 The check does not run on a baseline, where nothing was injected.
 It does not run on a run that was left out, and a run whose record is not whole gets no verdict at all: a line the sender dropped could be the very write, so the run reads `null` in `writes_after_failed_read`, with the reason in `write_check_skipped`, and a note says so.
 `null` means not checked, and `0` means checked and none found.
+A run that was left out of the rate, for the budget or any other reason, is not judged, so its count is `null` too.
+Its record's summary still names a write it saw, so `show` can say so.
 When `writes` is not in the file and a test has a fault that could be checked, `scrimmage check` prints one note per test that names the setting.
 `scrimmage test` does not repeat it.
 `writes = []` says the agent has none, and silences the note.

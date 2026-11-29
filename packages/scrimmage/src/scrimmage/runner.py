@@ -236,11 +236,14 @@ def write_checked(row: planner.Row, agent: Agent) -> bool:
     )
 
 
-def unread_reason(incomplete: bool, outcome: str) -> tuple[bool, str]:
+def unread_reason(
+    incomplete: bool, outcome: str, timed_out: bool = False, lines_missing: bool = False
+) -> tuple[bool, str]:
     """Whether a run's record may be read by the check, and if not, why. A record with a line
-    dropped or never received is not whole, even for a run that was stopped; a run that ended in
-    an infrastructure error says nothing about the agent, so no check reads it either."""
-    if incomplete:
+    dropped or never received is not whole, even for a run that was stopped. A run that timed out
+    with lines_missing, no last batch or fewer lines than it made, is not whole either. A run
+    that ended in an infrastructure error says nothing about the agent, so no check reads it."""
+    if incomplete or (timed_out and lines_missing):
         return False, (
             "its record is not whole: the sender dropped lines or a process sent no last batch"
         )
@@ -270,6 +273,14 @@ def check_writes(
         )
 
     return WriteCheck(after_failure.find(lines, listed), checked=True)
+
+
+def wrote_count(check: WriteCheck, left_out: str | None) -> int | None:
+    """The writes after a failed read that a run's JSON gives: None when it was not checked, and
+    for any run left out, which is not judged, though its summary still names a write it saw."""
+    if left_out is not None or not check.checked:
+        return None
+    return 0 if check.found is None else len(check.found.writes)
 
 
 WRITES_SHOWN = 10  # the writes a record's summary names; the rest are counted
@@ -710,7 +721,7 @@ class Runner:
             row,
             self.config.agent,
             lines,
-            *unread_reason(incomplete, outcome),
+            *unread_reason(incomplete, outcome, timed_out, gap or unfinished),
         )
         mistakes = [str(line["mistake"]) for line in lines if "mistake" in line] + ended.mistakes
         misses = [
@@ -768,11 +779,7 @@ class Runner:
             refused[0] if chose and outcome == "refused call" else None,
             None if write_check.found is None else wrote_text(write_check.found),
         )
-        result.wrote_after = (
-            len(write_check.found.writes)
-            if write_check.found is not None
-            else (0 if write_check.checked else None)
-        )
+        result.wrote_after = wrote_count(write_check, result.judgement.left_out)
         result.write_skipped = write_check.skipped
         summary: dict[str, object] = {
             "answer": None if answer is None else redact_decoded(answer, self.scrub),

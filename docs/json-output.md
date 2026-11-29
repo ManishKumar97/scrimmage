@@ -150,7 +150,7 @@ Each row's keys are the table's column names, with `cost_usd` for `cost`:
 | `broken` | Each rule a run broke: its `kind`, its `text` and every `runs` name that broke it, the most broken first. A rule whose link is by time, not by the record it touched, such as `write after failed read`, also has `"heuristic": true`. |
 | `mock_miss_count` | The calls in this row's runs that had a mock on their label and matched none. |
 | `run_details` | One object per run, below. |
-| `test_sha256` | A hash of what the row was tested by: the question, the rules that judge the row, the mocks, `run_timeout`, `real` and `tools`. Not the agent's code. A comparison uses it to tell a changed test from a changed agent. |
+| `test_sha256` | A hash of what the row was tested by: the question, the rules that judge the row, the mocks, `run_timeout`, `real` and `tools`, and `writes` and `allow_writes` when set. Not the agent's code. A comparison uses it to tell a changed test from a changed agent. |
 | `test_sha256_v` | The format of `test_sha256`, 1. A comparison across two formats cannot tell whether the test changed. |
 | `control_busy` | The sum of the row's runs' `control_busy`, or `null` when no run reported one. |
 | `control_p99_ms` | The largest of the row's runs' `control_p99_ms`, or `null`. |
@@ -167,7 +167,7 @@ Each run in `run_details`:
 | `cost_usd` | What this run's model calls cost. |
 | `answer_preview` | The answer with secrets removed, cut at 200 characters, as a record's preview is. The full answer is in the record. `null` with no answer. |
 | `mock_miss_count` | This run's calls that had a mock on their label and matched none. |
-| `writes_after_failed_read` | How many of the run's writes started after the fault failed a call, before a successful retry of it; see [A write after a failed read](judging.md#a-write-after-a-failed-read). `null` when the run was not checked, `0` when it was checked and made none. |
+| `writes_after_failed_read` | How many of the run's writes started after the fault failed a call, before a successful retry of it; see [A write after a failed read](judging.md#a-write-after-a-failed-read). `null` when the run was not checked or was left out of the rate, `0` when it was checked and made none. |
 | `write_check_skipped` | Why a run that should have been checked was not: its record is not whole. `null` otherwise. The run then has no verdict from this check, not a "none found". |
 | `control_busy` | Control requests the process that served this run refused itself, for no free slot of its 8, from the run's start to its close. It describes the process: two runs that overlap in one worker count the same requests. |
 | `control_p99_ms` | The 99th percentile of that process's control round trips in the same window, in milliseconds, or `null`. A value rising toward 80 ms is the warning before runs end as infrastructure errors with `plan-unavailable`. |
