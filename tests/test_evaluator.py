@@ -288,6 +288,66 @@ def test_an_agent_task_on_the_loops_executor_is_not_marked_during_an_async_score
     assert seen == {"own": True, "own executor": False, "agent": False, "agent executor": False}
 
 
+class Outbox:
+    """A shared client that starts one worker task on its first send and runs every job in it,
+    as a batching or telemetry client does. The worker copies the context of whoever sent first."""
+
+    def __init__(self) -> None:
+        self.queue: asyncio.Queue[tuple[Callable[[], bool], asyncio.Future[bool]]] = asyncio.Queue()
+        self.worker: asyncio.Task[None] | None = None
+
+    async def send(self, job: Callable[[], bool]) -> bool:
+        if self.worker is None:
+            self.worker = asyncio.create_task(self.work())
+        done: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
+        await self.queue.put((job, done))
+        return await done
+
+    async def work(self) -> None:
+        while True:
+            job, done = await self.queue.get()
+            done.set_result(job())
+
+
+@pytest.mark.design("evaluator.task_it_creates")
+def test_a_task_the_async_scorer_creates_is_read_as_the_agents() -> None:
+    """The scorer sends first, so the outbox's worker is born in its scope and keeps its context.
+    The agent's job that worker runs while the scope is active is the agent's, not the scorer's."""
+    seen: dict[str, bool] = {}
+
+    async def main() -> None:
+        box = Outbox()
+
+        async def agent() -> None:  # made before the scorer, and sends at 10 ms
+            await asyncio.sleep(0.01)
+            seen["agent job"] = await box.send(states.scoring)
+
+        task = asyncio.create_task(agent())
+
+        async def score() -> None:
+            seen["own"] = states.scoring()
+            seen["own job"] = await box.send(states.scoring)
+            await asyncio.sleep(0.05)  # the agent's job runs on the worker meanwhile
+
+        await tool_gate.evaluating(score)()
+        await task
+        assert box.worker is not None
+        box.worker.cancel()
+
+    asyncio.run(main())
+    assert seen == {"own": True, "own job": False, "agent job": False}
+
+
+@pytest.mark.design("evaluator.sync_inside_a_loop")
+def test_a_sync_scorer_is_marked_with_or_without_a_loop_around_it() -> None:
+    assert tool_gate.evaluating(states.scoring)() is True
+
+    async def main() -> bool:
+        return tool_gate.evaluating(states.scoring)()  # type: ignore[no-any-return]
+
+    assert asyncio.run(main()) is True
+
+
 @pytest.mark.design("evaluator.config")
 def test_the_evaluator_is_read_as_an_import_path_and_refused_on_a_service() -> None:
     agent = read_agent({"function": "a.b:c", "evaluator": "tau2.evaluator.evaluator:evaluate"})

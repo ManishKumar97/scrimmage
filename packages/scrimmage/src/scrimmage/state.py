@@ -11,6 +11,7 @@ what the process learns, such as the tools a framework made at startup, is in it
 ProcessState, which every run reads.
 """
 
+import asyncio
 import contextlib
 import dataclasses
 import hashlib
@@ -112,16 +113,26 @@ SLOT: ContextVar["Joined | Marker | None"] = carried(ContextVar("scrimmage_slot"
 IN_PROCESS_CALL: ContextVar[bool] = carried(ContextVar("scrimmage_in_process", default=False))
 
 
+def running_task() -> "asyncio.Task[Any] | None":
+    """The asyncio task this code runs in, or None when no loop runs on this thread."""
+    try:
+        return asyncio.current_task()
+    except RuntimeError:
+        return None
+
+
 class Scope:
     """One run of the function under [agent] evaluator. It is active while the function runs,
-    and it names the thread it ran on. A line is marked only for a call made on that thread
-    while the scope is active, so a context copied into another thread, a pool worker or a
-    task on the agent's own executor, reads as the agent's. That can only show a scorer's call
+    and it names the thread and the asyncio task it ran in. A line is marked only for a call
+    made there while the scope is active, so a context copied into another thread, a pool
+    worker, or a task the scorer created, such as a lazily started worker of a shared client,
+    reads as the agent's. That can only show a scorer's call
     as the agent's, never hide the agent's."""
 
     def __init__(self) -> None:
         self.active = True
         self.thread = threading.get_ident()
+        self.task = running_task()
 
 
 # The scope the code running here may belong to. It is a hint, not a fact: scoring() checks it.
@@ -131,7 +142,12 @@ EVALUATING: ContextVar[Scope | None] = ContextVar("scrimmage_evaluating", defaul
 def scoring() -> bool:
     """Whether this code is running inside the evaluator, now, on the thread it began on."""
     scope = EVALUATING.get()
-    return scope is not None and scope.active and scope.thread == threading.get_ident()
+    return (
+        scope is not None
+        and scope.active
+        and scope.thread == threading.get_ident()
+        and scope.task is running_task()
+    )
 
 
 class LineSink(Protocol):
