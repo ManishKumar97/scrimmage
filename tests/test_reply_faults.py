@@ -8,6 +8,7 @@ import gzip
 import http.server
 import json
 import re
+import sys
 import threading
 import warnings
 from collections.abc import Callable, Iterator
@@ -265,7 +266,9 @@ def test_a_run_with_bad_body_on_a_streamed_request_ends_as_a_test_mistake(
     """The gate's mistake is neither the provider failing nor a call the agent chose: exit 2,
     no "not injected" error, and the run's suggestion is the test's mistake."""
     (project.root / "bot.py").write_text(STREAMING_BOT)
-    project.edit('function = "acme.agent:answer"', 'command = "python bot.py {question}"')
+    project.edit(
+        'function = "acme.agent:answer"', f'command = "{sys.executable} bot.py {{question}}"'
+    )
     project.edit("[agent]\n", "[agent]\nruns = 1\n")
     project.edit(EXAMPLE_FAULT, STREAMED_FAULT)
     project.edit('expect   = ["shipped", ["Oct 30", "October 30"]]', 'expect   = ["Hello"]')
