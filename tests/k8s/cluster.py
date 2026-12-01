@@ -52,6 +52,8 @@ TOOLS = ("kind", "kubectl", "helm", "docker")
 # clusters on the machine, such as an AIOpsLab test bed, are addressed by, so it is never
 # shared, and never removed.
 NETWORK = "scrimmage-kind"
+HELM_FETCH_ATTEMPTS = 3
+HELM_FETCH_BACKOFF_S = 5.0
 
 
 def parse_time(text: str) -> datetime:
@@ -267,7 +269,16 @@ class Cluster:
         return run(["kubectl", *args], timeout=timeout, env=self.env(), input=input, check=check)
 
     def helm(self, *args: str, timeout: float = 600) -> subprocess.CompletedProcess[str]:
-        return run(["helm", *args], timeout=timeout, env=self.env())
+        """Run helm. A failed chart download is a transient network failure, such as an
+        expired GitHub release link, so it alone is tried again; any other failure is final."""
+        for attempt in range(1, HELM_FETCH_ATTEMPTS + 1):
+            try:
+                return run(["helm", *args], timeout=timeout, env=self.env())
+            except ClusterError as error:
+                if "failed to fetch" not in str(error) or attempt == HELM_FETCH_ATTEMPTS:
+                    raise
+                time.sleep(HELM_FETCH_BACKOFF_S * attempt)
+        raise AssertionError("unreachable")
 
     def json(self, *args: str, check: bool = True) -> Any:
         done = self.kubectl(*args, "-o", "json", check=check)
