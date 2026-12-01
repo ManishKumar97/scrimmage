@@ -54,6 +54,7 @@ from scrimmage.config import (
     carried_model_warnings,
     command_args,
     failing_fault,
+    read_named,
     real_writes,
     service_url,
     write_named,
@@ -1313,7 +1314,7 @@ class Runner:
                 continue
             label, method, path = str(line.get("call")), line.get("method"), line.get("path")
             at = (label, str(method) if method else None, str(path) if path else None)
-            if any(w.names(*at) for w in listed) and not write_named(
+            if any(w.names(*at) for w in listed) and not read_named(
                 self.config.agent.reads or (), *at
             ):
                 found[written_name(label, method, path)] += 1

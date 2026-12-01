@@ -980,6 +980,22 @@ def test_a_tool_listed_under_reads_is_not_named_as_a_write(tmp_path: Path) -> No
     )
 
 
+def test_a_host_only_read_does_not_hide_a_web_write_on_that_host(tmp_path: Path) -> None:
+    # The fault is on tool:check_inventory, which must be real; it is a read here, so it is
+    # left out and only the web entry can warn.
+    inv, host = "tool:check_inventory", "http:orders.acme.internal"
+    for web in (f"{host} POST /orders", f"{host} POST"):
+        [warning] = warned(tmp_path, json.dumps([inv, web]), reads=json.dumps([inv, host]))
+        assert web in warning
+    # A reads entry that names the same host, method and path exactly leaves it out.
+    exact = f"{host} POST /status"
+    assert warned(tmp_path, json.dumps([inv, exact]), reads=json.dumps([inv, exact])) == []
+    # The same method with another path is another call.
+    other_path = json.dumps([inv, f"{host} POST /orders"])
+    [other] = warned(tmp_path, json.dumps([inv, exact]), reads=other_path)
+    assert "POST /status" in other
+
+
 def test_text_over_64_kib_is_refused(tmp_path: Path) -> None:
     with pytest.raises(ConfigError, match=r"text: is over 64 KiB"):
         with_fault(tmp_path, carried_fault("append", 'text = "' + "x" * 65537 + '"\n'))

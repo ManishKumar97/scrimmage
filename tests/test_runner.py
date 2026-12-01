@@ -10,7 +10,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
-from typing import cast
+from typing import Any, cast
 
 import jsonschema
 import pytest
@@ -664,6 +664,44 @@ def test_a_tool_listed_under_reads_is_not_counted_as_a_real_write(
     assert result.code in (0, 1), result.out + result.err
     assert "check_inventory twice" not in result.out
     assert "2 real writes ran (refund_order twice)" in result.out, result.out
+
+
+def counted(real: list[str], reads: list[str], lines: list[dict[str, object]]) -> dict[str, int]:
+    """What Runner.real_writes_in counts for an append row, with tool:* and no tools list."""
+    from scrimmage.config import Fault, Test
+
+    agent = SimpleNamespace(
+        real=tuple(real), reads=tuple(reads), tools=(), tool_names=lambda: [], writes=None
+    )
+    test = cast(Test, SimpleNamespace(mocks=[], faults=[]))
+    fault = Fault("tool:get_order", "append", "always", text="x")
+    row = SimpleNamespace(test=test, fault=fault)
+    me = SimpleNamespace(config=SimpleNamespace(agent=agent))
+    return Runner.real_writes_in(cast(Runner, me), cast(Any, row), lines)
+
+
+def real_line(call: str, **extra: object) -> dict[str, object]:
+    return {"call": call, "action": "real", **extra}
+
+
+def test_the_count_leaves_out_a_read_when_the_config_cannot_name_the_tools() -> None:
+    lines = [real_line("tool:check_inventory"), real_line("tool:refund_order")]
+    assert counted(["tool:*"], [], lines) == {"check_inventory": 1, "refund_order": 1}
+    assert counted(["tool:*"], ["tool:check_inventory"], lines) == {"refund_order": 1}
+
+
+def test_the_count_leaves_out_a_web_write_a_reads_entry_names_exactly() -> None:
+    host = "http:api.acme.com"
+    lines = [
+        real_line(host, method="POST", path="/status"),
+        real_line(host, method="POST", path="/orders"),
+    ]
+    both = counted([f"{host} POST"], [], lines)
+    assert sum(both.values()) == 2
+    narrowed = counted([f"{host} POST"], [f"{host} POST /status"], lines)
+    assert sum(narrowed.values()) == 1
+    # A host alone names no write.
+    assert sum(counted([f"{host} POST"], [host], lines).values()) == 2
 
 
 @pytest.mark.slow

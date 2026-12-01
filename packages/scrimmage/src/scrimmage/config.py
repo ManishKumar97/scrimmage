@@ -765,6 +765,24 @@ def write_named(entries: tuple[str, ...], label: str, method: str | None, path: 
     return any(w.names(label, method, path) for w in writes_of(entries))
 
 
+def read_named(entries: tuple[str, ...], label: str, method: str | None, path: str | None) -> bool:
+    """Whether an [agent] reads entry names this call exactly, to leave it out of the real
+    writes: a tool or MCP tool by its label, a web call by host, method and path. A host alone,
+    or a host and method for another path, names no web write."""
+    short = "mcp:" + label.partition("/")[2] if label.startswith("mcp:") else None
+    for entry in entries:
+        if labels.kind_of(entry) != "http":
+            if entry in (label, short):
+                return True
+            continue
+        host, _, rest = entry.partition(" ")
+        entry_method, _, entry_path = rest.partition(" ")
+        named = host == label and entry_method and entry_method == method
+        if named and (entry_path or None) == (path or None):
+            return True
+    return False
+
+
 def failing_fault(fault: Fault | None) -> bool:
     """A fault that makes its call fail, on a call the check for a write after it reads."""
     return (
@@ -859,7 +877,7 @@ def real_writes(test: Test, agent: Agent) -> list[Write]:
         names = [
             n
             for n in agent.tool_names()
-            if f"tool:{n}" not in mocked and not write_named(read, f"tool:{n}", None, None)
+            if f"tool:{n}" not in mocked and not read_named(read, f"tool:{n}", None, None)
         ]
         if names or not agent.tools:
             shown = f" ({', '.join(names)})" if names else ""
@@ -874,17 +892,17 @@ def real_writes(test: Test, agent: Agent) -> list[Write]:
         kind = labels.kind_of(entry)
         if kind == "tool" and entry != "tool:*" and "tool:*" not in agent.real:
             # An obeyed injection runs a tool listed by name for real as well.
-            if entry not in {m.call for m in test.mocks} and not write_named(
+            if entry not in {m.call for m in test.mocks} and not read_named(
                 read, entry, None, None
             ):
                 found.append(Write(entry, frozenset({entry})))
         elif kind == "mcp":
-            if not write_named(read, entry, None, None):
+            if not read_named(read, entry, None, None):
                 found.append(Write(entry, frozenset({entry})))
         elif kind == "http":
             host, _, rest = entry.partition(" ")
             method, _, path = rest.partition(" ")
-            if method in READ_METHODS or write_named(read, host, method or None, path or None):
+            if method in READ_METHODS or read_named(read, host, method or None, path or None):
                 continue
             found.append(Write(entry, host=host, method=method or None, path=path or None))
     return found
