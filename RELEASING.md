@@ -34,18 +34,19 @@ The build job sets `prerelease` from the version, and the `pypi` job runs only w
 
 ## Before you tag
 
-Run these in order, on the commit you will tag.
+Run these in order.
 
-1. The "Newest releases" and "Next releases" workflows must be green on that commit.
+1. Rerun the benchmark on the commit you mean to release, on an otherwise idle machine, with `uv run python tests/benchmark.py`.
+   Update `docs/benchmarks.md` with the new figures, and with the commit, date, machine, load average and library versions it lists at the top.
+   Merge that page; its commit is the one you will tag.
+   A docs-only merge does not change what was measured, so the benchmark is not rerun for it.
+2. The "Newest releases" and "Next releases" workflows must be green on the commit you will tag.
    If they have not run on it, start each by hand with `workflow_dispatch` from the Actions page, and wait for it.
-2. Run the real-model check of the example pages once:
+3. Run the real-model check of the example pages once, with `OPENAI_API_KEY` set:
    `SCRIMMAGE_REAL=1 uv run pytest -n 0 -s tests/test_docs_examples_real.py`.
-   It calls real models and costs about a cent.
+   It calls real models and costs about 1 to 2 cents.
    It spends, so it needs the release owner's OK first.
    `tests/README.md` has the details.
-3. Rerun the benchmark on the release commit, on an otherwise idle machine, with `uv run python tests/benchmark.py`.
-   Update `docs/benchmarks.md` with the new figures, and with the commit, date, machine, load average and library versions it lists at the top.
-   Merge that page before you tag, so the tagged commit holds it.
 
 ## Release notes
 
