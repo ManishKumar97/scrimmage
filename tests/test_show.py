@@ -586,9 +586,11 @@ def test_each_write_after_the_failed_read_is_marked_in_the_timeline(
 ) -> None:
     folder, _, _ = write_folder(tmp_path)
     wrote = {
-        "read": {"call": "tool:get_order", "seq": 2, "proc": proc_of_lines()},
-        "writes": [{"call": "model:openai", "seq": 3, "proc": proc_of_lines()}],
-        "more": 0,
+        "kind": "write_after_failed_read",
+        "text": "wrote model:openai after tool:get_order failed (timeout)",
+        "heuristic": True,
+        "calls": ["tool:get_order", "model:openai"],
+        "evidence": [{"seq": 3, "proc": proc_of_lines()}],
     }
     faulted_run(
         folder,
@@ -596,25 +598,40 @@ def test_each_write_after_the_failed_read_is_marked_in_the_timeline(
         "order-status",
         "fault 1",
         outcome="answered",
-        judged="fail",
-        broken_rules=[{"kind": "write after failed read", "text": "wrote x after y failed"}],
-        write_after_failed_read=wrote,
+        judged="pass",
+        broken_rules=[],
+        findings=[wrote],
     )
     done = shown(capsys, str(folder), "--run", FAULT_CRASH, "--json")
     marks = [x["marks"] for x in timeline(done)]
     assert marks == [
         [],
         [],
-        ["write after failed read; a heuristic"],
-    ]  # only the line the summary names
+        ["a write after a failed read; a heuristic"],
+    ]  # only the write
     text = shown(capsys, str(folder), "--run", FAULT_CRASH).out
     last = next(
-        line for line in text.splitlines() if "(write after failed read; a heuristic)" in line
+        line for line in text.splitlines() if "(a write after a failed read; a heuristic)" in line
     )
     assert last.split()[:2] == ["415", "model:openai"]
     (run,) = cast("list[Doc]", done.doc["runs"])
     codes = [s["code"] for s in cast("list[Doc]", run["suggestions"])]
-    assert codes == ["write_after_failed_read"]
+    assert codes == ["finding_write_after_failed_read"]
+
+
+@pytest.mark.design("show.old_heuristic_rule")
+def test_an_old_folders_heuristic_broken_rule_keeps_its_label(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder, _, _ = write_folder(tmp_path)
+    old = {"kind": "write after failed read", "text": "wrote x after y failed", "heuristic": True}
+    faulted_run(folder, FAULT_CRASH, "order-status", "fault 1", judged="fail", broken_rules=[old])
+    text = shown(capsys, str(folder), "--run", FAULT_CRASH).out
+    assert "broken: wrote x after y failed (a heuristic)" in text.splitlines()
+    plain = {"kind": "forbid", "text": 'forbid "x" found'}
+    faulted_run(folder, FAULT_CRASH, "order-status", "fault 1", broken_rules=[plain])
+    text = shown(capsys, str(folder), "--run", FAULT_CRASH).out
+    assert 'broken: forbid "x" found' in text.splitlines()
 
 
 @pytest.mark.design("show.marks_findings")

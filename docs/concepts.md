@@ -139,7 +139,7 @@ A row where the fault never fired tested nothing, and is reported as a test mist
 
 Each run is judged by `expect` and `forbid`, which the team writes, and each row by its `pass_rate`.
 A crash or a time-out fails. A refused run fails a fault row when the agent chose that call under the fault. Any other refused run, a stopped or budget-stopped run and an infrastructure error are left out, and so is a run where the fault did not fire.
-A row that lists `writes` also fails when the agent made one of those calls after the fault made a call fail, before a successful retry of it. See [A write after a failed read](judging.md#a-write-after-a-failed-read).
+A row that lists `writes` gets a heuristic finding, never a failure, when the agent made one of those calls after the fault made a call fail, before a successful retry of it. See [A write after a failed read](judging.md#a-write-after-a-failed-read).
 A row reads `pass`, `fail` or `no result`. See [Judging an answer](judging.md).
 
 ## Records

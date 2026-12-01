@@ -17,7 +17,7 @@ from typing import BinaryIO, cast
 
 from scrimmage import findings, results, suggest
 from scrimmage.config import CHANGED_REPLIES
-from scrimmage.judge import BASELINE_FAILED, HEURISTIC, WROTE
+from scrimmage.judge import BASELINE_FAILED
 from scrimmage.outcomes import PREVIEW, plural
 from scrimmage.providers.base import ModelProvider, Reply
 from scrimmage.providers.registry import built_in
@@ -461,12 +461,12 @@ def log_tail(folder: Path, run: str) -> Doc | None:
     return {"path": str(path), "line": text[:LOG_TAIL] if text else None}
 
 
-WROTE_MARK = "write after failed read; a heuristic"
 MARKS = {
     findings.WRITE_WITHOUT_READ: "no read before this write",
     findings.REPEATED_CALL: "the same call again",
     findings.RETRY_PAST_SCHEDULE: "a retry past the schedule",
     findings.NEW_CALL: "a call the baseline never made",
+    findings.WRITE_AFTER_FAILED_READ: "a write after a failed read",
 }
 
 
@@ -486,20 +486,9 @@ def place(seq: object, proc: object) -> tuple[int, str] | None:
 
 def mark_table(run: str, summary: Doc | None, row: Doc | None) -> Marks:
     """The marks a run's summary and its result row call for. A finding is a heuristic, so its
-    mark says so; the write after a failed read is the judge's own."""
+    mark says so."""
     by_line: dict[tuple[int, str], list[str]] = {}
     by_label: dict[str, list[str]] = {}
-    found = summary.get("write_after_failed_read") if summary is not None else None
-    if isinstance(found, dict):
-        writes = cast(Doc, found).get("writes")
-        for ref in cast("list[object]", writes) if isinstance(writes, list) else []:
-            at = (
-                place(cast(Doc, ref).get("seq"), cast(Doc, ref).get("proc"))
-                if isinstance(ref, dict)
-                else None
-            )
-            if at is not None:
-                by_line.setdefault(at, []).append(WROTE_MARK)
     stored = summary.get("findings") if summary is not None else None
     for item in cast("list[object]", stored) if isinstance(stored, list) else []:
         if (f := findings.from_doc(item)) is not None:
@@ -593,11 +582,7 @@ def run_text(doc: Doc, row: Doc | None) -> list[str]:
         if judged == "left out":
             how = f"left out of the rate: {doc['left_out']}"
         else:
-            kinds = {b["kind"] for b in cast(list[Doc], doc["broken"])}
-            only_writes = judged == "fail" and kinds == {WROTE}
-            how = f"judged {judged} against the test's rules" + (
-                " and the write check" if only_writes else ""
-            )
+            how = f"judged {judged} against the test's rules"
         lines.append(f"outcome: {doc['outcome']}; {how}")
     calls = cast(list[Doc], doc["lines"])
     if calls:
@@ -626,7 +611,7 @@ def run_text(doc: Doc, row: Doc | None) -> list[str]:
         lines.append(f"answer: {doc['answer_preview']}")
     broken = cast(list[Doc], doc["broken"])
     lines += [
-        f"broken: {b['text']}" + (f" ({HEURISTIC})" if b.get("heuristic") else "") for b in broken
+        f"broken: {b['text']}" + (" (a heuristic)" if b.get("heuristic") else "") for b in broken
     ]
     tail = cast("Doc | None", doc["log_tail"])
     if tail is not None:

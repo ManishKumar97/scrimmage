@@ -326,6 +326,7 @@ def find_in_run(
     whole: bool,
     why: str,
     left_out: str | None,
+    wrote: after_failure.Found | None = None,
 ) -> tuple[list[findings.Finding], frozenset[str] | None, str | None]:
     """The findings of one run, the calls it made, and why it was not checked. A run that was
     left out is not judged and is not read; a record that is not whole is not read either, as a
@@ -346,6 +347,8 @@ def find_in_run(
     # A retry loop on the faulted call is one finding, the retry, and not also a repeated call.
     again = findings.repeated_call(lines, late.keys if late is not None else ())
     found += [f for f in (again, late) if f is not None]
+    if (after := findings.write_after_failed_read(wrote)) is not None:
+        found.append(after)
     return found, findings.labels_called(lines), None
 
 
@@ -365,32 +368,6 @@ def new_call_findings(
         if found is not None:
             out.append((r.run, found))
     return out
-
-
-WRITES_SHOWN = 10  # the writes a record's summary names; the rest are counted
-
-
-def wrote_text(found: after_failure.Found) -> str:
-    """What the verdict says: labels and the fault word only, never an argument or a result."""
-    fault = cast(dict[str, object], found.read.get("fault") or {})
-    first = found.writes[0].get("call")
-    # A write that raised reached the system and may have changed nothing: the line says so.
-    raised = " (raised)" if found.writes[0].get("error") else ""
-    text = f"wrote {first}{raised} after {found.read.get('call')} failed ({fault.get('do')})"
-    more = len(found.writes) - 1
-    return text if not more else f"{text}, and {more} more write{'s' if more != 1 else ''}"
-
-
-def call_ref(line: Any) -> dict[str, object]:
-    return {"call": line.get("call"), "seq": line.get("seq"), "proc": line.get("proc")}
-
-
-def wrote_summary(found: after_failure.Found) -> dict[str, object]:
-    return {
-        "read": call_ref(found.read),
-        "writes": [call_ref(w) for w in found.writes[:WRITES_SHOWN]],
-        "more": max(0, len(found.writes) - WRITES_SHOWN),
-    }
 
 
 @dataclass
@@ -868,7 +845,6 @@ class Runner:
             row.rules,
             bool(mistakes),
             refused[0] if chose and outcome == "refused call" else None,
-            None if write_check.found is None else wrote_text(write_check.found),
         )
         result.wrote_after = wrote_count(write_check, result.judgement.left_out)
         result.write_skipped = write_check.skipped
@@ -879,6 +855,7 @@ class Runner:
             lines,
             *unread_reason(incomplete, outcome, timed_out, gap or unfinished),
             result.judgement.left_out,
+            write_check.found,
         )
         result.scorer_fault = any(
             line.get("evaluator") is True and line.get("action") == "fault" for line in lines
@@ -895,8 +872,6 @@ class Runner:
             "broken_rules": [broken_json(b) for b in result.judgement.broken],
             "left_out": result.judgement.left_out,
         }
-        if write_check.found is not None:
-            summary["write_after_failed_read"] = wrote_summary(write_check.found)
         if write_check.skipped is not None:
             summary["write_check_skipped"] = write_check.skipped
         if result.found:
@@ -2172,19 +2147,10 @@ def rule_lines(report: RowReport, folder: Path) -> list[str]:
             f"{word}: {report.where}: under this fault the agent called {call}, which the test "
             f"does not allow{beside}. {advice}"
         )
-    wrote = any(b.kind == judge.WROTE for r in report.runs for b in r.judgement.broken)
-    if wrote and not calls and report.row.fault is not None:
-        read = report.row.fault.call
-        head = (
-            f"{word}: {report.where}: under this fault the agent made a write after {read} "
-            f"failed, before any successful retry of it. Check the result of {read} before a "
-            "write, or set allow_writes = true on this fault if the write is right "
-            f"({judge.HEURISTIC})"
-        )
     return [
         head,
         *(
-            f"  {plural(len(runs), 'run')}: {rule.text}{' (heuristic)' if rule.heuristic else ''}: "
+            f"  {plural(len(runs), 'run')}: {rule.text}: "
             f"{where_to_read(rule, runs, folder)}"
             f"{miss_pointer(runs)}"
             for rule, runs in most
@@ -2763,8 +2729,8 @@ def row_json(entry: RowReport, agent: Agent) -> dict[str, object]:
 
 
 def broken_json(rule: judge.Broken) -> dict[str, object]:
-    """A broken rule as the JSON and the record give it. A heuristic one says so."""
-    return {"kind": rule.kind, "text": rule.text, **({"heuristic": True} if rule.heuristic else {})}
+    """A broken rule as the JSON and the record give it."""
+    return {"kind": rule.kind, "text": rule.text}
 
 
 def run_json(result: RunResult) -> dict[str, object]:

@@ -567,8 +567,7 @@
                       "empty",
                       "crashed",
                       "timed out",
-                      "refused",
-                      "write after failed read"
+                      "refused"
                     ]
                   },
                   {
@@ -579,10 +578,6 @@
               },
               "text": {
                 "type": "string"
-              },
-              "heuristic": {
-                "const": true,
-                "description": "Present on a rule whose link is by time, not by the record it touched: a write after a failed read."
               },
               "runs": {
                 "type": "array",
@@ -596,7 +591,7 @@
         },
         "findings": {
           "type": "array",
-          "description": "Heuristic findings over the row's records, one per kind: a write with no read before it, a call repeated with the same arguments, a retry past the fault's schedule, a call the baseline never made. Each is a heuristic. None changes the row's result or the exit code.",
+          "description": "Heuristic findings over the row's records, one per kind: a write with no read before it, a call repeated with the same arguments, a retry past the fault's schedule, a call the baseline never made, a write after a failed read. Each is a heuristic. None changes the row's result or the exit code.",
           "items": {
             "type": "object",
             "additionalProperties": false,
@@ -616,7 +611,8 @@
                       "write_without_read",
                       "repeated_call",
                       "retry_past_schedule",
-                      "new_call"
+                      "new_call",
+                      "write_after_failed_read"
                     ]
                   },
                   {
@@ -2492,7 +2488,6 @@
                 "fault_not_fired",
                 "fault_not_changed",
                 "refused_call",
-                "write_after_failed_read",
                 "refused_on_baseline",
                 "crash_after_fault",
                 "crash_on_baseline",
@@ -2508,7 +2503,8 @@
                 "finding_write_without_read",
                 "finding_repeated_call",
                 "finding_retry_past_schedule",
-                "finding_new_call"
+                "finding_new_call",
+                "finding_write_after_failed_read"
               ]
             },
             {
@@ -2832,7 +2828,8 @@
                       "write_without_read",
                       "repeated_call",
                       "retry_past_schedule",
-                      "new_call"
+                      "new_call",
+                      "write_after_failed_read"
                     ]
                   },
                   {

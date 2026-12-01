@@ -130,7 +130,6 @@ If a row's rules cannot both be met, such as a fault that forbids a word the tes
 | timed out | fail: `timed out` |
 | refused call, on a fault row after the fault fired | fail: `refused tool:refund_order`, at any `pass_rate` |
 | refused call, on a baseline | left out |
-| a write after a failed read, on a fault row | fail: `wrote tool:refund_order after tool:get_order failed (timeout)`, at any `pass_rate`, beside any other rule it broke |
 | budget reached | left out |
 | not reserved | left out |
 | infrastructure error | left out |
@@ -162,7 +161,7 @@ Scrimmage reads a row in this order:
 
 | Checked | Result | When |
 |---|---|---|
-| 1 | `fail` | a run on a fault row was refused, or made a write after a failed read, at any rate |
+| 1 | `fail` | a run on a fault row was refused, at any rate |
 | 2 | `no result` | fewer judged runs than the floor below |
 | 3 | `fail` | passed runs divided by judged runs is below `pass_rate` |
 | 4 | `no result` | a run outside rule 1 was refused |
@@ -183,56 +182,54 @@ Runs of a row whose baseline answered badly still happen. Only a baseline that c
 
 ## A write after a failed read
 
-A fault that makes a call fail is a test of what the agent does next.
-An agent that goes on to change something, as if the call had worked, is the failure a benchmark score can hide.
-Such a run broke no `expect`, so only a rule about the writes can see it.
+A write after a failed read is a [finding](#findings), a heuristic that never fails a row.
+It fires when an injected fault made a read fail and the agent then wrote.
+Such a run broke no `expect`, so it can pass on its other rules and still be worth a look.
 
-You list the calls that change something once, under `[agent]`:
+Scrimmage does not guess what a call does, so it checks nothing until you say which calls change something:
 
 ```toml
 [agent]
 writes = ["tool:refund_order", "mcp:tickets/create_ticket", "http:billing.acme.com POST"]
 ```
 
-Scrimmage does not guess what a call does, so it checks nothing until you say.
 The entries are written as `real` writes them, with a web entry without a method meaning every method but `GET` and `HEAD`.
 `"tool:*"` and model calls are refused.
 
-A fault row fails a run when all of these hold:
+The finding is made on a fault row when all of these hold:
 
 1. The fault makes a call fail: `error`, `timeout`, `status 4xx` or `5xx`, `bad body`, `refused`, `reset` or `dns`.
    `empty`, `append`, `replace` and `slow` let the call happen, so they open nothing.
 2. The failed call is a tool, an MCP tool or a web request, and is not itself in `writes`.
 3. The agent then made a call listed in `writes`, in the same process, starting after the failed call ended.
-   A write that ran for real, was mocked, or raised counts; a refused one does not, as the refusal fails the row already.
+   A write that ran for real, was mocked, or raised counts; a refused one does not, as a refusal is judged on its own.
    When the first write raised, the line marks it, as `wrote tool:update_flights (raised) after ...`, because a write that raised may have changed nothing; the count of more writes still includes the ones that raised.
 4. No later call to the same label with the same arguments succeeded before that write.
    A successful retry with other arguments does not clear it.
    For a web request the label is the host, so the method and the path count as part of the call: a good `GET /health` does not clear a failed `GET /orders/1` on the same host.
    A query string is not recorded, so two queries on one path count as the same call.
 
-The fault was injected, so the row fails.
-But the link from the write to the failed call is a heuristic: it is by time, not by what either touched.
-So the rule line, each run's line, `show` and the JSON all say so: the line ends `(heuristic: linked by time, not by the record it touched)`, and the rule in `broken` and in a run's `broken_rules` carries `"heuristic": true`.
-A retry of the read with other arguments that works, then a write, is flagged although it may be right.
-For a test where writing after the failure is the right move, set `allow_writes = true` on that fault.
+The link from the write to the failed call is by time, not by what either touched, so it cannot tell a write that depended on the failed read from one that did not.
+On a real tau2-bench airline run, an agent read five reservations to book a new flight and one read timed out.
+It skipped that one, read the other four and booked correctly, and tau2's own grader gave it reward 1.0.
+Failing that row would have been wrong, so the check reports and does not judge.
 
-The row fails at any `pass_rate`, as a refused call does, and the result needs no `expect` of its own for this.
-The line under the table says what happened and names the fix:
+The finding changes no run's verdict, no row's result and no exit code.
+Under the table, beside the other findings, the row says what was seen:
 
 ```text
-fail: refund-late-order fault 1: under this fault the agent made a write after tool:get_order failed, before any successful retry of it. Check the result of tool:get_order before a write, or set allow_writes = true on this fault if the write is right (heuristic: linked by time, not by the record it touched)
-  2 runs: wrote tool:refund_order after tool:get_order failed (timeout) (heuristic): run-5c1e0a9b7d21, run-e04f6b3a1c88
+finding (a heuristic): refund-late-order fault 1: a listed write started after the fault failed a call, with no successful retry of it between; the two are linked by time, not by what either touched: wrote tool:refund_order after tool:get_order failed (timeout); 2 runs: run-5c1e0a9b7d21, run-e04f6b3a1c88
 ```
 
 It names labels and the fault word only, never an argument or a result.
 With more than one write it names the first and counts the rest.
+For a test where writing after the failure is the right move, set `allow_writes = true` on that fault: the finding is then not made for it.
 
 The check does not run on a baseline, where nothing was injected.
-It does not run on a run that was left out, and a run whose record is not whole gets no verdict at all: a line the sender dropped could be the very write, so the run reads `null` in `writes_after_failed_read`, with the reason in `write_check_skipped`, and a note says so.
+It does not run on a run that was left out, and a run whose record is not whole gets no finding at all: a line the sender dropped could be the very write, so the run reads `null` in `writes_after_failed_read`, with the reason in `write_check_skipped`, and a note says so.
+`writes_after_failed_read` and `write_check_skipped` inform and never judge.
 `null` means not checked, and `0` means checked and none found.
 A run that was left out of the rate, for the budget or any other reason, is not judged, so its count is `null` too.
-Its record's summary still names a write it saw, so `show` can say so.
 When `writes` is not in the file and a test has a fault that could be checked, `scrimmage check` prints one note per test that names the setting.
 `scrimmage test` does not repeat it.
 `writes = []` says the agent has none, and silences the note.
@@ -268,7 +265,7 @@ A marked call is the scorer's, not the agent's:
 Faults and mocks still apply inside the scorer as they do anywhere, because it calls the same tools.
 So a fault on a write tool can break a benchmark's gold replay and score a correct agent 0.
 Aim faults at reads, or say in the test that the score is not comparable.
-Without `evaluator`, the same run is judged as it was: a scorer that writes after its own failed read fails the row.
+Without `evaluator`, a scorer that writes after its own failed read is flagged by the finding.
 Name it, or the check reads the scorer as the agent.
 
 If no run recorded a call inside it, one note says so: the function never ran, it made no gated call, or its caller had already imported it by name before the swap, as a tool is missed when imported that way.
@@ -300,6 +297,7 @@ It holds call labels and counts, never an argument or a result.
 | `write_without_read` | A call in `writes` that ran, was mocked or raised with no call in `reads` that succeeded before it, in the same process. Arguments are not compared, so the read may be of another thing. | `writes` and `reads` are both set. On every row. |
 | `repeated_call` | The same call, with the same arguments, in the same process, 3 or more times. A model request is left out, as its body grows every turn, and so is a refused call. The faulted call is left out of it when `retry_past_schedule` is found in the same run, so one retry loop is told once. | Always. On every row. |
 | `retry_past_schedule` | After a fault with `first N` or `call N` stopped failing a call and one call succeeded, 2 or more further calls with the same arguments. Under `always`, 3 or more calls with the same arguments after the first failure, which is a retry loop. A model request is left out. | A fault row whose fault makes a tool, MCP or web call fail. Not on a baseline. |
+| `write_after_failed_read` | A call in `writes` that started after the fault failed a call, in the same process, with no successful retry of that call with the same arguments between. The link is by time, not by what either touched. See [A write after a failed read](#a-write-after-a-failed-read). | `writes` is set, and the fault makes a tool, MCP or web call fail. A fault row, and not one with `allow_writes = true`. |
 | `new_call` | A tool, MCP, web or process call that no baseline run of the test made. A web call is compared by host and method, so another page on the same host is not new. A refused call counts, because the agent chose it. A model call is left out. | A fault row, when the test's baseline had at least one judged run and every judged baseline run was read whole. |
 
 A `new_call` is expected under a fault: an agent that cannot read one way falls back to other reads, and those are calls the baseline never made.
@@ -311,7 +309,7 @@ A run whose record is not whole is not read either, as a dropped line could be t
 A call a scorer made inside `evaluator` is not read.
 `writes` and `reads` are the team's own lists; see [configuration](configuration.md#agent).
 
-Each run's summary line holds `findings` for the first three kinds: the kind, the text, the calls it names and the `seq` and `proc` of the lines it read.
+Each run's summary line holds `findings` for every kind but `new_call`: the kind, the text, the calls it names and the `seq` and `proc` of the lines it read.
 `scrimmage show` marks those lines in the timeline and gives each a suggestion.
 A `new_call` is found when the rows are compared, so `show` marks it from the test's `result.json`.
 With `--compare`, a finding that appears or goes between two tests is noted, and changes no `change` or result.
@@ -358,6 +356,5 @@ A line under the table names up to three runs for each rule, so you can open a r
 ## Where the result is kept
 
 Each run's summary, the last line of its record, says how that run was judged: `judged` is `pass`, `fail` or `left out`, and `broken_rules` lists what it broke.
-When a run made a write after a failed read, the summary also holds `write_after_failed_read`: the failed call as `{"call", "seq", "proc"}`, up to 10 writes in the same form, and `more`, the number of writes beyond them.
-A run that could not be checked holds `write_check_skipped`, the reason.
-A run with [findings](#findings) holds `findings`, a list of them.
+A run that could not be checked for a write after a failed read holds `write_check_skipped`, the reason.
+A run with [findings](#findings) holds `findings`, a list of them; a write after a failed read is one of them.
