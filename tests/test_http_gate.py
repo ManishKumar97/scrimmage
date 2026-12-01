@@ -21,7 +21,7 @@ import pytest
 
 from scrimmage import http_gate, state
 from scrimmage import plan as plan_module
-from scrimmage.budget import Held, Ledger, Shortfall, too_big_text
+from scrimmage.budget import ASK_MAX_S, Held, Ledger, Shortfall, too_big_text
 from scrimmage.client import ControlClient
 from scrimmage.config import Fault, Mock, ModelHost
 from scrimmage.decide import Call, Counters
@@ -1566,8 +1566,8 @@ class Jitter:
     [
         (None, http_gate.WAIT_STEP_S),
         (1.0, 1.0),
-        (http_gate.ASK_MAX_S, http_gate.ASK_MAX_S),
-        (http_gate.ASK_MAX_S + 1, http_gate.WAIT_STEP_S),
+        (ASK_MAX_S, ASK_MAX_S),
+        (ASK_MAX_S + 1, http_gate.WAIT_STEP_S),
         (0.0, http_gate.WAIT_STEP_S),
         (-1.0, http_gate.WAIT_STEP_S),
         (float("nan"), http_gate.WAIT_STEP_S),
