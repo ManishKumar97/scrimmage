@@ -2000,11 +2000,14 @@ def rejected(ctx: Bound, request: Any, provider: ModelProvider, status: int, bod
         return False
     if kind != "invalid_request_error":
         return False
-    if "output" in str(code).lower() or "output limit" in text.lower():
+    about_output = ("output", "max_tokens", "could not finish")
+    if any(word in f"{code} {text}".lower() for word in about_output):
         return False
     # Anthropic's invalid_request_error is always a refusal. OpenAI's carries a code when it
     # names what was wrong with the request; one with no code is not told apart.
-    return doc.get("type") == "error" or isinstance(code, str)
+    if provider.name == "anthropic":
+        return doc.get("type") == "error"
+    return isinstance(code, str)
 
 
 def web_recorded(request: Any, response: Any, body: bytes, encoding: str) -> dict[str, object]:

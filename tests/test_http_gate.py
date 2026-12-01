@@ -80,7 +80,7 @@ def make_plan(
 ) -> Plan:
     return Plan(
         "run-1", "t", "row", (), faults, (), (), time_limit_s, budget_usd=budget,
-        model_hosts=(ModelHost("gateway.acme.internal", "openai"),), **kw,
+        **{"model_hosts": (ModelHost("gateway.acme.internal", "openai"),), **kw},
     )  # fmt: skip
 
 

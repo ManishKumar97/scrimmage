@@ -17,6 +17,7 @@ import pytest
 from report_cases import AGENT, FOLDER, FakeRunner, load
 from report_cases import run as a_run
 from scrimmage import plan
+from scrimmage.config import ModelHost
 from scrimmage.prices import Rates
 from scrimmage.runner import build_report, print_report, report_json
 from test_http_gate import Budget, gated, install, make_plan
@@ -71,8 +72,11 @@ def call(
     reply: dict[str, Any] | bytes,
     *,
     url: str | None = None,
+    listed: tuple[ModelHost, ...] | None = None,
 ) -> tuple[dict[str, Any], list[tuple[int, float]]]:
-    sink, _ = install(make_plan(budget=100.0, prices=((MODEL, RATES),)), Budget(limit=100.0))
+    more: dict[str, Any] = {} if listed is None else {"model_hosts": listed}
+    plan_ = make_plan(budget=100.0, prices=((MODEL, RATES),), **more)
+    sink, _ = install(plan_, Budget(limit=100.0))
     known, extra = PATHS[api]
     url = url or known
     body = json.dumps({"model": MODEL, **extra}).encode()
@@ -181,6 +185,25 @@ def test_a_gateway_in_model_hosts_keeps_its_errors_as_estimates(gated: None, sta
     assert_estimate(*call("chat", "sync", status, REFUSALS["chat"], url=url))
 
 
+def test_a_built_in_host_listed_under_model_hosts_is_a_gateway(gated: None) -> None:
+    listed = (ModelHost("api.openai.com", "openai"),)
+    assert_estimate(*call("chat", "sync", 400, REFUSALS["chat"], listed=listed))
+
+
+@pytest.mark.parametrize(
+    "message", ["Output too long", "Could not finish the message because max_tokens was reached."]
+)
+def test_a_coded_400_that_speaks_of_the_output_stays_an_estimate(gated: None, message: str) -> None:
+    assert_estimate(*call("chat", "sync", 400, openai_error("invalid_value", message)))
+
+
+@pytest.mark.parametrize("api", ["chat", "responses"])
+def test_an_anthropic_shaped_body_on_an_openai_host_stays_an_estimate(
+    gated: None, api: str
+) -> None:
+    assert_estimate(*call(api, "sync", 400, ANTHROPIC_400))
+
+
 @pytest.mark.parametrize("mode", MODES)
 @pytest.mark.parametrize("api", PATHS)
 def test_a_200_with_no_usage_stays_an_estimate(gated: None, api: str, mode: str) -> None:
@@ -231,6 +254,11 @@ def test_the_report_counts_the_calls_not_billed_beside_the_cost() -> None:
     lines = text.splitlines()
     cost = next(i for i, x in enumerate(lines) if x.startswith("model calls cost"))
     assert lines[cost + 1] == "5 model calls not billed: rejected before the model ran"
+
+
+def test_one_call_not_billed_is_not_plural() -> None:
+    text, _ = reported((1,))
+    assert "\n1 model call not billed: rejected before the model ran\n" in text
 
 
 def test_a_report_with_no_such_call_says_nothing_of_them() -> None:

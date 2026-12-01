@@ -2641,7 +2641,8 @@ def print_report(found: Report, out: TextIO) -> int:
     print(f"model calls cost ${found.spent:.4f} of {limit}", file=out)
     if found.not_billed_calls:
         print(
-            f"{found.not_billed_calls} model calls not billed: rejected before the model ran",
+            f"{found.not_billed_calls} model {'call' if found.not_billed_calls == 1 else 'calls'} "
+            "not billed: rejected before the model ran",
             file=out,
         )
     for kind, text in found.messages:
