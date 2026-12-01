@@ -2,13 +2,16 @@
 scripted OpenAI server, give the bytes the golden file holds: the same replies, lines, holds
 and settled costs. The golden file was captured on the source of the provider seam's first
 phase, before the seam was completed. A change on purpose regenerates the golden file with
-`python tests/provider_replay.py`, and the diff is the review.
+`python tests/provider_replay.py`, and the diff is the review. Regenerate it only on the locked
+httpx2 (`uv sync` first); the script refuses on 2.16.1 or later. The overlay file for those
+releases is captured on the newest tested release, for the scenarios that differ.
 
 A budget shortfall whose one call holds more than the whole limit says so ("one call's hold ...
 is above the whole budget"), not that calls in flight hold the room; the golden file has that
 text from then on."""
 
 import json
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -19,7 +22,7 @@ import provider_replay
 def test_openai_calls_replay_byte_for_byte_as_before_the_provider_seam() -> None:
     # The golden file keeps the one measured time it was captured with; only the comparison
     # ignores it, as it ignores every clock reading.
-    saved = json.loads(provider_replay.GOLDEN.read_text())
+    saved = provider_replay.golden()
     golden: dict[str, Any] = {n: provider_replay.settled(run) for n, run in saved.items()}
     found: dict[str, Any] = json.loads(provider_replay.dumps(provider_replay.capture()))
     assert list(found) == list(golden), "the scenarios changed"
@@ -29,6 +32,36 @@ def test_openai_calls_replay_byte_for_byte_as_before_the_provider_seam() -> None
         if found[name] != golden[name]
     }
     assert not changed, f"these calls no longer replay as before, by scenario and field: {changed}"
+
+
+def test_the_httpx2_2_16_1_golden_holds_only_scenarios_the_main_golden_has() -> None:
+    older = json.loads(provider_replay.GOLDEN.read_text())
+    newer = json.loads(provider_replay.GOLDEN_HTTPX2_2_16_1.read_text())
+    assert newer
+    assert set(newer) <= set(older)
+    assert all(newer[name] != older[name] for name in newer), "a scenario that did not change"
+
+
+@pytest.mark.parametrize(
+    ("installed", "applies"),
+    [
+        ("2.16.0", False),
+        ("2.16.1", True),
+        ("2.16.1.post1", True),
+        ("2.17.0", True),
+        ("2.17.0rc1", True),
+        ("2.16.0rc1", False),
+    ],
+)
+def test_the_overlay_follows_the_installed_httpx2(installed: str, applies: bool) -> None:
+    assert provider_replay.overlay_applies(installed) is applies
+
+
+def test_regeneration_refuses_to_write_the_golden_file_from_a_newer_httpx2() -> None:
+    with pytest.raises(SystemExit, match="uv sync"):
+        provider_replay.target([], "2.17.0")
+    assert provider_replay.target([], "2.16.0") == provider_replay.GOLDEN
+    assert provider_replay.target(["out.json"], "2.17.0") == Path("out.json")
 
 
 def test_the_anthropic_scenarios_are_added_after_every_openai_one() -> None:
@@ -96,8 +129,7 @@ PINNED = [
 
 @pytest.mark.parametrize("name", PINNED)
 def test_the_replay_keeps_what_it_is_meant_to_pin(name: str) -> None:
-    golden = json.loads(provider_replay.GOLDEN.read_text())[name]
-    assert golden["lines"], "the call left no line"
+    assert provider_replay.golden()[name]["lines"], "the call left no line"
 
 
 def test_a_slowed_call_waited_at_least_its_delay() -> None:

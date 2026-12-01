@@ -20,11 +20,13 @@ import threading
 import time
 import zlib
 from collections.abc import Callable
+from importlib.metadata import version
 from pathlib import Path
 from typing import Any, cast
 
 import httpx
 import httpx2
+from packaging.version import Version
 
 from fakes.anthropic_server import FakeAnthropic
 from fakes.openai_server import FakeOpenAI
@@ -2281,6 +2283,26 @@ def capture(only: Callable[[Scenario], bool] | None = None) -> dict[str, object]
 
 
 GOLDEN = Path(__file__).parent / "golden" / "provider_replay.json"
+# httpx2 2.16.1 returns the 307 for a redirect with an unusable Location when redirects are not
+# followed; 2.16.0 raised RemoteProtocolError. GOLDEN holds the 2.16.0 form. This file holds
+# the one scenario that differs, in the 2.16.1 and later form.
+# Regenerate GOLDEN only on the locked httpx2 (`uv sync` first). The overlay is captured on the
+# newest tested release, for the scenarios that differ, by giving an output path.
+GOLDEN_HTTPX2_2_16_1 = Path(__file__).parent / "golden" / "provider_replay_httpx2_2_16_1.json"
+
+
+def overlay_applies(httpx2_version: str) -> bool:
+    """True for 2.16.1 and later, a release candidate of 2.16.1 or later included."""
+    return Version(httpx2_version).release >= (2, 16, 1)
+
+
+def golden() -> dict[str, Any]:
+    """The golden replay for the installed httpx2: GOLDEN, with the scenarios that httpx2
+    2.16.1 changed taken from GOLDEN_HTTPX2_2_16_1 when it is installed."""
+    saved: dict[str, Any] = json.loads(GOLDEN.read_text())
+    if overlay_applies(version("httpx2")):
+        saved.update(json.loads(GOLDEN_HTTPX2_2_16_1.read_text()))
+    return saved
 
 
 def dumps(found: dict[str, object]) -> str:
@@ -2305,8 +2327,22 @@ def dumps(found: dict[str, object]) -> str:
     return "{\n" + ",\n".join(blocks) + "\n}\n"
 
 
+def target(argv: list[str], httpx2_version: str) -> Path:
+    """Where `python tests/provider_replay.py [output]` writes. GOLDEN holds the 2.16.0 form, so
+    it is not written from httpx2 2.16.1 or later; give an output path to capture there."""
+    if argv:
+        return Path(argv[0])
+    if overlay_applies(httpx2_version):
+        raise SystemExit(
+            f"httpx2 {httpx2_version} replays some scenarios differently from the golden file, "
+            "which holds the 2.16.0 form. Run `uv sync` to get the locked httpx2 and run this "
+            "again, or give an output path to capture the newer form."
+        )
+    return GOLDEN
+
+
 if __name__ == "__main__":
-    out = sys.argv[1] if len(sys.argv) > 1 else str(GOLDEN)
-    Path(out).parent.mkdir(parents=True, exist_ok=True)
-    Path(out).write_text(dumps(capture()))
+    out = target(sys.argv[1:2], version("httpx2"))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(dumps(capture()))
     print(f"wrote {out}")
