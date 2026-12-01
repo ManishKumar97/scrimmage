@@ -2286,6 +2286,8 @@ GOLDEN = Path(__file__).parent / "golden" / "provider_replay.json"
 # httpx2 2.16.1 returns the 307 for a redirect with an unusable Location when redirects are not
 # followed; 2.16.0 raised RemoteProtocolError. GOLDEN holds the 2.16.0 form. This file holds
 # the one scenario that differs, in the 2.16.1 and later form.
+# Regenerate GOLDEN only on the locked httpx2 (`uv sync` first). The overlay is captured on the
+# newest tested release, for the scenarios that differ, by giving an output path.
 GOLDEN_HTTPX2_2_16_1 = Path(__file__).parent / "golden" / "provider_replay_httpx2_2_16_1.json"
 
 
@@ -2325,8 +2327,22 @@ def dumps(found: dict[str, object]) -> str:
     return "{\n" + ",\n".join(blocks) + "\n}\n"
 
 
+def target(argv: list[str], httpx2_version: str) -> Path:
+    """Where `python tests/provider_replay.py [output]` writes. GOLDEN holds the 2.16.0 form, so
+    it is not written from httpx2 2.16.1 or later; give an output path to capture there."""
+    if argv:
+        return Path(argv[0])
+    if overlay_applies(httpx2_version):
+        raise SystemExit(
+            f"httpx2 {httpx2_version} replays some scenarios differently from the golden file, "
+            "which holds the 2.16.0 form. Run `uv sync` to get the locked httpx2 and run this "
+            "again, or give an output path to capture the newer form."
+        )
+    return GOLDEN
+
+
 if __name__ == "__main__":
-    out = sys.argv[1] if len(sys.argv) > 1 else str(GOLDEN)
-    Path(out).parent.mkdir(parents=True, exist_ok=True)
-    Path(out).write_text(dumps(capture()))
+    out = target(sys.argv[1:2], version("httpx2"))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(dumps(capture()))
     print(f"wrote {out}")
