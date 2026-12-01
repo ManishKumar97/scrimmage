@@ -9,15 +9,20 @@ Uploads use PyPI trusted publishing.
 ## Steps
 
 1. Bump `version` in `packages/scrimmage/pyproject.toml` in a pull request, and merge it.
-2. An admin tags the merge commit on main with `v<version>`, for example `v0.1.0rc1`.
-   The tag ruleset allows only admins to push a `v*` tag.
-3. The build job fails unless the tagged commit is on main.
-4. The build job fails unless the tag is exactly `v` plus the built version.
-5. The `check` job runs `twine check --strict` on the built files, in a job that cannot change them.
-6. The `testpypi` job publishes to TestPyPI with no approval.
-7. For a final version such as `v0.1.0`, the `pypi` job then waits for approval of the `pypi` environment.
+   For a final version, the same pull request writes `docs/changelog.md` by hand and gives its "unreleased" heading the release date.
+   A release candidate does not touch `docs/changelog.md`.
+2. Run the checks in "Before you tag" below.
+3. An admin tags the commit on main with `v<version>`, for example `v0.1.0rc1`.
+   The commit is the tip of main after the last pull request for the release has merged and its CI is green.
+   It must already hold the bumped version, because the build job fails when the tag is not `v` plus the built version.
+   The ruleset named "release tags: owner only" allows only the release owner to push a `v*` tag.
+4. The build job fails unless the tagged commit is on main.
+5. The build job fails unless the tag is exactly `v` plus the built version.
+6. The `check` job runs `twine check --strict` on the built files, in a job that cannot change them.
+7. The `testpypi` job publishes to TestPyPI with no approval.
+8. For a final version such as `v0.1.0`, the `pypi` job then waits for approval of the `pypi` environment.
    It publishes to PyPI after the approval.
-8. A release candidate such as `v0.1.0rc1` stops after TestPyPI.
+9. A release candidate such as `v0.1.0rc1` stops after TestPyPI.
    The `pypi` job is skipped.
 
 ## The version rule
@@ -26,6 +31,26 @@ The version must be `X.Y.Z` or `X.Y.ZrcN`, with plain digits.
 Any other spelling fails the build job before anything is uploaded.
 That includes `0.1.0c1`, `0.1.0a1`, `0.1.0b1`, `0.1.0.dev0` and `0.1.0-rc1`.
 The build job sets `prerelease` from the version, and the `pypi` job runs only when it is `false`.
+
+## Before you tag
+
+Run these in order, on the commit you will tag.
+
+1. The "Newest releases" and "Next releases" workflows must be green on that commit.
+   If they have not run on it, start each by hand with `workflow_dispatch` from the Actions page, and wait for it.
+2. Run the real-model check of the example pages once:
+   `SCRIMMAGE_REAL=1 uv run pytest -n 0 -s tests/test_docs_examples_real.py`.
+   It calls real models and costs about a cent.
+   It spends, so it needs the release owner's OK first.
+   `tests/README.md` has the details.
+3. Rerun the benchmark on the release commit, on an otherwise idle machine, with `uv run python tests/benchmark.py`.
+   Update `docs/benchmarks.md` with the new figures, and with the commit, date, machine, load average and library versions it lists at the top.
+   Merge that page before you tag, so the tagged commit holds it.
+
+## Release notes
+
+The release owner decides where release notes go, for example a GitHub Release on the tag.
+This file does not set a process for them.
 
 ## Why a release candidate comes first
 
