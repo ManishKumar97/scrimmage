@@ -26,6 +26,12 @@ A call can cost more: a reply with no output limit that writes more than `reserv
 Then the limit can be passed by what the calls cost above their holds, added together; see [A call can cost more than its hold](limits/budget.md#the-budget).
 The real cost prices the input tokens the provider served from its prompt cache at the cached price, as OpenAI bills them.
 
+OpenAI and Anthropic bill a request by the usage in its reply, and send none with an error.
+A reply with an error status, any 4xx or 5xx, and no usage block was not billed, so it settles at $0 and gives its hold back.
+Its record line has `cost_usd` 0, `cost_estimated` false and `not_billed` set to `rejected`, and its `tokens` are all 0.
+It does not count toward `max_cost_usd` or the report's cost.
+A reply that carries a usage block is priced from it, whatever its status.
+
 To turn the budget off on purpose:
 
 ```toml
