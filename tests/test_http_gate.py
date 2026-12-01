@@ -42,8 +42,12 @@ class Sink:
         self.lines: list[dict[str, object]] = []
         self.blobs: dict[str, bytes] = {}
         self.settles: list[tuple[int, float]] = []
+        self.notices: list[dict[str, object]] = []
 
     def put(self, line: dict[str, object], *, keep: bool = False) -> bool:
+        if line.get("notice") == "newer_version":
+            self.notices.append(line)  # a release past the tested range adds it; kept apart so
+            return True  # it does not shift the lines a test reads by position
         self.lines.append(line)
         return True
 
@@ -670,7 +674,7 @@ def test_a_newer_version_passes_with_a_warning(
 ) -> None:
     monkeypatch.setattr(httpx2, "__version__", "2.99.0")
     sink, _ = install(make_plan())
-    assert sink.lines[0]["notice"] == "newer_version"
+    assert sink.notices[0]["notice"] == "newer_version"
     assert client().post(URL, json=BODY).status_code == 200
 
 
@@ -1108,7 +1112,8 @@ def test_a_model_line_waits_for_room_rather_than_being_dropped(gated: None) -> N
 
     class Keeping(Sink):
         def put(self, line: dict[str, object], *, keep: bool = False) -> bool:
-            kept.append(keep)
+            if line.get("kind") == "model":
+                kept.append(keep)
             return True
 
     run = state.RunState(make_plan(), Keeping(), [])
