@@ -21,7 +21,7 @@ import pytest
 
 from scrimmage import http_gate, state
 from scrimmage import plan as plan_module
-from scrimmage.budget import Ledger, Shortfall
+from scrimmage.budget import ASK_MAX_S, Held, Ledger, Shortfall, too_big_text
 from scrimmage.client import ControlClient
 from scrimmage.config import Fault, Mock, ModelHost
 from scrimmage.decide import Call, Counters
@@ -1427,3 +1427,231 @@ def test_a_client_whose_transport_cannot_be_looked_up_is_not_in_process() -> Non
     assert http_gate.in_process(Broken(), request) is False
     assert http_gate.in_process(object(), request) is False  # no lookup at all
     assert http_gate.in_process(httpx2.Client(), request) is False  # a real network client
+
+
+def web_plan(mocks: tuple[Mock, ...] = (), faults: tuple[Fault, ...] = ()) -> Plan:
+    return Plan(
+        "run-1", "t", "row", mocks, faults, (), (), 60.0,
+        model_hosts=(ModelHost("gateway.acme.internal", "openai"),),
+    )  # fmt: skip
+
+
+def counted(
+    body: bytes = b"real", *, headers: dict[str, str] | None = None
+) -> tuple[list[httpx2.Request], httpx2.MockTransport]:
+    """A transport that keeps every request that reaches it."""
+    seen: list[httpx2.Request] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        seen.append(request)
+        return httpx2.Response(200, content=body, headers=headers or {})
+
+    return seen, httpx2.MockTransport(handler)
+
+
+@pytest.mark.design("gate.mock_never_sent")
+@pytest.mark.parametrize(
+    ("status", "states_length"),
+    [(200, True), (201, True), (205, True), (303, True), (204, False), (304, False)],
+)
+def test_a_mocked_web_request_is_answered_by_the_mock_and_never_sent(
+    gated: None, status: int, states_length: bool
+) -> None:
+    mock = Mock("http:x.acme", None, None, "GET", "/stock", status=status, json={"n": 1})
+    sink, _ = install(web_plan((mock,)))
+    seen, transport = counted()
+    sync_reply = httpx2.Client(transport=transport).get("https://x.acme/stock")
+
+    async def later() -> httpx2.Response:
+        async with httpx2.AsyncClient(transport=transport) as c:
+            return await c.get("https://x.acme/stock")
+
+    for response in (sync_reply, asyncio.run(later())):
+        assert response.status_code == status and response.json() == {"n": 1}
+        assert ("content-length" in response.headers) is states_length
+    assert seen == []
+    assert [line["action"] for line in sink.lines] == ["mock", "mock"]
+
+
+def test_a_mock_with_no_body_gives_an_empty_reply_with_no_type(gated: None) -> None:
+    install(web_plan((Mock("http:x.acme", None, None, "GET", "/empty", status=204),)))
+    seen, transport = counted()
+    response = httpx2.Client(transport=transport).get("https://x.acme/empty")
+    assert (response.status_code, response.content, seen) == (204, b"", [])
+    assert "content-type" not in response.headers
+
+
+def test_a_mock_keeps_its_own_content_type_and_names_one_only_when_it_has_none(
+    gated: None,
+) -> None:
+    mocks = (
+        Mock("http:x.acme", None, None, "GET", "/own", json={}, headers=(("Content-Type", "a/b"),)),
+        Mock("http:x.acme", None, None, "GET", "/json", json={}),
+        Mock("http:x.acme", None, None, "GET", "/text", text="hi"),
+    )
+    install(web_plan(mocks))
+    client = httpx2.Client(transport=counted()[1])
+    assert client.get("https://x.acme/own").headers["content-type"] == "a/b"
+    assert client.get("https://x.acme/json").headers["content-type"] == "application/json"
+    text = client.get("https://x.acme/text")
+    assert text.headers["content-type"] == "text/plain; charset=utf-8" and text.text == "hi"
+
+
+def test_the_line_of_a_changed_mock_records_the_mocks_own_body(gated: None) -> None:
+    mock = Mock("http:x.acme", None, None, "GET", "/note", text="hello")
+    fault = Fault("http:x.acme", "append", "always", text="!!")
+    sink, _ = install(web_plan((mock,), (fault,)))
+    seen, transport = counted()
+    response = httpx2.Client(transport=transport).get("https://x.acme/note")
+    assert response.text == "hello!!" and seen == []
+    result = cast("dict[str, Any]", sink.lines[0]["result"])
+    assert (sink.lines[0]["action"], result["bytes"]) == ("fault", 5)
+
+
+def test_a_web_request_outside_asyncio_is_not_a_model_call_and_goes_on(gated: None) -> None:
+    sink, _ = install(web_plan())
+    c = httpx2.AsyncClient(transport=counted()[1])
+    attempt = c._send_single_request(c.build_request("GET", "https://x.acme/stock"))  # pyright: ignore[reportPrivateUsage]
+    with pytest.raises(StopIteration):
+        attempt.send(None)  # driven by hand: nothing waits, so it finishes at once
+    assert sink.lines[0]["action"] == "real"
+    assert sink.lines[0].get("reason") != "unsupported_loop"
+
+
+@pytest.mark.parametrize(
+    ("size", "changed"), [(9, True), (10, True), (11, False)], ids=["under", "at", "over"]
+)
+def test_a_reply_is_changed_up_to_the_cap_and_left_whole_over_it(
+    gated: None, monkeypatch: pytest.MonkeyPatch, size: int, changed: bool
+) -> None:
+    monkeypatch.setattr(http_gate, "WEB_CAP", 10)
+    fault = Fault("http:x.acme", "append", "always", text="!")
+    sink, _ = install(web_plan((), (fault,)))
+    types_ = {"content-type": "text/plain"}
+    for headers in (types_, {**types_, "content-length": str(size)}):
+        sink.lines.clear()
+        _, transport = counted(b"x" * size, headers=headers)
+        response = httpx2.Client(transport=transport).get("https://x.acme/stock")
+        assert response.text == "x" * size + ("!" if changed else "")
+        assert ("changed" in sink.lines[0]) is changed
+        assert ("unchanged" in sink.lines[0]) is not changed
+
+
+def timed_plan(seconds: float) -> Plan:
+    return Plan("run-1", "t", "row", (), (), (), (), seconds)
+
+
+@pytest.mark.parametrize(
+    ("limit", "elapsed", "own", "waits"),
+    [
+        (100.0, 0.0, True, 30.0),  # the cap
+        (100.0, 90.0, True, 5.0),  # half of what is left
+        (100.0, 120.0, True, 0.0),  # nothing left is never negative
+        (100.0, 0.0, False, 90.0),  # until a tenth of the limit short of it
+        (20.0, 0.0, False, 18.0),
+        (100.0, 95.0, False, 0.0),
+    ],
+)
+def test_the_wait_for_the_budget_is_short_on_itself_and_long_on_other_runs(
+    limit: float, elapsed: float, own: bool, waits: float
+) -> None:
+    assert http_gate.budget_wait(timed_plan(limit), elapsed, own=own) == waits
+
+
+class Jitter:
+    """Stands in for the program's own random source: always the top or the bottom."""
+
+    def __init__(self, top: bool) -> None:
+        self.top = top
+
+    def uniform(self, low: float, high: float) -> float:
+        return high if self.top else low
+
+
+@pytest.mark.parametrize(
+    ("hint", "step"),
+    [
+        (None, http_gate.WAIT_STEP_S),
+        (1.0, 1.0),
+        (ASK_MAX_S, ASK_MAX_S),
+        (ASK_MAX_S + 1, http_gate.WAIT_STEP_S),
+        (0.0, http_gate.WAIT_STEP_S),
+        (-1.0, http_gate.WAIT_STEP_S),
+        (float("nan"), http_gate.WAIT_STEP_S),
+        (float("inf"), http_gate.WAIT_STEP_S),
+    ],
+)
+def test_a_held_call_asks_again_after_half_the_hint_and_up_to_all_of_it(
+    monkeypatch: pytest.MonkeyPatch, hint: float | None, step: float
+) -> None:
+    monkeypatch.setattr(http_gate, "JITTER", Jitter(top=False))
+    assert http_gate.next_ask_s(hint) == step / 2
+    monkeypatch.setattr(http_gate, "JITTER", Jitter(top=True))
+    assert http_gate.next_ask_s(hint) == step
+
+
+def test_a_call_waits_on_itself_when_its_own_and_ended_holds_leave_no_room() -> None:
+    holds = (Held("r", "a", 1.0), Held("z", "b", 2.0), Held("q", "c", 1.0, ended=True))
+
+    def short(limit: float) -> Shortfall:
+        return Shortfall("held", 1.0, 1.0, 4.0, limit, 1, holds)
+
+    # spent 1 + ended 1 + its own 1 + the call 1 is 4, and another run's hold is not its own
+    assert http_gate.waits_on_itself(short(3.0), "r") is True
+    assert http_gate.waits_on_itself(short(4.0), "r") is False
+    assert http_gate.waits_on_itself(short(4.5), "r") is False
+
+
+def shortfall(why: str, holds: int = 0, usd: float = 0.01, limit: float = 0.05) -> Shortfall:
+    named = tuple(
+        Held("run-1" if i == 0 else f"other-{i}", f"call{i}", 0.001) for i in range(holds)
+    )
+    return Shortfall(why, usd, 0.04, 0.0, limit, None, named)
+
+
+def test_a_refusal_for_the_budget_names_the_holds_the_wait_and_the_fix() -> None:
+    plan = timed_plan(60.0)
+    text = http_gate.shortfall_text(shortfall("held", holds=2), 3.4, plan, own=False)
+    assert "call0 in this run $0.0010" in text and "call1 in other-1 $0.0010" in text
+    assert "waited 3s for them to finish" in text and "reserve_output_tokens" in text
+    on_itself = http_gate.shortfall_text(shortfall("held"), 3.4, plan, own=True)
+    assert "waiting on itself" in on_itself and "reserve_output_tokens" not in on_itself
+    left = http_gate.shortfall_text(shortfall("left"), 0.0, plan, own=False)
+    assert "can never give its hold back" in left and "waited" not in left
+    spent = http_gate.shortfall_text(shortfall("spent"), 0.0, plan, own=False)
+    assert "waited" not in spent and "reserve_output_tokens" in spent
+    too_big = http_gate.shortfall_text(shortfall("spent", usd=0.5), 0.0, plan, own=False)
+    assert "could cost up to" not in too_big
+    assert too_big == too_big_text(0.5, 0.05, plan.reserve_output_tokens, 0)
+
+
+@pytest.mark.parametrize(("holds", "more"), [(4, None), (5, None), (6, 1), (8, 3), (10, 5)])
+def test_a_refusal_names_five_holds_and_counts_the_rest(holds: int, more: int | None) -> None:
+    text = http_gate.shortfall_text(shortfall("spent", holds=holds), 0.0, timed_plan(60.0), True)
+    assert (f"and {more} more" in text) is (more is not None)
+    assert "and 0 more" not in text
+    assert text.count(" in other-") + text.count(" in this run ") == min(holds, 5)
+
+
+def test_a_hold_that_was_left_by_an_ended_run_says_so() -> None:
+    left = Held("run-9", "chat", 0.002, ended=True)
+    assert http_gate.hold_text(left, "run-1") == (
+        "chat in run-9 $0.0020, left by run-9, which ended while still holding"
+    )
+    assert http_gate.hold_text(Held("run-1", "", 0.001), "run-1") == "a call in this run $0.0010"
+
+
+def test_a_request_to_the_mcp_transports_own_endpoint_is_left_to_the_mcp_gate(
+    gated: None,
+) -> None:
+    sink, _ = install(web_plan())
+    url = "https://mcp.acme/rpc"
+    token = http_gate.MCP_TRANSPORT.set(http_gate.endpoint_of(httpx2.URL(url)))
+    try:
+        # A write to a host that is not listed would be refused as a web write if decided here.
+        assert httpx2.Client(transport=counted()[1]).post(url, json={}).status_code == 200
+    finally:
+        http_gate.MCP_TRANSPORT.reset(token)
+    assert sink.lines == []
+    with pytest.raises(ScrimmageRefused):
+        httpx2.Client(transport=counted()[1]).post(url, json={})

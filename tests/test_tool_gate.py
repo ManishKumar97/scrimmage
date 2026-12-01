@@ -9,7 +9,7 @@ import sys
 import threading
 import types
 from collections.abc import Callable, Iterator, Sequence
-from dataclasses import dataclass
+from dataclasses import FrozenInstanceError, dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional, cast
 
@@ -21,7 +21,7 @@ from conftest import ACME, EXAMPLE_FAULT, Project
 from fakes.openai_server import FakeOpenAI
 from report_cases import AGENT, TEST, load
 from report_cases import run as a_run
-from scrimmage import after_failure, changes, mocks, state, tool_gate
+from scrimmage import after_failure, changes, hooks, mocks, state, tool_gate
 from scrimmage import decide as engine
 from scrimmage import plan as planner
 from scrimmage.config import Fault, Mock
@@ -393,6 +393,14 @@ def test_a_fault_that_cannot_be_raised_is_a_mistake(lines: Lines, raises: str) -
     assert "the fault cannot raise" in str(lines.lines[0]["mistake"])
 
 
+@pytest.mark.design("fault.bad_raises_is_a_mistake")
+@pytest.mark.parametrize("raises", ["test_tool_gate:NotAnError", "test_tool_gate:a_function"])
+def test_a_raises_that_is_no_exception_class_says_so(lines: Lines, raises: str) -> None:
+    install(lines, faults=[Fault("tool:get_text", "error", "always", raises)])
+    with pytest.raises(ScrimmageMockError, match="is not an exception class"):
+        tool_gate.gate(get_text, "get_text")("1")
+
+
 @pytest.mark.design("refused.poisons_run")
 def test_the_first_refusal_makes_every_later_call_fail(lines: Lines) -> None:
     install(lines, real=["tool:get_text"])
@@ -402,6 +410,135 @@ def test_the_first_refusal_makes_every_later_call_fail(lines: Lines) -> None:
         tool_gate.gate(get_text, "get_text")("1")  # listed under real, but the run is poisoned
     assert [line["action"] for line in lines.lines] == ["refused", "refused"]
     assert lines.kept == [True, True]  # refusals are never dropped
+
+
+@pytest.mark.design("refused.poisons_run")
+def test_a_refused_call_is_a_test_mistake_only_when_the_tool_is_not_listed(lines: Lines) -> None:
+    install(lines, real=["tool:get_text"])
+    with pytest.raises(ScrimmageRefused):
+        tool_gate.gate(get_stock, "get_stock")("A")
+    with pytest.raises(ScrimmageRefused):
+        tool_gate.gate(get_text, "get_text")("1")  # listed, but the run is poisoned
+    assert "mistake" in lines.lines[0]
+    assert "mistake" not in lines.lines[1]
+
+
+@pytest.mark.design("refused.poisons_run")
+def test_a_refused_async_tool_never_runs(lines: Lines) -> None:
+    ran: list[str] = []
+
+    async def get_unlisted(order_id: str) -> str:
+        ran.append(order_id)
+        return "real"
+
+    install(lines, real=["tool:get_text"])
+    with pytest.raises(ScrimmageRefused, match="neither mocked by this test nor listed"):
+        asyncio.run(tool_gate.gate(get_unlisted, "get_unlisted")("1"))
+    assert ran == []
+    assert [line["action"] for line in lines.lines] == ["refused"]
+
+
+async def get_text_async(order_id: str) -> str:
+    return "real async"
+
+
+def test_the_arguments_are_named_on_every_call_and_not_only_the_first(lines: Lines) -> None:
+    install(lines, real=["tool:get_text"])
+    gated = tool_gate.gate(get_text, "get_text")
+    gated("1")
+    gated(order_id="2")
+    shown = [json.loads(cast(dict[str, str], line["args"])["preview"]) for line in lines.lines]
+    assert shown == [{"order_id": "1"}, {"order_id": "2"}]
+
+
+def test_arguments_that_do_not_bind_are_kept_as_they_came() -> None:
+    def one(a: int) -> None:
+        pass
+
+    assert tool_gate._arguments(one, (1, 2), {"k": 3}) == {"args": [1, 2], "kwargs": {"k": 3}}
+    bound = tool_gate._arguments(one, ("self", 2), {"k": 3}, bound=True)
+    assert bound == {"args": [2], "kwargs": {"k": 3}}
+
+
+def test_a_bound_calls_self_is_left_out_of_its_arguments() -> None:
+    def named(self: object, sku: str) -> None:
+        pass
+
+    def spread(*args: object) -> None:
+        pass
+
+    def none() -> None:
+        pass
+
+    assert tool_gate._arguments(named, ("me", "A"), {}, bound=True) == {"sku": "A"}
+    assert tool_gate._arguments(spread, ("me", "A", "B"), {}, bound=True) == {"args": ("A", "B")}
+    assert tool_gate._arguments(none, (), {}, bound=True) == {}
+
+
+def test_what_a_gate_knows_of_a_call_cannot_change_after_it_is_made() -> None:
+    gated = tool_gate.Gated("get_text", {}, get_text)
+    with pytest.raises(FrozenInstanceError):
+        gated.name = "other"  # type: ignore[misc]
+
+
+def test_an_async_tool_under_a_mock_and_a_carried_fault_never_runs(lines: Lines) -> None:
+    ran: list[str] = []
+
+    async def get_note(order_id: str) -> str:
+        ran.append(order_id)
+        return "real"
+
+    install(
+        lines,
+        mocks=[Mock("tool:get_note", "mocked", None)],
+        faults=[append_fault("tool:get_note")],
+    )
+    assert asyncio.run(tool_gate.gate(get_note, "get_note")("1")) == "mocked" + NOTE
+    assert ran == []
+    assert (lines.lines[0]["action"], lines.lines[0]["under"]) == ("fault", "mock")
+
+
+def test_a_tool_that_raises_under_a_carried_fault_is_recorded_and_raises(lines: Lines) -> None:
+    def check_inventory(sku: str) -> str:
+        raise Refusal("down")
+
+    async def check_inventory_async(sku: str) -> str:
+        raise Refusal("down")
+
+    install(lines, faults=[append_fault()], real=["tool:check_inventory"])
+    with pytest.raises(Refusal):
+        tool_gate.gate(check_inventory, "check_inventory")("SKU-42")
+    with pytest.raises(Refusal):
+        asyncio.run(tool_gate.gate(check_inventory_async, "check_inventory")("SKU-42"))
+    assert [line["action"] for line in lines.lines] == ["fault", "fault"]
+    assert all("Refusal" in str(line["error"]) for line in lines.lines)
+
+
+def test_a_mock_check_that_fails_never_fails_the_call(
+    lines: Lines, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(*args: object) -> None:
+        raise RuntimeError("the check itself broke")
+
+    monkeypatch.setattr(mocks, "unresolved", broken)
+    install(lines, [Mock("tool:get_text", "mocked", None)])
+    assert tool_gate.gate(get_text, "get_text")("1") == "mocked"
+    assert lines.lines[0]["action"] == "mock"
+
+
+def test_an_async_gate_is_the_tool_under_the_same_name() -> None:
+    gated = tool_gate.gate(get_async, "get_async")
+    assert gated.__name__ == "get_async" and inspect.unwrap(gated) is get_async
+    assert inspect.iscoroutinefunction(gated)
+
+
+def test_a_call_the_describer_lets_through_runs_with_no_line(lines: Lines) -> None:
+    install(lines)  # nothing is listed: a gated call would be refused
+    assert tool_gate.gate_with(get_text, lambda args, kwargs: None)("1") == "real"
+    assert asyncio.run(tool_gate.gate_with(get_text_async, lambda args, kwargs: None)("1")) == (
+        "real async"
+    )
+    assert lines.lines == []
 
 
 @pytest.mark.design("refused.not_a_library_error")
@@ -592,6 +729,167 @@ def test_a_listed_tool_that_does_not_exist_fails_the_import_and_the_run(
     finally:
         sys.meta_path[:] = before
         sys.modules.pop("shopkit2", None)
+
+
+class SilentFinder:
+    """A meta path entry that has no find_spec, as some old finders are."""
+
+
+class NeverAsked(hooks.ImportHook):
+    def find_spec(self, fullname: str, path: object = None, target: object = None) -> None:
+        raise AssertionError("Scrimmage's own hook is never asked where a module is")
+
+
+class Tidy:
+    """A finder that drops a module from sys.modules while it looks, and finds nothing."""
+
+    def find_spec(self, fullname: str, path: object = None, target: object = None) -> None:
+        sys.modules.pop("zz_scrimmage_probe", None)
+
+
+def test_the_lookup_skips_its_own_hook_and_a_finder_with_no_find_spec() -> None:
+    before = list(sys.meta_path)
+    sys.meta_path[:0] = [cast(Any, SilentFinder()), NeverAsked()]
+    try:
+        assert tool_gate.module_spec("json.tool", []) is not None
+    finally:
+        sys.meta_path[:] = before
+
+
+def test_a_module_a_finder_drops_is_not_one_it_imported() -> None:
+    before = list(sys.meta_path)
+    sys.modules["zz_scrimmage_probe"] = types.ModuleType("zz_scrimmage_probe")
+    sys.meta_path.insert(0, Tidy())
+    try:
+        assert tool_gate.module_spec("json.tool", []) is not None
+    finally:
+        sys.meta_path[:] = before
+        sys.modules.pop("zz_scrimmage_probe", None)
+
+
+def test_a_listed_tool_that_is_missing_fails_the_import_with_no_run_and_no_process(
+    lines: Lines,
+) -> None:
+    state.install(None)
+    state.install_process(None)
+    module = types.ModuleType("nothing_here")
+    with pytest.raises(tool_gate.ListedToolMissing, match="has no function absent"):
+        tool_gate.swap(module, ["absent"])
+
+
+class FrameworkTool:
+    """What a framework builds a tool as: not callable, and run through invoke."""
+
+    def invoke(self, text: str) -> str:
+        return text
+
+    def _run(self, text: str) -> str:
+        return text
+
+
+def test_a_framework_tool_object_is_left_alone_and_its_name_is_no_longer_listed(
+    lines: Lines,
+) -> None:
+    module = types.ModuleType("framework_tools")
+    kept = FrameworkTool()
+    module.search = kept  # type: ignore[attr-defined]
+    process = state.ProcessState(["search"])
+    state.install_process(process)
+    try:
+        tool_gate.swap(module, ["search"])
+        assert module.search is kept and "search" not in process.listed  # type: ignore[attr-defined]
+        run = install(lines)
+        run.process.listed.add("search")
+        tool_gate.swap(module, ["search"])
+        assert module.search is kept and "search" not in run.process.listed  # type: ignore[attr-defined]
+    finally:
+        state.install_process(None)
+
+
+def test_a_function_that_only_has_an_invoke_attribute_is_still_gated(lines: Lines) -> None:
+    def search(text: str) -> str:
+        return text
+
+    search.invoke = lambda: None  # type: ignore[attr-defined]
+    module = types.ModuleType("one_attribute")
+    module.search = search  # type: ignore[attr-defined]
+    install(lines)
+    tool_gate.swap(module, ["search"])
+    assert tool_gate.is_gate(module.search)  # type: ignore[attr-defined]
+
+
+@pytest.mark.parametrize(
+    ("name", "home", "found"),
+    [
+        ("FunctionTool", "agents.tool", True),
+        ("FunctionTool", "agents.other", False),
+        ("FunctionTool", "agents", False),
+        ("FunctionTool", "agents.tool.more", False),
+        ("Alpha", "agents.tool", False),
+        ("Zeta", "agents.tool", False),
+        ("FunctionTool", "other", False),
+    ],
+)
+def test_only_the_agents_sdks_function_tool_is_one(name: str, home: str, found: bool) -> None:
+    made = type(name, (), {"__module__": home})()
+    assert tool_gate.is_agents_tool(made) is found
+
+
+def test_the_evaluator_wrapper_keeps_the_function_its_name_and_its_kind() -> None:
+    def score(run: object) -> int:
+        return 1
+
+    async def score_later(run: object) -> int:
+        return 2
+
+    sync, later = tool_gate.evaluating(score), tool_gate.evaluating(score_later)
+    assert sync.__name__ == "score" and inspect.unwrap(sync) is score
+    assert later.__name__ == "score_later" and inspect.unwrap(later) is score_later
+    assert inspect.iscoroutinefunction(later) and not inspect.iscoroutinefunction(sync)
+    assert (
+        getattr(sync, tool_gate.EVALUATOR) is True and getattr(later, tool_gate.EVALUATOR) is True
+    )
+    assert sync(None) == 1 and asyncio.run(later(None)) == 2
+
+
+def test_an_evaluator_is_wrapped_once_and_what_is_no_function_is_refused() -> None:
+    state.install(None)
+    state.install_process(None)
+
+    class NotAFunction:
+        pass
+
+    module = types.ModuleType("scorers")
+    module.__dict__.update(score=lambda run: 1, Score=NotAFunction, data=None)
+    tool_gate.mark_evaluator_in(module, "score")
+    wrapped = module.score  # type: ignore[attr-defined]
+    assert getattr(wrapped, tool_gate.EVALUATOR) is True
+    tool_gate.mark_evaluator_in(module, "score")
+    assert module.score is wrapped  # type: ignore[attr-defined]
+    for name in ("Score", "data", "absent"):
+        with pytest.raises(tool_gate.ListedToolMissing, match="has no function"):
+            tool_gate.mark_evaluator_in(module, name)
+
+
+def test_a_listed_tool_keeps_the_name_the_model_sees_it_under(
+    lines: Lines, tmp_path: object, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from pathlib import Path
+
+    folder = Path(str(tmp_path))
+    (folder / "shopkit3.py").write_text("def refund(o):\n    return 'REAL REFUND'\n")
+    monkeypatch.syspath_prepend(str(folder))
+    install(lines, [Mock("tool:process_refund", "mocked", None)])
+    before = list(sys.meta_path)
+    tool_gate.install(["shopkit3:refund"], {"shopkit3:refund": "process_refund"})
+    try:
+        import shopkit3  # type: ignore[import-not-found]
+
+        assert shopkit3.refund("1") == "mocked"
+        assert lines.lines[0]["call"] == "tool:process_refund"
+    finally:
+        sys.meta_path[:] = before
+        sys.modules.pop("shopkit3", None)
 
 
 def test_module_exists_does_not_import(tmp_path: object) -> None:
