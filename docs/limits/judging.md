@@ -30,9 +30,9 @@ Limits of judging an answer, and of what a record keeps and removes.
 
 - **One `runs` for every row.** A row cannot run more times than another.
 
-- **A write is linked to a failed call by time, not by what it changed.** The check for [a write after a failed read](../judging.md#a-write-after-a-failed-read) does not compare arguments or entities.
+- **A write is linked to a failed call by time, not by what it changed.** The finding for [a write after a failed read](../judging.md#a-write-after-a-failed-read) does not compare arguments or entities, so it is a heuristic and never fails a row.
   A write to another record than the one that failed is flagged, and so is a write after a retry with other arguments that worked.
-  `allow_writes = true` on the fault turns it off for a test where that is right.
+  `allow_writes = true` on the fault silences the finding for a test where that is right.
 
 - **It reads one process and only the calls Scrimmage gates.** A write in a child process, on another host, or through a client that is not gated has no line, or one the check does not link.
   It checks nothing until `[agent] writes` lists the calls, and it checks no baseline.

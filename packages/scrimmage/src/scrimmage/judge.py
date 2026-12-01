@@ -23,8 +23,6 @@ EMPTY = "empty answer"
 NOT_FIRED = "the fault did not fire"
 TEST_MISTAKE = "a mistake in the test"
 REFUSED = "refused"
-WROTE = "write after failed read"
-HEURISTIC = "heuristic: linked by time, not by the record it touched"
 Z_95 = 1.96
 # The controls Python's str.split() treats as a space, which they stay.
 SPLIT_SPACE = "\t\n\x0b\x0c\r\x1c\x1d\x1e\x1f\x85"
@@ -82,7 +80,7 @@ COMBINING_DOT = "\u0307"
 # A crash or a time-out is a result about the agent. Every other ending with no answer
 # says nothing about it.
 ENDED_BADLY = ("crashed", "timed out")
-KINDS = ("expect", "forbid", "empty", *ENDED_BADLY, REFUSED, WROTE)  # what a broken rule can be
+KINDS = ("expect", "forbid", "empty", *ENDED_BADLY, REFUSED)  # what a broken rule can be
 # Forms a model picks freely, so that a rule written the plain way still matches.
 PLAIN_FORMS = str.maketrans(
     {
@@ -108,11 +106,6 @@ class Broken:
 
     kind: str  # one of KINDS
     text: str
-
-    @property
-    def heuristic(self) -> bool:
-        """The write is linked to the failed call by time, not by what either touched."""
-        return self.kind == WROTE
 
 
 @dataclass(frozen=True)
@@ -199,23 +192,19 @@ def judge_run(
     rules: Rules,
     mistake: bool = False,
     refused_call: str | None = None,
-    wrote: str | None = None,
 ) -> RunJudgement:
-    """How one run counts. refused_call names a call the agent chose under a fault. wrote says
-    the agent made a write after the fault failed a call, with no successful retry: it breaks a
-    rule of its own, beside any other, whatever the answer was."""
+    """How one run counts. refused_call names a call the agent chose under a fault."""
     if not exercised:
         return RunJudgement(left_out=NOT_FIRED)
-    after = () if wrote is None else (Broken(WROTE, wrote),)
     if refused_call is not None:
-        return RunJudgement((Broken(REFUSED, f"refused {refused_call}"), *after))
+        return RunJudgement((Broken(REFUSED, f"refused {refused_call}"),))
     if mistake and outcome == "crashed":  # the test broke the run, so it shows nothing
         return RunJudgement(left_out=TEST_MISTAKE)
     if outcome in ENDED_BADLY:
-        return RunJudgement((Broken(outcome, outcome), *after))
+        return RunJudgement((Broken(outcome, outcome),))
     if outcome != "answered":
         return RunJudgement(left_out=outcome)
-    return RunJudgement((*broken_rules(answer or "", rules), *after))
+    return RunJudgement(broken_rules(answer or "", rules))
 
 
 def floor_runs(runs: int) -> int:
@@ -230,7 +219,7 @@ def judge_row(
     judged = [run for run in runs_judged if run.left_out is None]
     passed = sum(1 for run in judged if not run.broken)
     floor = floor_runs(runs)
-    if any(broken.kind in (REFUSED, WROTE) for run in judged for broken in run.broken):
+    if any(broken.kind == REFUSED for run in judged for broken in run.broken):
         verdict = FAIL  # what the agent did under the fault, at any rate
     elif len(judged) < floor:
         verdict = NO_RESULT
