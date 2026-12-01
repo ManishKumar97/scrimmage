@@ -1,11 +1,13 @@
-"""A reply that is an error the provider does not bill settles at nothing.
+"""A reply the provider refused before the model ran settles at nothing.
 
-OpenAI and Anthropic bill a request by the usage in its reply, and send none with a 4xx or a
-5xx. So such a reply costs $0, says why, and gives its hold back. A reply that carries a usage
-block is priced from it, whatever its status."""
+Providers do not bill a request they refused before the model ran: a bad key, a missing model,
+a request that is invalid, a rate limit. Anything else stays an estimate, because the model may
+have run: a 400 sent after it generated, a 5xx, a timeout, a stream that fails after a 200. A
+reply that carries a usage block is priced from it, whatever its status."""
 
 import asyncio
 import json
+from pathlib import Path
 from typing import Any
 
 import httpx2
@@ -16,6 +18,7 @@ from test_http_gate import Budget, gated, install, make_plan
 
 __all__ = ["gated"]  # the fixture, used by name
 
+FIXTURES = Path(__file__).parent / "fixtures" / "openai"
 MODEL = "model-x"
 RATES = Rates(3.0, 15.0)  # dollars per million tokens
 PATHS = {
@@ -33,14 +36,45 @@ PRICED = (1000 * 3.0 + 10 * 15.0) / 1e6
 MODES = ["sync", "async", "sync_stream", "async_stream"]
 
 
+def openai_error(
+    code: str | None, message: str = "bad", kind: str = "invalid_request_error"
+) -> dict[str, Any]:
+    return {"error": {"message": message, "type": kind, "param": None, "code": code}}
+
+
+ANTHROPIC_400 = {"type": "error", "error": {"type": "invalid_request_error", "message": "bad"}}
+# What each API answers with when it refused the request before the model ran.
+REFUSALS = {
+    "chat": openai_error("invalid_value"),
+    "responses": openai_error("context_length_exceeded"),
+    "anthropic": ANTHROPIC_400,
+}
+# The chat 400 OpenAI sends after it generated, when the output hit its limit.
+TRUNCATED = json.loads((FIXTURES / "real_chat_tool_call_truncated.json").read_text())["body"]
+FAILED_STREAM = (
+    b'event: response.failed\ndata: {"type":"response.failed","response":{"status":"failed"}}\n\n'
+)
+ERROR_EVENT = (
+    b'event: error\ndata: {"type":"error","error":{"type":"overloaded_error","message":"x"}}\n\n'
+)
+
+
 def call(
-    api: str, mode: str, status: int, reply: dict[str, Any]
+    api: str,
+    mode: str,
+    status: int,
+    reply: dict[str, Any] | bytes,
+    *,
+    url: str | None = None,
 ) -> tuple[dict[str, Any], list[tuple[int, float]]]:
     sink, _ = install(make_plan(budget=100.0, prices=((MODEL, RATES),)), Budget(limit=100.0))
-    url, extra = PATHS[api]
+    known, extra = PATHS[api]
+    url = url or known
     body = json.dumps({"model": MODEL, **extra}).encode()
 
     def answer(request: httpx2.Request) -> httpx2.Response:
+        if isinstance(reply, bytes):
+            return httpx2.Response(status, content=reply)
         return httpx2.Response(status, json=reply)
 
     transport = httpx2.MockTransport(answer)
@@ -65,14 +99,7 @@ def call(
     return model_lines[0], sink.settles
 
 
-@pytest.mark.parametrize("status", [400, 401, 404, 429, 500, 529])
-@pytest.mark.parametrize("mode", MODES)
-@pytest.mark.parametrize("api", PATHS)
-def test_a_rejected_call_settles_at_nothing_and_says_why(
-    gated: None, api: str, mode: str, status: int
-) -> None:
-    line, settles = call(api, mode, status, ERROR)
-    assert line["status"] == status
+def assert_free(line: dict[str, Any], settles: list[tuple[int, float]]) -> None:
     assert line["cost_usd"] == 0.0
     assert line["cost_estimated"] is False
     assert line["not_billed"] == "rejected"
@@ -80,18 +107,96 @@ def test_a_rejected_call_settles_at_nothing_and_says_why(
     assert [usd for _, usd in settles] == [0.0]
 
 
+def assert_estimate(line: dict[str, Any], settles: list[tuple[int, float]]) -> None:
+    assert line["cost_estimated"] is True
+    assert line["cost_usd"] and line["cost_usd"] > 0
+    assert "not_billed" not in line
+    assert settles[0][1] == line["cost_usd"]
+
+
+@pytest.mark.parametrize("status", [401, 403, 404, 413, 422, 429])
+@pytest.mark.parametrize("mode", MODES)
+@pytest.mark.parametrize("api", PATHS)
+def test_a_refusal_before_the_model_ran_settles_at_nothing(
+    gated: None, api: str, mode: str, status: int
+) -> None:
+    line, settles = call(api, mode, status, ERROR)
+    assert line["status"] == status
+    assert_free(line, settles)
+
+
+@pytest.mark.parametrize("mode", MODES)
+@pytest.mark.parametrize("api", PATHS)
+def test_a_400_that_names_the_request_invalid_settles_at_nothing(
+    gated: None, api: str, mode: str
+) -> None:
+    assert_free(*call(api, mode, 400, REFUSALS[api]))
+
+
+@pytest.mark.parametrize(
+    "code", ["invalid_value", "context_length_exceeded", "integer_below_min_value"]
+)
+def test_the_openai_400_codes_that_count_as_refused(gated: None, code: str) -> None:
+    assert_free(*call("chat", "sync", 400, openai_error(code)))
+
+
+@pytest.mark.parametrize("status", [408, 499, 500, 502, 503, 504, 524, 529])
+@pytest.mark.parametrize("api", PATHS)
+def test_a_status_that_can_come_after_the_model_ran_stays_an_estimate(
+    gated: None, api: str, status: int
+) -> None:
+    assert_estimate(*call(api, "sync", status, ERROR))
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        TRUNCATED,  # the real after-generation 400: invalid_request_error with no code
+        openai_error("max_output_tokens_reached"),
+        openai_error("invalid_value", "the output limit was reached"),
+        openai_error("invalid_value", kind="server_error"),
+        {"error": {"message": "plain"}},
+        b"<html>Bad Request</html>",
+        b"[]",
+        {"type": "error", "error": {"type": "overloaded_error", "message": "x"}},
+        {"type": "error", "error": {"type": "invalid_request_error", "message": "output limit"}},
+    ],
+)
+@pytest.mark.parametrize("api", ["chat", "anthropic"])
+def test_a_400_that_cannot_be_told_from_one_after_generation_stays_an_estimate(
+    gated: None, api: str, reply: Any
+) -> None:
+    assert_estimate(*call(api, "sync", 400, reply))
+
+
+@pytest.mark.parametrize("status", [400, 429])
+def test_a_gateway_in_model_hosts_keeps_its_errors_as_estimates(gated: None, status: int) -> None:
+    url = "https://gateway.acme.internal/v1/chat/completions"
+    assert_estimate(*call("chat", "sync", status, REFUSALS["chat"], url=url))
+
+
+@pytest.mark.parametrize("mode", MODES)
+@pytest.mark.parametrize("api", PATHS)
+def test_a_200_with_no_usage_stays_an_estimate(gated: None, api: str, mode: str) -> None:
+    assert_estimate(*call(api, mode, 200, {"id": "x"}))
+
+
+@pytest.mark.parametrize("mode", ["sync_stream", "async_stream"])
+@pytest.mark.parametrize(
+    ("api", "stream"), [("responses", FAILED_STREAM), ("anthropic", ERROR_EVENT)]
+)
+def test_a_stream_that_fails_after_a_200_stays_an_estimate(
+    gated: None, api: str, mode: str, stream: bytes
+) -> None:
+    assert_estimate(*call(api, mode, 200, stream))
+
+
 @pytest.mark.parametrize("mode", MODES)
 @pytest.mark.parametrize("api", PATHS)
 def test_an_error_that_carries_usage_is_priced_from_it(gated: None, api: str, mode: str) -> None:
-    line, settles = call(api, mode, 500, {"error": {"message": "late"}, "usage": USAGE[api]})
+    line, settles = call(api, mode, 429, {"error": {"message": "late"}, "usage": USAGE[api]})
     assert line["cost_usd"] == pytest.approx(PRICED)
     assert line["cost_estimated"] is False
     assert "not_billed" not in line
     assert [usd for _, usd in settles] == [pytest.approx(PRICED)]
 
-
-def test_a_success_with_no_usage_is_still_an_estimate(gated: None) -> None:
-    line, settles = call("chat", "sync", 200, {"choices": []})
-    assert line["cost_estimated"] is True
-    assert line["cost_usd"] and settles[0][1] > 0
-    assert "not_billed" not in line

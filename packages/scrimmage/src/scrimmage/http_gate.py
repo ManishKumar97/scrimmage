@@ -1921,9 +1921,10 @@ def record(
     asked = provider.request_fields(body_of(request) or b"") or NO_FIELDS
     used = provider.usage(body, output_required=step.call.name == "chat", asked=asked)
     tokens_in, tokens_out, cached = used.input, used.output, used.cached
-    if not used.known and rejected(response.status_code):
-        # The provider bills no error it sends without usage, so nothing here is spend, and
-        # the sizes of the request and of the error are no tokens either.
+    refused = not used.known and rejected(ctx, request, provider, response.status_code, body)
+    if refused:
+        # A request the provider refused before the model ran is not billed, so nothing here is
+        # spend, and the sizes of the request and of the error are no tokens either.
         tokens_in = tokens_out = 0
     elif not used.known:
         tokens_in = len(body_of(request) or b"") // CHAR_PER_TOKEN
@@ -1937,7 +1938,7 @@ def record(
     exact = used.cost
     if exact is None:
         exact = provider.gateway_cost(response.headers.get(COST_HEADER))
-    barred = not used.known and rejected(response.status_code) and exact is None
+    barred = refused and exact is None
     if barred:
         usd = 0.0
     elif rates and used.known:
@@ -1971,10 +1972,39 @@ def record(
     return usd or 0.0
 
 
-def rejected(status: int) -> bool:
-    """An error status. OpenAI and Anthropic bill a request by its usage, and send none with
-    a 4xx or 5xx reply, so one with no usage block was not billed."""
-    return status >= 400
+# Statuses a provider sends for a request it refused before the model ran. A 400 is told apart
+# by its body; 408, 499 and the 5xx can come after the model ran, so they are not here.
+REFUSED = frozenset({401, 403, 404, 413, 422, 429})
+
+
+def rejected(ctx: Bound, request: Any, provider: ModelProvider, status: int, body: bytes) -> bool:
+    """The provider refused this request before the model ran, which it does not bill.
+
+    Only on the provider's own host: a gateway in model_hosts has its own error rules. A 400
+    counts only when its body names the request as invalid and does not speak of the output,
+    because OpenAI also answers 400 after it generated, when the output hit its limit. A
+    reply that cannot be told apart stays an estimate: a false zero is the dangerous error.
+    """
+    host = host_of(request.url)
+    if host not in provider.hosts or any(h == host for h, _ in ctx.run.plan.registry.listed):
+        return False
+    if status in REFUSED:
+        return True
+    if status != 400:
+        return False
+    try:
+        doc = json.loads(body)
+        error = doc["error"]
+        kind, code, text = error.get("type"), error.get("code"), str(error.get("message", ""))
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return False
+    if kind != "invalid_request_error":
+        return False
+    if "output" in str(code).lower() or "output limit" in text.lower():
+        return False
+    # Anthropic's invalid_request_error is always a refusal. OpenAI's carries a code when it
+    # names what was wrong with the request; one with no code is not told apart.
+    return doc.get("type") == "error" or isinstance(code, str)
 
 
 def web_recorded(request: Any, response: Any, body: bytes, encoding: str) -> dict[str, object]:
