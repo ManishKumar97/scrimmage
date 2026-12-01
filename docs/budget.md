@@ -99,6 +99,7 @@ Two real agents show the two ways it goes wrong:
 
 Scrimmage never changes a request unless you ask.
 Every call that costs more than its hold is named in the report, with its run, its hold and its cost, and in `over_hold` in `--json`.
+A call whose cost arrives after its run's record has closed has no line of its own: it is named as `after the record closed`, from the cost the budget kept, and its cost is in the total.
 
 To keep the cap hard in both cases, set one number for the whole test:
 
@@ -123,14 +124,17 @@ What it costs the agent:
   The record line of each carries `output_limited`, and its `args` still show the request as the agent sent it.
 - Only the output limit changes.
   The other fields keep their order and values, and the output limit is no part of the prompt a provider caches, so prompt caching is unaffected.
-  The JSON is written again without spaces between fields.
+  The JSON is written again without spaces between fields, as a JSON parser reads it: a body that names a key twice is sent as it is, and so is a body that cannot be written again.
 - Anthropic's `thinking.budget_tokens` must stay below `max_tokens`.
   When `max_reply_tokens` would lower `max_tokens` to or under the thinking budget, the call is refused before it is sent, with the reason `output_limit` and a message naming both numbers.
 - Choose a value at or below the smallest maximum output of the models the agent uses: Scrimmage knows no per-model maximum, so it does not clamp.
   A `max_completion_tokens` above a model's maximum, such as 16384 for `gpt-4o`, turns a working call into a 400.
 - A gateway behind `model_hosts` must accept `max_completion_tokens` on Chat Completions: some reject it or ignore it, and an ignored limit gives no bound.
 - A limit the request sets that is no valid count, such as 0, a string or `null`, is left as it is, and the API answers it.
-- A body that cannot be written again, such as a lone surrogate or a number too large for a float, is sent as it is.
+- A body that cannot be written again, such as a lone surrogate or a number too large for a float, is sent as it is, and so is a body whose object names a key twice.
+- A limit past the largest count the API reads, such as one of 400 digits, is the agent's own and is left as it is.
+- A gateway that signs the request body, with an HMAC or AWS SigV4, refuses the call, as the rewritten body no longer matches its signature.
+  Do not set `max_reply_tokens` behind such a gateway; set `max_tokens` in the agent instead.
 - It applies only while `max_cost_usd` is set: with the budget off, nothing is held and nothing is changed.
 - A call with no limit to a path that is neither Chat Completions nor Responses, such as embeddings, is not changed.
 - A request body Scrimmage cannot read, such as a compressed or streamed one, is not changed, and holds as before.
