@@ -168,13 +168,15 @@ def probing() -> tuple[Gate, Provider]:
     return gate, Provider(gate.events)
 
 
+# The probe lists every gated function with an offered tool's name, and other test modules in
+# the same worker gate their own get_order, so these tests offer names nothing else uses.
 def test_the_probe_stops_at_a_request_that_offers_tools_and_names_them() -> None:
     gate, provider = probing()
     with pytest.raises(ScrimmageRefused, match="scrimmage init --probe stops"):
-        post(provider, with_tools("get_order"))
+        post(provider, with_tools("probe_pin_order_zz"))
     [note, line] = gate.sink.lines
     assert note["notice"] == "probe"
-    assert note["tools"] == [{"name": "get_order", "paths": [], "adapter": False}]
+    assert note["tools"] == [{"name": "probe_pin_order_zz", "paths": [], "adapter": False}]
     assert note["stopped_at"] == "model:openai POST /v1/chat/completions"
     assert (line["action"], line["reason"]) == ("refused", "probe")
     assert provider.sent == []  # refused before it was sent
@@ -198,18 +200,19 @@ def test_a_model_request_with_the_probe_off_is_not_stopped() -> None:
 
 def test_the_probe_says_which_offered_tools_an_adapter_checked_and_which_a_handoff_covers() -> None:
     gate, provider = probing()
-    gate.run.adapted.add("get_order")
-    gate.run.gates["get_order"] = "langchain"
-    gate.run.process.handoffs["transfer"] = {definition_key(None, {"type": "object"})}
+    gate.run.adapted.add("probe_pin_order_zz")
+    gate.run.gates["probe_pin_order_zz"] = "langchain"
+    gate.run.process.handoffs["probe_pin_transfer_zz"] = {definition_key(None, {"type": "object"})}
     gate.run.process.handoff_gate = "openai-agents"
-    gate.run.process.team_handoffs.add("transfer")
+    gate.run.process.team_handoffs.add("probe_pin_transfer_zz")
     with pytest.raises(ScrimmageRefused):
-        post(provider, with_tools("get_order", "transfer", "unlisted_tool_zz"))
+        offered = with_tools("probe_pin_order_zz", "probe_pin_transfer_zz", "unlisted_tool_zz")
+        post(provider, offered)
     [note, _] = gate.sink.lines
     assert note["tools"] == [
-        {"name": "get_order", "paths": [], "adapter": True, "gate": "langchain"},
+        {"name": "probe_pin_order_zz", "paths": [], "adapter": True, "gate": "langchain"},
         {
-            "name": "transfer",
+            "name": "probe_pin_transfer_zz",
             "paths": [],
             "adapter": True,
             "gate": "openai-agents",
