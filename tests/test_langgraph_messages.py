@@ -1,7 +1,6 @@
 """A LangChain tool that returns a ToolMessage, or a Command that carries one, as deepagents'
 file tools do, takes replace, append and empty: the text goes into the message, which keeps
-its tool_call_id, name and other fields, and the model gets what a real tool returning that
-text would have given it.
+its tool_call_id, name, status and other fields.
 """
 
 import warnings
