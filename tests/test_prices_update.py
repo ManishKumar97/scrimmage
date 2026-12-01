@@ -21,7 +21,7 @@ NEWER = (
     resources.files("scrimmage")
     .joinpath("prices.toml")
     .read_text(encoding="utf-8")
-    .replace('as_of = "2026-11-22"', 'as_of = "2026-12-01"', 1)
+    .replace('as_of = "2026-12-01"', 'as_of = "2026-12-15"', 1)
     .replace("input = 2.00\n", "input = 2.25\n", 1)  # gpt-4.1
     .replace(
         '[openai.models."gpt-5-nano"]',
@@ -89,7 +89,7 @@ def test_update_prints_the_diff_and_writes_the_team_file(
     assert "added gpt-9: input 1, output 2" in out
     assert "changed gpt-4.1: input 2 to 2.25" in out
     assert "removed" not in out
-    assert "openai: as of 2026-11-22, the new file is as of 2026-12-01" in out
+    assert "openai: as of 2026-12-01, the new file is as of 2026-12-15" in out
     runs = folder / "scrimmage-runs"
     assert (runs / "prices.toml").read_text() == NEWER
     assert (runs / ".gitignore").read_text() == "*\n"

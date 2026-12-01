@@ -74,7 +74,7 @@ def reply_of(usage: dict[str, object]) -> bytes:
 def test_the_built_in_table_has_current_models_at_openais_prices(
     model: str, rates: table.Rates
 ) -> None:
-    # OpenAI's pricing page, standard tier, checked on 22 November 2026.
+    # OpenAI's pricing page, standard tier, checked on 1 December 2026.
     found = table.price(model, {})
     assert found is not None
     assert dataclasses.replace(found, tiers=(), above=None, long=None) == rates
@@ -89,7 +89,7 @@ def test_a_model_with_a_long_context_price_has_its_long_rates(model: str) -> Non
 
 
 @pytest.mark.design("prices.long_context_in_the_table")
-def test_a_model_with_only_a_promotional_price_is_not_in_the_table() -> None:
+def test_a_model_with_no_readable_long_rate_is_not_in_the_table() -> None:
     assert table.price("gpt-5.6-sol", {}) is None
 
 
