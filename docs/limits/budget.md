@@ -13,6 +13,7 @@ Limits of how a call is held and settled, and of the shipped prices.
   A call reserved on a service's claim thread, which never waits for a request, does not wait for a settle that is still being sent, and can be checked against that call's hold.
   Three `gpt-4.1` calls with no `max_tokens` each hold about $0.0328, so all three fit in $0.10 at once; if each writes 8192 output tokens, the test spends $0.1967.
   Once money spent passes the limit, every later call is refused at once.
+  Every call that cost more than its hold is counted in the report, which names the largest, and listed in `over_hold` in `--json`, with its run, its hold and its cost.
   Set `max_tokens`, `max_completion_tokens` or `max_output_tokens` on each call, in a body Scrimmage can read, to bound its output, `n` choices included; nothing bounds the input estimate.
 
 - **Regional and FedRAMP endpoints cost more.** The shipped prices are OpenAI's global rates.

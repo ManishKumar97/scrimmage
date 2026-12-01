@@ -41,7 +41,7 @@ from scrimmage import (
     ungated,
 )
 from scrimmage import plan as planner
-from scrimmage.budget import Ledger, too_big_text
+from scrimmage.budget import Ledger, Overshoot, too_big_text
 from scrimmage.config import (
     REPLY_FAULTS,
     Agent,
@@ -2237,6 +2237,8 @@ class Report:
     # One line per kind of heuristic finding per row, printed under the rule lines. A finding
     # never changes a row's result or the exit code.
     findings: list[str] = field(default_factory=list[str])
+    # Every call that cost more than it was held for, whatever the lines name.
+    over_hold: list[Overshoot] = field(default_factory=list[Overshoot])
 
     @property
     def every_message(self) -> list[tuple[str, str]]:
@@ -2448,6 +2450,8 @@ def build_report(
     # held it: the total counts it, so the total is what the provider bills.
     spent = sum(r.cost_usd for r in results) + (runner.setup_spent if runner is not None else 0.0)
     warnings: list[str] = []
+    over = runner.ledger.overshot() if runner is not None else []
+    warnings += overshoot_lines(over)
     if budget_on and spent > (config.agent.max_cost_usd or 0):
         warnings.append(
             f"the test spent more than its budget of ${config.agent.max_cost_usd:g}, "
@@ -2531,6 +2535,7 @@ def build_report(
         max(len(grouped) - MISS_JSON, 0),
         control_facts(runner) if config.agent.service else None,
         [f.text for entry in reports for f in entry.found],
+        over,
     )
 
 
@@ -2684,6 +2689,15 @@ def report_json(found: Report) -> dict[str, object]:
         "stopped_by": found.stopped_by,
         "mock_misses": found.misses,
         "mock_misses_left_out": found.misses_left_out,
+        "over_hold": [
+            {
+                "run": o.run,
+                "call": o.label,
+                "held_usd": round(o.held, 8),
+                "cost_usd": round(o.usd, 8),
+            }
+            for o in found.over_hold
+        ],
         "notices": ungated_json(found.results),
         **control_json(found.control),
     }
@@ -2791,6 +2805,30 @@ def control_load(runs: list[RunResult]) -> tuple[int | None, float | None]:
     busy = [r.control_busy for r in runs if r.control_busy is not None]
     p99 = [r.control_p99_ms for r in runs if r.control_p99_ms is not None]
     return (sum(busy) if busy else None), (max(p99) if p99 else None)
+
+
+def overshoot_lines(over: list[Overshoot]) -> list[str]:
+    """One line for one call over its hold, else one that counts them and names the largest.
+    --json lists every one, in over_hold."""
+    if len(over) <= 1:
+        return [overshoot_line(o) for o in over]
+    most = max(over, key=lambda o: o.usd - o.held)
+    return [
+        f"{len(over)} model calls cost more than their holds, "
+        f"${sum(o.usd - o.held for o in over):.4f} above them together; "
+        f"the largest, {most.run}: {most.label or 'a model call'}, cost "
+        f"${most.usd:.4f} against a hold of ${most.held:.4f}; --json lists each in over_hold; "
+        "set max_tokens on the calls to bound their output"
+    ]
+
+
+def overshoot_line(over: Overshoot) -> str:
+    """One call that cost more than was held for it, with the fix that bounds it."""
+    return (
+        f"{over.run}: {over.label or 'a model call'} cost ${over.usd:.4f} but was held at "
+        f"${over.held:.4f}, so ${over.usd - over.held:.4f} was spent that no check had counted; "
+        "set max_tokens on the call to bound its output"
+    )
 
 
 def budget_line(reason: str, numbers: dict[str, object], agent: Agent) -> str:
