@@ -1,0 +1,15 @@
+{
+"redirect unusable location": {
+  "blobs": ["d90a421598f6df0c8302b5bcc0efe455a01668808151734238840fc940b72313", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"],
+  "lines": [
+    {"action": "real", "args": {"bytes": 74, "preview": "{\"model\": \"replay-model\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}", "sha256": "d90a421598f6df0c8302b5bcc0efe455a01668808151734238840fc940b72313"}, "call": "model:openai", "cost_estimated": true, "cost_usd": 5.4e-05, "error": null, "kind": "model", "method": "POST", "model": "replay-model", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 0, "preview": "", "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 307, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 18, "output": 0}, "v": 1}
+  ],
+  "replies": [
+    {"body": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "headers": {"content-type": "application/json"}, "length": 0, "status": 307}
+  ],
+  "reserved": [0.032822],
+  "sent": ["d90a421598f6df0c8302b5bcc0efe455a01668808151734238840fc940b72313"],
+  "settles": [[1, 5.4e-05]],
+  "stops": []
+}
+}
