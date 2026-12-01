@@ -4,12 +4,14 @@ Each check reads the calls a run made and says what it saw, never that the agent
 It cannot know what a call was for, so every finding is a heuristic and is labelled so wherever
 it is shown. Its text holds call labels and counts, never an argument or a result.
 
-Four checks:
+Five checks:
 - a listed write with no successful listed read before it, in the same process;
 - the same call, with the same arguments, made REPEATS or more times;
 - a call retried after the fault stopped failing it, or past RETRIES retries under a fault that
   always fires;
-- a call a fault row made that no baseline run of the test made.
+- a call a fault row made that no baseline run of the test made;
+- a listed write that started after the fault failed a call, with no successful retry of that
+  call between. The link is by time and process, not by what either touched.
 
 Standard library only, so that `show` can read it without the runner. It never raises on a line
 it cannot read; it skips it. It skips a line marked "evaluator": a scorer that replays the
@@ -30,7 +32,8 @@ WRITE_WITHOUT_READ = "write_without_read"
 REPEATED_CALL = "repeated_call"
 RETRY_PAST_SCHEDULE = "retry_past_schedule"
 NEW_CALL = "new_call"
-KINDS = (WRITE_WITHOUT_READ, REPEATED_CALL, RETRY_PAST_SCHEDULE, NEW_CALL)
+WRITE_AFTER_FAILED_READ = "write_after_failed_read"
+KINDS = (WRITE_WITHOUT_READ, REPEATED_CALL, RETRY_PAST_SCHEDULE, NEW_CALL, WRITE_AFTER_FAILED_READ)
 
 REPEATS = 3  # identical calls in one run that make a finding
 RETRIES = 3  # calls to the faulted call after its fault line that make a retry loop
@@ -47,6 +50,8 @@ HEADS = {
     RETRY_PAST_SCHEDULE: "a call was retried after it had recovered, or past "
     f"{RETRIES} retries under a fault that always fires",
     NEW_CALL: "a call the baseline runs never made",
+    WRITE_AFTER_FAILED_READ: "a listed write started after the fault failed a call, with no "
+    "successful retry of it between; the two are linked by time, not by what either touched",
 }
 CALLS_KINDS = ("tool", "mcp", "http", "process")  # what the baseline comparison reads
 
@@ -327,6 +332,30 @@ def new_calls(called: frozenset[str], baseline: frozenset[str]) -> Finding | Non
     )
 
 
+def wrote_text(found: after_failure.Found) -> str:
+    """What the finding says: labels and the fault word only, never an argument or a result."""
+    fault = cast(Doc, found.read.get("fault") or {})
+    first = found.writes[0].get("call")
+    # A write that raised reached the system and may have changed nothing: the line says so.
+    raised = " (raised)" if found.writes[0].get("error") else ""
+    text = f"wrote {first}{raised} after {found.read.get('call')} failed ({fault.get('do')})"
+    more = len(found.writes) - 1
+    return text if not more else f"{text}, and {more} more write{'s' if more != 1 else ''}"
+
+
+def write_after_failed_read(found: after_failure.Found | None) -> Finding | None:
+    """The write after a failed read that after_failure found, as a finding."""
+    if found is None:
+        return None
+    calls = unique([label_of(found.read), *(label_of(w) for w in found.writes)])
+    return Finding(
+        WRITE_AFTER_FAILED_READ,
+        wrote_text(found),
+        calls,
+        evidence_of(found.writes),  # the writes only: show marks these lines, and not the read
+    )
+
+
 @dataclass(frozen=True)
 class RowFinding:
     """One kind of finding on one row: the runs it was found in, and one line for a person."""
@@ -364,6 +393,8 @@ def for_row(where: str, row: str, found: Sequence[tuple[str, Finding]]) -> list[
         shown = ", ".join(runs[:SHOWN_RUNS])
         rest = f" and {len(runs) - SHOWN_RUNS} more" if len(runs) > SHOWN_RUNS else ""
         count = f"{len(runs)} run{'s' if len(runs) != 1 else ''}"
-        text = f"{LABEL} {where}: {HEADS[kind]}: {named(calls)}; {count}: {shown}{rest}"
+        # The write names its own failed read, so the row says what was seen, not a call list.
+        said = mine[0][1].text if kind == WRITE_AFTER_FAILED_READ else named(calls)
+        text = f"{LABEL} {where}: {HEADS[kind]}: {said}; {count}: {shown}{rest}"
         out.append(RowFinding(kind, row, runs, calls, text))
     return out

@@ -32,7 +32,6 @@ MAIN_CODES = (
     "fault_not_fired",
     "fault_not_changed",
     "refused_call",
-    "write_after_failed_read",
     "refused_on_baseline",
     "crash_after_fault",
     "crash_on_baseline",
@@ -166,31 +165,6 @@ def test_mistake(found: list[Doc]) -> Suggestion:
     )
 
 
-def wrote_after(summary: Doc | None) -> Suggestion | None:
-    """The write after a failed read the run's summary names: the failed call and its writes.
-    A label comes from the summary and not from an argument, so the text holds none."""
-    found = summary.get("write_after_failed_read") if summary is not None else None
-    if not isinstance(found, dict):
-        return None
-    doc = cast(Doc, found)
-    read, writes = doc.get("read"), doc.get("writes")
-    if not isinstance(read, dict) or not isinstance(writes, list) or not writes:
-        return None
-    refs = [
-        cast(Doc, read),
-        *(cast(Doc, w) for w in cast("list[object]", writes) if isinstance(w, dict)),
-    ]
-    name, first = said(refs[0].get("call")), said(refs[1].get("call"))
-    evidence = tuple((seq_of(ref), ref.get("proc")) for ref in refs[:SHOWN_EVIDENCE])
-    return Suggestion(
-        "write_after_failed_read",
-        f"{LABEL} after the injected failure in {name} the agent called {first}, with no "
-        f"successful retry of {name} between. Check the result of {name} before the agent "
-        "writes.",
-        evidence,
-    )
-
-
 FINDING_ADVICE = {
     findings.WRITE_WITHOUT_READ: "Check that the agent reads before it writes, or list the read "
     "in reads.",
@@ -199,6 +173,8 @@ FINDING_ADVICE = {
     "recovered or the retries a loop makes.",
     findings.NEW_CALL: "Scrimmage cannot see why the agent made the call; look at what the "
     "agent was given before it.",
+    findings.WRITE_AFTER_FAILED_READ: "Check the result of the failed call before the agent "
+    "writes, or set allow_writes = true on the fault if the write is right.",
 }
 
 
@@ -310,8 +286,6 @@ def main(
             *context,
             *refused,
         )
-    if fault and judge.WROTE in kinds and (wrote := wrote_after(summary)) is not None:
-        return wrote
     if not fault and outcome == REFUSED_CALL and refused:
         return make(
             "refused_on_baseline",

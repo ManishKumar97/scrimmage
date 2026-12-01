@@ -15,28 +15,6 @@
     }
   ],
   "$defs": {
-    "call_ref": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "call",
-        "seq",
-        "proc"
-      ],
-      "properties": {
-        "call": {
-          "type": "string"
-        },
-        "seq": {
-          "type": "integer",
-          "minimum": 1
-        },
-        "proc": {
-          "type": "object"
-        }
-      },
-      "description": "A call named by its label and where its line is, never by an argument or a result."
-    },
     "head": {
       "type": "object",
       "required": [
@@ -759,15 +737,11 @@
                       "empty",
                       "crashed",
                       "timed out",
-                      "refused",
-                      "write after failed read"
+                      "refused"
                     ]
                   },
                   "text": {
                     "type": "string"
-                  },
-                  "heuristic": {
-                    "const": true
                   }
                 }
               }
@@ -778,37 +752,10 @@
                 "null"
               ]
             },
-            "write_after_failed_read": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "read",
-                "writes",
-                "more"
-              ],
-              "properties": {
-                "read": {
-                  "$ref": "#/$defs/call_ref"
-                },
-                "writes": {
-                  "type": "array",
-                  "maxItems": 10,
-                  "items": {
-                    "$ref": "#/$defs/call_ref"
-                  }
-                },
-                "more": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "description": "Writes found beyond the ten listed."
-                }
-              },
-              "description": "The failed call the fault made and the writes after it, with no successful retry between. Labels, seq and proc only."
-            },
             "findings": {
               "type": "array",
               "minItems": 1,
-              "description": "Heuristic findings over this run's calls: a write with no read before it, a call repeated with the same arguments, a retry past the fault's schedule. Labels, seq and proc only.",
+              "description": "Heuristic findings over this run's calls: a write with no read before it, a call repeated with the same arguments, a retry past the fault's schedule, a write after a failed read. Labels, seq and proc only.",
               "items": {
                 "type": "object",
                 "additionalProperties": false,
@@ -827,7 +774,8 @@
                           "write_without_read",
                           "repeated_call",
                           "retry_past_schedule",
-                          "new_call"
+                          "new_call",
+                          "write_after_failed_read"
                         ]
                       },
                       {

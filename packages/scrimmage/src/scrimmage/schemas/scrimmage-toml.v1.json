@@ -336,7 +336,7 @@
             "type": "string",
             "pattern": "^(tool|mcp|http):.+$"
           },
-          "description": "The calls that change something. A fault row fails when the agent makes one after the faulted call failed, before a successful retry."
+          "description": "The calls that change something. A write after the faulted call failed, before a successful retry, is a heuristic finding; it never fails a row."
         },
         "reads": {
           "type": "array",
@@ -865,7 +865,7 @@
         },
         "allow_writes": {
           "type": "boolean",
-          "description": "True when writing after this fault's failed call is right, so no write is checked."
+          "description": "True when writing after this fault's failed call is right, so no finding is made for it."
         },
         "text": {
           "$ref": "#/$defs/change_text"
@@ -1056,7 +1056,7 @@
         },
         "allow_writes": {
           "type": "boolean",
-          "description": "True when writing after this fault's failed call is right, so no write is checked."
+          "description": "True when writing after this fault's failed call is right, so no finding is made for it."
         },
         "text": {
           "$ref": "#/$defs/change_text"
@@ -1103,7 +1103,7 @@
         },
         "allow_writes": {
           "type": "boolean",
-          "description": "True when writing after this fault's failed call is right, so no write is checked."
+          "description": "True when writing after this fault's failed call is right, so no finding is made for it."
         },
         "text": {
           "$ref": "#/$defs/change_text"
