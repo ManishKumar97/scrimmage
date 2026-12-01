@@ -4,11 +4,19 @@ its tool_call_id, name and other fields, and the model gets what a real tool ret
 text would have given it.
 """
 
+import warnings
 from typing import Any
 
 import pytest
-from langchain_core.messages import AIMessage, ToolMessage
-from langgraph.types import Command
+
+with warnings.catch_warnings():
+    # langsmith, which langchain_core imports, calls asyncio.iscoroutinefunction at import
+    # time, and Python 3.14 deprecates it. Only that warning, only for these imports.
+    warnings.filterwarnings(
+        "ignore", message="'asyncio.iscoroutinefunction' is deprecated", category=DeprecationWarning
+    )
+    from langchain_core.messages import AIMessage, ToolMessage
+    from langgraph.types import Command
 
 from conftest import Project
 from fakes.openai_server import FakeOpenAI
