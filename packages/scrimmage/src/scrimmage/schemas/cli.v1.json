@@ -239,6 +239,22 @@
           "type": "integer",
           "minimum": 0
         },
+        "over_hold": {
+          "type": "array",
+          "description": "Every model call that cost more than was held for it, in run order. One call is named in warnings; two or more are counted in one warnings line that names the largest.",
+          "items": {
+            "type": "object",
+            "required": ["run", "call", "seq", "held_usd", "cost_usd"],
+            "properties": {
+              "run": {"type": "string"},
+              "call": {"type": "string"},
+              "after_record_closed": {"type": "boolean", "description": "Present and true for a call whose cost arrived after its run's record closed, so it has no record line of its own and seq is 0."},
+              "seq": {"type": "integer", "minimum": 0, "description": "The call's number in its run, as its record line has it."},
+              "held_usd": {"type": "number", "minimum": 0},
+              "cost_usd": {"type": "number", "minimum": 0}
+            }
+          }
+        },
         "notices": {
           "type": "array",
           "description": "Facts about what the runs did that no row's result depends on. Today one kind: ungated, a web request sent through a client Scrimmage does not gate, so it ran for real. One object per library and host.",
@@ -572,8 +588,7 @@
                       "empty",
                       "crashed",
                       "timed out",
-                      "refused",
-                      "write after failed read"
+                      "refused"
                     ]
                   },
                   {
@@ -584,10 +599,6 @@
               },
               "text": {
                 "type": "string"
-              },
-              "heuristic": {
-                "const": true,
-                "description": "Present on a rule whose link is by time, not by the record it touched: a write after a failed read."
               },
               "runs": {
                 "type": "array",
@@ -601,7 +612,7 @@
         },
         "findings": {
           "type": "array",
-          "description": "Heuristic findings over the row's records, one per kind: a write with no read before it, a call repeated with the same arguments, a retry past the fault's schedule, a call the baseline never made. Each is a heuristic. None changes the row's result or the exit code.",
+          "description": "Heuristic findings over the row's records, one per kind: a write with no read before it, a call repeated with the same arguments, a retry past the fault's schedule, a call the baseline never made, a write after a failed read. Each is a heuristic. None changes the row's result or the exit code.",
           "items": {
             "type": "object",
             "additionalProperties": false,
@@ -621,7 +632,8 @@
                       "write_without_read",
                       "repeated_call",
                       "retry_past_schedule",
-                      "new_call"
+                      "new_call",
+                      "write_after_failed_read"
                     ]
                   },
                   {
@@ -2497,7 +2509,6 @@
                 "fault_not_fired",
                 "fault_not_changed",
                 "refused_call",
-                "write_after_failed_read",
                 "refused_on_baseline",
                 "crash_after_fault",
                 "crash_on_baseline",
@@ -2513,7 +2524,8 @@
                 "finding_write_without_read",
                 "finding_repeated_call",
                 "finding_retry_past_schedule",
-                "finding_new_call"
+                "finding_new_call",
+                "finding_write_after_failed_read"
               ]
             },
             {
@@ -2837,7 +2849,8 @@
                       "write_without_read",
                       "repeated_call",
                       "retry_past_schedule",
-                      "new_call"
+                      "new_call",
+                      "write_after_failed_read"
                     ]
                   },
                   {

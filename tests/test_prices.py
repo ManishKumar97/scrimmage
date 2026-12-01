@@ -36,7 +36,7 @@ TODAYS = {
 }
 
 
-# OpenAI's pricing page as read by hand on 22 November 2026, every row the file holds: the rates
+# OpenAI's pricing page as read by hand on 1 December 2026, every row the file holds: the rates
 # of the standard tier, then each other tier and the long-context rates. The fast tier is written
 # once; Rates.at finds it under priority too. The Ultrafast rows of gpt-6.2-astra and gpt-6.2-sol
 # are the page's list rates, 6 times Standard, from the "Ultrafast list pricing data" table.
@@ -416,7 +416,7 @@ def test_the_shipped_file_holds_the_rows_read_from_the_page() -> None:
     section = shipped.section("openai")
     assert section is not None
     assert dict(section.models) == PAGE
-    assert section.as_of == "2026-11-22"
+    assert section.as_of == "2026-12-01"
     assert section.url == "https://developers.openai.com/api/docs/pricing"
 
 
@@ -577,7 +577,7 @@ def test_check_names_each_prices_source_and_age(
     assert lines == [
         "price gpt-4.1: [agent.prices]",
         "prices: scrimmage-runs/prices.toml, OpenAI prices as of 2026-11-20 (2 models)",
-        "prices: the shipped prices.toml, OpenAI prices as of 2026-11-22 (36 models)",
+        "prices: the shipped prices.toml, OpenAI prices as of 2026-12-01 (36 models)",
         "prices: the shipped prices.toml, Anthropic prices as of 2026-11-25 (18 models)",
     ]
     assert cli.main(["check", str(tmp_path / "scrimmage.toml")]) == 0

@@ -515,6 +515,9 @@ class RunState:
         # requests, each noted once: both belong to this run, never to the process.
         self.open: set[Callable[[bool], None]] = set()
         self.model_paths: set[str] = set()
+        # What each reservation held, until its call settles: a reply that costs more than its
+        # hold is named on its line.
+        self.holds: dict[int, float] = {}
         # The mocks whose value was checked against the tool's return type, by index: once
         # per mock per run.
         self.mocks_checked: set[int] = set()
@@ -766,6 +769,7 @@ class RunState:
                 "hit every call its label names, and with a budget any model call with no name "
                 f'needs a price, as "" under [agent.prices]; see {docs_url("model-faults")}'
             ),
+            "output_limit": detail,
             "redirect_off_host": detail,
             "unsupported_loop": detail,
             "ambiguous_label": detail,

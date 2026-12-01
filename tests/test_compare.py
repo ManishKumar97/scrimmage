@@ -598,6 +598,22 @@ def with_findings(doc: Doc, *kinds: str) -> Doc:
     return {**doc, "findings": [{"kind": k, "row": doc["row"], "runs": ["run-1"]} for k in kinds]}
 
 
+@pytest.mark.design("compare.write_after_failed_read")
+def test_a_write_after_a_failed_read_moving_is_a_note_and_changes_no_result() -> None:
+    kept = fault("tool:get_order")
+    earlier = result(with_findings(row(3, 3, fault=kept)))
+    later = result(with_findings(row(3, 3, fault=kept), "write_after_failed_read"))
+    (compared,) = compare.rows(earlier, later)
+    assert compared["findings_changed"] == [
+        {"kind": "write_after_failed_read", "moved": "appeared"}
+    ]
+    assert compared["result_change"] == "pass -> pass"
+    text = compare.text(compare.document("before", earlier, [compared]))
+    notes = [x for x in text if x.startswith("note: finding (a heuristic):")]
+    assert len(notes) == 1 and "a listed write started after the fault failed a call" in notes[0]
+    assert "appeared" in notes[0]
+
+
 @pytest.mark.design("compare.findings_changed")
 def test_a_finding_that_appears_or_goes_is_a_note_and_changes_no_result() -> None:
     kept = fault("tool:get_order")

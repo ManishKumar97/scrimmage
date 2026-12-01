@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from scrimmage import config, judge, plan
-from scrimmage.budget import Held
+from scrimmage.budget import Held, Overshoot
 from scrimmage.runner import RunResult
 
 FOLDER = Path("/records/scrimmage-runs/20261107T101500Z-a1b2c3")
@@ -49,6 +49,9 @@ class FakeLedger:
 
     def leaked(self) -> list[Held]:
         return self.held
+
+    def late(self) -> list[Overshoot]:
+        return []
 
 
 @dataclass
