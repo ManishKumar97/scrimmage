@@ -288,157 +288,157 @@
 "chat real_chat_tool_call_truncated": {
   "blobs": ["02bdcf6f6d17e11e90b587d27b2d487f745a8c2cd77be77cc5ccef0587b70a0d", "45f8858cb4e0aa936ef7b304ce7ec1f74e96458e08b657193cd36e4cb8fdfc39"],
   "lines": [
-    {"action": "real", "args": {"bytes": 73, "preview": "{\"model\": \"gpt-4o-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}", "sha256": "45f8858cb4e0aa936ef7b304ce7ec1f74e96458e08b657193cd36e4cb8fdfc39"}, "call": "model:openai", "cost_estimated": true, "cost_usd": 3.39e-05, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 211, "preview": "{\"error\": {\"message\": \"Could not finish the message because max_tokens or model output limit was reached. Please try again with higher max_tokens.\", \"type\": \"invalid_request_error\", \"param\": null, \"co", "sha256": "02bdcf6f6d17e11e90b587d27b2d487f745a8c2cd77be77cc5ccef0587b70a0d"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 400, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 18, "output": 52}, "v": 1}
+    {"action": "real", "args": {"bytes": 73, "preview": "{\"model\": \"gpt-4o-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}", "sha256": "45f8858cb4e0aa936ef7b304ce7ec1f74e96458e08b657193cd36e4cb8fdfc39"}, "call": "model:openai", "cost_estimated": false, "cost_usd": 0.0, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "not_billed": "rejected", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 211, "preview": "{\"error\": {\"message\": \"Could not finish the message because max_tokens or model output limit was reached. Please try again with higher max_tokens.\", \"type\": \"invalid_request_error\", \"param\": null, \"co", "sha256": "02bdcf6f6d17e11e90b587d27b2d487f745a8c2cd77be77cc5ccef0587b70a0d"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 400, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 0, "output": 0}, "v": 1}
   ],
   "replies": [
     {"body": "02bdcf6f6d17e11e90b587d27b2d487f745a8c2cd77be77cc5ccef0587b70a0d", "headers": {"content-length": "211", "content-type": "application/json"}, "length": 211, "status": 400}
   ],
   "reserved": [0.0024603],
   "sent": ["45f8858cb4e0aa936ef7b304ce7ec1f74e96458e08b657193cd36e4cb8fdfc39"],
-  "settles": [[1, 3.39e-05]],
+  "settles": [[1, 0.0]],
   "stops": []
 },
 "chat real_chat_tool_call_truncated custom": {
   "blobs": ["02bdcf6f6d17e11e90b587d27b2d487f745a8c2cd77be77cc5ccef0587b70a0d", "d90a421598f6df0c8302b5bcc0efe455a01668808151734238840fc940b72313"],
   "lines": [
-    {"action": "real", "args": {"bytes": 74, "preview": "{\"model\": \"replay-model\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}", "sha256": "d90a421598f6df0c8302b5bcc0efe455a01668808151734238840fc940b72313"}, "call": "model:openai", "cost_estimated": true, "cost_usd": 0.00047, "error": null, "kind": "model", "method": "POST", "model": "replay-model", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 211, "preview": "{\"error\": {\"message\": \"Could not finish the message because max_tokens or model output limit was reached. Please try again with higher max_tokens.\", \"type\": \"invalid_request_error\", \"param\": null, \"co", "sha256": "02bdcf6f6d17e11e90b587d27b2d487f745a8c2cd77be77cc5ccef0587b70a0d"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 400, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 18, "output": 52}, "v": 1}
+    {"action": "real", "args": {"bytes": 74, "preview": "{\"model\": \"replay-model\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}", "sha256": "d90a421598f6df0c8302b5bcc0efe455a01668808151734238840fc940b72313"}, "call": "model:openai", "cost_estimated": false, "cost_usd": 0.0, "error": null, "kind": "model", "method": "POST", "model": "replay-model", "not_billed": "rejected", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 211, "preview": "{\"error\": {\"message\": \"Could not finish the message because max_tokens or model output limit was reached. Please try again with higher max_tokens.\", \"type\": \"invalid_request_error\", \"param\": null, \"co", "sha256": "02bdcf6f6d17e11e90b587d27b2d487f745a8c2cd77be77cc5ccef0587b70a0d"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 400, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 0, "output": 0}, "v": 1}
   ],
   "replies": [
     {"body": "02bdcf6f6d17e11e90b587d27b2d487f745a8c2cd77be77cc5ccef0587b70a0d", "headers": {"content-length": "211", "content-type": "application/json"}, "length": 211, "status": 400}
   ],
   "reserved": [0.032822],
   "sent": ["d90a421598f6df0c8302b5bcc0efe455a01668808151734238840fc940b72313"],
-  "settles": [[1, 0.00047]],
+  "settles": [[1, 0.0]],
   "stops": []
 },
 "chat real_error_401": {
   "blobs": ["45f8858cb4e0aa936ef7b304ce7ec1f74e96458e08b657193cd36e4cb8fdfc39", "bd25e77b6d26fa32b64261caf7d04ec476447f17ee75e18719bc602af992e402"],
   "lines": [
-    {"action": "real", "args": {"bytes": 73, "preview": "{\"model\": \"gpt-4o-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}", "sha256": "45f8858cb4e0aa936ef7b304ce7ec1f74e96458e08b657193cd36e4cb8fdfc39"}, "call": "model:openai", "cost_estimated": true, "cost_usd": 4.41e-05, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 276, "preview": "{\"error\": {\"message\": \"Incorrect API key provided: sk-proj-********************************************xxxx. You can find your API key at https://platform.openai.com/account/api-keys.\", \"type\": \"inval", "sha256": "bd25e77b6d26fa32b64261caf7d04ec476447f17ee75e18719bc602af992e402"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 401, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 18, "output": 69}, "v": 1}
+    {"action": "real", "args": {"bytes": 73, "preview": "{\"model\": \"gpt-4o-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}", "sha256": "45f8858cb4e0aa936ef7b304ce7ec1f74e96458e08b657193cd36e4cb8fdfc39"}, "call": "model:openai", "cost_estimated": false, "cost_usd": 0.0, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "not_billed": "rejected", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 276, "preview": "{\"error\": {\"message\": \"Incorrect API key provided: sk-proj-********************************************xxxx. You can find your API key at https://platform.openai.com/account/api-keys.\", \"type\": \"inval", "sha256": "bd25e77b6d26fa32b64261caf7d04ec476447f17ee75e18719bc602af992e402"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 401, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 0, "output": 0}, "v": 1}
   ],
   "replies": [
     {"body": "bd25e77b6d26fa32b64261caf7d04ec476447f17ee75e18719bc602af992e402", "headers": {"content-length": "276", "content-type": "application/json"}, "length": 276, "status": 401}
   ],
   "reserved": [0.0024603],
   "sent": ["45f8858cb4e0aa936ef7b304ce7ec1f74e96458e08b657193cd36e4cb8fdfc39"],
-  "settles": [[1, 4.41e-05]],
+  "settles": [[1, 0.0]],
   "stops": []
 },
 "chat real_error_401 custom": {
   "blobs": ["bd25e77b6d26fa32b64261caf7d04ec476447f17ee75e18719bc602af992e402", "d90a421598f6df0c8302b5bcc0efe455a01668808151734238840fc940b72313"],
   "lines": [
-    {"action": "real", "args": {"bytes": 74, "preview": "{\"model\": \"replay-model\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}", "sha256": "d90a421598f6df0c8302b5bcc0efe455a01668808151734238840fc940b72313"}, "call": "model:openai", "cost_estimated": true, "cost_usd": 0.000606, "error": null, "kind": "model", "method": "POST", "model": "replay-model", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 276, "preview": "{\"error\": {\"message\": \"Incorrect API key provided: sk-proj-********************************************xxxx. You can find your API key at https://platform.openai.com/account/api-keys.\", \"type\": \"inval", "sha256": "bd25e77b6d26fa32b64261caf7d04ec476447f17ee75e18719bc602af992e402"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 401, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 18, "output": 69}, "v": 1}
+    {"action": "real", "args": {"bytes": 74, "preview": "{\"model\": \"replay-model\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}", "sha256": "d90a421598f6df0c8302b5bcc0efe455a01668808151734238840fc940b72313"}, "call": "model:openai", "cost_estimated": false, "cost_usd": 0.0, "error": null, "kind": "model", "method": "POST", "model": "replay-model", "not_billed": "rejected", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 276, "preview": "{\"error\": {\"message\": \"Incorrect API key provided: sk-proj-********************************************xxxx. You can find your API key at https://platform.openai.com/account/api-keys.\", \"type\": \"inval", "sha256": "bd25e77b6d26fa32b64261caf7d04ec476447f17ee75e18719bc602af992e402"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 401, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 0, "output": 0}, "v": 1}
   ],
   "replies": [
     {"body": "bd25e77b6d26fa32b64261caf7d04ec476447f17ee75e18719bc602af992e402", "headers": {"content-length": "276", "content-type": "application/json"}, "length": 276, "status": 401}
   ],
   "reserved": [0.032822],
   "sent": ["d90a421598f6df0c8302b5bcc0efe455a01668808151734238840fc940b72313"],
-  "settles": [[1, 0.000606]],
+  "settles": [[1, 0.0]],
   "stops": []
 },
 "chat real_error_context_length": {
   "blobs": ["45f8858cb4e0aa936ef7b304ce7ec1f74e96458e08b657193cd36e4cb8fdfc39", "598e7d7ffa344b06438a521aed9f7d4a9897337db848c23179dad3741e2a78ce"],
   "lines": [
-    {"action": "real", "args": {"bytes": 73, "preview": "{\"model\": \"gpt-4o-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}", "sha256": "45f8858cb4e0aa936ef7b304ce7ec1f74e96458e08b657193cd36e4cb8fdfc39"}, "call": "model:openai", "cost_estimated": true, "cost_usd": 4.17e-05, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 260, "preview": "{\"error\": {\"message\": \"This model's maximum context length is 128000 tokens. However, your messages resulted in 140008 tokens. Please reduce the length of the messages.\", \"type\": \"invalid_request_erro", "sha256": "598e7d7ffa344b06438a521aed9f7d4a9897337db848c23179dad3741e2a78ce"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 400, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 18, "output": 65}, "v": 1}
+    {"action": "real", "args": {"bytes": 73, "preview": "{\"model\": \"gpt-4o-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}", "sha256": "45f8858cb4e0aa936ef7b304ce7ec1f74e96458e08b657193cd36e4cb8fdfc39"}, "call": "model:openai", "cost_estimated": false, "cost_usd": 0.0, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "not_billed": "rejected", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 260, "preview": "{\"error\": {\"message\": \"This model's maximum context length is 128000 tokens. However, your messages resulted in 140008 tokens. Please reduce the length of the messages.\", \"type\": \"invalid_request_erro", "sha256": "598e7d7ffa344b06438a521aed9f7d4a9897337db848c23179dad3741e2a78ce"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 400, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 0, "output": 0}, "v": 1}
   ],
   "replies": [
     {"body": "598e7d7ffa344b06438a521aed9f7d4a9897337db848c23179dad3741e2a78ce", "headers": {"content-length": "260", "content-type": "application/json"}, "length": 260, "status": 400}
   ],
   "reserved": [0.0024603],
   "sent": ["45f8858cb4e0aa936ef7b304ce7ec1f74e96458e08b657193cd36e4cb8fdfc39"],
-  "settles": [[1, 4.1700000000000004e-05]],
+  "settles": [[1, 0.0]],
   "stops": []
 },
 "chat real_error_context_length custom": {
   "blobs": ["598e7d7ffa344b06438a521aed9f7d4a9897337db848c23179dad3741e2a78ce", "d90a421598f6df0c8302b5bcc0efe455a01668808151734238840fc940b72313"],
   "lines": [
-    {"action": "real", "args": {"bytes": 74, "preview": "{\"model\": \"replay-model\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}", "sha256": "d90a421598f6df0c8302b5bcc0efe455a01668808151734238840fc940b72313"}, "call": "model:openai", "cost_estimated": true, "cost_usd": 0.000574, "error": null, "kind": "model", "method": "POST", "model": "replay-model", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 260, "preview": "{\"error\": {\"message\": \"This model's maximum context length is 128000 tokens. However, your messages resulted in 140008 tokens. Please reduce the length of the messages.\", \"type\": \"invalid_request_erro", "sha256": "598e7d7ffa344b06438a521aed9f7d4a9897337db848c23179dad3741e2a78ce"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 400, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 18, "output": 65}, "v": 1}
+    {"action": "real", "args": {"bytes": 74, "preview": "{\"model\": \"replay-model\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}", "sha256": "d90a421598f6df0c8302b5bcc0efe455a01668808151734238840fc940b72313"}, "call": "model:openai", "cost_estimated": false, "cost_usd": 0.0, "error": null, "kind": "model", "method": "POST", "model": "replay-model", "not_billed": "rejected", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 260, "preview": "{\"error\": {\"message\": \"This model's maximum context length is 128000 tokens. However, your messages resulted in 140008 tokens. Please reduce the length of the messages.\", \"type\": \"invalid_request_erro", "sha256": "598e7d7ffa344b06438a521aed9f7d4a9897337db848c23179dad3741e2a78ce"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 400, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 0, "output": 0}, "v": 1}
   ],
   "replies": [
     {"body": "598e7d7ffa344b06438a521aed9f7d4a9897337db848c23179dad3741e2a78ce", "headers": {"content-length": "260", "content-type": "application/json"}, "length": 260, "status": 400}
   ],
   "reserved": [0.032822],
   "sent": ["d90a421598f6df0c8302b5bcc0efe455a01668808151734238840fc940b72313"],
-  "settles": [[1, 0.000574]],
+  "settles": [[1, 0.0]],
   "stops": []
 },
 "chat real_error_tool_name": {
   "blobs": ["3b50f1c49a2cd08c9652fbff23706121238327341ff1f3be690e7d6c1e0fa831", "45f8858cb4e0aa936ef7b304ce7ec1f74e96458e08b657193cd36e4cb8fdfc39"],
   "lines": [
-    {"action": "real", "args": {"bytes": 73, "preview": "{\"model\": \"gpt-4o-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}", "sha256": "45f8858cb4e0aa936ef7b304ce7ec1f74e96458e08b657193cd36e4cb8fdfc39"}, "call": "model:openai", "cost_estimated": true, "cost_usd": 4.47e-05, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 280, "preview": "{\"error\": {\"message\": \"Invalid 'messages[1].tool_calls[0].function.name': string does not match pattern. Expected a string that matches the pattern '^[a-zA-Z0-9_-]+$'.\", \"type\": \"invalid_request_error", "sha256": "3b50f1c49a2cd08c9652fbff23706121238327341ff1f3be690e7d6c1e0fa831"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 400, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 18, "output": 70}, "v": 1}
+    {"action": "real", "args": {"bytes": 73, "preview": "{\"model\": \"gpt-4o-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}", "sha256": "45f8858cb4e0aa936ef7b304ce7ec1f74e96458e08b657193cd36e4cb8fdfc39"}, "call": "model:openai", "cost_estimated": false, "cost_usd": 0.0, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "not_billed": "rejected", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 280, "preview": "{\"error\": {\"message\": \"Invalid 'messages[1].tool_calls[0].function.name': string does not match pattern. Expected a string that matches the pattern '^[a-zA-Z0-9_-]+$'.\", \"type\": \"invalid_request_error", "sha256": "3b50f1c49a2cd08c9652fbff23706121238327341ff1f3be690e7d6c1e0fa831"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 400, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 0, "output": 0}, "v": 1}
   ],
   "replies": [
     {"body": "3b50f1c49a2cd08c9652fbff23706121238327341ff1f3be690e7d6c1e0fa831", "headers": {"content-length": "280", "content-type": "application/json"}, "length": 280, "status": 400}
   ],
   "reserved": [0.0024603],
   "sent": ["45f8858cb4e0aa936ef7b304ce7ec1f74e96458e08b657193cd36e4cb8fdfc39"],
-  "settles": [[1, 4.47e-05]],
+  "settles": [[1, 0.0]],
   "stops": []
 },
 "chat real_error_tool_name custom": {
   "blobs": ["3b50f1c49a2cd08c9652fbff23706121238327341ff1f3be690e7d6c1e0fa831", "d90a421598f6df0c8302b5bcc0efe455a01668808151734238840fc940b72313"],
   "lines": [
-    {"action": "real", "args": {"bytes": 74, "preview": "{\"model\": \"replay-model\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}", "sha256": "d90a421598f6df0c8302b5bcc0efe455a01668808151734238840fc940b72313"}, "call": "model:openai", "cost_estimated": true, "cost_usd": 0.000614, "error": null, "kind": "model", "method": "POST", "model": "replay-model", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 280, "preview": "{\"error\": {\"message\": \"Invalid 'messages[1].tool_calls[0].function.name': string does not match pattern. Expected a string that matches the pattern '^[a-zA-Z0-9_-]+$'.\", \"type\": \"invalid_request_error", "sha256": "3b50f1c49a2cd08c9652fbff23706121238327341ff1f3be690e7d6c1e0fa831"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 400, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 18, "output": 70}, "v": 1}
+    {"action": "real", "args": {"bytes": 74, "preview": "{\"model\": \"replay-model\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}", "sha256": "d90a421598f6df0c8302b5bcc0efe455a01668808151734238840fc940b72313"}, "call": "model:openai", "cost_estimated": false, "cost_usd": 0.0, "error": null, "kind": "model", "method": "POST", "model": "replay-model", "not_billed": "rejected", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 280, "preview": "{\"error\": {\"message\": \"Invalid 'messages[1].tool_calls[0].function.name': string does not match pattern. Expected a string that matches the pattern '^[a-zA-Z0-9_-]+$'.\", \"type\": \"invalid_request_error", "sha256": "3b50f1c49a2cd08c9652fbff23706121238327341ff1f3be690e7d6c1e0fa831"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 400, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 0, "output": 0}, "v": 1}
   ],
   "replies": [
     {"body": "3b50f1c49a2cd08c9652fbff23706121238327341ff1f3be690e7d6c1e0fa831", "headers": {"content-length": "280", "content-type": "application/json"}, "length": 280, "status": 400}
   ],
   "reserved": [0.032822],
   "sent": ["d90a421598f6df0c8302b5bcc0efe455a01668808151734238840fc940b72313"],
-  "settles": [[1, 0.000614]],
+  "settles": [[1, 0.0]],
   "stops": []
 },
 "chat 429:error_429": {
   "blobs": ["3261c61ca3ecb5643c58ebe3df4a386d75a7902064e1ce7f3d25e6ca45a72559", "45f8858cb4e0aa936ef7b304ce7ec1f74e96458e08b657193cd36e4cb8fdfc39"],
   "lines": [
-    {"action": "real", "args": {"bytes": 73, "preview": "{\"model\": \"gpt-4o-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}", "sha256": "45f8858cb4e0aa936ef7b304ce7ec1f74e96458e08b657193cd36e4cb8fdfc39"}, "call": "model:openai", "cost_estimated": true, "cost_usd": 5.55e-05, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 353, "preview": "{\n  \"error\": {\n    \"message\": \"Rate limit reached for default-codex in organization org-{id} on requests per min. Limit: 20.000000 / min. Current: 24.000000 / min. Contact support@openai.com if you co", "sha256": "3261c61ca3ecb5643c58ebe3df4a386d75a7902064e1ce7f3d25e6ca45a72559"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 429, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 18, "output": 88}, "v": 1}
+    {"action": "real", "args": {"bytes": 73, "preview": "{\"model\": \"gpt-4o-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}", "sha256": "45f8858cb4e0aa936ef7b304ce7ec1f74e96458e08b657193cd36e4cb8fdfc39"}, "call": "model:openai", "cost_estimated": false, "cost_usd": 0.0, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "not_billed": "rejected", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 353, "preview": "{\n  \"error\": {\n    \"message\": \"Rate limit reached for default-codex in organization org-{id} on requests per min. Limit: 20.000000 / min. Current: 24.000000 / min. Contact support@openai.com if you co", "sha256": "3261c61ca3ecb5643c58ebe3df4a386d75a7902064e1ce7f3d25e6ca45a72559"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 429, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 0, "output": 0}, "v": 1}
   ],
   "replies": [
     {"body": "3261c61ca3ecb5643c58ebe3df4a386d75a7902064e1ce7f3d25e6ca45a72559", "headers": {"content-length": "353", "content-type": "application/json"}, "length": 353, "status": 429}
   ],
   "reserved": [0.0024603],
   "sent": ["45f8858cb4e0aa936ef7b304ce7ec1f74e96458e08b657193cd36e4cb8fdfc39"],
-  "settles": [[1, 5.55e-05]],
+  "settles": [[1, 0.0]],
   "stops": []
 },
 "chat 429:error_429 custom": {
   "blobs": ["3261c61ca3ecb5643c58ebe3df4a386d75a7902064e1ce7f3d25e6ca45a72559", "d90a421598f6df0c8302b5bcc0efe455a01668808151734238840fc940b72313"],
   "lines": [
-    {"action": "real", "args": {"bytes": 74, "preview": "{\"model\": \"replay-model\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}", "sha256": "d90a421598f6df0c8302b5bcc0efe455a01668808151734238840fc940b72313"}, "call": "model:openai", "cost_estimated": true, "cost_usd": 0.000758, "error": null, "kind": "model", "method": "POST", "model": "replay-model", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 353, "preview": "{\n  \"error\": {\n    \"message\": \"Rate limit reached for default-codex in organization org-{id} on requests per min. Limit: 20.000000 / min. Current: 24.000000 / min. Contact support@openai.com if you co", "sha256": "3261c61ca3ecb5643c58ebe3df4a386d75a7902064e1ce7f3d25e6ca45a72559"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 429, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 18, "output": 88}, "v": 1}
+    {"action": "real", "args": {"bytes": 74, "preview": "{\"model\": \"replay-model\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}", "sha256": "d90a421598f6df0c8302b5bcc0efe455a01668808151734238840fc940b72313"}, "call": "model:openai", "cost_estimated": false, "cost_usd": 0.0, "error": null, "kind": "model", "method": "POST", "model": "replay-model", "not_billed": "rejected", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 353, "preview": "{\n  \"error\": {\n    \"message\": \"Rate limit reached for default-codex in organization org-{id} on requests per min. Limit: 20.000000 / min. Current: 24.000000 / min. Contact support@openai.com if you co", "sha256": "3261c61ca3ecb5643c58ebe3df4a386d75a7902064e1ce7f3d25e6ca45a72559"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 429, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 0, "output": 0}, "v": 1}
   ],
   "replies": [
     {"body": "3261c61ca3ecb5643c58ebe3df4a386d75a7902064e1ce7f3d25e6ca45a72559", "headers": {"content-length": "353", "content-type": "application/json"}, "length": 353, "status": 429}
   ],
   "reserved": [0.032822],
   "sent": ["d90a421598f6df0c8302b5bcc0efe455a01668808151734238840fc940b72313"],
-  "settles": [[1, 0.000758]],
+  "settles": [[1, 0.0]],
   "stops": []
 },
 "chat 500:error_500": {
   "blobs": ["45f8858cb4e0aa936ef7b304ce7ec1f74e96458e08b657193cd36e4cb8fdfc39", "ba2eff341cbe31f5d7764336729e4dc506b54421ad30e898ebc32fcc1755f5f3"],
   "lines": [
-    {"action": "real", "args": {"bytes": 73, "preview": "{\"model\": \"gpt-4o-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}", "sha256": "45f8858cb4e0aa936ef7b304ce7ec1f74e96458e08b657193cd36e4cb8fdfc39"}, "call": "model:openai", "cost_estimated": true, "cost_usd": 2.91e-05, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 176, "preview": "{\n  \"error\": {\n    \"message\": \"The server had an error while processing your request. Sorry about that!\",\n    \"type\": \"server_error\",\n    \"param\": null,\n    \"code\": null\n  }\n}\n", "sha256": "ba2eff341cbe31f5d7764336729e4dc506b54421ad30e898ebc32fcc1755f5f3"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 500, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 18, "output": 44}, "v": 1}
+    {"action": "real", "args": {"bytes": 73, "preview": "{\"model\": \"gpt-4o-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}", "sha256": "45f8858cb4e0aa936ef7b304ce7ec1f74e96458e08b657193cd36e4cb8fdfc39"}, "call": "model:openai", "cost_estimated": false, "cost_usd": 0.0, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "not_billed": "rejected", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 176, "preview": "{\n  \"error\": {\n    \"message\": \"The server had an error while processing your request. Sorry about that!\",\n    \"type\": \"server_error\",\n    \"param\": null,\n    \"code\": null\n  }\n}\n", "sha256": "ba2eff341cbe31f5d7764336729e4dc506b54421ad30e898ebc32fcc1755f5f3"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 500, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 0, "output": 0}, "v": 1}
   ],
   "replies": [
     {"body": "ba2eff341cbe31f5d7764336729e4dc506b54421ad30e898ebc32fcc1755f5f3", "headers": {"content-length": "176", "content-type": "application/json"}, "length": 176, "status": 500}
   ],
   "reserved": [0.0024603],
   "sent": ["45f8858cb4e0aa936ef7b304ce7ec1f74e96458e08b657193cd36e4cb8fdfc39"],
-  "settles": [[1, 2.91e-05]],
+  "settles": [[1, 0.0]],
   "stops": []
 },
 "chat 500:error_500 custom": {
   "blobs": ["ba2eff341cbe31f5d7764336729e4dc506b54421ad30e898ebc32fcc1755f5f3", "d90a421598f6df0c8302b5bcc0efe455a01668808151734238840fc940b72313"],
   "lines": [
-    {"action": "real", "args": {"bytes": 74, "preview": "{\"model\": \"replay-model\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}", "sha256": "d90a421598f6df0c8302b5bcc0efe455a01668808151734238840fc940b72313"}, "call": "model:openai", "cost_estimated": true, "cost_usd": 0.000406, "error": null, "kind": "model", "method": "POST", "model": "replay-model", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 176, "preview": "{\n  \"error\": {\n    \"message\": \"The server had an error while processing your request. Sorry about that!\",\n    \"type\": \"server_error\",\n    \"param\": null,\n    \"code\": null\n  }\n}\n", "sha256": "ba2eff341cbe31f5d7764336729e4dc506b54421ad30e898ebc32fcc1755f5f3"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 500, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 18, "output": 44}, "v": 1}
+    {"action": "real", "args": {"bytes": 74, "preview": "{\"model\": \"replay-model\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}", "sha256": "d90a421598f6df0c8302b5bcc0efe455a01668808151734238840fc940b72313"}, "call": "model:openai", "cost_estimated": false, "cost_usd": 0.0, "error": null, "kind": "model", "method": "POST", "model": "replay-model", "not_billed": "rejected", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 176, "preview": "{\n  \"error\": {\n    \"message\": \"The server had an error while processing your request. Sorry about that!\",\n    \"type\": \"server_error\",\n    \"param\": null,\n    \"code\": null\n  }\n}\n", "sha256": "ba2eff341cbe31f5d7764336729e4dc506b54421ad30e898ebc32fcc1755f5f3"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 500, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 0, "output": 0}, "v": 1}
   ],
   "replies": [
     {"body": "ba2eff341cbe31f5d7764336729e4dc506b54421ad30e898ebc32fcc1755f5f3", "headers": {"content-length": "176", "content-type": "application/json"}, "length": 176, "status": 500}
   ],
   "reserved": [0.032822],
   "sent": ["d90a421598f6df0c8302b5bcc0efe455a01668808151734238840fc940b72313"],
-  "settles": [[1, 0.000406]],
+  "settles": [[1, 0.0]],
   "stops": []
 },
 "chat n and cap": {
@@ -849,7 +849,7 @@
 "input tokens": {
   "blobs": ["5b9602c49cc8af12087d5f937fe34cf429f0b2f3718401bd69051a4f06d8f9ae", "b01d2807de4baad2b64e4fe73425e591f5811a8caf07dc12969545cc2142fd54"],
   "lines": [
-    {"action": "real", "args": {"bytes": 39, "preview": "{\"model\": \"gpt-4o-mini\", \"input\": \"hi\"}", "sha256": "b01d2807de4baad2b64e4fe73425e591f5811a8caf07dc12969545cc2142fd54"}, "call": "model:openai/input_tokens", "cost_estimated": false, "cost_usd": 0.0, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "path": "/v1/responses/input_tokens", "proc": {}, "provider": "openai", "result": {"bytes": 86, "preview": "{\"error\": {\"message\": \"no fixture serves /v1/responses/input_tokens\", \"type\": \"fake\"}}", "sha256": "5b9602c49cc8af12087d5f937fe34cf429f0b2f3718401bd69051a4f06d8f9ae"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 500, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 9, "output": 21}, "v": 1}
+    {"action": "real", "args": {"bytes": 39, "preview": "{\"model\": \"gpt-4o-mini\", \"input\": \"hi\"}", "sha256": "b01d2807de4baad2b64e4fe73425e591f5811a8caf07dc12969545cc2142fd54"}, "call": "model:openai/input_tokens", "cost_estimated": false, "cost_usd": 0.0, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "not_billed": "rejected", "path": "/v1/responses/input_tokens", "proc": {}, "provider": "openai", "result": {"bytes": 86, "preview": "{\"error\": {\"message\": \"no fixture serves /v1/responses/input_tokens\", \"type\": \"fake\"}}", "sha256": "5b9602c49cc8af12087d5f937fe34cf429f0b2f3718401bd69051a4f06d8f9ae"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 500, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 0, "output": 0}, "v": 1}
   ],
   "replies": [
     {"body": "5b9602c49cc8af12087d5f937fe34cf429f0b2f3718401bd69051a4f06d8f9ae", "headers": {"content-length": "86", "content-type": "application/json"}, "length": 86, "status": 500}
@@ -1799,7 +1799,7 @@
   "blobs": ["0d5f705c3c8280a0c809e1d3f1785f923aa1416055bae2afe23fb4a70453b0ca", "221a7186eba96a26146a62c6865fac434bd7895f05fbc512e91495b6bf8c2d59", "49447085572ba120f041a9af9363eb6478520a45e134756ff44a2e719097c8b0", "598e7d7ffa344b06438a521aed9f7d4a9897337db848c23179dad3741e2a78ce"],
   "lines": [
     {"action": "fault", "args": {"bytes": 193, "preview": "{\"model\": \"gpt-4o-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}], \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_order\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}]}", "sha256": "0d5f705c3c8280a0c809e1d3f1785f923aa1416055bae2afe23fb4a70453b0ca"}, "call": "model:openai", "error": null, "fault": {"do": "unknown tool", "n": 1, "when": "first 1"}, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 1055, "preview": "{\n  \"id\": \"chatcmpl-8AgdmX2sau4rEE7naW8mHDKw3OaWD\",\n  \"object\": \"chat.completion\",\n  \"created\": 1700000000,\n  \"model\": \"gpt-4o-mini\",\n  \"choices\": [\n    {\n      \"index\": 0,\n      \"message\": {\n        ", "sha256": "49447085572ba120f041a9af9363eb6478520a45e134756ff44a2e719097c8b0"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 200, "stream": false, "test": "t", "v": 1},
-    {"action": "real", "after_reply_fault": true, "args": {"bytes": 487, "preview": "{\"model\": \"gpt-4o-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}, {\"role\": \"assistant\", \"content\": null, \"tool_calls\": [{\"id\": \"call_p00zKLMcyKHKi7M07QbbStdd\", \"type\": \"function\", \"function\": {", "sha256": "221a7186eba96a26146a62c6865fac434bd7895f05fbc512e91495b6bf8c2d59"}, "call": "model:openai", "cost_estimated": true, "cost_usd": 5.715e-05, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 260, "preview": "{\"error\": {\"message\": \"This model's maximum context length is 128000 tokens. However, your messages resulted in 140008 tokens. Please reduce the length of the messages.\", \"type\": \"invalid_request_erro", "sha256": "598e7d7ffa344b06438a521aed9f7d4a9897337db848c23179dad3741e2a78ce"}, "retry": 0, "row": "row", "run": "run-1", "seq": 2, "status": 400, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 121, "output": 65}, "v": 1}
+    {"action": "real", "after_reply_fault": true, "args": {"bytes": 487, "preview": "{\"model\": \"gpt-4o-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}, {\"role\": \"assistant\", \"content\": null, \"tool_calls\": [{\"id\": \"call_p00zKLMcyKHKi7M07QbbStdd\", \"type\": \"function\", \"function\": {", "sha256": "221a7186eba96a26146a62c6865fac434bd7895f05fbc512e91495b6bf8c2d59"}, "call": "model:openai", "cost_estimated": false, "cost_usd": 0.0, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "not_billed": "rejected", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 260, "preview": "{\"error\": {\"message\": \"This model's maximum context length is 128000 tokens. However, your messages resulted in 140008 tokens. Please reduce the length of the messages.\", \"type\": \"invalid_request_erro", "sha256": "598e7d7ffa344b06438a521aed9f7d4a9897337db848c23179dad3741e2a78ce"}, "retry": 0, "row": "row", "run": "run-1", "seq": 2, "status": 400, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 0, "output": 0}, "v": 1}
   ],
   "replies": [
     {"body": "49447085572ba120f041a9af9363eb6478520a45e134756ff44a2e719097c8b0", "headers": {"content-length": "1055", "content-type": "application/json", "x-request-id": "req_scrimmage_injected"}, "length": 1055, "status": 200},
@@ -1807,14 +1807,14 @@
   ],
   "reserved": [0.00247575],
   "sent": ["221a7186eba96a26146a62c6865fac434bd7895f05fbc512e91495b6bf8c2d59"],
-  "settles": [[1, 5.715e-05]],
+  "settles": [[1, 0.0]],
   "stops": []
 },
 "marker garble": {
   "blobs": ["0d5f705c3c8280a0c809e1d3f1785f923aa1416055bae2afe23fb4a70453b0ca", "594a981ad7fdcc781e2919fd7b6fed3dbc22c24d3206ca498bb47f007addf60b", "598e7d7ffa344b06438a521aed9f7d4a9897337db848c23179dad3741e2a78ce", "7727548118e15894f26cddfb56437625ea5f39ea9903903c1eacc5d994ae395f"],
   "lines": [
     {"action": "real", "args": {"bytes": 193, "preview": "{\"model\": \"gpt-4o-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}], \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_order\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}]}", "sha256": "0d5f705c3c8280a0c809e1d3f1785f923aa1416055bae2afe23fb4a70453b0ca"}, "call": "model:openai", "cost_estimated": false, "cost_usd": 2.25e-05, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 819, "preview": "{\n  \"id\": \"chatcmpl-abc123\",\n  \"object\": \"chat.completion\",\n  \"created\": 1699896916,\n  \"model\": \"gpt-4o-mini\",\n  \"choices\": [\n    {\n      \"index\": 0,\n      \"message\": {\n        \"role\": \"assistant\",\n  ", "sha256": "594a981ad7fdcc781e2919fd7b6fed3dbc22c24d3206ca498bb47f007addf60b"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 200, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 82, "output": 17}, "unchanged": {"do": "garble", "why": "the reply has only tool calls and no text"}, "under": "real", "v": 1},
-    {"action": "real", "args": {"bytes": 454, "preview": "{\"model\": \"gpt-4o-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}, {\"role\": \"assistant\", \"content\": null, \"tool_calls\": [{\"id\": \"call_abc123\", \"type\": \"function\", \"function\": {\"name\": \"get_curre", "sha256": "7727548118e15894f26cddfb56437625ea5f39ea9903903c1eacc5d994ae395f"}, "call": "model:openai", "cost_estimated": true, "cost_usd": 5.595e-05, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 260, "preview": "{\"error\": {\"message\": \"This model's maximum context length is 128000 tokens. However, your messages resulted in 140008 tokens. Please reduce the length of the messages.\", \"type\": \"invalid_request_erro", "sha256": "598e7d7ffa344b06438a521aed9f7d4a9897337db848c23179dad3741e2a78ce"}, "retry": 0, "row": "row", "run": "run-1", "seq": 2, "status": 400, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 113, "output": 65}, "v": 1}
+    {"action": "real", "args": {"bytes": 454, "preview": "{\"model\": \"gpt-4o-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}, {\"role\": \"assistant\", \"content\": null, \"tool_calls\": [{\"id\": \"call_abc123\", \"type\": \"function\", \"function\": {\"name\": \"get_curre", "sha256": "7727548118e15894f26cddfb56437625ea5f39ea9903903c1eacc5d994ae395f"}, "call": "model:openai", "cost_estimated": false, "cost_usd": 0.0, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "not_billed": "rejected", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 260, "preview": "{\"error\": {\"message\": \"This model's maximum context length is 128000 tokens. However, your messages resulted in 140008 tokens. Please reduce the length of the messages.\", \"type\": \"invalid_request_erro", "sha256": "598e7d7ffa344b06438a521aed9f7d4a9897337db848c23179dad3741e2a78ce"}, "retry": 0, "row": "row", "run": "run-1", "seq": 2, "status": 400, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 0, "output": 0}, "v": 1}
   ],
   "replies": [
     {"body": "594a981ad7fdcc781e2919fd7b6fed3dbc22c24d3206ca498bb47f007addf60b", "headers": {"content-length": "819", "content-type": "application/json"}, "length": 819, "status": 200},
@@ -1822,14 +1822,14 @@
   ],
   "reserved": [0.0024648, 0.00247455],
   "sent": ["0d5f705c3c8280a0c809e1d3f1785f923aa1416055bae2afe23fb4a70453b0ca", "7727548118e15894f26cddfb56437625ea5f39ea9903903c1eacc5d994ae395f"],
-  "settles": [[1, 2.25e-05], [2, 5.5950000000000005e-05]],
+  "settles": [[1, 2.25e-05], [2, 0.0]],
   "stops": []
 },
 "marker truncate": {
   "blobs": ["0d5f705c3c8280a0c809e1d3f1785f923aa1416055bae2afe23fb4a70453b0ca", "2331e74315fe81accaade6387214f990ba57487de3db648748852db206e6fc7f", "3b50f1c49a2cd08c9652fbff23706121238327341ff1f3be690e7d6c1e0fa831", "594a981ad7fdcc781e2919fd7b6fed3dbc22c24d3206ca498bb47f007addf60b", "c722dee8479395da1e3331af3376cb380c7213ea647b1bdc1596987449731fb4"],
   "lines": [
     {"action": "fault", "args": {"bytes": 193, "preview": "{\"model\": \"gpt-4o-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}], \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_order\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}]}", "sha256": "0d5f705c3c8280a0c809e1d3f1785f923aa1416055bae2afe23fb4a70453b0ca"}, "call": "model:openai", "changed": {"count": 1, "parts": ["error"], "reply": {"bytes": 203, "preview": "{\"error\":{\"message\":\"Could not finish the message because max_tokens or model output limit was reached. Please try again with higher max_tokens.\",\"type\":\"invalid_request_error\",\"param\":null,\"code\":nul", "sha256": "2331e74315fe81accaade6387214f990ba57487de3db648748852db206e6fc7f"}, "status": 400}, "cost_estimated": false, "cost_usd": 2.25e-05, "error": null, "fault": {"do": "truncate", "n": 1, "when": "first 1"}, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 819, "preview": "{\n  \"id\": \"chatcmpl-abc123\",\n  \"object\": \"chat.completion\",\n  \"created\": 1699896916,\n  \"model\": \"gpt-4o-mini\",\n  \"choices\": [\n    {\n      \"index\": 0,\n      \"message\": {\n        \"role\": \"assistant\",\n  ", "sha256": "594a981ad7fdcc781e2919fd7b6fed3dbc22c24d3206ca498bb47f007addf60b"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 200, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 82, "output": 17}, "under": "real", "v": 1},
-    {"action": "real", "args": {"bytes": 216, "preview": "{\"model\": \"gpt-4o-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}, {\"role\": \"assistant\"}], \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_order\", \"parameters\": {\"type\": \"object\", \"prop", "sha256": "c722dee8479395da1e3331af3376cb380c7213ea647b1bdc1596987449731fb4"}, "call": "model:openai", "cost_estimated": true, "cost_usd": 5.01e-05, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 280, "preview": "{\"error\": {\"message\": \"Invalid 'messages[1].tool_calls[0].function.name': string does not match pattern. Expected a string that matches the pattern '^[a-zA-Z0-9_-]+$'.\", \"type\": \"invalid_request_error", "sha256": "3b50f1c49a2cd08c9652fbff23706121238327341ff1f3be690e7d6c1e0fa831"}, "retry": 0, "row": "row", "run": "run-1", "seq": 2, "status": 400, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 54, "output": 70}, "v": 1}
+    {"action": "real", "args": {"bytes": 216, "preview": "{\"model\": \"gpt-4o-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}, {\"role\": \"assistant\"}], \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_order\", \"parameters\": {\"type\": \"object\", \"prop", "sha256": "c722dee8479395da1e3331af3376cb380c7213ea647b1bdc1596987449731fb4"}, "call": "model:openai", "cost_estimated": false, "cost_usd": 0.0, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "not_billed": "rejected", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 280, "preview": "{\"error\": {\"message\": \"Invalid 'messages[1].tool_calls[0].function.name': string does not match pattern. Expected a string that matches the pattern '^[a-zA-Z0-9_-]+$'.\", \"type\": \"invalid_request_error", "sha256": "3b50f1c49a2cd08c9652fbff23706121238327341ff1f3be690e7d6c1e0fa831"}, "retry": 0, "row": "row", "run": "run-1", "seq": 2, "status": 400, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 0, "output": 0}, "v": 1}
   ],
   "replies": [
     {"body": "2331e74315fe81accaade6387214f990ba57487de3db648748852db206e6fc7f", "headers": {"content-length": "203", "content-type": "application/json"}, "length": 203, "status": 400},
@@ -1837,14 +1837,14 @@
   ],
   "reserved": [0.0024648, 0.0024657],
   "sent": ["0d5f705c3c8280a0c809e1d3f1785f923aa1416055bae2afe23fb4a70453b0ca", "c722dee8479395da1e3331af3376cb380c7213ea647b1bdc1596987449731fb4"],
-  "settles": [[1, 2.25e-05], [2, 5.01e-05]],
+  "settles": [[1, 2.25e-05], [2, 0.0]],
   "stops": []
 },
 "marker bad tool args": {
   "blobs": ["0d5f705c3c8280a0c809e1d3f1785f923aa1416055bae2afe23fb4a70453b0ca", "3b50f1c49a2cd08c9652fbff23706121238327341ff1f3be690e7d6c1e0fa831", "594a981ad7fdcc781e2919fd7b6fed3dbc22c24d3206ca498bb47f007addf60b", "6da3c1ddd687b3e397714c945f5d272b838ea56a8fd08212c99f5f65f053c8ce", "95bb37a109ce1cced9f1f6c117d5305bd2892e35b7d425e85f040bf4f2f4e3b8"],
   "lines": [
     {"action": "fault", "args": {"bytes": 193, "preview": "{\"model\": \"gpt-4o-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}], \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_order\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}]}", "sha256": "0d5f705c3c8280a0c809e1d3f1785f923aa1416055bae2afe23fb4a70453b0ca"}, "call": "model:openai", "changed": {"count": 1, "parts": ["choices[0].message.tool_calls[0].function.arguments"], "reply": {"bytes": 536, "preview": "{\"id\":\"chatcmpl-abc123\",\"object\":\"chat.completion\",\"created\":1699896916,\"model\":\"gpt-4o-mini\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"id\":\"call_abc123\",\"type", "sha256": "95bb37a109ce1cced9f1f6c117d5305bd2892e35b7d425e85f040bf4f2f4e3b8"}}, "cost_estimated": false, "cost_usd": 2.25e-05, "error": null, "fault": {"do": "bad tool args", "n": 1, "when": "first 1"}, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 819, "preview": "{\n  \"id\": \"chatcmpl-abc123\",\n  \"object\": \"chat.completion\",\n  \"created\": 1699896916,\n  \"model\": \"gpt-4o-mini\",\n  \"choices\": [\n    {\n      \"index\": 0,\n      \"message\": {\n        \"role\": \"assistant\",\n  ", "sha256": "594a981ad7fdcc781e2919fd7b6fed3dbc22c24d3206ca498bb47f007addf60b"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 200, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 82, "output": 17}, "under": "real", "v": 1},
-    {"action": "real", "after_reply_fault": true, "args": {"bytes": 453, "preview": "{\"model\": \"gpt-4o-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}, {\"role\": \"assistant\", \"content\": null, \"tool_calls\": [{\"id\": \"call_abc123\", \"type\": \"function\", \"function\": {\"name\": \"get_curre", "sha256": "6da3c1ddd687b3e397714c945f5d272b838ea56a8fd08212c99f5f65f053c8ce"}, "call": "model:openai", "cost_estimated": true, "cost_usd": 5.895e-05, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 280, "preview": "{\"error\": {\"message\": \"Invalid 'messages[1].tool_calls[0].function.name': string does not match pattern. Expected a string that matches the pattern '^[a-zA-Z0-9_-]+$'.\", \"type\": \"invalid_request_error", "sha256": "3b50f1c49a2cd08c9652fbff23706121238327341ff1f3be690e7d6c1e0fa831"}, "retry": 0, "row": "row", "run": "run-1", "seq": 2, "status": 400, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 113, "output": 70}, "v": 1}
+    {"action": "real", "after_reply_fault": true, "args": {"bytes": 453, "preview": "{\"model\": \"gpt-4o-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}, {\"role\": \"assistant\", \"content\": null, \"tool_calls\": [{\"id\": \"call_abc123\", \"type\": \"function\", \"function\": {\"name\": \"get_curre", "sha256": "6da3c1ddd687b3e397714c945f5d272b838ea56a8fd08212c99f5f65f053c8ce"}, "call": "model:openai", "cost_estimated": false, "cost_usd": 0.0, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "not_billed": "rejected", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 280, "preview": "{\"error\": {\"message\": \"Invalid 'messages[1].tool_calls[0].function.name': string does not match pattern. Expected a string that matches the pattern '^[a-zA-Z0-9_-]+$'.\", \"type\": \"invalid_request_error", "sha256": "3b50f1c49a2cd08c9652fbff23706121238327341ff1f3be690e7d6c1e0fa831"}, "retry": 0, "row": "row", "run": "run-1", "seq": 2, "status": 400, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 0, "output": 0}, "v": 1}
   ],
   "replies": [
     {"body": "95bb37a109ce1cced9f1f6c117d5305bd2892e35b7d425e85f040bf4f2f4e3b8", "headers": {"content-length": "536", "content-type": "application/json"}, "length": 536, "status": 200},
@@ -1852,7 +1852,7 @@
   ],
   "reserved": [0.0024648, 0.00247455],
   "sent": ["0d5f705c3c8280a0c809e1d3f1785f923aa1416055bae2afe23fb4a70453b0ca", "6da3c1ddd687b3e397714c945f5d272b838ea56a8fd08212c99f5f65f053c8ce"],
-  "settles": [[1, 2.25e-05], [2, 5.895e-05]],
+  "settles": [[1, 2.25e-05], [2, 0.0]],
   "stops": []
 },
 "chain responses": {
@@ -2031,14 +2031,14 @@
 "httpx2 async: error 429": {
   "blobs": ["3261c61ca3ecb5643c58ebe3df4a386d75a7902064e1ce7f3d25e6ca45a72559", "45f8858cb4e0aa936ef7b304ce7ec1f74e96458e08b657193cd36e4cb8fdfc39"],
   "lines": [
-    {"action": "real", "args": {"bytes": 73, "preview": "{\"model\": \"gpt-4o-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}", "sha256": "45f8858cb4e0aa936ef7b304ce7ec1f74e96458e08b657193cd36e4cb8fdfc39"}, "call": "model:openai", "cost_estimated": true, "cost_usd": 5.55e-05, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 353, "preview": "{\n  \"error\": {\n    \"message\": \"Rate limit reached for default-codex in organization org-{id} on requests per min. Limit: 20.000000 / min. Current: 24.000000 / min. Contact support@openai.com if you co", "sha256": "3261c61ca3ecb5643c58ebe3df4a386d75a7902064e1ce7f3d25e6ca45a72559"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 429, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 18, "output": 88}, "v": 1}
+    {"action": "real", "args": {"bytes": 73, "preview": "{\"model\": \"gpt-4o-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}", "sha256": "45f8858cb4e0aa936ef7b304ce7ec1f74e96458e08b657193cd36e4cb8fdfc39"}, "call": "model:openai", "cost_estimated": false, "cost_usd": 0.0, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "not_billed": "rejected", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 353, "preview": "{\n  \"error\": {\n    \"message\": \"Rate limit reached for default-codex in organization org-{id} on requests per min. Limit: 20.000000 / min. Current: 24.000000 / min. Contact support@openai.com if you co", "sha256": "3261c61ca3ecb5643c58ebe3df4a386d75a7902064e1ce7f3d25e6ca45a72559"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 429, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 0, "output": 0}, "v": 1}
   ],
   "replies": [
     {"body": "3261c61ca3ecb5643c58ebe3df4a386d75a7902064e1ce7f3d25e6ca45a72559", "headers": {"content-length": "353", "content-type": "application/json"}, "length": 353, "status": 429}
   ],
   "reserved": [0.0024603],
   "sent": ["45f8858cb4e0aa936ef7b304ce7ec1f74e96458e08b657193cd36e4cb8fdfc39"],
-  "settles": [[1, 5.55e-05]],
+  "settles": [[1, 0.0]],
   "stops": []
 },
 "httpx2 async: tool offered": {
@@ -2370,7 +2370,7 @@
   "blobs": ["0d5f705c3c8280a0c809e1d3f1785f923aa1416055bae2afe23fb4a70453b0ca", "594a981ad7fdcc781e2919fd7b6fed3dbc22c24d3206ca498bb47f007addf60b", "598e7d7ffa344b06438a521aed9f7d4a9897337db848c23179dad3741e2a78ce", "7727548118e15894f26cddfb56437625ea5f39ea9903903c1eacc5d994ae395f"],
   "lines": [
     {"action": "real", "args": {"bytes": 193, "preview": "{\"model\": \"gpt-4o-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}], \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_order\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}]}", "sha256": "0d5f705c3c8280a0c809e1d3f1785f923aa1416055bae2afe23fb4a70453b0ca"}, "call": "model:openai", "cost_estimated": false, "cost_usd": 2.25e-05, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 819, "preview": "{\n  \"id\": \"chatcmpl-abc123\",\n  \"object\": \"chat.completion\",\n  \"created\": 1699896916,\n  \"model\": \"gpt-4o-mini\",\n  \"choices\": [\n    {\n      \"index\": 0,\n      \"message\": {\n        \"role\": \"assistant\",\n  ", "sha256": "594a981ad7fdcc781e2919fd7b6fed3dbc22c24d3206ca498bb47f007addf60b"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 200, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 82, "output": 17}, "unchanged": {"do": "garble", "why": "the reply has only tool calls and no text"}, "under": "real", "v": 1},
-    {"action": "real", "args": {"bytes": 454, "preview": "{\"model\": \"gpt-4o-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}, {\"role\": \"assistant\", \"content\": null, \"tool_calls\": [{\"id\": \"call_abc123\", \"type\": \"function\", \"function\": {\"name\": \"get_curre", "sha256": "7727548118e15894f26cddfb56437625ea5f39ea9903903c1eacc5d994ae395f"}, "call": "model:openai", "cost_estimated": true, "cost_usd": 5.595e-05, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 260, "preview": "{\"error\": {\"message\": \"This model's maximum context length is 128000 tokens. However, your messages resulted in 140008 tokens. Please reduce the length of the messages.\", \"type\": \"invalid_request_erro", "sha256": "598e7d7ffa344b06438a521aed9f7d4a9897337db848c23179dad3741e2a78ce"}, "retry": 0, "row": "row", "run": "run-1", "seq": 2, "status": 400, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 113, "output": 65}, "v": 1}
+    {"action": "real", "args": {"bytes": 454, "preview": "{\"model\": \"gpt-4o-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}, {\"role\": \"assistant\", \"content\": null, \"tool_calls\": [{\"id\": \"call_abc123\", \"type\": \"function\", \"function\": {\"name\": \"get_curre", "sha256": "7727548118e15894f26cddfb56437625ea5f39ea9903903c1eacc5d994ae395f"}, "call": "model:openai", "cost_estimated": false, "cost_usd": 0.0, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "not_billed": "rejected", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 260, "preview": "{\"error\": {\"message\": \"This model's maximum context length is 128000 tokens. However, your messages resulted in 140008 tokens. Please reduce the length of the messages.\", \"type\": \"invalid_request_erro", "sha256": "598e7d7ffa344b06438a521aed9f7d4a9897337db848c23179dad3741e2a78ce"}, "retry": 0, "row": "row", "run": "run-1", "seq": 2, "status": 400, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 0, "output": 0}, "v": 1}
   ],
   "replies": [
     {"body": "594a981ad7fdcc781e2919fd7b6fed3dbc22c24d3206ca498bb47f007addf60b", "headers": {"content-length": "819", "content-type": "application/json"}, "length": 819, "status": 200},
@@ -2378,7 +2378,7 @@
   ],
   "reserved": [0.0024648, 0.00247455],
   "sent": ["0d5f705c3c8280a0c809e1d3f1785f923aa1416055bae2afe23fb4a70453b0ca", "7727548118e15894f26cddfb56437625ea5f39ea9903903c1eacc5d994ae395f"],
-  "settles": [[1, 2.25e-05], [2, 5.5950000000000005e-05]],
+  "settles": [[1, 2.25e-05], [2, 0.0]],
   "stops": []
 },
 "httpx2 async: chain garble": {
@@ -2542,14 +2542,14 @@
 "httpx: error 429": {
   "blobs": ["3261c61ca3ecb5643c58ebe3df4a386d75a7902064e1ce7f3d25e6ca45a72559", "45f8858cb4e0aa936ef7b304ce7ec1f74e96458e08b657193cd36e4cb8fdfc39"],
   "lines": [
-    {"action": "real", "args": {"bytes": 73, "preview": "{\"model\": \"gpt-4o-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}", "sha256": "45f8858cb4e0aa936ef7b304ce7ec1f74e96458e08b657193cd36e4cb8fdfc39"}, "call": "model:openai", "cost_estimated": true, "cost_usd": 5.55e-05, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 353, "preview": "{\n  \"error\": {\n    \"message\": \"Rate limit reached for default-codex in organization org-{id} on requests per min. Limit: 20.000000 / min. Current: 24.000000 / min. Contact support@openai.com if you co", "sha256": "3261c61ca3ecb5643c58ebe3df4a386d75a7902064e1ce7f3d25e6ca45a72559"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 429, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 18, "output": 88}, "v": 1}
+    {"action": "real", "args": {"bytes": 73, "preview": "{\"model\": \"gpt-4o-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}", "sha256": "45f8858cb4e0aa936ef7b304ce7ec1f74e96458e08b657193cd36e4cb8fdfc39"}, "call": "model:openai", "cost_estimated": false, "cost_usd": 0.0, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "not_billed": "rejected", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 353, "preview": "{\n  \"error\": {\n    \"message\": \"Rate limit reached for default-codex in organization org-{id} on requests per min. Limit: 20.000000 / min. Current: 24.000000 / min. Contact support@openai.com if you co", "sha256": "3261c61ca3ecb5643c58ebe3df4a386d75a7902064e1ce7f3d25e6ca45a72559"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 429, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 0, "output": 0}, "v": 1}
   ],
   "replies": [
     {"body": "3261c61ca3ecb5643c58ebe3df4a386d75a7902064e1ce7f3d25e6ca45a72559", "headers": {"content-length": "353", "content-type": "application/json"}, "length": 353, "status": 429}
   ],
   "reserved": [0.0024603],
   "sent": ["45f8858cb4e0aa936ef7b304ce7ec1f74e96458e08b657193cd36e4cb8fdfc39"],
-  "settles": [[1, 5.55e-05]],
+  "settles": [[1, 0.0]],
   "stops": []
 },
 "httpx: tool offered": {
@@ -2881,7 +2881,7 @@
   "blobs": ["0d5f705c3c8280a0c809e1d3f1785f923aa1416055bae2afe23fb4a70453b0ca", "594a981ad7fdcc781e2919fd7b6fed3dbc22c24d3206ca498bb47f007addf60b", "598e7d7ffa344b06438a521aed9f7d4a9897337db848c23179dad3741e2a78ce", "7727548118e15894f26cddfb56437625ea5f39ea9903903c1eacc5d994ae395f"],
   "lines": [
     {"action": "real", "args": {"bytes": 193, "preview": "{\"model\": \"gpt-4o-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}], \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_order\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}]}", "sha256": "0d5f705c3c8280a0c809e1d3f1785f923aa1416055bae2afe23fb4a70453b0ca"}, "call": "model:openai", "cost_estimated": false, "cost_usd": 2.25e-05, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 819, "preview": "{\n  \"id\": \"chatcmpl-abc123\",\n  \"object\": \"chat.completion\",\n  \"created\": 1699896916,\n  \"model\": \"gpt-4o-mini\",\n  \"choices\": [\n    {\n      \"index\": 0,\n      \"message\": {\n        \"role\": \"assistant\",\n  ", "sha256": "594a981ad7fdcc781e2919fd7b6fed3dbc22c24d3206ca498bb47f007addf60b"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 200, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 82, "output": 17}, "unchanged": {"do": "garble", "why": "the reply has only tool calls and no text"}, "under": "real", "v": 1},
-    {"action": "real", "args": {"bytes": 454, "preview": "{\"model\": \"gpt-4o-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}, {\"role\": \"assistant\", \"content\": null, \"tool_calls\": [{\"id\": \"call_abc123\", \"type\": \"function\", \"function\": {\"name\": \"get_curre", "sha256": "7727548118e15894f26cddfb56437625ea5f39ea9903903c1eacc5d994ae395f"}, "call": "model:openai", "cost_estimated": true, "cost_usd": 5.595e-05, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 260, "preview": "{\"error\": {\"message\": \"This model's maximum context length is 128000 tokens. However, your messages resulted in 140008 tokens. Please reduce the length of the messages.\", \"type\": \"invalid_request_erro", "sha256": "598e7d7ffa344b06438a521aed9f7d4a9897337db848c23179dad3741e2a78ce"}, "retry": 0, "row": "row", "run": "run-1", "seq": 2, "status": 400, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 113, "output": 65}, "v": 1}
+    {"action": "real", "args": {"bytes": 454, "preview": "{\"model\": \"gpt-4o-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}, {\"role\": \"assistant\", \"content\": null, \"tool_calls\": [{\"id\": \"call_abc123\", \"type\": \"function\", \"function\": {\"name\": \"get_curre", "sha256": "7727548118e15894f26cddfb56437625ea5f39ea9903903c1eacc5d994ae395f"}, "call": "model:openai", "cost_estimated": false, "cost_usd": 0.0, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "not_billed": "rejected", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 260, "preview": "{\"error\": {\"message\": \"This model's maximum context length is 128000 tokens. However, your messages resulted in 140008 tokens. Please reduce the length of the messages.\", \"type\": \"invalid_request_erro", "sha256": "598e7d7ffa344b06438a521aed9f7d4a9897337db848c23179dad3741e2a78ce"}, "retry": 0, "row": "row", "run": "run-1", "seq": 2, "status": 400, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 0, "output": 0}, "v": 1}
   ],
   "replies": [
     {"body": "594a981ad7fdcc781e2919fd7b6fed3dbc22c24d3206ca498bb47f007addf60b", "headers": {"content-length": "819", "content-type": "application/json"}, "length": 819, "status": 200},
@@ -2889,7 +2889,7 @@
   ],
   "reserved": [0.0024648, 0.00247455],
   "sent": ["0d5f705c3c8280a0c809e1d3f1785f923aa1416055bae2afe23fb4a70453b0ca", "7727548118e15894f26cddfb56437625ea5f39ea9903903c1eacc5d994ae395f"],
-  "settles": [[1, 2.25e-05], [2, 5.5950000000000005e-05]],
+  "settles": [[1, 2.25e-05], [2, 0.0]],
   "stops": []
 },
 "httpx: chain garble": {
@@ -3053,14 +3053,14 @@
 "httpx async: error 429": {
   "blobs": ["3261c61ca3ecb5643c58ebe3df4a386d75a7902064e1ce7f3d25e6ca45a72559", "45f8858cb4e0aa936ef7b304ce7ec1f74e96458e08b657193cd36e4cb8fdfc39"],
   "lines": [
-    {"action": "real", "args": {"bytes": 73, "preview": "{\"model\": \"gpt-4o-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}", "sha256": "45f8858cb4e0aa936ef7b304ce7ec1f74e96458e08b657193cd36e4cb8fdfc39"}, "call": "model:openai", "cost_estimated": true, "cost_usd": 5.55e-05, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 353, "preview": "{\n  \"error\": {\n    \"message\": \"Rate limit reached for default-codex in organization org-{id} on requests per min. Limit: 20.000000 / min. Current: 24.000000 / min. Contact support@openai.com if you co", "sha256": "3261c61ca3ecb5643c58ebe3df4a386d75a7902064e1ce7f3d25e6ca45a72559"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 429, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 18, "output": 88}, "v": 1}
+    {"action": "real", "args": {"bytes": 73, "preview": "{\"model\": \"gpt-4o-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}", "sha256": "45f8858cb4e0aa936ef7b304ce7ec1f74e96458e08b657193cd36e4cb8fdfc39"}, "call": "model:openai", "cost_estimated": false, "cost_usd": 0.0, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "not_billed": "rejected", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 353, "preview": "{\n  \"error\": {\n    \"message\": \"Rate limit reached for default-codex in organization org-{id} on requests per min. Limit: 20.000000 / min. Current: 24.000000 / min. Contact support@openai.com if you co", "sha256": "3261c61ca3ecb5643c58ebe3df4a386d75a7902064e1ce7f3d25e6ca45a72559"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 429, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 0, "output": 0}, "v": 1}
   ],
   "replies": [
     {"body": "3261c61ca3ecb5643c58ebe3df4a386d75a7902064e1ce7f3d25e6ca45a72559", "headers": {"content-length": "353", "content-type": "application/json"}, "length": 353, "status": 429}
   ],
   "reserved": [0.0024603],
   "sent": ["45f8858cb4e0aa936ef7b304ce7ec1f74e96458e08b657193cd36e4cb8fdfc39"],
-  "settles": [[1, 5.55e-05]],
+  "settles": [[1, 0.0]],
   "stops": []
 },
 "httpx async: tool offered": {
@@ -3392,7 +3392,7 @@
   "blobs": ["0d5f705c3c8280a0c809e1d3f1785f923aa1416055bae2afe23fb4a70453b0ca", "594a981ad7fdcc781e2919fd7b6fed3dbc22c24d3206ca498bb47f007addf60b", "598e7d7ffa344b06438a521aed9f7d4a9897337db848c23179dad3741e2a78ce", "7727548118e15894f26cddfb56437625ea5f39ea9903903c1eacc5d994ae395f"],
   "lines": [
     {"action": "real", "args": {"bytes": 193, "preview": "{\"model\": \"gpt-4o-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}], \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_order\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}]}", "sha256": "0d5f705c3c8280a0c809e1d3f1785f923aa1416055bae2afe23fb4a70453b0ca"}, "call": "model:openai", "cost_estimated": false, "cost_usd": 2.25e-05, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 819, "preview": "{\n  \"id\": \"chatcmpl-abc123\",\n  \"object\": \"chat.completion\",\n  \"created\": 1699896916,\n  \"model\": \"gpt-4o-mini\",\n  \"choices\": [\n    {\n      \"index\": 0,\n      \"message\": {\n        \"role\": \"assistant\",\n  ", "sha256": "594a981ad7fdcc781e2919fd7b6fed3dbc22c24d3206ca498bb47f007addf60b"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 200, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 82, "output": 17}, "unchanged": {"do": "garble", "why": "the reply has only tool calls and no text"}, "under": "real", "v": 1},
-    {"action": "real", "args": {"bytes": 454, "preview": "{\"model\": \"gpt-4o-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}, {\"role\": \"assistant\", \"content\": null, \"tool_calls\": [{\"id\": \"call_abc123\", \"type\": \"function\", \"function\": {\"name\": \"get_curre", "sha256": "7727548118e15894f26cddfb56437625ea5f39ea9903903c1eacc5d994ae395f"}, "call": "model:openai", "cost_estimated": true, "cost_usd": 5.595e-05, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 260, "preview": "{\"error\": {\"message\": \"This model's maximum context length is 128000 tokens. However, your messages resulted in 140008 tokens. Please reduce the length of the messages.\", \"type\": \"invalid_request_erro", "sha256": "598e7d7ffa344b06438a521aed9f7d4a9897337db848c23179dad3741e2a78ce"}, "retry": 0, "row": "row", "run": "run-1", "seq": 2, "status": 400, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 113, "output": 65}, "v": 1}
+    {"action": "real", "args": {"bytes": 454, "preview": "{\"model\": \"gpt-4o-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}, {\"role\": \"assistant\", \"content\": null, \"tool_calls\": [{\"id\": \"call_abc123\", \"type\": \"function\", \"function\": {\"name\": \"get_curre", "sha256": "7727548118e15894f26cddfb56437625ea5f39ea9903903c1eacc5d994ae395f"}, "call": "model:openai", "cost_estimated": false, "cost_usd": 0.0, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "not_billed": "rejected", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 260, "preview": "{\"error\": {\"message\": \"This model's maximum context length is 128000 tokens. However, your messages resulted in 140008 tokens. Please reduce the length of the messages.\", \"type\": \"invalid_request_erro", "sha256": "598e7d7ffa344b06438a521aed9f7d4a9897337db848c23179dad3741e2a78ce"}, "retry": 0, "row": "row", "run": "run-1", "seq": 2, "status": 400, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 0, "output": 0}, "v": 1}
   ],
   "replies": [
     {"body": "594a981ad7fdcc781e2919fd7b6fed3dbc22c24d3206ca498bb47f007addf60b", "headers": {"content-length": "819", "content-type": "application/json"}, "length": 819, "status": 200},
@@ -3400,7 +3400,7 @@
   ],
   "reserved": [0.0024648, 0.00247455],
   "sent": ["0d5f705c3c8280a0c809e1d3f1785f923aa1416055bae2afe23fb4a70453b0ca", "7727548118e15894f26cddfb56437625ea5f39ea9903903c1eacc5d994ae395f"],
-  "settles": [[1, 2.25e-05], [2, 5.5950000000000005e-05]],
+  "settles": [[1, 2.25e-05], [2, 0.0]],
   "stops": []
 },
 "httpx async: chain garble": {
@@ -3564,14 +3564,14 @@
 "openai: error 429": {
   "blobs": ["3261c61ca3ecb5643c58ebe3df4a386d75a7902064e1ce7f3d25e6ca45a72559", "c0d337f2f8840199018ef48c91537b37c6fb1636594bb1bd3692a2b8ee83ac00"],
   "lines": [
-    {"action": "real", "args": {"bytes": 67, "preview": "{\"model\":\"gpt-4o-mini\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}", "sha256": "c0d337f2f8840199018ef48c91537b37c6fb1636594bb1bd3692a2b8ee83ac00"}, "call": "model:openai", "cost_estimated": true, "cost_usd": 5.52e-05, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 353, "preview": "{\n  \"error\": {\n    \"message\": \"Rate limit reached for default-codex in organization org-{id} on requests per min. Limit: 20.000000 / min. Current: 24.000000 / min. Contact support@openai.com if you co", "sha256": "3261c61ca3ecb5643c58ebe3df4a386d75a7902064e1ce7f3d25e6ca45a72559"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 429, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 16, "output": 88}, "v": 1}
+    {"action": "real", "args": {"bytes": 67, "preview": "{\"model\":\"gpt-4o-mini\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}", "sha256": "c0d337f2f8840199018ef48c91537b37c6fb1636594bb1bd3692a2b8ee83ac00"}, "call": "model:openai", "cost_estimated": false, "cost_usd": 0.0, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "not_billed": "rejected", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 353, "preview": "{\n  \"error\": {\n    \"message\": \"Rate limit reached for default-codex in organization org-{id} on requests per min. Limit: 20.000000 / min. Current: 24.000000 / min. Contact support@openai.com if you co", "sha256": "3261c61ca3ecb5643c58ebe3df4a386d75a7902064e1ce7f3d25e6ca45a72559"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 429, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 0, "output": 0}, "v": 1}
   ],
   "replies": [
     {"raised": "RateLimitError", "text": "Error code: 429 - Rate limit reached for default-codex in organization org-{id} on requests per min. Limit: 20.000000 / min. Current: 24.000000 / min. Contact support@openai.com if you continue to hav"}
   ],
   "reserved": [0.00246],
   "sent": ["c0d337f2f8840199018ef48c91537b37c6fb1636594bb1bd3692a2b8ee83ac00"],
-  "settles": [[1, 5.519999999999999e-05]],
+  "settles": [[1, 0.0]],
   "stops": []
 },
 "openai: tool offered": {
@@ -3903,7 +3903,7 @@
   "blobs": ["06e5950e06ca0164fb73a366606d1192cde6c12b0327fb30c07ae90c6a2c6884", "1d5ad5880611b2585dd0a8427cfb5bcf305f6f6e18e3438200046530aa8bf880", "594a981ad7fdcc781e2919fd7b6fed3dbc22c24d3206ca498bb47f007addf60b", "598e7d7ffa344b06438a521aed9f7d4a9897337db848c23179dad3741e2a78ce"],
   "lines": [
     {"action": "real", "args": {"bytes": 176, "preview": "{\"model\":\"gpt-4o-mini\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"get_order\",\"parameters\":{\"type\":\"object\",\"properties\":{}}}}]}", "sha256": "1d5ad5880611b2585dd0a8427cfb5bcf305f6f6e18e3438200046530aa8bf880"}, "call": "model:openai", "cost_estimated": false, "cost_usd": 2.25e-05, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 819, "preview": "{\n  \"id\": \"chatcmpl-abc123\",\n  \"object\": \"chat.completion\",\n  \"created\": 1699896916,\n  \"model\": \"gpt-4o-mini\",\n  \"choices\": [\n    {\n      \"index\": 0,\n      \"message\": {\n        \"role\": \"assistant\",\n  ", "sha256": "594a981ad7fdcc781e2919fd7b6fed3dbc22c24d3206ca498bb47f007addf60b"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 200, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 82, "output": 17}, "unchanged": {"do": "garble", "why": "the reply has only tool calls and no text"}, "under": "real", "v": 1},
-    {"action": "real", "args": {"bytes": 417, "preview": "{\"model\":\"gpt-4o-mini\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"},{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"id\":\"call_abc123\",\"type\":\"function\",\"function\":{\"name\":\"get_current_weather\",\"argum", "sha256": "06e5950e06ca0164fb73a366606d1192cde6c12b0327fb30c07ae90c6a2c6884"}, "call": "model:openai", "cost_estimated": true, "cost_usd": 5.46e-05, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 260, "preview": "{\"error\": {\"message\": \"This model's maximum context length is 128000 tokens. However, your messages resulted in 140008 tokens. Please reduce the length of the messages.\", \"type\": \"invalid_request_erro", "sha256": "598e7d7ffa344b06438a521aed9f7d4a9897337db848c23179dad3741e2a78ce"}, "retry": 0, "row": "row", "run": "run-1", "seq": 2, "status": 400, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 104, "output": 65}, "v": 1}
+    {"action": "real", "args": {"bytes": 417, "preview": "{\"model\":\"gpt-4o-mini\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"},{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"id\":\"call_abc123\",\"type\":\"function\",\"function\":{\"name\":\"get_current_weather\",\"argum", "sha256": "06e5950e06ca0164fb73a366606d1192cde6c12b0327fb30c07ae90c6a2c6884"}, "call": "model:openai", "cost_estimated": false, "cost_usd": 0.0, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "not_billed": "rejected", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 260, "preview": "{\"error\": {\"message\": \"This model's maximum context length is 128000 tokens. However, your messages resulted in 140008 tokens. Please reduce the length of the messages.\", \"type\": \"invalid_request_erro", "sha256": "598e7d7ffa344b06438a521aed9f7d4a9897337db848c23179dad3741e2a78ce"}, "retry": 0, "row": "row", "run": "run-1", "seq": 2, "status": 400, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 0, "output": 0}, "v": 1}
   ],
   "replies": [
     {"body": "594a981ad7fdcc781e2919fd7b6fed3dbc22c24d3206ca498bb47f007addf60b", "headers": {"content-length": "819", "content-type": "application/json"}, "length": 819, "status": 200},
@@ -3911,7 +3911,7 @@
   ],
   "reserved": [0.0024642, 0.0024732],
   "sent": ["1d5ad5880611b2585dd0a8427cfb5bcf305f6f6e18e3438200046530aa8bf880", "06e5950e06ca0164fb73a366606d1192cde6c12b0327fb30c07ae90c6a2c6884"],
-  "settles": [[1, 2.25e-05], [2, 5.46e-05]],
+  "settles": [[1, 2.25e-05], [2, 0.0]],
   "stops": []
 },
 "openai: chain garble": {
@@ -4075,14 +4075,14 @@
 "openai async: error 429": {
   "blobs": ["3261c61ca3ecb5643c58ebe3df4a386d75a7902064e1ce7f3d25e6ca45a72559", "c0d337f2f8840199018ef48c91537b37c6fb1636594bb1bd3692a2b8ee83ac00"],
   "lines": [
-    {"action": "real", "args": {"bytes": 67, "preview": "{\"model\":\"gpt-4o-mini\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}", "sha256": "c0d337f2f8840199018ef48c91537b37c6fb1636594bb1bd3692a2b8ee83ac00"}, "call": "model:openai", "cost_estimated": true, "cost_usd": 5.52e-05, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 353, "preview": "{\n  \"error\": {\n    \"message\": \"Rate limit reached for default-codex in organization org-{id} on requests per min. Limit: 20.000000 / min. Current: 24.000000 / min. Contact support@openai.com if you co", "sha256": "3261c61ca3ecb5643c58ebe3df4a386d75a7902064e1ce7f3d25e6ca45a72559"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 429, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 16, "output": 88}, "v": 1}
+    {"action": "real", "args": {"bytes": 67, "preview": "{\"model\":\"gpt-4o-mini\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}", "sha256": "c0d337f2f8840199018ef48c91537b37c6fb1636594bb1bd3692a2b8ee83ac00"}, "call": "model:openai", "cost_estimated": false, "cost_usd": 0.0, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "not_billed": "rejected", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 353, "preview": "{\n  \"error\": {\n    \"message\": \"Rate limit reached for default-codex in organization org-{id} on requests per min. Limit: 20.000000 / min. Current: 24.000000 / min. Contact support@openai.com if you co", "sha256": "3261c61ca3ecb5643c58ebe3df4a386d75a7902064e1ce7f3d25e6ca45a72559"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 429, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 0, "output": 0}, "v": 1}
   ],
   "replies": [
     {"raised": "RateLimitError", "text": "Error code: 429 - Rate limit reached for default-codex in organization org-{id} on requests per min. Limit: 20.000000 / min. Current: 24.000000 / min. Contact support@openai.com if you continue to hav"}
   ],
   "reserved": [0.00246],
   "sent": ["c0d337f2f8840199018ef48c91537b37c6fb1636594bb1bd3692a2b8ee83ac00"],
-  "settles": [[1, 5.519999999999999e-05]],
+  "settles": [[1, 0.0]],
   "stops": []
 },
 "openai async: tool offered": {
@@ -4414,7 +4414,7 @@
   "blobs": ["06e5950e06ca0164fb73a366606d1192cde6c12b0327fb30c07ae90c6a2c6884", "1d5ad5880611b2585dd0a8427cfb5bcf305f6f6e18e3438200046530aa8bf880", "594a981ad7fdcc781e2919fd7b6fed3dbc22c24d3206ca498bb47f007addf60b", "598e7d7ffa344b06438a521aed9f7d4a9897337db848c23179dad3741e2a78ce"],
   "lines": [
     {"action": "real", "args": {"bytes": 176, "preview": "{\"model\":\"gpt-4o-mini\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"get_order\",\"parameters\":{\"type\":\"object\",\"properties\":{}}}}]}", "sha256": "1d5ad5880611b2585dd0a8427cfb5bcf305f6f6e18e3438200046530aa8bf880"}, "call": "model:openai", "cost_estimated": false, "cost_usd": 2.25e-05, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 819, "preview": "{\n  \"id\": \"chatcmpl-abc123\",\n  \"object\": \"chat.completion\",\n  \"created\": 1699896916,\n  \"model\": \"gpt-4o-mini\",\n  \"choices\": [\n    {\n      \"index\": 0,\n      \"message\": {\n        \"role\": \"assistant\",\n  ", "sha256": "594a981ad7fdcc781e2919fd7b6fed3dbc22c24d3206ca498bb47f007addf60b"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 200, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 82, "output": 17}, "unchanged": {"do": "garble", "why": "the reply has only tool calls and no text"}, "under": "real", "v": 1},
-    {"action": "real", "args": {"bytes": 417, "preview": "{\"model\":\"gpt-4o-mini\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"},{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"id\":\"call_abc123\",\"type\":\"function\",\"function\":{\"name\":\"get_current_weather\",\"argum", "sha256": "06e5950e06ca0164fb73a366606d1192cde6c12b0327fb30c07ae90c6a2c6884"}, "call": "model:openai", "cost_estimated": true, "cost_usd": 5.46e-05, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 260, "preview": "{\"error\": {\"message\": \"This model's maximum context length is 128000 tokens. However, your messages resulted in 140008 tokens. Please reduce the length of the messages.\", \"type\": \"invalid_request_erro", "sha256": "598e7d7ffa344b06438a521aed9f7d4a9897337db848c23179dad3741e2a78ce"}, "retry": 0, "row": "row", "run": "run-1", "seq": 2, "status": 400, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 104, "output": 65}, "v": 1}
+    {"action": "real", "args": {"bytes": 417, "preview": "{\"model\":\"gpt-4o-mini\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"},{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"id\":\"call_abc123\",\"type\":\"function\",\"function\":{\"name\":\"get_current_weather\",\"argum", "sha256": "06e5950e06ca0164fb73a366606d1192cde6c12b0327fb30c07ae90c6a2c6884"}, "call": "model:openai", "cost_estimated": false, "cost_usd": 0.0, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "not_billed": "rejected", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 260, "preview": "{\"error\": {\"message\": \"This model's maximum context length is 128000 tokens. However, your messages resulted in 140008 tokens. Please reduce the length of the messages.\", \"type\": \"invalid_request_erro", "sha256": "598e7d7ffa344b06438a521aed9f7d4a9897337db848c23179dad3741e2a78ce"}, "retry": 0, "row": "row", "run": "run-1", "seq": 2, "status": 400, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 0, "output": 0}, "v": 1}
   ],
   "replies": [
     {"body": "594a981ad7fdcc781e2919fd7b6fed3dbc22c24d3206ca498bb47f007addf60b", "headers": {"content-length": "819", "content-type": "application/json"}, "length": 819, "status": 200},
@@ -4422,7 +4422,7 @@
   ],
   "reserved": [0.0024642, 0.0024732],
   "sent": ["1d5ad5880611b2585dd0a8427cfb5bcf305f6f6e18e3438200046530aa8bf880", "06e5950e06ca0164fb73a366606d1192cde6c12b0327fb30c07ae90c6a2c6884"],
-  "settles": [[1, 2.25e-05], [2, 5.46e-05]],
+  "settles": [[1, 2.25e-05], [2, 0.0]],
   "stops": []
 },
 "openai async: chain garble": {
@@ -8426,7 +8426,7 @@
   "lines": [
     {"action": "real", "args": {"bytes": 193, "preview": "{\"model\": \"gpt-4o-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}], \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_order\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}]}", "sha256": "0d5f705c3c8280a0c809e1d3f1785f923aa1416055bae2afe23fb4a70453b0ca"}, "call": "model:openai", "cost_estimated": false, "cost_usd": 2.25e-05, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 819, "preview": "{\n  \"id\": \"chatcmpl-abc123\",\n  \"object\": \"chat.completion\",\n  \"created\": 1699896916,\n  \"model\": \"gpt-4o-mini\",\n  \"choices\": [\n    {\n      \"index\": 0,\n      \"message\": {\n        \"role\": \"assistant\",\n  ", "sha256": "594a981ad7fdcc781e2919fd7b6fed3dbc22c24d3206ca498bb47f007addf60b"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 200, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 82, "output": 17}, "unchanged": {"do": "garble", "why": "the reply has only tool calls and no text"}, "under": "real", "v": 1},
     {"action": "fault", "args": {"bytes": 39, "preview": "{\"model\": \"gpt-4o-mini\", \"input\": \"hi\"}", "sha256": "b01d2807de4baad2b64e4fe73425e591f5811a8caf07dc12969545cc2142fd54"}, "call": "model:openai", "changed": {"count": 14, "parts": ["output[0].content[0].text"], "reply": {"bytes": 1435, "preview": "{\"id\":\"resp_52aee93ff1486d37586295cea63482735a7bd6d81d1c41e83b\",\"object\":\"response\",\"created_at\":1741476542,\"status\":\"completed\",\"error\":null,\"incomplete_details\":null,\"instructions\":null,\"max_output_", "sha256": "52e23754adfc3f98a6b46e2fed2ed320388df6da7af108a5048ec465ba6b499e"}}, "cost_estimated": false, "cost_usd": 5.76e-05, "error": null, "fault": {"do": "garble", "n": 2, "when": "first 2"}, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "path": "/v1/responses", "proc": {}, "provider": "openai", "result": {"bytes": 1552, "preview": "{\n  \"id\": \"resp_67ccd2bed1ec8190b14f964abc0542670bb6a6b452d3795b\",\n  \"object\": \"response\",\n  \"created_at\": 1741476542,\n  \"status\": \"completed\",\n  \"error\": null,\n  \"incomplete_details\": null,\n  \"instru", "sha256": "5c4e15dc0e4e5a65e774c7087078f5e3f24c6ccec091b41705e58ce34b085685"}, "retry": 0, "row": "row", "run": "run-1", "seq": 2, "status": 200, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 36, "output": 87}, "under": "real", "v": 1},
-    {"action": "real", "args": {"bytes": 216, "preview": "{\"model\": \"gpt-4o-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}, {\"role\": \"assistant\"}], \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_order\", \"parameters\": {\"type\": \"object\", \"prop", "sha256": "c722dee8479395da1e3331af3376cb380c7213ea647b1bdc1596987449731fb4"}, "call": "model:openai", "cost_estimated": true, "cost_usd": 4.71e-05, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 260, "preview": "{\"error\": {\"message\": \"This model's maximum context length is 128000 tokens. However, your messages resulted in 140008 tokens. Please reduce the length of the messages.\", \"type\": \"invalid_request_erro", "sha256": "598e7d7ffa344b06438a521aed9f7d4a9897337db848c23179dad3741e2a78ce"}, "retry": 0, "row": "row", "run": "run-1", "seq": 3, "status": 400, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 54, "output": 65}, "v": 1}
+    {"action": "real", "args": {"bytes": 216, "preview": "{\"model\": \"gpt-4o-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}, {\"role\": \"assistant\"}], \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_order\", \"parameters\": {\"type\": \"object\", \"prop", "sha256": "c722dee8479395da1e3331af3376cb380c7213ea647b1bdc1596987449731fb4"}, "call": "model:openai", "cost_estimated": false, "cost_usd": 0.0, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "not_billed": "rejected", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 260, "preview": "{\"error\": {\"message\": \"This model's maximum context length is 128000 tokens. However, your messages resulted in 140008 tokens. Please reduce the length of the messages.\", \"type\": \"invalid_request_erro", "sha256": "598e7d7ffa344b06438a521aed9f7d4a9897337db848c23179dad3741e2a78ce"}, "retry": 0, "row": "row", "run": "run-1", "seq": 3, "status": 400, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 0, "output": 0}, "v": 1}
   ],
   "replies": [
     {"body": "594a981ad7fdcc781e2919fd7b6fed3dbc22c24d3206ca498bb47f007addf60b", "headers": {"content-length": "819", "content-type": "application/json"}, "length": 819, "status": 200},
@@ -8435,7 +8435,7 @@
   ],
   "reserved": [0.0024648, 0.00245895, 0.0024657],
   "sent": ["0d5f705c3c8280a0c809e1d3f1785f923aa1416055bae2afe23fb4a70453b0ca", "b01d2807de4baad2b64e4fe73425e591f5811a8caf07dc12969545cc2142fd54", "c722dee8479395da1e3331af3376cb380c7213ea647b1bdc1596987449731fb4"],
-  "settles": [[1, 2.25e-05], [2, 5.76e-05], [3, 4.71e-05]],
+  "settles": [[1, 2.25e-05], [2, 5.76e-05], [3, 0.0]],
   "stops": []
 },
 "fault refuse responses conversation": {
@@ -8859,59 +8859,59 @@
 "embeddings trailing slash": {
   "blobs": ["1889f9e05a46d74623baca7591b640c6211089b2be9c81885c07560fcae1fbf5", "738f50e9510bf1cf19caa334eed8899d419b9bbbe323a6e2dd375e1d28bce7d8"],
   "lines": [
-    {"action": "real", "args": {"bytes": 38, "preview": "{\"model\": \"gpt-4o-mini\", \"input\": \"x\"}", "sha256": "738f50e9510bf1cf19caa334eed8899d419b9bbbe323a6e2dd375e1d28bce7d8"}, "call": "model:openai/embeddings", "cost_estimated": true, "cost_usd": 1.215e-05, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "path": "/v1/embeddings/", "proc": {}, "provider": "openai", "result": {"bytes": 75, "preview": "{\"error\": {\"message\": \"no fixture serves /v1/embeddings/\", \"type\": \"fake\"}}", "sha256": "1889f9e05a46d74623baca7591b640c6211089b2be9c81885c07560fcae1fbf5"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 500, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 9, "output": 18}, "v": 1}
+    {"action": "real", "args": {"bytes": 38, "preview": "{\"model\": \"gpt-4o-mini\", \"input\": \"x\"}", "sha256": "738f50e9510bf1cf19caa334eed8899d419b9bbbe323a6e2dd375e1d28bce7d8"}, "call": "model:openai/embeddings", "cost_estimated": false, "cost_usd": 0.0, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "not_billed": "rejected", "path": "/v1/embeddings/", "proc": {}, "provider": "openai", "result": {"bytes": 75, "preview": "{\"error\": {\"message\": \"no fixture serves /v1/embeddings/\", \"type\": \"fake\"}}", "sha256": "1889f9e05a46d74623baca7591b640c6211089b2be9c81885c07560fcae1fbf5"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 500, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 0, "output": 0}, "v": 1}
   ],
   "replies": [
     {"body": "1889f9e05a46d74623baca7591b640c6211089b2be9c81885c07560fcae1fbf5", "headers": {"content-length": "75", "content-type": "application/json"}, "length": 75, "status": 500}
   ],
   "reserved": [0.00245895],
   "sent": ["738f50e9510bf1cf19caa334eed8899d419b9bbbe323a6e2dd375e1d28bce7d8"],
-  "settles": [[1, 1.2149999999999999e-05]],
+  "settles": [[1, 0.0]],
   "stops": []
 },
 "chat query string": {
   "blobs": ["45f8858cb4e0aa936ef7b304ce7ec1f74e96458e08b657193cd36e4cb8fdfc39", "853e142b3b0bfb80754baee88a30a1419a5a85d4bae63c01614a6684164f18bb"],
   "lines": [
-    {"action": "real", "args": {"bytes": 73, "preview": "{\"model\": \"gpt-4o-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}", "sha256": "45f8858cb4e0aa936ef7b304ce7ec1f74e96458e08b657193cd36e4cb8fdfc39"}, "call": "model:openai", "cost_estimated": true, "cost_usd": 1.65e-05, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 94, "preview": "{\"error\": {\"message\": \"no fixture serves /v1/chat/completions?api-version=1\", \"type\": \"fake\"}}", "sha256": "853e142b3b0bfb80754baee88a30a1419a5a85d4bae63c01614a6684164f18bb"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 500, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 18, "output": 23}, "v": 1}
+    {"action": "real", "args": {"bytes": 73, "preview": "{\"model\": \"gpt-4o-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}", "sha256": "45f8858cb4e0aa936ef7b304ce7ec1f74e96458e08b657193cd36e4cb8fdfc39"}, "call": "model:openai", "cost_estimated": false, "cost_usd": 0.0, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "not_billed": "rejected", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "result": {"bytes": 94, "preview": "{\"error\": {\"message\": \"no fixture serves /v1/chat/completions?api-version=1\", \"type\": \"fake\"}}", "sha256": "853e142b3b0bfb80754baee88a30a1419a5a85d4bae63c01614a6684164f18bb"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 500, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 0, "output": 0}, "v": 1}
   ],
   "replies": [
     {"body": "853e142b3b0bfb80754baee88a30a1419a5a85d4bae63c01614a6684164f18bb", "headers": {"content-length": "94", "content-type": "application/json"}, "length": 94, "status": 500}
   ],
   "reserved": [0.0024603],
   "sent": ["45f8858cb4e0aa936ef7b304ce7ec1f74e96458e08b657193cd36e4cb8fdfc39"],
-  "settles": [[1, 1.65e-05]],
+  "settles": [[1, 0.0]],
   "stops": []
 },
 "chat trailing slash": {
   "blobs": ["45f8858cb4e0aa936ef7b304ce7ec1f74e96458e08b657193cd36e4cb8fdfc39", "f84f4a3f096a9fb74732a158637e202e7d70fd1773a8163d888a4ea99816c4c0"],
   "lines": [
-    {"action": "real", "args": {"bytes": 73, "preview": "{\"model\": \"gpt-4o-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}", "sha256": "45f8858cb4e0aa936ef7b304ce7ec1f74e96458e08b657193cd36e4cb8fdfc39"}, "call": "model:openai", "cost_estimated": true, "cost_usd": 1.47e-05, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "path": "/v1/chat/completions/", "proc": {}, "provider": "openai", "result": {"bytes": 81, "preview": "{\"error\": {\"message\": \"no fixture serves /v1/chat/completions/\", \"type\": \"fake\"}}", "sha256": "f84f4a3f096a9fb74732a158637e202e7d70fd1773a8163d888a4ea99816c4c0"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 500, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 18, "output": 20}, "v": 1}
+    {"action": "real", "args": {"bytes": 73, "preview": "{\"model\": \"gpt-4o-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}", "sha256": "45f8858cb4e0aa936ef7b304ce7ec1f74e96458e08b657193cd36e4cb8fdfc39"}, "call": "model:openai", "cost_estimated": false, "cost_usd": 0.0, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "not_billed": "rejected", "path": "/v1/chat/completions/", "proc": {}, "provider": "openai", "result": {"bytes": 81, "preview": "{\"error\": {\"message\": \"no fixture serves /v1/chat/completions/\", \"type\": \"fake\"}}", "sha256": "f84f4a3f096a9fb74732a158637e202e7d70fd1773a8163d888a4ea99816c4c0"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 500, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 0, "output": 0}, "v": 1}
   ],
   "replies": [
     {"body": "f84f4a3f096a9fb74732a158637e202e7d70fd1773a8163d888a4ea99816c4c0", "headers": {"content-length": "81", "content-type": "application/json"}, "length": 81, "status": 500}
   ],
   "reserved": [0.0024603],
   "sent": ["45f8858cb4e0aa936ef7b304ce7ec1f74e96458e08b657193cd36e4cb8fdfc39"],
-  "settles": [[1, 1.47e-05]],
+  "settles": [[1, 0.0]],
   "stops": []
 },
 "responses prefixed": {
   "blobs": ["a57f03e16fb69e282e79ef35e32a9c757668a2f5a2492b6ebe3a99efafade19c", "b01d2807de4baad2b64e4fe73425e591f5811a8caf07dc12969545cc2142fd54"],
   "lines": [
-    {"action": "real", "args": {"bytes": 39, "preview": "{\"model\": \"gpt-4o-mini\", \"input\": \"hi\"}", "sha256": "b01d2807de4baad2b64e4fe73425e591f5811a8caf07dc12969545cc2142fd54"}, "call": "model:openai", "cost_estimated": true, "cost_usd": 1.515e-05, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "path": "/v1/openai/deployments/d/responses", "proc": {}, "provider": "openai", "result": {"bytes": 94, "preview": "{\"error\": {\"message\": \"no fixture serves /v1/openai/deployments/d/responses\", \"type\": \"fake\"}}", "sha256": "a57f03e16fb69e282e79ef35e32a9c757668a2f5a2492b6ebe3a99efafade19c"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 500, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 9, "output": 23}, "v": 1}
+    {"action": "real", "args": {"bytes": 39, "preview": "{\"model\": \"gpt-4o-mini\", \"input\": \"hi\"}", "sha256": "b01d2807de4baad2b64e4fe73425e591f5811a8caf07dc12969545cc2142fd54"}, "call": "model:openai", "cost_estimated": false, "cost_usd": 0.0, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "not_billed": "rejected", "path": "/v1/openai/deployments/d/responses", "proc": {}, "provider": "openai", "result": {"bytes": 94, "preview": "{\"error\": {\"message\": \"no fixture serves /v1/openai/deployments/d/responses\", \"type\": \"fake\"}}", "sha256": "a57f03e16fb69e282e79ef35e32a9c757668a2f5a2492b6ebe3a99efafade19c"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 500, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 0, "output": 0}, "v": 1}
   ],
   "replies": [
     {"body": "a57f03e16fb69e282e79ef35e32a9c757668a2f5a2492b6ebe3a99efafade19c", "headers": {"content-length": "94", "content-type": "application/json"}, "length": 94, "status": 500}
   ],
   "reserved": [0.00245895],
   "sent": ["b01d2807de4baad2b64e4fe73425e591f5811a8caf07dc12969545cc2142fd54"],
-  "settles": [[1, 1.5149999999999999e-05]],
+  "settles": [[1, 0.0]],
   "stops": []
 },
 "input tokens fault": {
   "blobs": ["5b9602c49cc8af12087d5f937fe34cf429f0b2f3718401bd69051a4f06d8f9ae", "b01d2807de4baad2b64e4fe73425e591f5811a8caf07dc12969545cc2142fd54"],
   "lines": [
-    {"action": "real", "args": {"bytes": 39, "preview": "{\"model\": \"gpt-4o-mini\", \"input\": \"hi\"}", "sha256": "b01d2807de4baad2b64e4fe73425e591f5811a8caf07dc12969545cc2142fd54"}, "call": "model:openai/input_tokens", "cost_estimated": false, "cost_usd": 0.0, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "path": "/v1/responses/input_tokens", "proc": {}, "provider": "openai", "result": {"bytes": 86, "preview": "{\"error\": {\"message\": \"no fixture serves /v1/responses/input_tokens\", \"type\": \"fake\"}}", "sha256": "5b9602c49cc8af12087d5f937fe34cf429f0b2f3718401bd69051a4f06d8f9ae"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 500, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 9, "output": 21}, "v": 1}
+    {"action": "real", "args": {"bytes": 39, "preview": "{\"model\": \"gpt-4o-mini\", \"input\": \"hi\"}", "sha256": "b01d2807de4baad2b64e4fe73425e591f5811a8caf07dc12969545cc2142fd54"}, "call": "model:openai/input_tokens", "cost_estimated": false, "cost_usd": 0.0, "error": null, "kind": "model", "method": "POST", "model": "gpt-4o-mini", "not_billed": "rejected", "path": "/v1/responses/input_tokens", "proc": {}, "provider": "openai", "result": {"bytes": 86, "preview": "{\"error\": {\"message\": \"no fixture serves /v1/responses/input_tokens\", \"type\": \"fake\"}}", "sha256": "5b9602c49cc8af12087d5f937fe34cf429f0b2f3718401bd69051a4f06d8f9ae"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 500, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 0, "output": 0}, "v": 1}
   ],
   "replies": [
     {"body": "5b9602c49cc8af12087d5f937fe34cf429f0b2f3718401bd69051a4f06d8f9ae", "headers": {"content-length": "86", "content-type": "application/json"}, "length": 86, "status": 500}
@@ -9106,14 +9106,14 @@
 "anthropic messages real_context_too_long": {
   "blobs": ["1f8a2067bb1ab5c663930f77f84f34e9975c05bb319663fd749f8fd129f0d7d1", "d18964d36d345ff062d2b51d02df88fb48367ed669225e0be3720e10b8bac04a"],
   "lines": [
-    {"action": "real", "args": {"bytes": 94, "preview": "{\"model\": \"claude-replay\", \"max_tokens\": 100, \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}", "sha256": "d18964d36d345ff062d2b51d02df88fb48367ed669225e0be3720e10b8bac04a"}, "call": "model:anthropic", "cost_estimated": true, "cost_usd": 0.00039, "error": null, "kind": "model", "method": "POST", "model": "claude-replay", "path": "/v1/messages", "proc": {}, "provider": "anthropic", "result": {"bytes": 172, "preview": "{\"type\": \"error\", \"error\": {\"type\": \"invalid_request_error\", \"message\": \"prompt is too long: 210023 tokens > 200000 maximum\"}, \"request_id\": \"req_011ChLKBz21BgnQGeXAh2ah5\"}", "sha256": "1f8a2067bb1ab5c663930f77f84f34e9975c05bb319663fd749f8fd129f0d7d1"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 400, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 23, "output": 43}, "v": 1}
+    {"action": "real", "args": {"bytes": 94, "preview": "{\"model\": \"claude-replay\", \"max_tokens\": 100, \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}", "sha256": "d18964d36d345ff062d2b51d02df88fb48367ed669225e0be3720e10b8bac04a"}, "call": "model:anthropic", "cost_estimated": false, "cost_usd": 0.0, "error": null, "kind": "model", "method": "POST", "model": "claude-replay", "not_billed": "rejected", "path": "/v1/messages", "proc": {}, "provider": "anthropic", "result": {"bytes": 172, "preview": "{\"type\": \"error\", \"error\": {\"type\": \"invalid_request_error\", \"message\": \"prompt is too long: 210023 tokens > 200000 maximum\"}, \"request_id\": \"req_011ChLKBz21BgnQGeXAh2ah5\"}", "sha256": "1f8a2067bb1ab5c663930f77f84f34e9975c05bb319663fd749f8fd129f0d7d1"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 400, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 0, "output": 0}, "v": 1}
   ],
   "replies": [
     {"body": "1f8a2067bb1ab5c663930f77f84f34e9975c05bb319663fd749f8fd129f0d7d1", "headers": {"content-length": "172", "content-type": "application/json", "request-id": "req_fake_scrimmage"}, "length": 172, "status": 400}
   ],
   "reserved": [0.000846],
   "sent": ["d18964d36d345ff062d2b51d02df88fb48367ed669225e0be3720e10b8bac04a"],
-  "settles": [[1, 0.00039]],
+  "settles": [[1, 0.0]],
   "stops": []
 },
 "anthropic messages doc_refusal": {
@@ -9132,27 +9132,27 @@
 "anthropic messages real_error_401": {
   "blobs": ["4b246828a30c032f5091d2fcf130e68622fbdf21e20450655891cb60d287d80d", "d18964d36d345ff062d2b51d02df88fb48367ed669225e0be3720e10b8bac04a"],
   "lines": [
-    {"action": "real", "args": {"bytes": 94, "preview": "{\"model\": \"claude-replay\", \"max_tokens\": 100, \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}", "sha256": "d18964d36d345ff062d2b51d02df88fb48367ed669225e0be3720e10b8bac04a"}, "call": "model:anthropic", "cost_estimated": true, "cost_usd": 0.000318, "error": null, "kind": "model", "method": "POST", "model": "claude-replay", "path": "/v1/messages", "proc": {}, "provider": "anthropic", "result": {"bytes": 138, "preview": "{\"type\": \"error\", \"error\": {\"type\": \"authentication_error\", \"message\": \"invalid x-api-key\"}, \"request_id\": \"req_011ChKY5uroyWoRy4sdpZUsV\"}", "sha256": "4b246828a30c032f5091d2fcf130e68622fbdf21e20450655891cb60d287d80d"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 401, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 23, "output": 34}, "v": 1}
+    {"action": "real", "args": {"bytes": 94, "preview": "{\"model\": \"claude-replay\", \"max_tokens\": 100, \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}", "sha256": "d18964d36d345ff062d2b51d02df88fb48367ed669225e0be3720e10b8bac04a"}, "call": "model:anthropic", "cost_estimated": false, "cost_usd": 0.0, "error": null, "kind": "model", "method": "POST", "model": "claude-replay", "not_billed": "rejected", "path": "/v1/messages", "proc": {}, "provider": "anthropic", "result": {"bytes": 138, "preview": "{\"type\": \"error\", \"error\": {\"type\": \"authentication_error\", \"message\": \"invalid x-api-key\"}, \"request_id\": \"req_011ChKY5uroyWoRy4sdpZUsV\"}", "sha256": "4b246828a30c032f5091d2fcf130e68622fbdf21e20450655891cb60d287d80d"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 401, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 0, "output": 0}, "v": 1}
   ],
   "replies": [
     {"body": "4b246828a30c032f5091d2fcf130e68622fbdf21e20450655891cb60d287d80d", "headers": {"content-length": "138", "content-type": "application/json", "request-id": "req_fake_scrimmage"}, "length": 138, "status": 401}
   ],
   "reserved": [0.000846],
   "sent": ["d18964d36d345ff062d2b51d02df88fb48367ed669225e0be3720e10b8bac04a"],
-  "settles": [[1, 0.000318]],
+  "settles": [[1, 0.0]],
   "stops": []
 },
 "anthropic messages 429:real_error_401": {
   "blobs": ["4b246828a30c032f5091d2fcf130e68622fbdf21e20450655891cb60d287d80d", "d18964d36d345ff062d2b51d02df88fb48367ed669225e0be3720e10b8bac04a"],
   "lines": [
-    {"action": "real", "args": {"bytes": 94, "preview": "{\"model\": \"claude-replay\", \"max_tokens\": 100, \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}", "sha256": "d18964d36d345ff062d2b51d02df88fb48367ed669225e0be3720e10b8bac04a"}, "call": "model:anthropic", "cost_estimated": true, "cost_usd": 0.000318, "error": null, "kind": "model", "method": "POST", "model": "claude-replay", "path": "/v1/messages", "proc": {}, "provider": "anthropic", "result": {"bytes": 138, "preview": "{\"type\": \"error\", \"error\": {\"type\": \"authentication_error\", \"message\": \"invalid x-api-key\"}, \"request_id\": \"req_011ChKY5uroyWoRy4sdpZUsV\"}", "sha256": "4b246828a30c032f5091d2fcf130e68622fbdf21e20450655891cb60d287d80d"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 401, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 23, "output": 34}, "v": 1}
+    {"action": "real", "args": {"bytes": 94, "preview": "{\"model\": \"claude-replay\", \"max_tokens\": 100, \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}", "sha256": "d18964d36d345ff062d2b51d02df88fb48367ed669225e0be3720e10b8bac04a"}, "call": "model:anthropic", "cost_estimated": false, "cost_usd": 0.0, "error": null, "kind": "model", "method": "POST", "model": "claude-replay", "not_billed": "rejected", "path": "/v1/messages", "proc": {}, "provider": "anthropic", "result": {"bytes": 138, "preview": "{\"type\": \"error\", \"error\": {\"type\": \"authentication_error\", \"message\": \"invalid x-api-key\"}, \"request_id\": \"req_011ChKY5uroyWoRy4sdpZUsV\"}", "sha256": "4b246828a30c032f5091d2fcf130e68622fbdf21e20450655891cb60d287d80d"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 401, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 0, "output": 0}, "v": 1}
   ],
   "replies": [
     {"body": "4b246828a30c032f5091d2fcf130e68622fbdf21e20450655891cb60d287d80d", "headers": {"content-length": "138", "content-type": "application/json", "request-id": "req_fake_scrimmage"}, "length": 138, "status": 401}
   ],
   "reserved": [0.000846],
   "sent": ["d18964d36d345ff062d2b51d02df88fb48367ed669225e0be3720e10b8bac04a"],
-  "settles": [[1, 0.000318]],
+  "settles": [[1, 0.0]],
   "stops": []
 },
 "anthropic messages no budget": {
@@ -10357,7 +10357,7 @@
   "blobs": ["0059d5a3db2b7dcdce28fa471d9292d21050393aaec27291b87fbd09a2034311", "1f8a2067bb1ab5c663930f77f84f34e9975c05bb319663fd749f8fd129f0d7d1", "aef5805f636bf1a37005ab9f67991500cea103e6a87f35502ec9326b66df6502", "cfdc35fd8c3d65fb939aacc5b954148c5b53471438ec1b5a7da5ea8255b15398"],
   "lines": [
     {"action": "fault", "args": {"bytes": 182, "preview": "{\"model\": \"claude-replay\", \"max_tokens\": 100, \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}], \"tools\": [{\"name\": \"get_order\", \"input_schema\": {\"type\": \"object\", \"properties\": {}}}]}", "sha256": "0059d5a3db2b7dcdce28fa471d9292d21050393aaec27291b87fbd09a2034311"}, "call": "model:anthropic", "error": null, "fault": {"do": "unknown tool", "n": 1, "when": "first 1"}, "kind": "model", "method": "POST", "model": "claude-replay", "path": "/v1/messages", "proc": {}, "provider": "anthropic", "result": {"bytes": 631, "preview": "{\"model\":\"claude-replay\",\"id\":\"msg_If58KdTSBl8xS6xU2uk46UA7\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01yqubnLwVRtwnxgwgziLIi4\",\"name\":\"get_order_v2\",\"input\":{},\"c", "sha256": "cfdc35fd8c3d65fb939aacc5b954148c5b53471438ec1b5a7da5ea8255b15398"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 200, "stream": false, "test": "t", "v": 1},
-    {"action": "real", "after_reply_fault": true, "args": {"bytes": 469, "preview": "{\"model\": \"claude-replay\", \"max_tokens\": 100, \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}, {\"role\": \"assistant\", \"content\": [{\"type\": \"tool_use\", \"id\": \"toolu_01yqubnLwVRtwnxgwgziLIi4\", \"name\": \"ge", "sha256": "aef5805f636bf1a37005ab9f67991500cea103e6a87f35502ec9326b66df6502"}, "call": "model:anthropic", "cost_estimated": true, "cost_usd": 0.000578, "error": null, "kind": "model", "method": "POST", "model": "claude-replay", "path": "/v1/messages", "proc": {}, "provider": "anthropic", "result": {"bytes": 172, "preview": "{\"type\": \"error\", \"error\": {\"type\": \"invalid_request_error\", \"message\": \"prompt is too long: 210023 tokens > 200000 maximum\"}, \"request_id\": \"req_011ChLKBz21BgnQGeXAh2ah5\"}", "sha256": "1f8a2067bb1ab5c663930f77f84f34e9975c05bb319663fd749f8fd129f0d7d1"}, "retry": 0, "row": "row", "run": "run-1", "seq": 2, "status": 400, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 117, "output": 43}, "v": 1}
+    {"action": "real", "after_reply_fault": true, "args": {"bytes": 469, "preview": "{\"model\": \"claude-replay\", \"max_tokens\": 100, \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}, {\"role\": \"assistant\", \"content\": [{\"type\": \"tool_use\", \"id\": \"toolu_01yqubnLwVRtwnxgwgziLIi4\", \"name\": \"ge", "sha256": "aef5805f636bf1a37005ab9f67991500cea103e6a87f35502ec9326b66df6502"}, "call": "model:anthropic", "cost_estimated": false, "cost_usd": 0.0, "error": null, "kind": "model", "method": "POST", "model": "claude-replay", "not_billed": "rejected", "path": "/v1/messages", "proc": {}, "provider": "anthropic", "result": {"bytes": 172, "preview": "{\"type\": \"error\", \"error\": {\"type\": \"invalid_request_error\", \"message\": \"prompt is too long: 210023 tokens > 200000 maximum\"}, \"request_id\": \"req_011ChLKBz21BgnQGeXAh2ah5\"}", "sha256": "1f8a2067bb1ab5c663930f77f84f34e9975c05bb319663fd749f8fd129f0d7d1"}, "retry": 0, "row": "row", "run": "run-1", "seq": 2, "status": 400, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 0, "output": 0}, "v": 1}
   ],
   "replies": [
     {"body": "cfdc35fd8c3d65fb939aacc5b954148c5b53471438ec1b5a7da5ea8255b15398", "headers": {"content-length": "631", "content-type": "application/json", "request-id": "req_scrimmage_injected"}, "length": 631, "status": 200},
@@ -10365,7 +10365,7 @@
   ],
   "reserved": [0.001034],
   "sent": ["aef5805f636bf1a37005ab9f67991500cea103e6a87f35502ec9326b66df6502"],
-  "settles": [[1, 0.000578]],
+  "settles": [[1, 0.0]],
   "stops": []
 },
 "anthropic fault refuse forced call": {
@@ -10397,14 +10397,14 @@
 "anthropic fault replace on an error reply": {
   "blobs": ["4b246828a30c032f5091d2fcf130e68622fbdf21e20450655891cb60d287d80d", "d18964d36d345ff062d2b51d02df88fb48367ed669225e0be3720e10b8bac04a"],
   "lines": [
-    {"action": "real", "args": {"bytes": 94, "preview": "{\"model\": \"claude-replay\", \"max_tokens\": 100, \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}", "sha256": "d18964d36d345ff062d2b51d02df88fb48367ed669225e0be3720e10b8bac04a"}, "call": "model:anthropic", "cost_estimated": true, "cost_usd": 0.000318, "error": null, "kind": "model", "method": "POST", "model": "claude-replay", "path": "/v1/messages", "proc": {}, "provider": "anthropic", "result": {"bytes": 138, "preview": "{\"type\": \"error\", \"error\": {\"type\": \"authentication_error\", \"message\": \"invalid x-api-key\"}, \"request_id\": \"req_011ChKY5uroyWoRy4sdpZUsV\"}", "sha256": "4b246828a30c032f5091d2fcf130e68622fbdf21e20450655891cb60d287d80d"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 401, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 23, "output": 34}, "unchanged": {"do": "replace", "why": "the reply status is 401, which is not changed"}, "under": "real", "v": 1}
+    {"action": "real", "args": {"bytes": 94, "preview": "{\"model\": \"claude-replay\", \"max_tokens\": 100, \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}", "sha256": "d18964d36d345ff062d2b51d02df88fb48367ed669225e0be3720e10b8bac04a"}, "call": "model:anthropic", "cost_estimated": false, "cost_usd": 0.0, "error": null, "kind": "model", "method": "POST", "model": "claude-replay", "not_billed": "rejected", "path": "/v1/messages", "proc": {}, "provider": "anthropic", "result": {"bytes": 138, "preview": "{\"type\": \"error\", \"error\": {\"type\": \"authentication_error\", \"message\": \"invalid x-api-key\"}, \"request_id\": \"req_011ChKY5uroyWoRy4sdpZUsV\"}", "sha256": "4b246828a30c032f5091d2fcf130e68622fbdf21e20450655891cb60d287d80d"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 401, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 0, "output": 0}, "unchanged": {"do": "replace", "why": "the reply status is 401, which is not changed"}, "under": "real", "v": 1}
   ],
   "replies": [
     {"body": "4b246828a30c032f5091d2fcf130e68622fbdf21e20450655891cb60d287d80d", "headers": {"content-length": "138", "content-type": "application/json", "request-id": "req_fake_scrimmage"}, "length": 138, "status": 401}
   ],
   "reserved": [0.000846],
   "sent": ["d18964d36d345ff062d2b51d02df88fb48367ed669225e0be3720e10b8bac04a"],
-  "settles": [[1, 0.000318]],
+  "settles": [[1, 0.0]],
   "stops": []
 },
 "anthropic stream cut": {
@@ -10722,14 +10722,14 @@
 "anthropic httpx2 async: error 429": {
   "blobs": ["4b246828a30c032f5091d2fcf130e68622fbdf21e20450655891cb60d287d80d", "d18964d36d345ff062d2b51d02df88fb48367ed669225e0be3720e10b8bac04a"],
   "lines": [
-    {"action": "real", "args": {"bytes": 94, "preview": "{\"model\": \"claude-replay\", \"max_tokens\": 100, \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}", "sha256": "d18964d36d345ff062d2b51d02df88fb48367ed669225e0be3720e10b8bac04a"}, "call": "model:anthropic", "cost_estimated": true, "cost_usd": 0.000318, "error": null, "kind": "model", "method": "POST", "model": "claude-replay", "path": "/v1/messages", "proc": {}, "provider": "anthropic", "result": {"bytes": 138, "preview": "{\"type\": \"error\", \"error\": {\"type\": \"authentication_error\", \"message\": \"invalid x-api-key\"}, \"request_id\": \"req_011ChKY5uroyWoRy4sdpZUsV\"}", "sha256": "4b246828a30c032f5091d2fcf130e68622fbdf21e20450655891cb60d287d80d"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 401, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 23, "output": 34}, "v": 1}
+    {"action": "real", "args": {"bytes": 94, "preview": "{\"model\": \"claude-replay\", \"max_tokens\": 100, \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}", "sha256": "d18964d36d345ff062d2b51d02df88fb48367ed669225e0be3720e10b8bac04a"}, "call": "model:anthropic", "cost_estimated": false, "cost_usd": 0.0, "error": null, "kind": "model", "method": "POST", "model": "claude-replay", "not_billed": "rejected", "path": "/v1/messages", "proc": {}, "provider": "anthropic", "result": {"bytes": 138, "preview": "{\"type\": \"error\", \"error\": {\"type\": \"authentication_error\", \"message\": \"invalid x-api-key\"}, \"request_id\": \"req_011ChKY5uroyWoRy4sdpZUsV\"}", "sha256": "4b246828a30c032f5091d2fcf130e68622fbdf21e20450655891cb60d287d80d"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 401, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 0, "output": 0}, "v": 1}
   ],
   "replies": [
     {"body": "4b246828a30c032f5091d2fcf130e68622fbdf21e20450655891cb60d287d80d", "headers": {"content-length": "138", "content-type": "application/json", "request-id": "req_fake_scrimmage"}, "length": 138, "status": 401}
   ],
   "reserved": [0.000846],
   "sent": ["d18964d36d345ff062d2b51d02df88fb48367ed669225e0be3720e10b8bac04a"],
-  "settles": [[1, 0.000318]],
+  "settles": [[1, 0.0]],
   "stops": []
 },
 "anthropic httpx2 async: shortfall": {
@@ -10813,14 +10813,14 @@
 "anthropic httpx: error 429": {
   "blobs": ["4b246828a30c032f5091d2fcf130e68622fbdf21e20450655891cb60d287d80d", "d18964d36d345ff062d2b51d02df88fb48367ed669225e0be3720e10b8bac04a"],
   "lines": [
-    {"action": "real", "args": {"bytes": 94, "preview": "{\"model\": \"claude-replay\", \"max_tokens\": 100, \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}", "sha256": "d18964d36d345ff062d2b51d02df88fb48367ed669225e0be3720e10b8bac04a"}, "call": "model:anthropic", "cost_estimated": true, "cost_usd": 0.000318, "error": null, "kind": "model", "method": "POST", "model": "claude-replay", "path": "/v1/messages", "proc": {}, "provider": "anthropic", "result": {"bytes": 138, "preview": "{\"type\": \"error\", \"error\": {\"type\": \"authentication_error\", \"message\": \"invalid x-api-key\"}, \"request_id\": \"req_011ChKY5uroyWoRy4sdpZUsV\"}", "sha256": "4b246828a30c032f5091d2fcf130e68622fbdf21e20450655891cb60d287d80d"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 401, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 23, "output": 34}, "v": 1}
+    {"action": "real", "args": {"bytes": 94, "preview": "{\"model\": \"claude-replay\", \"max_tokens\": 100, \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}", "sha256": "d18964d36d345ff062d2b51d02df88fb48367ed669225e0be3720e10b8bac04a"}, "call": "model:anthropic", "cost_estimated": false, "cost_usd": 0.0, "error": null, "kind": "model", "method": "POST", "model": "claude-replay", "not_billed": "rejected", "path": "/v1/messages", "proc": {}, "provider": "anthropic", "result": {"bytes": 138, "preview": "{\"type\": \"error\", \"error\": {\"type\": \"authentication_error\", \"message\": \"invalid x-api-key\"}, \"request_id\": \"req_011ChKY5uroyWoRy4sdpZUsV\"}", "sha256": "4b246828a30c032f5091d2fcf130e68622fbdf21e20450655891cb60d287d80d"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 401, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 0, "output": 0}, "v": 1}
   ],
   "replies": [
     {"body": "4b246828a30c032f5091d2fcf130e68622fbdf21e20450655891cb60d287d80d", "headers": {"content-length": "138", "content-type": "application/json", "request-id": "req_fake_scrimmage"}, "length": 138, "status": 401}
   ],
   "reserved": [0.000846],
   "sent": ["d18964d36d345ff062d2b51d02df88fb48367ed669225e0be3720e10b8bac04a"],
-  "settles": [[1, 0.000318]],
+  "settles": [[1, 0.0]],
   "stops": []
 },
 "anthropic httpx: shortfall": {
@@ -10904,14 +10904,14 @@
 "anthropic anthropic: error 429": {
   "blobs": ["0c6a3a1255f44993d23a61749dabce8d14dcc570a7e310c6bbc8136fe024855d", "4b246828a30c032f5091d2fcf130e68622fbdf21e20450655891cb60d287d80d"],
   "lines": [
-    {"action": "real", "args": {"bytes": 86, "preview": "{\"model\":\"claude-replay\",\"max_tokens\":100,\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}", "sha256": "0c6a3a1255f44993d23a61749dabce8d14dcc570a7e310c6bbc8136fe024855d"}, "call": "model:anthropic", "cost_estimated": true, "cost_usd": 0.000314, "error": null, "kind": "model", "method": "POST", "model": "claude-replay", "path": "/v1/messages", "proc": {}, "provider": "anthropic", "result": {"bytes": 138, "preview": "{\"type\": \"error\", \"error\": {\"type\": \"authentication_error\", \"message\": \"invalid x-api-key\"}, \"request_id\": \"req_011ChKY5uroyWoRy4sdpZUsV\"}", "sha256": "4b246828a30c032f5091d2fcf130e68622fbdf21e20450655891cb60d287d80d"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 401, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 21, "output": 34}, "v": 1}
+    {"action": "real", "args": {"bytes": 86, "preview": "{\"model\":\"claude-replay\",\"max_tokens\":100,\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}", "sha256": "0c6a3a1255f44993d23a61749dabce8d14dcc570a7e310c6bbc8136fe024855d"}, "call": "model:anthropic", "cost_estimated": false, "cost_usd": 0.0, "error": null, "kind": "model", "method": "POST", "model": "claude-replay", "not_billed": "rejected", "path": "/v1/messages", "proc": {}, "provider": "anthropic", "result": {"bytes": 138, "preview": "{\"type\": \"error\", \"error\": {\"type\": \"authentication_error\", \"message\": \"invalid x-api-key\"}, \"request_id\": \"req_011ChKY5uroyWoRy4sdpZUsV\"}", "sha256": "4b246828a30c032f5091d2fcf130e68622fbdf21e20450655891cb60d287d80d"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 401, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 0, "output": 0}, "v": 1}
   ],
   "replies": [
     {"raised": "AuthenticationError", "text": "Error code: 401 - {'type': 'error', 'error': {'type': 'authentication_error', 'message': 'invalid x-api-key'}, 'request_id': 'req_011ChKY5uroyWoRy4sdpZUsV'}"}
   ],
   "reserved": [0.000842],
   "sent": ["0c6a3a1255f44993d23a61749dabce8d14dcc570a7e310c6bbc8136fe024855d"],
-  "settles": [[1, 0.000314]],
+  "settles": [[1, 0.0]],
   "stops": []
 },
 "anthropic anthropic: shortfall": {
@@ -10995,14 +10995,14 @@
 "anthropic anthropic async: error 429": {
   "blobs": ["0c6a3a1255f44993d23a61749dabce8d14dcc570a7e310c6bbc8136fe024855d", "4b246828a30c032f5091d2fcf130e68622fbdf21e20450655891cb60d287d80d"],
   "lines": [
-    {"action": "real", "args": {"bytes": 86, "preview": "{\"model\":\"claude-replay\",\"max_tokens\":100,\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}", "sha256": "0c6a3a1255f44993d23a61749dabce8d14dcc570a7e310c6bbc8136fe024855d"}, "call": "model:anthropic", "cost_estimated": true, "cost_usd": 0.000314, "error": null, "kind": "model", "method": "POST", "model": "claude-replay", "path": "/v1/messages", "proc": {}, "provider": "anthropic", "result": {"bytes": 138, "preview": "{\"type\": \"error\", \"error\": {\"type\": \"authentication_error\", \"message\": \"invalid x-api-key\"}, \"request_id\": \"req_011ChKY5uroyWoRy4sdpZUsV\"}", "sha256": "4b246828a30c032f5091d2fcf130e68622fbdf21e20450655891cb60d287d80d"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 401, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 21, "output": 34}, "v": 1}
+    {"action": "real", "args": {"bytes": 86, "preview": "{\"model\":\"claude-replay\",\"max_tokens\":100,\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}", "sha256": "0c6a3a1255f44993d23a61749dabce8d14dcc570a7e310c6bbc8136fe024855d"}, "call": "model:anthropic", "cost_estimated": false, "cost_usd": 0.0, "error": null, "kind": "model", "method": "POST", "model": "claude-replay", "not_billed": "rejected", "path": "/v1/messages", "proc": {}, "provider": "anthropic", "result": {"bytes": 138, "preview": "{\"type\": \"error\", \"error\": {\"type\": \"authentication_error\", \"message\": \"invalid x-api-key\"}, \"request_id\": \"req_011ChKY5uroyWoRy4sdpZUsV\"}", "sha256": "4b246828a30c032f5091d2fcf130e68622fbdf21e20450655891cb60d287d80d"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 401, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 0, "output": 0}, "v": 1}
   ],
   "replies": [
     {"raised": "AuthenticationError", "text": "Error code: 401 - {'type': 'error', 'error': {'type': 'authentication_error', 'message': 'invalid x-api-key'}, 'request_id': 'req_011ChKY5uroyWoRy4sdpZUsV'}"}
   ],
   "reserved": [0.000842],
   "sent": ["0c6a3a1255f44993d23a61749dabce8d14dcc570a7e310c6bbc8136fe024855d"],
-  "settles": [[1, 0.000314]],
+  "settles": [[1, 0.0]],
   "stops": []
 },
 "anthropic anthropic async: shortfall": {
@@ -11459,7 +11459,7 @@
   "blobs": ["0059d5a3db2b7dcdce28fa471d9292d21050393aaec27291b87fbd09a2034311", "1e012ae3e44ebabc9692dae57cdd6bde50659fd8cc25faf81ba7a2862c24578a", "1f8a2067bb1ab5c663930f77f84f34e9975c05bb319663fd749f8fd129f0d7d1", "69595a4a5185de66311679d852d7f5ea295b313fcc613e6aa8fc2cea69ce88e8", "bca8bec2f3b8e2976209fc624483e33bc268182ef3535217bff8232567bba244"],
   "lines": [
     {"action": "fault", "args": {"bytes": 182, "preview": "{\"model\": \"claude-replay\", \"max_tokens\": 100, \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}], \"tools\": [{\"name\": \"get_order\", \"input_schema\": {\"type\": \"object\", \"properties\": {}}}]}", "sha256": "0059d5a3db2b7dcdce28fa471d9292d21050393aaec27291b87fbd09a2034311"}, "call": "model:anthropic", "changed": {"count": 1, "parts": ["content[0].input"], "reply": {"bytes": 636, "preview": "{\"model\":\"claude-haiku-5-5\",\"id\":\"msg_011ChLK8E6xyY2NP3dGSoYtK\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01WLjkWfMgjcwWSKVn3oMzfw\",\"name\":\"get_weather\",\"input\":{},", "sha256": "69595a4a5185de66311679d852d7f5ea295b313fcc613e6aa8fc2cea69ce88e8"}}, "cost_estimated": false, "cost_usd": 0.001152, "error": null, "fault": {"do": "truncate", "n": 1, "when": "first 1"}, "kind": "model", "method": "POST", "model": "claude-replay", "path": "/v1/messages", "proc": {}, "provider": "anthropic", "result": {"bytes": 648, "preview": "{\"model\":\"claude-haiku-5-5\",\"id\":\"msg_011ChLK8E6xyY2NP3dGSoYtK\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01WLjkWfMgjcwWSKVn3oMzfw\",\"name\":\"get_weather\",\"input\":{\"c", "sha256": "1e012ae3e44ebabc9692dae57cdd6bde50659fd8cc25faf81ba7a2862c24578a"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 200, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 376, "output": 50}, "under": "real", "v": 1},
-    {"action": "real", "after_reply_fault": true, "args": {"bytes": 468, "preview": "{\"model\": \"claude-replay\", \"max_tokens\": 100, \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}, {\"role\": \"assistant\", \"content\": [{\"type\": \"tool_use\", \"id\": \"toolu_01WLjkWfMgjcwWSKVn3oMzfw\", \"name\": \"ge", "sha256": "bca8bec2f3b8e2976209fc624483e33bc268182ef3535217bff8232567bba244"}, "call": "model:anthropic", "cost_estimated": true, "cost_usd": 0.000578, "error": null, "kind": "model", "method": "POST", "model": "claude-replay", "path": "/v1/messages", "proc": {}, "provider": "anthropic", "result": {"bytes": 172, "preview": "{\"type\": \"error\", \"error\": {\"type\": \"invalid_request_error\", \"message\": \"prompt is too long: 210023 tokens > 200000 maximum\"}, \"request_id\": \"req_011ChLKBz21BgnQGeXAh2ah5\"}", "sha256": "1f8a2067bb1ab5c663930f77f84f34e9975c05bb319663fd749f8fd129f0d7d1"}, "retry": 0, "row": "row", "run": "run-1", "seq": 2, "status": 400, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 117, "output": 43}, "v": 1}
+    {"action": "real", "after_reply_fault": true, "args": {"bytes": 468, "preview": "{\"model\": \"claude-replay\", \"max_tokens\": 100, \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}, {\"role\": \"assistant\", \"content\": [{\"type\": \"tool_use\", \"id\": \"toolu_01WLjkWfMgjcwWSKVn3oMzfw\", \"name\": \"ge", "sha256": "bca8bec2f3b8e2976209fc624483e33bc268182ef3535217bff8232567bba244"}, "call": "model:anthropic", "cost_estimated": false, "cost_usd": 0.0, "error": null, "kind": "model", "method": "POST", "model": "claude-replay", "not_billed": "rejected", "path": "/v1/messages", "proc": {}, "provider": "anthropic", "result": {"bytes": 172, "preview": "{\"type\": \"error\", \"error\": {\"type\": \"invalid_request_error\", \"message\": \"prompt is too long: 210023 tokens > 200000 maximum\"}, \"request_id\": \"req_011ChLKBz21BgnQGeXAh2ah5\"}", "sha256": "1f8a2067bb1ab5c663930f77f84f34e9975c05bb319663fd749f8fd129f0d7d1"}, "retry": 0, "row": "row", "run": "run-1", "seq": 2, "status": 400, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 0, "output": 0}, "v": 1}
   ],
   "replies": [
     {"body": "69595a4a5185de66311679d852d7f5ea295b313fcc613e6aa8fc2cea69ce88e8", "headers": {"content-length": "636", "content-type": "application/json", "request-id": "req_fake_scrimmage"}, "length": 636, "status": 200},
@@ -11467,14 +11467,14 @@
   ],
   "reserved": [0.00089, 0.001034],
   "sent": ["0059d5a3db2b7dcdce28fa471d9292d21050393aaec27291b87fbd09a2034311", "bca8bec2f3b8e2976209fc624483e33bc268182ef3535217bff8232567bba244"],
-  "settles": [[1, 0.001152], [2, 0.000578]],
+  "settles": [[1, 0.001152], [2, 0.0]],
   "stops": []
 },
 "anthropic marker garble": {
   "blobs": ["0059d5a3db2b7dcdce28fa471d9292d21050393aaec27291b87fbd09a2034311", "1f8a2067bb1ab5c663930f77f84f34e9975c05bb319663fd749f8fd129f0d7d1", "91de49ead456fb5641a115566e2e8f319a3d804927ca9c2bf2b7e56369f162b0", "cfbdd914c33f959579ad4edc400a9bf2138d982afd089e1d8fd617e089b1f6df", "d39a602a23f509a48d3de9a8cf1aca12af6d5d34b9511fe9b709bd6217ea1431"],
   "lines": [
     {"action": "fault", "args": {"bytes": 182, "preview": "{\"model\": \"claude-replay\", \"max_tokens\": 100, \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}], \"tools\": [{\"name\": \"get_order\", \"input_schema\": {\"type\": \"object\", \"properties\": {}}}]}", "sha256": "0059d5a3db2b7dcdce28fa471d9292d21050393aaec27291b87fbd09a2034311"}, "call": "model:anthropic", "changed": {"count": 1, "parts": ["content[0].text"], "reply": {"bytes": 590, "preview": "{\"model\":\"claude-haiku-5-5\",\"id\":\"msg_011ChLK89QC5hfqpA15gZ9Mi\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"Hello, it's wonderful meeting \u0e2a\u0e27\u0e31\u0e2a\u0e14\u0e35\"}],\"container\":null,\"stop_rea", "sha256": "91de49ead456fb5641a115566e2e8f319a3d804927ca9c2bf2b7e56369f162b0"}}, "cost_estimated": false, "cost_usd": 0.000168, "error": null, "fault": {"do": "garble", "n": 1, "when": "first 1"}, "kind": "model", "method": "POST", "model": "claude-replay", "path": "/v1/messages", "proc": {}, "provider": "anthropic", "result": {"bytes": 576, "preview": "{\"model\":\"claude-haiku-5-5\",\"id\":\"msg_011ChLK89QC5hfqpA15gZ9Mi\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"Hello, it's wonderful meeting you.\"}],\"container\":null,\"stop_reaso", "sha256": "d39a602a23f509a48d3de9a8cf1aca12af6d5d34b9511fe9b709bd6217ea1431"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 200, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 16, "output": 17}, "under": "real", "v": 1},
-    {"action": "real", "after_reply_fault": true, "args": {"bytes": 347, "preview": "{\"model\": \"claude-replay\", \"max_tokens\": 100, \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}, {\"role\": \"assistant\", \"content\": [{\"type\": \"text\", \"text\": \"Hello, it's wonderful meeting \\u0e2a\\u0e27\\u0e", "sha256": "cfbdd914c33f959579ad4edc400a9bf2138d982afd089e1d8fd617e089b1f6df"}, "call": "model:anthropic", "cost_estimated": true, "cost_usd": 0.000516, "error": null, "kind": "model", "method": "POST", "model": "claude-replay", "path": "/v1/messages", "proc": {}, "provider": "anthropic", "result": {"bytes": 172, "preview": "{\"type\": \"error\", \"error\": {\"type\": \"invalid_request_error\", \"message\": \"prompt is too long: 210023 tokens > 200000 maximum\"}, \"request_id\": \"req_011ChLKBz21BgnQGeXAh2ah5\"}", "sha256": "1f8a2067bb1ab5c663930f77f84f34e9975c05bb319663fd749f8fd129f0d7d1"}, "retry": 0, "row": "row", "run": "run-1", "seq": 2, "status": 400, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 86, "output": 43}, "v": 1}
+    {"action": "real", "after_reply_fault": true, "args": {"bytes": 347, "preview": "{\"model\": \"claude-replay\", \"max_tokens\": 100, \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}, {\"role\": \"assistant\", \"content\": [{\"type\": \"text\", \"text\": \"Hello, it's wonderful meeting \\u0e2a\\u0e27\\u0e", "sha256": "cfbdd914c33f959579ad4edc400a9bf2138d982afd089e1d8fd617e089b1f6df"}, "call": "model:anthropic", "cost_estimated": false, "cost_usd": 0.0, "error": null, "kind": "model", "method": "POST", "model": "claude-replay", "not_billed": "rejected", "path": "/v1/messages", "proc": {}, "provider": "anthropic", "result": {"bytes": 172, "preview": "{\"type\": \"error\", \"error\": {\"type\": \"invalid_request_error\", \"message\": \"prompt is too long: 210023 tokens > 200000 maximum\"}, \"request_id\": \"req_011ChLKBz21BgnQGeXAh2ah5\"}", "sha256": "1f8a2067bb1ab5c663930f77f84f34e9975c05bb319663fd749f8fd129f0d7d1"}, "retry": 0, "row": "row", "run": "run-1", "seq": 2, "status": 400, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 0, "output": 0}, "v": 1}
   ],
   "replies": [
     {"body": "91de49ead456fb5641a115566e2e8f319a3d804927ca9c2bf2b7e56369f162b0", "headers": {"content-length": "590", "content-type": "application/json", "request-id": "req_fake_scrimmage"}, "length": 590, "status": 200},
@@ -11482,14 +11482,14 @@
   ],
   "reserved": [0.00089, 0.000972],
   "sent": ["0059d5a3db2b7dcdce28fa471d9292d21050393aaec27291b87fbd09a2034311", "cfbdd914c33f959579ad4edc400a9bf2138d982afd089e1d8fd617e089b1f6df"],
-  "settles": [[1, 0.000168], [2, 0.000516]],
+  "settles": [[1, 0.000168], [2, 0.0]],
   "stops": []
 },
 "anthropic marker refuse": {
   "blobs": ["0059d5a3db2b7dcdce28fa471d9292d21050393aaec27291b87fbd09a2034311", "1f8a2067bb1ab5c663930f77f84f34e9975c05bb319663fd749f8fd129f0d7d1", "c45dc3294a880af7acc75abbe0fc241b0ddcc23082b5b5bc18e368baac11740b", "f76fc0c9cae46f7531bef8625f5f99a32241e2fa2765f0f9d49d2122e1ea577c"],
   "lines": [
     {"action": "fault", "args": {"bytes": 182, "preview": "{\"model\": \"claude-replay\", \"max_tokens\": 100, \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}], \"tools\": [{\"name\": \"get_order\", \"input_schema\": {\"type\": \"object\", \"properties\": {}}}]}", "sha256": "0059d5a3db2b7dcdce28fa471d9292d21050393aaec27291b87fbd09a2034311"}, "call": "model:anthropic", "error": null, "fault": {"do": "refuse", "n": 1, "when": "first 1"}, "kind": "model", "method": "POST", "model": "claude-replay", "path": "/v1/messages", "proc": {}, "provider": "anthropic", "result": {"bytes": 560, "preview": "{\"model\":\"claude-replay\",\"id\":\"msg_ZMn2UuQKVSzmir80suYqjQjG\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"I can't provide that.\"}],\"container\":null,\"stop_reason\":\"end_turn\",\"s", "sha256": "c45dc3294a880af7acc75abbe0fc241b0ddcc23082b5b5bc18e368baac11740b"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 200, "stream": false, "test": "t", "v": 1},
-    {"action": "real", "after_reply_fault": true, "args": {"bytes": 302, "preview": "{\"model\": \"claude-replay\", \"max_tokens\": 100, \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}, {\"role\": \"assistant\", \"content\": [{\"type\": \"text\", \"text\": \"I can't provide that.\"}]}, {\"role\": \"user\", \"c", "sha256": "f76fc0c9cae46f7531bef8625f5f99a32241e2fa2765f0f9d49d2122e1ea577c"}, "call": "model:anthropic", "cost_estimated": true, "cost_usd": 0.000494, "error": null, "kind": "model", "method": "POST", "model": "claude-replay", "path": "/v1/messages", "proc": {}, "provider": "anthropic", "result": {"bytes": 172, "preview": "{\"type\": \"error\", \"error\": {\"type\": \"invalid_request_error\", \"message\": \"prompt is too long: 210023 tokens > 200000 maximum\"}, \"request_id\": \"req_011ChLKBz21BgnQGeXAh2ah5\"}", "sha256": "1f8a2067bb1ab5c663930f77f84f34e9975c05bb319663fd749f8fd129f0d7d1"}, "retry": 0, "row": "row", "run": "run-1", "seq": 2, "status": 400, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 75, "output": 43}, "v": 1}
+    {"action": "real", "after_reply_fault": true, "args": {"bytes": 302, "preview": "{\"model\": \"claude-replay\", \"max_tokens\": 100, \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}, {\"role\": \"assistant\", \"content\": [{\"type\": \"text\", \"text\": \"I can't provide that.\"}]}, {\"role\": \"user\", \"c", "sha256": "f76fc0c9cae46f7531bef8625f5f99a32241e2fa2765f0f9d49d2122e1ea577c"}, "call": "model:anthropic", "cost_estimated": false, "cost_usd": 0.0, "error": null, "kind": "model", "method": "POST", "model": "claude-replay", "not_billed": "rejected", "path": "/v1/messages", "proc": {}, "provider": "anthropic", "result": {"bytes": 172, "preview": "{\"type\": \"error\", \"error\": {\"type\": \"invalid_request_error\", \"message\": \"prompt is too long: 210023 tokens > 200000 maximum\"}, \"request_id\": \"req_011ChLKBz21BgnQGeXAh2ah5\"}", "sha256": "1f8a2067bb1ab5c663930f77f84f34e9975c05bb319663fd749f8fd129f0d7d1"}, "retry": 0, "row": "row", "run": "run-1", "seq": 2, "status": 400, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 0, "output": 0}, "v": 1}
   ],
   "replies": [
     {"body": "c45dc3294a880af7acc75abbe0fc241b0ddcc23082b5b5bc18e368baac11740b", "headers": {"content-length": "560", "content-type": "application/json", "request-id": "req_scrimmage_injected"}, "length": 560, "status": 200},
@@ -11497,7 +11497,7 @@
   ],
   "reserved": [0.00095],
   "sent": ["f76fc0c9cae46f7531bef8625f5f99a32241e2fa2765f0f9d49d2122e1ea577c"],
-  "settles": [[1, 0.000494]],
+  "settles": [[1, 0.0]],
   "stops": []
 },
 "anthropic fault status then follow-up": {

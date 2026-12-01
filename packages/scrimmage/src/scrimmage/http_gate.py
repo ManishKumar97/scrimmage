@@ -1921,7 +1921,11 @@ def record(
     asked = provider.request_fields(body_of(request) or b"") or NO_FIELDS
     used = provider.usage(body, output_required=step.call.name == "chat", asked=asked)
     tokens_in, tokens_out, cached = used.input, used.output, used.cached
-    if not used.known:
+    if not used.known and rejected(response.status_code):
+        # The provider bills no error it sends without usage, so nothing here is spend, and
+        # the sizes of the request and of the error are no tokens either.
+        tokens_in = tokens_out = 0
+    elif not used.known:
         tokens_in = len(body_of(request) or b"") // CHAR_PER_TOKEN
         tokens_out = len(body) // CHAR_PER_TOKEN
     free = step.call.name in provider.free_ops
@@ -1933,7 +1937,10 @@ def record(
     exact = used.cost
     if exact is None:
         exact = provider.gateway_cost(response.headers.get(COST_HEADER))
-    if rates and used.known:
+    barred = not used.known and rejected(response.status_code) and exact is None
+    if barred:
+        usd = 0.0
+    elif rates and used.known:
         # The reply says its tier; a reply that does not is settled at the tier it was held at.
         at = rates.at(used.tier or held_tier(ctx, provider, request))
         if rates.unpriced(used.tier):
@@ -1952,11 +1959,22 @@ def record(
         result=blob(body, ctx.sender, total=size, scrub=ctx.run.secrets),
         tokens={"input": tokens_in, "output": tokens_out, "cached": cached},
         cost_usd=None if usd is None else round(usd, 8),
-        cost_estimated=usd is not None and (not used.known or unpriced is not None) and not free,
+        cost_estimated=usd is not None
+        and not barred
+        and (not used.known or unpriced is not None)
+        and not free,
     )
+    if barred:
+        extra["not_billed"] = "rejected"
     if unpriced is not None:
         extra["unpriced_tier"] = unpriced
     return usd or 0.0
+
+
+def rejected(status: int) -> bool:
+    """An error status. OpenAI and Anthropic bill a request by its usage, and send none with
+    a 4xx or 5xx reply, so one with no usage block was not billed."""
+    return status >= 400
 
 
 def web_recorded(request: Any, response: Any, body: bytes, encoding: str) -> dict[str, object]:
