@@ -13,7 +13,7 @@ import pytest
 from report_cases import CASES, FOLDER, FakeRunner
 from scrimmage import http_gate, provider_anthropic, provider_openai, state
 from scrimmage.budget import Ledger, Overshoot
-from scrimmage.client import ControlClient, Sender
+from scrimmage.client import ControlClient, ControlError, Sender
 from scrimmage.control import ControlServer
 from scrimmage.errors import ScrimmageRefused
 from scrimmage.outcomes import WARNINGS
@@ -25,6 +25,7 @@ from scrimmage.runner import (
     overshoot_line,
     print_report,
     report_json,
+    unnamed_late,
 )
 from test_http_gate import make_plan
 
@@ -448,3 +449,85 @@ def test_the_report_counts_the_calls_whose_limit_was_set() -> None:
         "3 model calls had the output limit set or lowered to 100 tokens by "
         "[agent] max_reply_tokens, so a reply can end there"
     ) in said
+
+
+def late_call(stack: Stack) -> None:
+    """The probe: a call in flight, its run closes, then its reply finishes. The settle reaches
+    the ledger with the run's next request, which the closed run refuses."""
+    closed = httpx2.MockTransport(
+        lambda _: (stack.control.close_run("run-1"), httpx2.Response(200, json=stack.shape.reply))[
+            1
+        ]
+    )
+    with httpx2.Client(transport=closed) as http:
+        assert http.post(stack.shape.url, json=stack.shape.body).status_code == 200
+    with pytest.raises(ControlError):
+        stack.client.reserve("run-1", 0.001)
+
+
+def test_a_call_that_finishes_after_its_run_closed_is_kept_by_the_ledger(
+    stack_for: Callable[..., Stack],
+) -> None:
+    stack = stack_for(CHAT)
+    late_call(stack)
+    (late,) = stack.ledger.late()
+    assert late.late and late.run == "run-1" and late.label == "model:openai"
+    assert late.usd == pytest.approx(stack.ledger.spent) and 0 < late.held < late.usd
+
+
+def test_a_late_overshoot_with_no_line_is_in_the_report_the_total_and_the_json(
+    stack_for: Callable[..., Stack],
+) -> None:
+    stack = stack_for(CHAT)
+    late_call(stack)
+    case = CASES["budget_reached"]()
+    case.runner = FakeRunner(stopped_by="budget", ledger=stack.ledger)  # type: ignore[arg-type]
+    before = build_report(case.config, case.results, FOLDER, FakeRunner(stopped_by="budget"))  # type: ignore[arg-type]
+    found = build_report(case.config, case.results, FOLDER, case.runner)  # type: ignore[arg-type]
+    (late,) = stack.ledger.late()
+    said = [text for kind, text in found.every_message if kind == WARNINGS]
+    assert any("(after the record closed) cost" in text for text in said)
+    assert found.spent == pytest.approx(before.spent + late.usd)
+    (entry,) = report_json(found)["over_hold"]  # type: ignore[misc]
+    assert entry["after_record_closed"] is True and entry["seq"] == 0
+
+
+def test_a_late_overshoot_whose_line_came_in_time_is_named_once() -> None:
+    ledger = Ledger(1.0)
+    held = ledger.reserve(0.01, "run-1", "model:openai")
+    assert isinstance(held, int)
+    ledger.close_run("run-1")
+    ledger.settle(held, 0.5)
+    named = [Overshoot("run-1", "model:openai", 3, 0.01, 0.5)]
+    assert unnamed_late(ledger.late(), named) == []
+    assert len(unnamed_late(ledger.late(), [])) == 1
+
+
+def test_a_settle_within_its_hold_after_the_run_closed_is_not_an_overshoot() -> None:
+    ledger = Ledger(1.0)
+    held = ledger.reserve(0.01, "run-1", "model:openai")
+    assert isinstance(held, int)
+    ledger.close_run("run-1")
+    ledger.settle(held, 0.004)
+    assert ledger.late() == []
+
+
+HUGE_INT = b'{"model": "gpt-4.1", "max_tokens": ' + b"9" * 400 + b"}"
+
+
+def test_a_limit_past_what_the_api_reads_is_left_alone() -> None:
+    assert provider_openai.limit_output(HUGE_INT, "/v1/chat/completions", 50) is None
+    assert provider_anthropic.limit_output(HUGE_INT, "/v1/messages", 50) is None
+    past = b'{"model": "m", "max_tokens": 1000000001}'
+    assert provider_openai.limit_output(past, "/v1/chat/completions", 50) is None
+    ok = b'{"model": "m", "max_tokens": 1000000000}'
+    assert provider_openai.limit_output(ok, "/v1/chat/completions", 50) is not None
+
+
+def test_a_body_that_names_a_key_twice_is_sent_as_it_is() -> None:
+    twice = b'{"model": "m", "metadata": {"a": 1, "a": 2}, "max_tokens": 9000}'
+    assert provider_openai.limit_output(twice, "/v1/chat/completions", 50) is None
+    assert provider_anthropic.limit_output(twice, "/v1/messages", 50) is None
+    assert provider_openai.limit_output(
+        twice.replace(b'"a": 2', b'"b": 2'), "/v1/chat/completions", 50
+    )

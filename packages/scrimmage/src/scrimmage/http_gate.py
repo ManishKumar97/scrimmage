@@ -34,7 +34,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple, NoReturn, Protocol, cast
 
 from scrimmage import changes, credentials, delay, hooks, threads
 from scrimmage import probe as probing
-from scrimmage.budget import ASK_MAX_S, Held, Shortfall, too_big_text
+from scrimmage.budget import ASK_MAX_S, OVER_EPS, Held, Shortfall, too_big_text
 from scrimmage.changes import Changed, Unchangeable
 from scrimmage.client import ControlError
 from scrimmage.config import BUILT_REPLIES, CONNECTION, REPLY_FAULTS, Fault, slow_seconds
@@ -95,8 +95,6 @@ UNMARKED = (
     "as a request; use first N or always"
 )
 RUN_MARGIN_S = 10.0  # a wait on other runs ends this long before the run's time limit
-# A call over its hold by more than this is over it; less is rounding in the prices.
-OVER_EPS = 1e-9
 SHOWN_HOLDS = 5  # holds a refusal names
 WEB_CAP = changes.WEB_CAP  # a reply body over this is not read to be changed
 # A refusal the team must act on: the message reaches the run table.

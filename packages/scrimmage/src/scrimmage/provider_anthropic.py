@@ -18,7 +18,7 @@ from typing import cast
 from scrimmage import prices
 from scrimmage.judge import normal
 from scrimmage.prices import Rates as Rates
-from scrimmage.providers.base import NO_FIELDS
+from scrimmage.providers.base import NO_FIELDS, loads_unique
 from scrimmage.providers.base import Fields as Fields
 from scrimmage.providers.base import Given as Given
 from scrimmage.providers.base import Offered as Offered
@@ -525,11 +525,11 @@ def limit_output(body: bytes, path: str, limit: int) -> bytes | None:
     """
     del path
     try:
-        doc = _obj(json.loads(body))
+        doc = _obj(loads_unique(body))
     except (ValueError, RecursionError):
         return None
     value = doc.get("max_tokens")
-    if not (isinstance(value, int) and not isinstance(value, bool) and value > limit):
+    if not (isinstance(value, int) and not isinstance(value, bool) and limit < value <= MAX_TOKENS):
         return None
     doc["max_tokens"] = limit
     try:

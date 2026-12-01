@@ -103,6 +103,19 @@ class Given:
     prefixes: frozenset[tuple[int, bytes]] = frozenset()
 
 
+def loads_unique(body: bytes) -> object:
+    """The body's JSON, or ValueError when an object in it names a key twice: writing it again
+    would keep one of the two, and the request would no longer be the one the agent sent."""
+
+    def pairs(items: list[tuple[str, object]]) -> dict[str, object]:
+        found = dict(items)
+        if len(found) != len(items):
+            raise ValueError("a key is named twice")
+        return found
+
+    return json.loads(body, object_pairs_hook=pairs)
+
+
 def definition_key(description: object, parameters: object) -> str:
     """What a function tool says about itself to the model, as one text to compare."""
     return json.dumps([description, parameters], sort_keys=True, default=str)

@@ -243,6 +243,7 @@
             "properties": {
               "run": {"type": "string"},
               "call": {"type": "string"},
+              "after_record_closed": {"type": "boolean", "description": "Present and true for a call whose cost arrived after its run's record closed, so it has no record line of its own and seq is 0."},
               "seq": {"type": "integer", "minimum": 0, "description": "The call's number in its run, as its record line has it."},
               "held_usd": {"type": "number", "minimum": 0},
               "cost_usd": {"type": "number", "minimum": 0}

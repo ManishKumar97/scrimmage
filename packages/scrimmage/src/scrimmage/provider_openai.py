@@ -24,7 +24,7 @@ from scrimmage.providers.base import Given as Given
 from scrimmage.providers.base import Offered as Offered
 from scrimmage.providers.base import Reply as Reply
 from scrimmage.providers.base import Usage as Usage
-from scrimmage.providers.base import definition_key
+from scrimmage.providers.base import definition_key, loads_unique
 from scrimmage.providers.impl.marks import among, digest, keyed, normalised, running
 from scrimmage.providers.impl.wire import fields_dict, reply_value, wrap_fields
 
@@ -809,13 +809,14 @@ def limit_output(body: bytes, path: str, limit: int) -> bytes | None:
     A request that sets no limit gets one: max_completion_tokens on Chat Completions, which
     counts a reasoning model's reasoning tokens, and max_output_tokens on Responses. A valid
     limit above the new one is lowered in the key it was set in. A limit that is no valid count,
-    or is null, is the agent's own, and the API answers it: it is left alone. Every other field
-    keeps its place and value; only the whitespace between them goes. None as well for a body
-    that is not a JSON object, a path that is neither API, and a body that cannot be written
-    again, such as a lone surrogate or a number past a float.
+    is null, or is past the largest count the API reads is the agent's own, and the API answers
+    it: it is left alone. Every other field keeps its place and value; only the whitespace
+    between them goes. None as well for a body
+    that is not a JSON object, a path that is neither API, an object that names a key twice, and a
+    body that cannot be written again, such as a lone surrogate or a number past a float.
     """
     try:
-        doc = _obj(json.loads(body))
+        doc = _obj(loads_unique(body))
     except (ValueError, RecursionError):
         return None
     if not doc:
@@ -829,7 +830,7 @@ def limit_output(body: bytes, path: str, limit: int) -> bytes | None:
             doc["max_output_tokens"], changed = limit, True
     for key in keys:
         value = doc[key]
-        if isinstance(value, int) and not isinstance(value, bool) and value > limit:
+        if isinstance(value, int) and not isinstance(value, bool) and limit < value <= MAX_TOKENS:
             doc[key], changed = limit, True
     if not changed:
         return None

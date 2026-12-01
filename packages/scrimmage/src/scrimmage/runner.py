@@ -2455,6 +2455,9 @@ def build_report(
     spent = sum(r.cost_usd for r in results) + (runner.setup_spent if runner is not None else 0.0)
     warnings: list[str] = []
     over = [o for x in results for o in x.over_hold]
+    late = unnamed_late(runner.ledger.late() if runner is not None else [], over)
+    over += late
+    spent += sum(o.usd for o in late)  # their lines never came, so no run counted them
     warnings += overshoot_lines(over)
     limited = sum(r.output_limited for r in results)
     if limited and config.agent.max_reply_tokens is not None:
@@ -2705,6 +2708,7 @@ def report_json(found: Report) -> dict[str, object]:
                 "run": o.run,
                 "call": o.label,
                 "seq": o.seq,
+                **({"after_record_closed": True} if o.late else {}),
                 "held_usd": round(o.held, 8),
                 "cost_usd": round(o.usd, 8),
             }
@@ -2819,6 +2823,20 @@ def control_load(runs: list[RunResult]) -> tuple[int | None, float | None]:
     return (sum(busy) if busy else None), (max(p99) if p99 else None)
 
 
+def unnamed_late(late: list[Overshoot], named: list[Overshoot]) -> list[Overshoot]:
+    """The late settles no line of a run named: a line that came in time already names its call,
+    and matches its settle by run, hold and cost."""
+    seen = Counter((o.run, round(o.held, 8), round(o.usd, 8)) for o in named)
+    left: list[Overshoot] = []
+    for o in late:
+        key = (o.run, round(o.held, 8), round(o.usd, 8))
+        if seen[key] > 0:
+            seen[key] -= 1
+        else:
+            left.append(o)
+    return left
+
+
 def over_holds(model: list[dict[str, object]]) -> list[Overshoot]:
     """The calls whose lines say they cost more than their hold, in the run's order."""
     found: list[Overshoot] = []
@@ -2846,16 +2864,20 @@ def overshoot_lines(over: list[Overshoot]) -> list[str]:
     return [
         f"{len(over)} model calls cost more than their holds, "
         f"${sum(o.usd - o.held for o in over):.4f} above them together; "
-        f"the largest, {most.run} call {most.seq}: {most.label or 'a model call'}, cost "
+        f"the largest, {most.run} {where(most)}: {most.label or 'a model call'}, cost "
         f"${most.usd:.4f} against a hold of ${most.held:.4f}; --json lists each in over_hold; "
         "set max_tokens on the calls, or [agent] max_reply_tokens to limit every call"
     ]
 
 
+def where(over: Overshoot) -> str:
+    return "after the record closed" if over.late else f"call {over.seq}"
+
+
 def overshoot_line(over: Overshoot) -> str:
     """One call that cost more than was held for it, with the fix that bounds it."""
     return (
-        f"{over.run}: {over.label or 'a model call'} (call {over.seq}) cost ${over.usd:.4f} "
+        f"{over.run}: {over.label or 'a model call'} ({where(over)}) cost ${over.usd:.4f} "
         f"but was held at "
         f"${over.held:.4f}, so ${over.usd - over.held:.4f} was spent that no check had counted; "
         "set max_tokens on the call, or [agent] max_reply_tokens to limit every call"
