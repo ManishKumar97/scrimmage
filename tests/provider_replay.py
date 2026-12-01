@@ -26,6 +26,7 @@ from typing import Any, cast
 
 import httpx
 import httpx2
+from packaging.version import Version
 
 from fakes.anthropic_server import FakeAnthropic
 from fakes.openai_server import FakeOpenAI
@@ -2288,11 +2289,16 @@ GOLDEN = Path(__file__).parent / "golden" / "provider_replay.json"
 GOLDEN_HTTPX2_2_16_1 = Path(__file__).parent / "golden" / "provider_replay_httpx2_2_16_1.json"
 
 
+def overlay_applies(httpx2_version: str) -> bool:
+    """True for 2.16.1 and later, a release candidate of 2.16.1 or later included."""
+    return Version(httpx2_version).release >= (2, 16, 1)
+
+
 def golden() -> dict[str, Any]:
     """The golden replay for the installed httpx2: GOLDEN, with the scenarios that httpx2
     2.16.1 changed taken from GOLDEN_HTTPX2_2_16_1 when it is installed."""
     saved: dict[str, Any] = json.loads(GOLDEN.read_text())
-    if tuple(int(n) for n in version("httpx2").split(".")[:3]) >= (2, 16, 1):
+    if overlay_applies(version("httpx2")):
         saved.update(json.loads(GOLDEN_HTTPX2_2_16_1.read_text()))
     return saved
 

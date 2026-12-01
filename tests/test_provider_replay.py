@@ -39,6 +39,21 @@ def test_the_httpx2_2_16_1_golden_holds_only_scenarios_the_main_golden_has() -> 
     assert all(newer[name] != older[name] for name in newer), "a scenario that did not change"
 
 
+@pytest.mark.parametrize(
+    ("installed", "applies"),
+    [
+        ("2.16.0", False),
+        ("2.16.1", True),
+        ("2.16.1.post1", True),
+        ("2.17.0", True),
+        ("2.17.0rc1", True),
+        ("2.16.0rc1", False),
+    ],
+)
+def test_the_overlay_follows_the_installed_httpx2(installed: str, applies: bool) -> None:
+    assert provider_replay.overlay_applies(installed) is applies
+
+
 def test_the_anthropic_scenarios_are_added_after_every_openai_one() -> None:
     """The OpenAI scenarios keep their order and their place, so a new provider's scenarios
     are additions to the golden file and never change what was captured before."""
