@@ -183,3 +183,15 @@ def test_a_text_mock_on_a_message_tool_gets_no_type_notice(project: Project) -> 
     assert notices == [], notices
     assert "declared to return" not in result.out + result.err
 
+
+def test_a_paired_tool_that_returns_no_pair_is_judged_by_its_declared_type() -> None:
+    """content_and_artifact changes the content of a pair only. Any other return is the whole
+    value, so the declared return type rules on it, as for a tool without an artifact."""
+    value = ToolMessage(content="x", tool_call_id="1")
+    part, put = langchain_gate.artifact_content(value)
+    assert part is value and put("new") == "new"
+    done = changes.change(part, one("replace"), declared_message())
+    assert isinstance(done, changes.Unchangeable) and done.kind == "declared"
+    pair = ("content", {"a": 1})
+    part, put = langchain_gate.artifact_content(pair)
+    assert part == "content" and put("new") == ("new", {"a": 1})
