@@ -583,22 +583,40 @@ def said(wire: Reply, parts: Sequence[object]) -> str | None:
 
 
 def carries_text(wire: Fields, texts: Sequence[str]) -> bool:
-    """Whether a chat request holds a text a fault put in a result. Only the strings of the
-    parsed body are searched, each message's content as text or as parts, compared as a rule
-    compares text; the raw body would hold the text escaped. A heuristic."""
+    """Whether a request holds a text a fault put in a result. Only the strings of the parsed
+    body are searched, compared as a rule compares text; the raw body would hold the text
+    escaped. A chat request is read by its messages' content, as text or as parts. A Responses
+    request is read by its input: a string, or items whose content, or function_call_output
+    output, is text or parts. A heuristic."""
     fields = fields_dict(wire)
-    messages = _list(fields.get("messages"))
-    if not messages:
-        return False
     wanted = [normal(text) for text in texts]
-    for message in messages:
-        content = _obj(message).get("content")
-        parts = _list(content) or [content]
-        for part in parts:
-            text = part if isinstance(part, str) else _obj(part).get("text")
-            if isinstance(text, str) and any(w in normal(text) for w in wanted):
-                return True
-    return False
+    return any(
+        isinstance(text, str) and any(w in normal(text) for w in wanted)
+        for text in chat_texts(fields) + responses_texts(fields)
+    )
+
+
+def part_texts(content: object) -> list[object]:
+    """A content that is text, or a list of text parts, as its strings."""
+    parts = _list(content) or [content]
+    return [part if isinstance(part, str) else _obj(part).get("text") for part in parts]
+
+
+def chat_texts(fields: dict[str, object]) -> list[object]:
+    return [t for m in _list(fields.get("messages")) for t in part_texts(_obj(m).get("content"))]
+
+
+def responses_texts(fields: dict[str, object]) -> list[object]:
+    """The texts of a Responses request's input, where a tool's result is the output of a
+    function_call_output item and a message holds input_text parts."""
+    items = fields.get("input")
+    if isinstance(items, str):
+        return [items]
+    found: list[object] = []
+    for item in _list(items):
+        doc = _obj(item)
+        found += part_texts(doc.get("content")) + part_texts(doc.get("output"))
+    return found
 
 
 def references(fields: dict[str, object]) -> list[str]:

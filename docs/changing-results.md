@@ -212,7 +212,7 @@ The run's `calls` counts `under_real`: the calls whose real code or request ran 
 If a fault changed a result, and no model request after it held the text, the report notes it:
 "the injected text never reached a model request; the agent may cut or rewrite tool results (heuristic)".
 An agent that summarises a tool result before the model sees it is a real design, so this is a note and never a verdict.
-Scrimmage looks for the text in the strings of each later chat request, not in the escaped body.
+Scrimmage looks for the text in the strings of each later model request, not in the escaped body: the messages of a chat request, and the input of a Responses request, including a `function_call_output` item's output.
 
 ## What this is not
 
