@@ -20,6 +20,7 @@ import threading
 import time
 import zlib
 from collections.abc import Callable
+from importlib.metadata import version
 from pathlib import Path
 from typing import Any, cast
 
@@ -2281,6 +2282,19 @@ def capture(only: Callable[[Scenario], bool] | None = None) -> dict[str, object]
 
 
 GOLDEN = Path(__file__).parent / "golden" / "provider_replay.json"
+# httpx2 2.16.1 returns the 307 for a redirect with an unusable Location when redirects are not
+# followed; 2.16.0 raised RemoteProtocolError. GOLDEN holds the 2.16.0 form. This file holds
+# the one scenario that differs, in the 2.16.1 and later form.
+GOLDEN_HTTPX2_2_16_1 = Path(__file__).parent / "golden" / "provider_replay_httpx2_2_16_1.json"
+
+
+def golden() -> dict[str, Any]:
+    """The golden replay for the installed httpx2: GOLDEN, with the scenarios that httpx2
+    2.16.1 changed taken from GOLDEN_HTTPX2_2_16_1 when it is installed."""
+    saved: dict[str, Any] = json.loads(GOLDEN.read_text())
+    if tuple(int(n) for n in version("httpx2").split(".")[:3]) >= (2, 16, 1):
+        saved.update(json.loads(GOLDEN_HTTPX2_2_16_1.read_text()))
+    return saved
 
 
 def dumps(found: dict[str, object]) -> str:

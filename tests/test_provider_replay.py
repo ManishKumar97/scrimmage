@@ -19,7 +19,7 @@ import provider_replay
 def test_openai_calls_replay_byte_for_byte_as_before_the_provider_seam() -> None:
     # The golden file keeps the one measured time it was captured with; only the comparison
     # ignores it, as it ignores every clock reading.
-    saved = json.loads(provider_replay.GOLDEN.read_text())
+    saved = provider_replay.golden()
     golden: dict[str, Any] = {n: provider_replay.settled(run) for n, run in saved.items()}
     found: dict[str, Any] = json.loads(provider_replay.dumps(provider_replay.capture()))
     assert list(found) == list(golden), "the scenarios changed"
@@ -29,6 +29,14 @@ def test_openai_calls_replay_byte_for_byte_as_before_the_provider_seam() -> None
         if found[name] != golden[name]
     }
     assert not changed, f"these calls no longer replay as before, by scenario and field: {changed}"
+
+
+def test_the_httpx2_2_16_1_golden_holds_only_scenarios_the_main_golden_has() -> None:
+    older = json.loads(provider_replay.GOLDEN.read_text())
+    newer = json.loads(provider_replay.GOLDEN_HTTPX2_2_16_1.read_text())
+    assert newer
+    assert set(newer) <= set(older)
+    assert all(newer[name] != older[name] for name in newer), "a scenario that did not change"
 
 
 def test_the_anthropic_scenarios_are_added_after_every_openai_one() -> None:
@@ -96,8 +104,7 @@ PINNED = [
 
 @pytest.mark.parametrize("name", PINNED)
 def test_the_replay_keeps_what_it_is_meant_to_pin(name: str) -> None:
-    golden = json.loads(provider_replay.GOLDEN.read_text())[name]
-    assert golden["lines"], "the call left no line"
+    assert provider_replay.golden()[name]["lines"], "the call left no line"
 
 
 def test_a_slowed_call_waited_at_least_its_delay() -> None:
