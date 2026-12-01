@@ -236,13 +236,14 @@
         },
         "over_hold": {
           "type": "array",
-          "description": "Every model call that cost more than was held for it, in the order its cost was counted. Each is also a line in warnings.",
+          "description": "Every model call that cost more than was held for it, in run order. One call is named in warnings; two or more are counted in one warnings line that names the largest.",
           "items": {
             "type": "object",
-            "required": ["run", "call", "held_usd", "cost_usd"],
+            "required": ["run", "call", "seq", "held_usd", "cost_usd"],
             "properties": {
               "run": {"type": "string"},
               "call": {"type": "string"},
+              "seq": {"type": "integer", "minimum": 0, "description": "The call's number in its run, as its record line has it."},
               "held_usd": {"type": "number", "minimum": 0},
               "cost_usd": {"type": "number", "minimum": 0}
             }

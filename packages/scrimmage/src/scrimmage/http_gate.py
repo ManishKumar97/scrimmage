@@ -95,6 +95,8 @@ UNMARKED = (
     "as a request; use first N or always"
 )
 RUN_MARGIN_S = 10.0  # a wait on other runs ends this long before the run's time limit
+# A call over its hold by more than this is over it; less is rounding in the prices.
+OVER_EPS = 1e-9
 SHOWN_HOLDS = 5  # holds a refusal names
 WEB_CAP = changes.WEB_CAP  # a reply body over this is not read to be changed
 # A refusal the team must act on: the message reaches the run table.
@@ -107,6 +109,7 @@ MISTAKE_REASONS = (
     "web_write",
     "unreadable_body",
     "unreadable_model",
+    "output_limit",
     "redirect_off_host",
     "unsupported_loop",
     "unlisted",
@@ -117,6 +120,7 @@ SETUP_REASONS = (
     "hosted",
     "unreadable_body",
     "unreadable_model",
+    "output_limit",
     "redirect_off_host",
     "unsupported_loop",
 )
@@ -1180,7 +1184,7 @@ def hold_for(ctx: Bound, step: Step, request: Any, extra: dict[str, object]) -> 
     if rates is None:
         ctx.run.refuse(step, "no_price")
         refuse(ctx.run, step, no_price(model, provider.price_example))
-    limit_output(plan, provider, request, extra)
+    limit_output(ctx, step, provider, request, extra)
     body = body_of(request) or b""
     fields = provider.request_fields(body) if body else None
     output = provider.output_cap(
@@ -1191,18 +1195,27 @@ def hold_for(ctx: Bound, step: Step, request: Any, extra: dict[str, object]) -> 
 
 
 def limit_output(
-    plan: Plan, provider: ModelProvider, request: Any, extra: dict[str, object]
+    ctx: Bound, step: Step, provider: ModelProvider, request: Any, extra: dict[str, object]
 ) -> None:
     """Under [agent] max_reply_tokens, set or lower the request's output limit to it, so the
     provider stops the reply at the limit and the hold is the most the call can cost. Only
     that limit changes: the line says so, and the report counts the calls."""
-    limit = plan.max_reply_tokens
+    limit = ctx.run.plan.max_reply_tokens
     body = body_of(request)
     if limit is None or not body:
         return
     changed = provider.limit_output(body, str(request.url.path), limit)
     if changed is None:
         return
+    conflict = provider.output_conflict(body, limit)
+    if conflict is not None:
+        ctx.run.refuse(step, "output_limit")
+        refuse(
+            ctx.run,
+            step,
+            f"[agent] max_reply_tokens ({limit}) would lower this call's output limit, but "
+            f"{conflict}: raise max_reply_tokens above the thinking budget, or lower the budget",
+        )
     request.stream = type(request.stream)(changed)
     request._content = changed  # pyright: ignore[reportPrivateUsage]
     request.headers["content-length"] = str(len(changed))
@@ -1252,6 +1265,7 @@ def ask(
         ctx.run.refuse(step, "control_unreachable")
         refuse(ctx.run, step, f"the budget could not be checked, so the call is refused: {exc}")
     if not isinstance(answer, Shortfall):
+        ctx.run.holds[answer] = hold.usd
         return answer
     own = waits_on_itself(answer, plan.run)
     bound = budget_wait(plan, started - ctx.run.began, own=own)
@@ -1531,6 +1545,8 @@ def failed(
 
 def settle(ctx: Bound, reservation: int | None, usd: float) -> None:
     """Replace the reservation, off the agent's thread or loop: the sender delivers it."""
+    if reservation is not None:
+        ctx.run.holds.pop(reservation, None)
     if reservation is not None and ctx.sender is not None:
         ctx.sender.put_settle(reservation, usd)
 
@@ -1883,6 +1899,9 @@ def capture(
             extra.update(status=response.status_code, cost_usd=None, cost_estimated=False)
         if after_reply_fault(step, extra):
             extra["after_reply_fault"] = True
+        held = None if reservation is None else ctx.run.holds.get(reservation)
+        if held is not None and usd > held + OVER_EPS:
+            extra["held_usd"] = round(held, 8)  # this call cost more than it held
         ctx.run.finish(step)
         settle(ctx, reservation, usd)
 

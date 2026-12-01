@@ -516,10 +516,12 @@ def output_cap(wire: Fields, path: str, default: int) -> int:
 
 
 def limit_output(body: bytes, path: str, limit: int) -> bytes | None:
-    """The request body with max_tokens lowered to limit, or None when it needs no change.
+    """The request body with max_tokens lowered to limit, or None to send it as it is.
 
-    Every Messages request sets max_tokens, so none is added: a body without it is the API's to
-    refuse. Every other field keeps its place and value; only the whitespace between them goes.
+    Every Messages request sets max_tokens, so none is added, and one that is no valid count is
+    the API's to refuse. Every other field keeps its place and value; only the whitespace
+    between them goes. None as well for a body that cannot be written again, such as a lone
+    surrogate or a number past a float.
     """
     del path
     try:
@@ -527,12 +529,32 @@ def limit_output(body: bytes, path: str, limit: int) -> bytes | None:
     except (ValueError, RecursionError):
         return None
     value = doc.get("max_tokens")
-    if "max_tokens" not in doc or (
-        isinstance(value, int) and not isinstance(value, bool) and 0 < value <= limit
-    ):
+    if not (isinstance(value, int) and not isinstance(value, bool) and value > limit):
         return None
     doc["max_tokens"] = limit
-    return json.dumps(doc, ensure_ascii=False, separators=(",", ":")).encode()
+    try:
+        return json.dumps(doc, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()
+    except (ValueError, RecursionError):
+        return None
+
+
+def output_conflict(body: bytes, limit: int) -> str | None:
+    """Why the body cannot go with max_tokens at limit: Anthropic needs thinking's budget_tokens
+    below max_tokens, so a budget at or above limit would make the API refuse the call."""
+    try:
+        doc = _obj(json.loads(body))
+    except (ValueError, RecursionError):
+        return None
+    thinking = _obj(doc.get("thinking"))
+    budget = thinking.get("budget_tokens")
+    if thinking.get("type") != "enabled" or not isinstance(budget, int) or isinstance(budget, bool):
+        return None
+    if budget < limit:
+        return None
+    return (
+        f"the request's thinking budget_tokens ({budget}) is not below max_tokens ({limit}), "
+        "which the API needs"
+    )
 
 
 def request_tier(wire: Fields | None) -> str | None:

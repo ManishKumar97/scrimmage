@@ -71,7 +71,7 @@ order-status  baseline  -                     3     -      3     3/3     100%  4
 order-status  fault 1   tool:get_order error  1     1      0     0/0     -     -        1.0    0.01282  no result
 range: a 95% Wilson interval, from these runs alone
 model calls cost $0.0527 of a budget of $0.05
-warning: 4 model calls cost more than their holds, $0.0231 above them together; the largest, run-3f2a91c07b5d: model:openai, cost $0.0128 against a hold of $0.0070; --json lists each in over_hold; set max_tokens on the calls, or [agent] max_reply_tokens to limit every call
+warning: 4 model calls cost more than their holds, $0.0231 above them together; the largest, run-3f2a91c07b5d call 2: model:openai, cost $0.0128 against a hold of $0.0070; --json lists each in over_hold; set max_tokens on the calls, or [agent] max_reply_tokens to limit every call
 warning: the test spent more than its budget of $0.05, because the last calls cost more than was reserved for them
 note: order-status fault 1: 1 budget reached
 test mistake: order-status fault 1: no result: 0 of 3 runs were judged, and a result needs 2

@@ -81,7 +81,7 @@ order-status  baseline  -                               3     -      3     3/3  
 order-status  fault 1   model smart status 429 first 1  3     3      3     3/3     100%  44-100%  1.0    0.03000  pass
 range: a 95% Wilson interval, from these runs alone
 model calls cost $0.0600 of a budget of $0.1
-warning: 12 model calls cost more than their holds, $0.0302 above them together; the largest, run-3f2a91c07b5d: model:openai, cost $0.0050 against a hold of $0.0025; --json lists each in over_hold; set max_tokens on the calls, or [agent] max_reply_tokens to limit every call
+warning: 12 model calls cost more than their holds, $0.0302 above them together; the largest, run-3f2a91c07b5d call 2: model:openai, cost $0.0050 against a hold of $0.0025; --json lists each in over_hold; set max_tokens on the calls, or [agent] max_reply_tokens to limit every call
 ```
 
 The fault row costs the same as the baseline: the faulted attempt is never sent, and its retry is.

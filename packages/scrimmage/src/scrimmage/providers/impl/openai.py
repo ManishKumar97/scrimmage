@@ -68,6 +68,7 @@ class OpenAI:
 
     output_cap = staticmethod(table.output_cap)
     limit_output = staticmethod(table.limit_output)
+    output_conflict = staticmethod(table.output_conflict)
     request_tier = staticmethod(table.request_tier)
     gateway_cost = staticmethod(table.gateway_cost)
 

@@ -31,8 +31,6 @@ LOST_S = 60.0
 # behind a flood of asks.
 ASK_FIRST_S = 0.25
 ASK_STEP_S = 0.05
-# A settle above its hold by more than this is an overshoot; less is rounding in the prices.
-OVER_EPS = 1e-9
 ASK_MAX_S = 2.0  # far under LOST_S, so a waiter that follows the hint keeps its place
 
 
@@ -73,6 +71,7 @@ class Overshoot:
 
     run: str
     label: str
+    seq: int  # the call's number in its run, as its record line has it
     held: float
     usd: float
 
@@ -110,7 +109,6 @@ class Ledger:
         self._held: dict[int, Held] = {}
         self._line: dict[int, _Ticket] = {}  # waiting calls, in the order they came
         self._closed: set[str] = set()
-        self._over: list[Overshoot] = []
         self._next = 0
         self._clock = clock
         self._lock = threading.Lock()
@@ -170,8 +168,6 @@ class Ledger:
             if not self._held:
                 self.reserved = 0.0  # no rounding left over for a waiter to wait on
             self.spent += usd
-            if usd > hold.usd + OVER_EPS:
-                self._over.append(Overshoot(hold.run, hold.label, hold.usd, usd))
 
     def close_run(self, run: str) -> None:
         """The run's program has ended. Its tickets go; its holds stay, as a call that was
@@ -180,11 +176,6 @@ class Ledger:
             self._closed.add(run)
             for number in [n for n, t in self._line.items() if t.run == run]:
                 del self._line[number]
-
-    def overshot(self) -> list[Overshoot]:
-        """Every call that settled above its hold, in the order they settled."""
-        with self._lock:
-            return list(self._over)
 
     def leaked(self) -> list[Held]:
         """Holds whose run ended without settling them."""

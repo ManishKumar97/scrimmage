@@ -804,13 +804,15 @@ def output_cap(wire: Fields, path: str, default: int) -> int:
 
 
 def limit_output(body: bytes, path: str, limit: int) -> bytes | None:
-    """The request body with its output limit lowered to limit, or None when it needs no change.
+    """The request body with its output limit set or lowered to limit, or None to send it as it is.
 
     A request that sets no limit gets one: max_completion_tokens on Chat Completions, which
-    counts a reasoning model's reasoning tokens, and max_output_tokens on Responses. A limit
-    above the new one is lowered in the key it was set in. Every other field keeps its place and
-    value; only the whitespace between them goes. None as well for a body that is not a JSON
-    object and a path that is neither API.
+    counts a reasoning model's reasoning tokens, and max_output_tokens on Responses. A valid
+    limit above the new one is lowered in the key it was set in. A limit that is no valid count,
+    or is null, is the agent's own, and the API answers it: it is left alone. Every other field
+    keeps its place and value; only the whitespace between them goes. None as well for a body
+    that is not a JSON object, a path that is neither API, and a body that cannot be written
+    again, such as a lone surrogate or a number past a float.
     """
     try:
         doc = _obj(json.loads(body))
@@ -819,22 +821,28 @@ def limit_output(body: bytes, path: str, limit: int) -> bytes | None:
     if not doc:
         return None
     keys = [k for k in OUTPUT_KEYS if k in doc]
+    changed = False
     if not keys:
         if is_chat_completions(path):
-            keys = ["max_completion_tokens"]
+            doc["max_completion_tokens"], changed = limit, True
         elif is_responses(path):
-            keys = ["max_output_tokens"]
-        else:
-            return None
-    changed = False
+            doc["max_output_tokens"], changed = limit, True
     for key in keys:
-        value = doc.get(key)
-        if isinstance(value, int) and not isinstance(value, bool) and 0 < value <= limit:
-            continue
-        doc[key], changed = limit, True
+        value = doc[key]
+        if isinstance(value, int) and not isinstance(value, bool) and value > limit:
+            doc[key], changed = limit, True
     if not changed:
         return None
-    return json.dumps(doc, ensure_ascii=False, separators=(",", ":")).encode()
+    try:
+        return json.dumps(doc, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()
+    except (ValueError, RecursionError):  # UnicodeEncodeError is a ValueError
+        return None
+
+
+def output_conflict(body: bytes, limit: int) -> str | None:
+    """Why the body cannot go with its output limit at limit: nothing, for OpenAI."""
+    del body, limit
+    return None
 
 
 def choices(fields: dict[str, object]) -> int:
