@@ -8,11 +8,12 @@ Treat them as a guide to the size of each cost, not as a promise about yours.
 **Where the numbers come from:**
 
 - Every number on this page comes from one run of `tests/benchmark.py` with the default 5 rounds.
-- Commit: `2b011b8`.
-- Date: 2026-11-20, 14:15 UTC.
+- Commit: `c18d90b`.
+- Date: 2026-12-01, 22:05 UTC.
 - The run had the machine to itself, with no other work running.
-- The load average was 0.76 when the run was staged, 1.34 at its start and 1.27 after it.
-- Libraries, as pinned in `uv.lock` at that commit: httpx 0.28.1, httpx2 2.16.0, openai 3.46.0, mcp 2.3.0, uvicorn 0.54.0 and langchain-core 1.8.4.
+- The load average was 0.21 when the run was staged and 0.21 at its start.
+- It read 1.36 at the end of the run.
+- Libraries, as installed by `uv sync` at that commit: httpx 0.28.1, httpx2 2.16.0, openai 3.46.0, anthropic 2.12.0, mcp 2.3.0, uvicorn 0.54.0 and langchain-core 1.8.4.
 
 **To reproduce them,** from the root of a clone, after `uv sync`:
 
@@ -37,69 +38,66 @@ The table gives the time added at the median and at the 99th percentile, in micr
 
 | Call | Ungated p50 | Gated p50 | Added p50 (spread) | Ungated p99 | Gated p99 | Added p99 (spread) |
 |---|---|---|---|---|---|---|
-| Tool call, sync | 0.2 | 52.3 | 52.1 (51.1 to 52.8) | 0.2 | 119.6 | 119.4 (108.9 to 129.4) |
-| Tool call, async | 0.3 | 52.2 | 51.9 (51.5 to 52.1) | 0.3 | 111.9 | 111.6 (108.3 to 118.2) |
-| Tool call, args miss, on a tool under `real` | 0.2 | 150.3 | 150.1 (148.7 to 152.7) | 0.3 | 382.2 | 381.9 (330.9 to 443.3) |
-| Web request through httpx, sync | 387.8 | 746.9 | 356.9 (266.2 to 385.7) | 564.4 | 1311.3 | 732.1 (631.2 to 989.6) |
-| Web request through httpx, async | 694.1 | 1136.7 | 444.4 (431.0 to 460.0) | 884.8 | 1673.3 | 806.4 (705.1 to 833.4) |
-| Model call, sync, budget on | 1308.8 | 3038.3 | 1733.6 (1686.8 to 1829.1) | 1517.0 | 4333.7 | 2678.8 (2158.9 to 3047.2) |
-| Model call, async, budget on | 1628.0 | 3842.0 | 2214.0 (2173.9 to 2301.7) | 2326.8 | 6284.0 | 4565.6 (3339.1 to 4624.2) |
-| Model call, sync, budget off | 1308.8 | 1794.1 | 485.2 (467.0 to 491.9) | 1517.0 | 2457.1 | 775.9 (368.5 to 1386.9) |
-| Model call, async, budget off | 1628.0 | 2240.3 | 611.8 (588.7 to 648.4) | 2326.8 | 3674.2 | 1720.1 (894.9 to 2568.7) |
-| MCP tool call, stdio, async | 1355.5 | 1688.3 | 341.0 (315.1 to 392.9) | 1717.8 | 2600.5 | 1082.8 (376.5 to 1184.3) |
-| Anthropic model call, sync, budget on | to be measured on the release commit | | | | | |
-| Anthropic model call, sync, budget off | to be measured on the release commit | | | | | |
-| Anthropic model call, async, budget on | to be measured on the release commit | | | | | |
-| Anthropic model call, async, budget off | to be measured on the release commit | | | | | |
+| Tool call, sync | 0.2 | 54.2 | 54.0 (53.7 to 54.8) | 0.3 | 108.8 | 108.5 (100.2 to 116.8) |
+| Tool call, async | 0.3 | 55.4 | 55.1 (54.1 to 55.5) | 0.3 | 114.7 | 114.4 (99.8 to 121.1) |
+| Tool call, args miss, on a tool under `real` | 0.2 | 148.8 | 148.6 (147.5 to 149.9) | 0.3 | 324.4 | 324.1 (299.6 to 336.6) |
+| Web request through httpx, sync | 386.9 | 739.1 | 358.2 (328.3 to 381.6) | 564.6 | 1211.0 | 675.9 (490.1 to 1049.4) |
+| Web request through httpx, async | 644.3 | 1112.2 | 463.6 (402.4 to 488.7) | 842.9 | 1569.2 | 698.5 (595.3 to 726.3) |
+| Model call, sync, budget on | 1230.1 | 2880.7 | 1650.6 (1638.4 to 1717.3) | 1386.9 | 4178.2 | 2791.2 (2673.6 to 3408.7) |
+| Model call, async, budget on | 1559.3 | 3707.6 | 2132.0 (2032.9 to 2153.7) | 1748.5 | 5194.8 | 3352.6 (3332.7 to 3794.5) |
+| Model call, sync, budget off | 1230.1 | 1887.0 | 658.9 (631.9 to 686.3) | 1386.9 | 2487.1 | 1051.2 (785.5 to 1302.0) |
+| Model call, async, budget off | 1559.3 | 2300.6 | 752.5 (665.4 to 772.6) | 1748.5 | 3062.2 | 1418.0 (868.9 to 2906.7) |
+| MCP tool call, stdio, async | 1263.5 | 1557.6 | 290.7 (266.2 to 313.8) | 1444.2 | 2243.8 | 805.3 (366.9 to 979.3) |
+| Anthropic model call, sync, budget on | 1025.6 | 2635.9 | 1598.8 (1572.7 to 1636.4) | 1129.3 | 3980.5 | 2888.5 (2747.4 to 3295.1) |
+| Anthropic model call, sync, budget off | 1025.6 | 1623.9 | 601.9 (569.4 to 641.1) | 1129.3 | 2131.3 | 1002.9 (967.6 to 1817.3) |
+| Anthropic model call, async, budget on | 1325.2 | 3227.8 | 1893.6 (1864.9 to 2155.0) | 1419.2 | 4644.3 | 3273.3 (3030.1 to 3499.7) |
+| Anthropic model call, async, budget off | 1325.2 | 1997.8 | 672.7 (647.9 to 757.0) | 1419.2 | 2552.2 | 1164.2 (1101.9 to 1424.6) |
 
 A mocked call makes no real call, so it has no ungated row to compare with.
-A mocked tool call takes 50.4 µs at the median, and a mocked web request 208.5 µs.
-A call that misses a mock with `args`, on a tool under `real` by name, runs for real and adds about 150 µs, as it looks for the nearest mock and keeps the evidence.
-
-The Anthropic rows have no numbers yet.
-The table is measured on the release commit, on an idle machine, and fills them then.
+A mocked tool call takes 53.1 µs at the median, and a mocked web request 210.5 µs.
+A call that misses a mock with `args`, on a tool under `real` by name, runs for real and adds about 149 µs, as it looks for the nearest mock and keeps the evidence.
 
 A gated model call with a budget on makes one extra signed request to the runner, to hold the call's money.
 That is the largest part of the time it adds.
 
 A real provider's response time was not measured here.
-If a model call takes 200 ms, the 1.7 ms a sync call adds with a budget on is 0.9 percent, and the 2.2 ms an async call adds is 1.1 percent.
+If a model call takes 200 ms, the 1.7 ms a sync call adds with a budget on is 0.8 percent, and the 2.1 ms an async call adds is 1.1 percent.
+The Anthropic rows are close: 1.6 ms sync and 1.9 ms async with a budget on.
 
 The MCP library has no sync client, so MCP has only an async row.
 The MCP rows use the stdio transport.
 
 ## Change since the last page
 
-The last page came from runs on 2026-11-09 and 2026-11-11.
-A bisect on 2026-11-20 found the cause of some of the rows that moved.
-Others moved and are not explained.
+The last page came from a run of 2026-11-20 at `2b011b8`.
+Most rows moved by less than 10 percent.
+These moved more:
 
-- Model calls grew after PR #46 on 11 November.
-  A redaction pre-check matched `max_tokens` in every body, so its full pattern ran on every request and reply.
-  PR #162 fixed it, and the redactor is now also faster than before on nested text.
-  The model rows are back near the old page: 1733.6 µs against 1645.5 µs for a sync call with a budget on, and 2214.0 against 2071.2 for an async one.
-- A mocked tool call grew after PR #105, which resolved the return type on every call.
-  PR #161 caches it.
-  It now takes 50.4 µs, against 48.0 µs on the old page.
-- The 9 November tool rows measured a shared plan that later gained an args-miss mock.
-  PR #161 measures that row in its own plan, so the old and new tool rows are not the same measure.
-- A real tool call adds about 52 µs now, against 43 µs on 9 November, which is 9 µs more.
-  A profile in the bisect measured about 3 µs of that from miss recording (PR #42) and about 4 µs from the scan for secret literals.
-  These are about figures from a profile, not exact shares.
-- Startup grew.
-  The first line of a root process went from 68.2 to 86.2 ms (+18.0), and the import of `scrimmage.cli` from 45.2 to 61.0 ms (+15.8).
-  It was measured with `python -X importtime`.
-  The redactor's own import time went from 1.1 to 5.6 ms, mostly regex compiling, and the config module's from 5.1 to 8.5 ms.
+- A model call with the budget off added 485.2 µs sync and 611.8 µs async then.
+  It adds 658.9 and 752.5 now (+36% and +23%), outside both spreads.
+  A bisect with 3 rounds of the calls measure found the rise in steps, not at one commit.
+  A run at `2b011b8` gave 473.3 sync and 566.0 async.
+  A run at `1ce56e8` on 21 November gave 500.2 and 613.9, and one at `adc4b3a` on 22 November gave 535.1 and 637.3.
+  A run at `22ad91a` on 23 November gave 568.1 and 628.5.
+  A run at `2d0821c`, the 25 November merge of the Anthropic work, gave 638.9 and 744.0.
+  A run at `f519a0e` on 27 November gave 626.0 and 734.4.
+  The largest single step is between `22ad91a` and `2d0821c`, which holds the Anthropic provider and PR #191 (unknown tool for both providers).
+  Since PR #191, every chat model call also computes a key from the conversation's system messages and first user message, and remembers the tool names the request offers, so that an `unknown tool` fault can name a tool the model was offered before and is not offered now.
+  The key alone takes about 30 µs on a small request, measured by itself.
+  The rest of the added time between those two commits is not traced to one change.
+- `scrimmage check` on the example adds 86.3 ms now, against 65.0 ms (+33%).
+  It is not explained.
+- The MCP call adds 290.7 µs now, against 341.0 µs (-15%).
+  Its spread in this run, 266.2 to 313.8, is wide.
 
-These rows moved by 14 percent or more and are not explained:
+These rows moved by less, and are not explained:
 
-- The MCP call, 257.3 to 341.0 µs (+33%).
-  Its spread in this run, 315.1 to 392.9, is wide.
-- The sync web request, 306.8 to 356.9 µs (+16%).
-- The async web request, 372.8 to 444.4 µs (+19%).
-- The args miss, 132.1 to 150.1 µs (+14%).
+- A tool call adds 54.0 µs sync and 55.1 µs async, against 52.1 and 51.9.
+- A mocked tool call takes 53.1 µs, against 50.4.
+- The async web request adds 463.6 µs, against 444.4.
+- The first line of a root process comes at 92.3 ms added, against 86.2, and the import of `scrimmage.cli` at 63.2 ms, against 61.0.
 
-The other rows moved by less than that.
+The model calls with a budget on moved down: 1650.6 µs sync, against 1733.6, and 2132.0 async, against 2214.0.
 
 ## Not measured
 
@@ -116,10 +114,10 @@ Each column is in milliseconds, against plain Python.
 
 | Process | First line (spread) | Added | Exit (spread) | Added |
 |---|---|---|---|---|
-| Plain Python | 9.2 (9.1 to 9.5) | 0 | 11.3 (11.2 to 11.5) | 0 |
-| Hooks loaded, root process | 95.7 (95.0 to 96.8) | 86.2 | 112.9 (112.3 to 114.8) | 101.5 |
-| Hooks loaded, child process | 92.6 (91.9 to 94.4) | 83.3 | 107.0 (106.3 to 108.2) | 95.7 |
-| Through `scrimmage-run`, the real path | 118.4 (117.1 to 120.6) | 109.2 | 135.9 (134.3 to 136.2) | 124.6 |
+| Plain Python | 9.2 (9.1 to 9.3) | 0 | 11.1 (11.0 to 11.3) | 0 |
+| Hooks loaded, root process | 101.5 (101.3 to 101.9) | 92.3 | 120.8 (118.6 to 121.7) | 109.6 |
+| Hooks loaded, child process | 94.3 (94.1 to 94.9) | 85.2 | 109.6 (109.6 to 111.8) | 98.6 |
+| Through `scrimmage-run`, the real path | 123.9 (123.4 to 125.8) | 114.6 | 144.1 (142.3 to 144.3) | 132.9 |
 
 A run's root process wakes the thread that sends records when it exits, so its last records go at once and it does not wait for that thread's 100 ms window.
 A child process sends each record as it is made, so it has none left to send.
@@ -130,10 +128,10 @@ Wall time in milliseconds, with the median of 5 repeats of 5 commands each.
 
 | Command | Wall ms (spread) | Added to plain Python |
 |---|---|---|
-| Plain Python | 11.5 (11.2 to 11.7) | 0 |
-| Import of `scrimmage.cli` | 72.6 (71.9 to 72.7) | 61.0 |
-| `scrimmage --help` | 76.8 (76.7 to 78.0) | 65.6 |
-| `scrimmage check` on the example | 76.5 (75.7 to 77.0) | 65.0 |
+| Plain Python | 11.2 (11.0 to 11.3) | 0 |
+| Import of `scrimmage.cli` | 74.3 (73.8 to 74.5) | 63.2 |
+| `scrimmage --help` | 79.4 (79.2 to 79.7) | 68.2 |
+| `scrimmage check` on the example | 97.6 (97.1 to 97.9) | 86.3 |
 
 ## Runner overhead per run
 
@@ -142,20 +140,20 @@ The cost per run comes from the slope between a test of 1 run and a test of 11 r
 
 | Measure | ms (spread) |
 |---|---|
-| Whole cost of one run | 168.2 (166.9 to 169.0) |
-| The same agent under plain Python | 12.3 (12.1 to 13.8) |
-| Added per run by the runner and hooks | 155.5 (154.8 to 156.2) |
-| Fixed cost of one `scrimmage test` | 584.7 (584.4 to 593.5) |
+| Whole cost of one run | 166.7 (166.2 to 166.8) |
+| The same agent under plain Python | 11.8 (11.8 to 12.0) |
+| Added per run by the runner and hooks | 154.7 (154.2 to 155.0) |
+| Fixed cost of one `scrimmage test` | 600.5 (599.1 to 605.4) |
 
 ## Budgets
 
 The suite's slow tier has a test, `tests/test_benchmark_budgets.py`, that fails when a cost goes over its ceiling.
 The ceilings are set far above today's quiet numbers, and above the worst seen on a machine under heavy load.
-That is 9.6 times for a tool call, 16.8 times for a sync web request, 16.9 times for an async one, 17.6 times for an MCP call, 11.5 times for a sync model call, 10.4 times for an async one, and 8.0 to 9.1 times for the CLI.
+That is 9.1 to 9.3 times for a tool call, 16.8 times for a sync web request, 16.2 times for an async one, 20.6 times for an MCP call, 12.1 times for a sync model call, 10.8 times for an async one, and 6.0 to 8.8 times for the CLI.
 So they do not fail because the machine is busy, and they catch only a large slowdown.
 Of the per-call ceilings, only the tool call's catches one added round trip to the runner.
-A sync web request needs about 5.6 ms added to fail, and an async one about 7.1 ms.
-A sync model call needs about 18.3 ms added to fail, and an async one about 20.8 ms.
+A sync web request needs about 5.6 ms added to fail, and an async one about 7.0 ms.
+A sync model call needs about 18.3 ms added to fail, and an async one about 20.9 ms.
 The wait at exit is not caught by a ceiling.
 A test that sets the sender's window to an hour catches it, with no clock.
 
