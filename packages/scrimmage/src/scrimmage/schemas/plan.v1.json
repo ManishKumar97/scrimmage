@@ -328,6 +328,10 @@
           "type": "integer",
           "minimum": 1
         },
+        "max_reply_tokens": {
+          "type": "integer",
+          "minimum": 1
+        },
         "prices": {
           "type": "object",
           "additionalProperties": {

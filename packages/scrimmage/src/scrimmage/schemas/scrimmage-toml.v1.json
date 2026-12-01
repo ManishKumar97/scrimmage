@@ -395,6 +395,9 @@
         "reserve_output_tokens": {
           "$ref": "#/$defs/whole"
         },
+        "max_reply_tokens": {
+          "$ref": "#/$defs/whole"
+        },
         "prices": {
           "type": "object",
           "additionalProperties": {

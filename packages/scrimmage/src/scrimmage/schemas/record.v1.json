@@ -238,6 +238,7 @@
             "control_unreachable",
             "unreadable_body",
             "unreadable_model",
+            "output_limit",
             "redirect_off_host",
             "unsupported_loop",
             "ambiguous_label",
@@ -388,6 +389,21 @@
           "items": {
             "type": "string"
           }
+        },
+        "reservation": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The budget's number for this call, set with held_usd so a settle that arrives after the record closed can be told from a call that has a line."
+        },
+        "held_usd": {
+          "type": "number",
+          "minimum": 0,
+          "description": "What this call was held at before it was sent, set only when it cost more: cost_usd is then above it."
+        },
+        "output_limited": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The output limit [agent] max_reply_tokens set or lowered this call's request to. The args are the request as the agent sent it."
         },
         "hosted_reads": {
           "type": "array",

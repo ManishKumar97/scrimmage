@@ -234,6 +234,22 @@
           "type": "integer",
           "minimum": 0
         },
+        "over_hold": {
+          "type": "array",
+          "description": "Every model call that cost more than was held for it, in run order. One call is named in warnings; two or more are counted in one warnings line that names the largest.",
+          "items": {
+            "type": "object",
+            "required": ["run", "call", "seq", "held_usd", "cost_usd"],
+            "properties": {
+              "run": {"type": "string"},
+              "call": {"type": "string"},
+              "after_record_closed": {"type": "boolean", "description": "Present and true for a call whose cost arrived after its run's record closed, so it has no record line of its own and seq is 0."},
+              "seq": {"type": "integer", "minimum": 0, "description": "The call's number in its run, as its record line has it."},
+              "held_usd": {"type": "number", "minimum": 0},
+              "cost_usd": {"type": "number", "minimum": 0}
+            }
+          }
+        },
         "notices": {
           "type": "array",
           "description": "Facts about what the runs did that no row's result depends on. Today one kind: ungated, a web request sent through a client Scrimmage does not gate, so it ran for real. One object per library and host.",
