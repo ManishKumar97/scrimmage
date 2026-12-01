@@ -29,7 +29,7 @@ A section has the date of its prices, the page they came from, and a table for e
 ```text
 [openai]
 url = "https://developers.openai.com/api/docs/pricing"
-as_of = "2026-11-22"
+as_of = "2026-12-01"
 
 [openai.models."gpt-4.1"]
 input = 2.00
@@ -55,7 +55,7 @@ That is far below any real price, the cheapest today being 0.01.
 A tier cannot be named `default` or `auto`, in any case.
 Only `[agent.prices]` may price a model at 0, as your own choice.
 A file that fails its checks is exit 2, and the message names the file and the line.
-`scrimmage check` prints the date of each provider's prices on its budget line, such as `OpenAI prices as of 2026-11-22, Anthropic prices as of 2026-11-25`, and, when you have prices of your own, the source of each.
+`scrimmage check` prints the date of each provider's prices on its budget line, such as `OpenAI prices as of 2026-12-01, Anthropic prices as of 2026-11-25`, and, when you have prices of your own, the source of each.
 A price is only as new as its file, so run [`scrimmage prices update`](cli.md#scrimmage-prices-update) now and then.
 
 A call whose reply states its own cost, such as an OpenRouter reply's `usage.cost` or the LiteLLM proxy's `x-litellm-response-cost` header, is settled at the larger of that cost and the cost of its tokens at your prices.
@@ -63,7 +63,7 @@ Scrimmage adds nothing to the request to ask for it, and a model with no price i
 
 ## The shipped OpenAI prices
 
-Scrimmage ships prices for OpenAI models, cached input included, checked against OpenAI's pricing page on 22 November 2026.
+Scrimmage ships prices for OpenAI models, cached input included, checked against OpenAI's pricing page on 1 December 2026.
 They cover `gpt-4o`, `gpt-4o-mini`, the `gpt-4.1` family, `gpt-5`, `gpt-5-mini`, `gpt-5-nano`, `gpt-5-pro`, `gpt-5.1`, `gpt-5.2`, `gpt-5.2-pro`, `gpt-5.3-codex`, `gpt-5.4`, `gpt-5.4-pro`, `gpt-5.4-mini`, `gpt-5.4-nano`, `gpt-5.5`, `gpt-5.5-pro`, `gpt-5.6-terra`, `gpt-5.6-luna`, the `gpt-6` family, `o3`, `o3-pro`, `chat-latest`, `gpt-5-search-api` and the `text-embedding` models.
 `gpt-4o-2024-05-13` and `gpt-4.1-nano` are no longer on that page, so their prices are the ones listed on 7 November 2026.
 A model with a higher price above 272K input tokens has a `long` table with the price of a call over that size, charged on the whole call.
@@ -81,7 +81,7 @@ The page lists these service tiers, and the file holds each for these models onl
 The file holds the 6 times rate, so those two tiers cost twice the bill until that date.
 A reply that names a tier a model's row does not list is settled at the dearest rates the row does list, and its record line has `unpriced_tier` set and `cost_estimated` true.
 See [Long-context prices](#long-context-prices) and [Service tiers](#service-tiers).
-`gpt-5.6-sol` is not in the table: the page lists only a promotional price, which ends on 30 November 2026.
+`gpt-5.6-sol` is not in the table: the page lists no long-context rate for it, and a price without one would undercharge a call over 272K input tokens.
 Give it under `[agent.prices]`.
 A dated model, such as `gpt-4o-mini-2024-07-18`, uses its family's price.
 For any other model, give the price in dollars per million tokens:

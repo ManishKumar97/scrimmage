@@ -69,7 +69,7 @@ It does not import your code. A misspelled import path, such as `acme.tools:get_
 
 ```
 $ scrimmage check
-scrimmage check: scrimmage.toml is valid: 2 tests, 5 rows, 15 runs, 4 tools, a budget of $5, OpenAI prices as of 2026-11-22, Anthropic prices as of 2026-11-25
+scrimmage check: scrimmage.toml is valid: 2 tests, 5 rows, 15 runs, 4 tools, a budget of $5, OpenAI prices as of 2026-12-01, Anthropic prices as of 2026-11-25
 ```
 
 When a test has a fault that fails a call and `[agent] writes` is not set, one `note:` line per test names the setting; see [A write after a failed read](judging.md#a-write-after-a-failed-read).
