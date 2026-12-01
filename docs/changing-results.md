@@ -135,7 +135,7 @@ Only the label on the line differs.
 The declared return type is read from the tool's annotation.
 `-> str` or `-> str | None` can take a change; `-> Stock` or `-> int` can take none, and `-> dict[str, str]` takes only `replace` with `find`.
 A LangChain tool declared to return a `ToolMessage`, or a `Command` whose update holds exactly one `ToolMessage` in its `messages`, as the file tools of LangChain Deep Agents do, takes `replace` and `append`.
-The text goes into the message's content, and the message keeps its `tool_call_id`, `name`, `status` and every other field, so the model gets what a real tool returning that text would have given it.
+The text goes into the message's content, and the message keeps its `tool_call_id`, `name`, `status` and every other field.
 A `Command` keeps its other fields and its other messages.
 When the content is a list of blocks, or the `Command` has no message, two messages, or an update that is not a dict, the change has no place and the mistake above stands.
 A mock of such a tool is plain text, and takes the change as text.
