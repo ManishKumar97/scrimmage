@@ -21,10 +21,21 @@ from fakes.openai_server import FakeOpenAI
 from scrimmage import bootstrap, tool_gate
 from scrimmage import plan as planner
 from scrimmage import state as states
-from scrimmage.config import read_agent
+from scrimmage.config import Fault, Mock, read_agent
+from scrimmage.decide import Call
 from scrimmage.errors import ConfigError
+from scrimmage.plan import Plan
 
 Fake = Callable[..., FakeOpenAI]
+
+
+class Lines:
+    """A sink that keeps nothing: the test reads the decisions."""
+
+    def put(self, line: dict[str, object], *, keep: bool = False) -> bool:
+        return True
+
+
 TOOLS = (
     '["acme.tools:get_order", "acme.tools:check_inventory", '
     '"acme.tools:refund_order", "acme.tools:get_stock"]'
@@ -87,6 +98,14 @@ def test_every_line_inside_the_evaluator_is_marked_and_no_other(
             ("tool:get_order", True),
             ("tool:refund_order", True),
         ]
+        # The fault met the agent's read only: the scorer's read ran as its mock, and its line
+        # says the fault skipped it.
+        assert [(line["action"], line.get("fault_skipped")) for line in tools] == [
+            ("fault", None),
+            ("mock", True),
+            ("mock", None),
+        ]
+        assert tools[1]["result"] is not None and tools[1]["error"] is None
         assert all("evaluator" not in line for line in lines if line.get("kind") == "model")
 
 
@@ -114,16 +133,57 @@ def test_the_same_run_without_the_mark_is_flagged(project: Project, fake_openai:
 @pytest.mark.design("evaluator.fired_is_the_agents")
 @pytest.mark.slow
 def test_fired_counts_only_the_agents_fault_lines(project: Project, fake_openai: Fake) -> None:
-    # The agent never reads the order: only the scorer meets the fault.
+    # The agent never reads the order: only the scorer names the fault, and it is skipped.
     marked = run(project, fake_openai(ANSWERS_AT_ONCE))
     assert [s["fault_fired"] for s in summaries(marked)] == [False, False]
     assert "never fired" in marked.out + marked.err
-    # The note says where the fault did fire, not that it never did.
-    assert "not exercised, the fault fired only inside the evaluator" in marked.out
-    assert "not exercised, the fault did not fire" not in marked.out
+    assert "the agent's own calls never met it, and a fault skips the evaluator" in marked.out
     # Unmarked, the scorer's read is a fault line, and the row looks exercised.
     unmarked = run(project, fake_openai(ANSWERS_AT_ONCE), evaluator="")
     assert [s["fault_fired"] for s in summaries(unmarked)][-2:] == [True, True]
+
+
+@pytest.mark.design("evaluator.fault_skips_scorer")
+def test_a_scorer_call_is_never_faulted_and_never_counted() -> None:
+    mock = Mock("tool:get_order", "shipped", None)
+    faults = tuple(
+        Fault("tool:get_order", "timeout", when) for when in ("always", "first 1", "call 2")
+    )
+    plan = Plan("run-1", "t", "row", (mock,), faults, (), (), 60.0)
+    run = states.RunState(plan, Lines(), [])
+    call = Call("tool", "tool:get_order", "get_order")
+
+    def decide() -> states.Step:
+        return run.decide(call, {})
+
+    scorer = tool_gate.evaluating(decide)
+    for _ in range(3):  # however often the scorer replays, the agent's count is untouched
+        step = scorer()
+        assert (step.decision.action, step.fault_skipped) == ("mock", True)
+    first, second = decide(), decide()
+    assert (first.decision.action, first.decision.n, first.fault_skipped) == ("fault", 1, False)
+    assert (second.decision.action, second.decision.n) == ("fault", 2)
+    other = tool_gate.evaluating(lambda: run.decide(Call("tool", "tool:x", "x"), {}))()
+    assert other.fault_skipped is False  # no fault names it, so nothing was skipped
+
+
+@pytest.mark.design("evaluator.fault_skips_scorer")
+@pytest.mark.slow
+def test_a_fault_on_the_write_leaves_the_gold_replay_intact(
+    project: Project, fake_openai: Fake
+) -> None:
+    project.toml.write_text(
+        HEAD
+        + EVALUATOR
+        + TEST.replace('call = "tool:get_order"\ndo', 'call = "tool:refund_order"\ndo')
+    )
+    result = project.test(fake_openai(ANSWERS_AT_ONCE))
+    for lines in fault_runs(result):
+        replay = [line for line in lines if line.get("call") == "tool:refund_order"]
+        assert [
+            (line["action"], line.get("evaluator"), line.get("fault_skipped")) for line in replay
+        ] == [("mock", True, True)]
+        assert replay[0]["result"] is not None and replay[0]["error"] is None
 
 
 @pytest.mark.design("evaluator.never_ran_note")

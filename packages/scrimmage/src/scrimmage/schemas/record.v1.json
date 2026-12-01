@@ -415,6 +415,10 @@
           "const": true,
           "description": "The call was made while the function under [agent] evaluator ran, so it is the scorer's and not the agent's. Absent otherwise."
         },
+        "fault_skipped": {
+          "const": true,
+          "description": "A fault names this call, and it was made by the scorer under [agent] evaluator, so the fault did not fire on it and did not count it. The call ran as its real or mocked self. Absent otherwise."
+        },
         "call_id": {
           "type": "integer",
           "minimum": 1
