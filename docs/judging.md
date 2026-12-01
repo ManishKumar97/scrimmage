@@ -204,11 +204,13 @@ The finding is made on a fault row when all of these hold:
 3. The agent then made a call listed in `writes`, in the same process, starting after the failed call ended.
    A write that ran for real, was mocked, or raised counts; a refused one does not, as a refusal is judged on its own.
    When the first write raised, the line marks it, as `wrote tool:update_flights (raised) after ...`, because a write that raised may have changed nothing; the count of more writes still includes the ones that raised.
-4. No later successful call to the same label, issued after the agent could have seen the failure, came before that write.
-   A call counts as issued after it when a model call started after the failed call ended and ended before the call started.
-   Any arguments clear it: a retry spelled another way, such as `AUS` after `Austin (AUS)`, is still a retry.
+4. No later successful call cleared the failed one before that write.
+   The same call with the same arguments always clears it, with or without a model call between: a client or framework retry asks no model.
+   Another call to the same label clears it only when the agent could have seen the failure: a model call started after the failed call ended and before that call started.
+   Any arguments clear it then: a retry spelled another way, such as `AUS` after `Austin (AUS)`, is still a retry.
    The rest of a parallel batch does not clear it: if the model asked for five reads in one reply and one failed, the other four were issued before the agent saw the failure.
-   When the process has no model call in the record, any later success of the label clears it.
+   Known limit: a model call from another thread of the same process, such as a guardrail or a sub-agent, can count as seeing the failure.
+   When the process has no model call in the record, only the same call with the same arguments clears it.
    For a web request the label is the host, so the method and the path count as part of the call: a good `GET /health` does not clear a failed `GET /orders/1` on the same host.
    A query string is not recorded, so two queries on one path count as the same call.
 

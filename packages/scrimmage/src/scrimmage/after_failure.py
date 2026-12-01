@@ -110,11 +110,20 @@ def closes(entry: Timed) -> bool:
 
 def seen_failure(retry: Timed, read: Timed, models: Sequence[Timed]) -> bool:
     """Whether the agent could have seen the failure before it issued the retry: a model call
-    started after the failed call ended, and ended before the retry started. A call issued in the
-    same model reply as the failed one, as parallel tool calls are, is not a retry of it.
-    When the process has no model call in the record, any later success clears it."""
-    # A process with no model call in the record cannot be told apart: any success clears it.
-    return not models or any(m.start >= read.end and m.end <= retry.start for m in models)
+    started after the failed call ended and before the retry started. A call issued in the same
+    model reply as the failed one, as parallel tool calls are, is not a retry of it. A model call
+    from another thread of the process can count too, a known limit."""
+    return any(read.end <= m.start < retry.start for m in models)
+
+
+def retried(retry: Timed, read: Timed, models: Sequence[Timed]) -> bool:
+    """Whether a later successful call clears the failed read. The same call with the same
+    arguments always does, as a client or framework retries without asking the model. Another
+    call of the label does when the agent could have seen the failure; with no model call in the
+    record that cannot be told, so only the same call clears it."""
+    if retry.key == read.key:
+        return True
+    return retry.retry_key == read.retry_key and seen_failure(retry, read, models)
 
 
 def find(lines: Sequence[object], is_write: Callable[[Doc], bool]) -> Found | None:
@@ -137,12 +146,7 @@ def find(lines: Sequence[object], is_write: Callable[[Doc], bool]) -> Found | No
             if not opens(read, is_write):
                 continue
             retries = [
-                e
-                for e in entries
-                if e.retry_key == read.retry_key
-                and e.start >= read.end
-                and closes(e)
-                and seen_failure(e, read, models)
+                e for e in entries if e.start >= read.end and closes(e) and retried(e, read, models)
             ]
             covered = [
                 w.line

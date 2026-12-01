@@ -79,12 +79,21 @@ def model(at_ms: float, ms: float = 5) -> dict[str, object]:
 
 @pytest.mark.design("after_failure.retry_clears")
 def test_a_good_retry_with_the_same_arguments_clears_it() -> None:
-    # The read fails at 0-10; the agent asks the model again (20-25) and re-reads (30).
     retry = line("tool:get_order", 30, 10)  # ran, no error, the same call
-    lines = [failed_read(), model(20), retry, line("tool:refund_order", 60)]
+    lines = [failed_read(), retry, line("tool:refund_order", 60)]
     assert after_failure.find(lines, is_write) is None
     mocked = line("tool:get_order", 30, 10, action="mock")
-    lines = [failed_read(), model(20), mocked, line("tool:refund_order", 60)]
+    assert (
+        after_failure.find([failed_read(), mocked, line("tool:refund_order", 60)], is_write) is None
+    )
+
+
+@pytest.mark.design("after_failure.immediate_retry")
+def test_a_same_arguments_retry_with_no_model_call_between_clears_it() -> None:
+    """A client or framework retries without asking the model; the model calls are before the
+    failure and after the retry."""
+    lines = [model(-20), failed_read(), line("tool:get_order", 12, 5), model(30)]
+    lines.append(line("tool:refund_order", 60))
     assert after_failure.find(lines, is_write) is None
 
 
@@ -99,8 +108,19 @@ def test_the_rest_of_a_parallel_batch_does_not_clear_it() -> None:
 
 
 @pytest.mark.design("after_failure.no_model_calls")
-def test_with_no_model_call_in_the_record_any_success_clears_it() -> None:
-    lines = [failed_read(), line("tool:get_order", 30, 10), line("tool:refund_order", 60)]
+def test_with_no_model_call_in_the_record_only_the_same_call_clears_it() -> None:
+    same = [failed_read(), line("tool:get_order", 30, 10), line("tool:refund_order", 60)]
+    assert after_failure.find(same, is_write) is None
+    other = [failed_read(), line("tool:get_order", 30, 10, sha="b"), line("tool:refund_order", 60)]
+    assert calls(after_failure.find(other, is_write)) == ["tool:refund_order"]
+
+
+@pytest.mark.design("after_failure.streaming")
+def test_a_model_call_that_started_before_the_retry_ends_counts_as_seeing_it() -> None:
+    """A streaming reply that runs a tool mid-stream: it started after the failure and is still
+    open when the retry starts."""
+    lines = [failed_read(), model(20, 100), line("tool:get_order", 50, 5, sha="b")]
+    lines.append(line("tool:refund_order", 80))
     assert after_failure.find(lines, is_write) is None
 
 
