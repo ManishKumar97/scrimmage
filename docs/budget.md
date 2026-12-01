@@ -111,8 +111,9 @@ max_reply_tokens = 4096
 Scrimmage then sets the output limit of every model call to 4096 tokens when it states none, and lowers it to 4096 when it states more.
 That is `max_completion_tokens` on Chat Completions, `max_output_tokens` on Responses and `max_tokens` on Anthropic's Messages.
 It limits reasoning tokens too, as providers count them as output.
-The provider stops the reply at that limit, so a call can never cost more than its hold, and the cap holds.
-The hold falls to that limit as well, so a small cap can start the call.
+The provider stops the reply at that limit, so a reply can never cost more than its output hold.
+The input is still an estimate, 4 bytes a token, so a call can pass its hold on input, such as one with an image link, a `previous_response_id` or conversation the provider adds, Chinese, Japanese or Korean text, or a provider's own tool prompts, and the report names it.
+The hold falls to the output limit as well, so a small cap can start the call.
 
 What it costs the agent:
 
@@ -123,7 +124,13 @@ What it costs the agent:
 - Only the output limit changes.
   The other fields keep their order and values, and the output limit is no part of the prompt a provider caches, so prompt caching is unaffected.
   The JSON is written again without spaces between fields.
-- Anthropic's `thinking.budget_tokens` must stay below `max_tokens`, so a limit under it is refused by the API.
+- Anthropic's `thinking.budget_tokens` must stay below `max_tokens`.
+  When `max_reply_tokens` would lower `max_tokens` to or under the thinking budget, the call is refused before it is sent, with the reason `output_limit` and a message naming both numbers.
+- Choose a value at or below the smallest maximum output of the models the agent uses: Scrimmage knows no per-model maximum, so it does not clamp.
+  A `max_completion_tokens` above a model's maximum, such as 16384 for `gpt-4o`, turns a working call into a 400.
+- A gateway behind `model_hosts` must accept `max_completion_tokens` on Chat Completions: some reject it or ignore it, and an ignored limit gives no bound.
+- A limit the request sets that is no valid count, such as 0, a string or `null`, is left as it is, and the API answers it.
+- A body that cannot be written again, such as a lone surrogate or a number too large for a float, is sent as it is.
 - It applies only while `max_cost_usd` is set: with the budget off, nothing is held and nothing is changed.
 - A call with no limit to a path that is neither Chat Completions nor Responses, such as embeddings, is not changed.
 - A request body Scrimmage cannot read, such as a compressed or streamed one, is not changed, and holds as before.
