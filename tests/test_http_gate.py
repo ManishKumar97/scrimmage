@@ -1112,7 +1112,7 @@ def test_a_model_line_waits_for_room_rather_than_being_dropped(gated: None) -> N
 
     class Keeping(Sink):
         def put(self, line: dict[str, object], *, keep: bool = False) -> bool:
-            if line.get("kind") == "model":
+            if line.get("notice") != "newer_version":
                 kept.append(keep)
             return True
 
