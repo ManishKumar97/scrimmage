@@ -1,0 +1,164 @@
+"""A LangChain tool that returns a ToolMessage, or a Command that carries one, as deepagents'
+file tools do, takes replace, append and empty: the text goes into the message, which keeps
+its tool_call_id, name and other fields, and the model gets what a real tool returning that
+text would have given it.
+"""
+
+from typing import Any
+
+import pytest
+from langchain_core.messages import AIMessage, ToolMessage
+from langgraph.prebuilt import ToolNode  # noqa: F401  (loads langgraph.graph, as a real graph does)
+from langgraph.types import Command
+
+from conftest import Project
+from fakes.openai_server import FakeOpenAI
+from scrimmage import changes, config, langchain_gate, tool_gate
+from test_langgraph import STOCK_MOCK, graph, row, tool_lines
+
+NOT_FOUND = "Error: File '/app/config.yaml' not found"
+# call, do, text, and what the model gets in place of the real text.
+CASES = [
+    ("check_inventory", "replace", NOT_FOUND, NOT_FOUND),
+    ("check_inventory", "append", " (stale)", "SKU-42: 12 in stock (stale)"),
+    ("check_inventory", "empty", None, ""),
+    ("get_stock", "replace", NOT_FOUND, NOT_FOUND),
+    ("get_stock", "append", " (stale)", "SKU-42: 7 on the shelf (stale)"),
+    ("get_stock", "empty", None, ""),
+]
+
+
+def fault(call: str, do: str, text: str | None) -> str:
+    said = "" if text is None else f'text = "{text}"\n'
+    return f'[[test.fault]]\ncall = "tool:{call}"\ndo = "{do}"\n{said}forbid = ["never said"]\n'
+
+
+@pytest.mark.design("fault.toolmessage_text")
+@pytest.mark.slow
+def test_a_tool_message_and_a_command_take_replace_append_and_empty(project: Project) -> None:
+    graph(project, "answer_message_tools", "".join(fault(*case[:3]) for case in CASES))
+    project.edit(
+        'real     = ["tool:check_inventory"]',
+        'real     = ["tool:check_inventory", "tool:get_stock"]',
+    )
+    project.edit(STOCK_MOCK, "")
+    fake = FakeOpenAI(["acme_check_inventory", "acme_get_stock", "acme_answer"])
+    fake.start()
+    try:
+        result = project.test(fake)
+    finally:
+        fake.stop()
+    assert result.code == 0, result.out + result.err
+    # Three model calls a run, one run a row, rows in order: the third request holds both results.
+    told = [
+        {
+            m["tool_call_id"]: m["content"]
+            for m in fake.requests[3 * i + 2]["messages"]
+            if m["role"] == "tool"
+        }
+        for i in range(len(CASES) + 1)
+    ]
+    assert told[0] == {
+        "call_inventory1": "SKU-42: 12 in stock",
+        "call_stock1": "SKU-42: 7 on the shelf",
+    }
+    for n, (call, do, _, expected) in enumerate(CASES, 1):
+        lines = row(result, f"fault {n}")
+        assert lines[-1]["summary"]["fault_fired"] is True, (n, call, do)  # type: ignore[index]
+        (line,) = [x for x in tool_lines(lines) if x["call"] == f"tool:{call}"]
+        assert (line["action"], line["fault"]["do"]) == ("fault", do), line  # type: ignore[index]
+        assert "mistake" not in line and "unchanged" not in line, line
+        ids = {"check_inventory": "call_inventory1", "get_stock": "call_stock1"}
+        other = {k: v for k, v in told[0].items() if k != ids[call]}
+        assert told[n] == {**other, ids[call]: expected}, (n, told[n])
+        if do != "empty":
+            assert line["changed"]["parts"] == ["result"], line  # type: ignore[index]
+
+
+def one(do: str, text: str | None = "NEW", find: str | None = None) -> config.Fault:
+    return config.Fault("tool:t", do, "always", text=text, find=find)
+
+
+def shown(declared: Any, value: object, fault: config.Fault) -> tuple[object, object]:
+    part, put = langchain_gate.message_content(value)
+    done = changes.change(part, fault, declared if part is value else None)
+    return part, done if isinstance(done, changes.Unchangeable) else put(done.value)
+
+
+def test_a_tool_message_keeps_every_field_but_its_text() -> None:
+    message = ToolMessage(
+        content="old",
+        name="read_file",
+        tool_call_id="c1",
+        status="error",
+        artifact=[1],
+        additional_kwargs={"path": "/a"},
+        id="m1",
+    )
+    part, changed = shown(None, message, one("replace"))
+    assert part == "old"
+    assert isinstance(changed, ToolMessage) and changed.content == "NEW"
+    assert changed.model_dump() == {**message.model_dump(), "content": "NEW"}
+    assert message.content == "old"  # the real message is not touched
+
+
+def test_a_command_keeps_its_other_fields_and_messages() -> None:
+    note = AIMessage(content="media", id="x")
+    message = ToolMessage(content="old", name="read_file", tool_call_id="c1")
+    command = Command(update={"messages": [message, note], "files": {"a": 1}}, goto="next")
+    _, changed = shown(None, command, one("append", " more"))
+    assert isinstance(changed, Command) and changed.goto == "next"
+    update: Any = changed.update
+    assert update["files"] == {"a": 1}
+    assert update["messages"][1] is note
+    assert (
+        update["messages"][0].content == "old more" and update["messages"][0].tool_call_id == "c1"
+    )
+    assert command.update["messages"][0].content == "old"  # type: ignore[index]
+
+
+def read_file() -> ToolMessage | Command[Any]: ...
+
+
+def declared_message() -> object:
+    return changes.declared_return(read_file)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        ToolMessage(content=[{"type": "text", "text": "x"}], tool_call_id="c1"),
+        Command(
+            update={
+                "messages": [
+                    ToolMessage(content="a", tool_call_id="1"),
+                    ToolMessage(content="b", tool_call_id="2"),
+                ]
+            }
+        ),
+        Command(update={"messages": [AIMessage(content="a")]}),
+        Command(update={"files": {}}),
+        Command(update=[("files", {})]),
+        Command(goto="next"),
+    ],
+    ids=["list content", "two messages", "no tool message", "no messages", "pairs", "no update"],
+)
+def test_a_shape_that_cannot_be_placed_stays_refused(value: object) -> None:
+    part, put = langchain_gate.message_content(value)
+    assert part is value
+    done = changes.change(part, one("replace"), declared_message())
+    assert isinstance(done, changes.Unchangeable)
+    assert "is declared to return Union, not text, so replace has no place to put text" in done.why
+    assert put(1) == 1 and tool_gate.whole(value)[0] is value
+
+
+def test_a_text_for_a_tool_declared_to_return_a_message_is_fine() -> None:
+    assert langchain_gate.message_declared(read_file, "text") is None
+    assert (
+        langchain_gate.message_declared(read_file, ToolMessage(content="x", tool_call_id="1"))
+        is not None
+    )
+    assert langchain_gate.makes_message(declared_message())
+    assert langchain_gate.empties(declared_message()) == ""
+    assert langchain_gate.empties(str) == ""
+    assert isinstance(langchain_gate.empties(int), tool_gate.NoEmpty)

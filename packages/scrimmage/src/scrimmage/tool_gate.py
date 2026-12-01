@@ -103,6 +103,11 @@ class Gated:
     content: Callable[[object], tuple[object, Callable[[object], object]]] = whole
     # Why an empty fault cannot be carried out on this tool whatever its type, and the fix.
     no_empty: str | None = None
+    # The empty value of a declared return type, where the adapter knows one the default does not.
+    empties: Callable[[object], object] | None = None
+    # The declared return type that rules a change in or out for this value, when the adapter
+    # reads it differently from the default.
+    declares: Callable[[object], object] | None = None
     # Added to a refusal of this call: what else the caller must know to fix the test.
     fix: str = ""
 
@@ -166,7 +171,11 @@ def emptied(state: RunState, step: Step, gated: Gated) -> object:
     why = gated.no_empty
     if why is None:
         declared = changes.declared_return(gated.tool)
-        value = NO_EMPTY if isinstance(declared, changes.Unresolved) else empty_of(declared)
+        value = (
+            NO_EMPTY
+            if isinstance(declared, changes.Unresolved)
+            else (gated.empties or empty_of)(declared)
+        )
         if not isinstance(value, NoEmpty):
             state.finish(step, result=value)
             return value
@@ -229,6 +238,11 @@ def check_type(state: RunState, step: Step, gated: Gated, index: int, value: obj
         state.notice("mock_type", "scrimmage", message, extra={"mock": index})
 
 
+def gated_declared(gated: Gated) -> Callable[[object], object]:
+    """The declared return type of the tool, whatever the value."""
+    return lambda _value: changes.declared_return(gated.tool)
+
+
 def carried_end(
     state: RunState, step: Step, gated: Gated, value: object, mistake: str | None = None
 ) -> object:
@@ -244,7 +258,11 @@ def carried_end(
         state.finish(step, result=value)
         return value
     part, put = gated.content(value)
-    declared = None if gated.content is not whole else changes.declared_return(gated.tool)
+    # The declared return type speaks only when the part is the whole value: a tool's text
+    # inside a message or a pair is already a place for the change.
+    declared = None
+    if part is value:
+        declared = (gated.declares or gated_declared(gated))(value)
     done = changes.change(part, fault, declared)
     if isinstance(done, changes.Unchangeable):
         state.unchanged(step, done.why)

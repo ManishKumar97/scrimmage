@@ -10,9 +10,11 @@ patches it when the agent imports it.
 import ast
 import contextlib
 import contextvars
+import dataclasses
 import functools
 import inspect
 import re
+import sys
 import threading
 import typing
 import weakref
@@ -454,6 +456,93 @@ def artifact_content(value: object) -> tuple[object, Callable[[object], object]]
     return tool_gate.whole(value)
 
 
+def loaded(module: str, name: str) -> Any:
+    """A name from a module the agent has already imported, else None. The SDK never imports
+    LangChain or LangGraph: a value of one of their types can only exist if it was loaded."""
+    return getattr(sys.modules.get(module), name, None)
+
+
+def tool_message_in(value: object) -> tuple[Any, Callable[[Any], object]] | None:
+    """The one ToolMessage a tool's return carries, and how to put a changed one back: the
+    return itself, or a Command whose update holds exactly one in its messages."""
+    tool_message = loaded("langchain_core.messages", "ToolMessage")
+    command_type = loaded("langgraph.types", "Command")
+    state = loaded("langgraph.graph", "MessagesState")
+    if tool_message is None:
+        return None
+    if isinstance(value, tool_message):
+        return value, lambda new: new
+    if command_type is None or state is None or not isinstance(value, command_type):
+        return None
+    command = cast("Any", value)
+    update = cast("object", command.update)
+    if not isinstance(update, dict):
+        return None
+    fields = cast("dict[str, object]", update)
+    key = next(iter(state.__annotations__))  # the state field LangGraph keeps messages in
+    messages = fields.get(key)
+    if not isinstance(messages, list):
+        return None
+    held = cast("list[object]", messages)
+    found = [i for i, m in enumerate(held) if isinstance(m, tool_message)]
+    if len(found) != 1:
+        return None
+    at = found[0]
+
+    def put(new: Any) -> object:
+        kept = [*held]
+        kept[at] = new
+        return dataclasses.replace(command, update={**fields, key: kept})
+
+    return held[at], put
+
+
+def message_content(value: object) -> tuple[object, Callable[[object], object]]:
+    """A tool that returns a ToolMessage, or a Command carrying one, changes the message's
+    text, and the message keeps its tool_call_id, name, status and every other field. Content
+    that is not text, such as a list of blocks, and any other return are left to the whole."""
+    found = tool_message_in(value)
+    if found is None:
+        return tool_gate.whole(value)
+    message, put = found
+    if type(message.content) is not str:
+        return tool_gate.whole(value)
+    return message.content, lambda new: put(message.model_copy(update={"content": new}))
+
+
+def makes_message(declared: object) -> bool:
+    """Whether every type a declared return allows is a ToolMessage or a Command."""
+    kinds = tuple(
+        kind
+        for kind in (
+            loaded("langchain_core.messages", "ToolMessage"),
+            loaded("langgraph.types", "Command"),
+        )
+        if kind is not None
+    )
+    members = changes.members(declared)
+    for member in members:
+        origin = typing.get_origin(member) or member
+        if not (isinstance(origin, type) and issubclass(origin, kinds)):
+            return False
+    return True
+
+
+def empties(declared: object) -> object:
+    """A tool declared to return a ToolMessage or a Command returns "" for empty: LangChain
+    makes the tool message from it, with the call's id and name, as for a real empty text."""
+    return "" if makes_message(declared) else tool_gate.empty_of(declared)
+
+
+def message_declared(function: object, value: object) -> object:
+    """The declared return type that rules on a value. A text, such as a mock, for a tool
+    declared to return a message is fine: LangChain makes the message from it."""
+    declared = changes.declared_return(function)
+    if type(value) is str and makes_message(declared):
+        return None
+    return declared
+
+
 @contextlib.contextmanager
 def real_call(tool: object) -> Iterator[None]:
     token = _inside.set(tool)
@@ -479,8 +568,10 @@ def gate(method: Callable[..., Any], failure: type[Exception]) -> Callable[..., 
             failure,
             functools.partial(real_call, tool),
             functools.partial(mock_shape, tool),
-            artifact_content if paired else tool_gate.whole,
+            artifact_content if paired else message_content,
             NO_EMPTY_PAIR if paired else None,
+            None if paired else empties,
+            None if paired else functools.partial(message_declared, function),
         )
 
     return tool_gate.gate_with(method, describe)
