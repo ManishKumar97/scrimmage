@@ -26,6 +26,14 @@ A call can cost more: a reply with no output limit that writes more than `reserv
 Then the limit can be passed by what the calls cost above their holds, added together; see [A call can cost more than its hold](limits/budget.md#the-budget).
 The real cost prices the input tokens the provider served from its prompt cache at the cached price, as OpenAI bills them.
 
+A model call the provider refused before the model ran settles at $0 and gives its hold back, because providers do not bill such a call.
+That is a reply with no usage block from OpenAI's or Anthropic's own host, with status 401, 403, 404, 413, 422 or 429, or a 400 whose error is an `invalid_request_error` that is not about the output.
+For OpenAI that 400 must carry an error `code`, and Anthropic's carries none.
+Its record line has `cost_usd` 0, `cost_estimated` false and `not_billed` set to `rejected`, and its `tokens` are all 0.
+It does not count toward `max_cost_usd`, and the text report and `--json` say how many calls were not billed, as `not_billed_calls`.
+Anything else stays an estimate: a 400 that cannot be told from one sent after the model ran, such as an output limit reached, a 408, 499, 500, 502, 503, 504 or 524, a 200 with no usage, and every error from a gateway you list under `model_hosts`, whose errors follow its own rules.
+A reply that carries a usage block is priced from it, whatever its status.
+
 To turn the budget off on purpose:
 
 ```toml
