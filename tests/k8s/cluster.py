@@ -275,7 +275,7 @@ class Cluster:
             try:
                 return run(["helm", *args], timeout=timeout, env=self.env())
             except ClusterError as error:
-                if "failed to fetch" not in str(error) or attempt == HELM_FETCH_ATTEMPTS:
+                if "failed to fetch https://" not in str(error) or attempt == HELM_FETCH_ATTEMPTS:
                     raise
                 time.sleep(HELM_FETCH_BACKOFF_S * attempt)
         raise AssertionError("unreachable")

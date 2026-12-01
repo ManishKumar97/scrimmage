@@ -56,12 +56,21 @@ def test_three_failed_fetches_raise_the_last_message(
     assert len(sleeps) == 2
 
 
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Error: cannot re-use a name that is still in use",
+        "Error: INSTALLATION FAILED: timed out waiting for the condition",
+        "Error: failed to download chart",
+        "Error: failed to fetch values",
+    ],
+)
 def test_another_failure_is_not_tried_again(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, message: str
 ) -> None:
-    outcomes: list[str | None] = ["Error: cannot re-use a name", None]
+    outcomes: list[str | None] = [message, None]
     cluster, fake, sleeps = cluster_with(monkeypatch, tmp_path, outcomes)
-    with pytest.raises(ClusterError, match="cannot re-use a name"):
+    with pytest.raises(ClusterError, match=message.removeprefix("Error: ")):
         cluster.helm("install", "calico")
     assert fake.calls == 1
     assert sleeps == []
