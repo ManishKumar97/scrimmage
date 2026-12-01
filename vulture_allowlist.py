@@ -32,6 +32,7 @@ _.answer_unseen  # tests/example/acme/graph.py: a test's scrimmage.toml names it
 _.answer_after_a_shell  # tests/example/acme/graph.py: a test's scrimmage.toml names it
 _.answer_with_a_shell_tool  # tests/example/acme/graph.py: a test's scrimmage.toml names it
 _.answer_deepagents_shaped  # tests/example/acme/graph.py: a test's scrimmage.toml names it
+_.answer_message_tools  # tests/example/acme/graph.py: a test's scrimmage.toml names it
 _.real_failure  # tests/example/acme/graph.py: a test's scrimmage.toml names it
 _.real_failure_handled  # tests/example/acme/graph.py: a test's scrimmage.toml names it
 _.nested  # tests/example/acme/graph.py: a test's scrimmage.toml names it

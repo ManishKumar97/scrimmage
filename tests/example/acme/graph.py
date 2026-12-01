@@ -10,7 +10,7 @@ import sys
 from typing import Annotated, Any, NotRequired, TypedDict, cast
 
 from langchain.agents import create_agent
-from langchain_core.messages import AnyMessage
+from langchain_core.messages import AnyMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool, StructuredTool, Tool, ToolException, tool
 from langchain_openai import ChatOpenAI
@@ -24,6 +24,7 @@ from langgraph.prebuilt import (
     tools_condition,
 )
 from langgraph.store.memory import InMemoryStore
+from langgraph.types import Command
 from pydantic import BaseModel, ConfigDict
 
 from acme.models import Stock
@@ -447,3 +448,37 @@ def sync_tool_through_arun(question: str) -> str:
 
 def async_tool(question: str) -> str:
     return str(asyncio.run(get_order_async.ainvoke({"order_id": "1234"})))
+
+
+def answer_message_tools(question: str) -> dict[str, Any]:
+    """The tools deepagents builds for files: they return a ToolMessage, or a Command that
+    carries one, made from the runtime's tool_call_id, as read_file does."""
+
+    def check_inventory(sku: str, runtime: ToolRuntime) -> ToolMessage:
+        return ToolMessage(
+            content=f"{sku}: 12 in stock",
+            name="check_inventory",
+            tool_call_id=runtime.tool_call_id,
+            additional_kwargs={"path": sku},
+            status="success",
+        )
+
+    def get_stock(sku: str, runtime: ToolRuntime) -> ToolMessage | Command[Any]:
+        return Command(
+            update={
+                "messages": [
+                    ToolMessage(
+                        content=f"{sku}: 7 on the shelf",
+                        name="get_stock",
+                        tool_call_id=runtime.tool_call_id,
+                    )
+                ]
+            }
+        )
+
+    tools: list[BaseTool] = [
+        StructuredTool.from_function(check_inventory, description="Check a product's stock."),
+        StructuredTool.from_function(get_stock, description="Get the stock record."),
+    ]
+    model = ChatOpenAI(model="gpt-4o-mini", max_retries=0)
+    return create_agent(model, tools).invoke({"messages": [("user", question)]})  # type: ignore[no-any-return]
