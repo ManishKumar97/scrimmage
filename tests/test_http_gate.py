@@ -1632,3 +1632,19 @@ def test_a_hold_that_was_left_by_an_ended_run_says_so() -> None:
         "chat in run-9 $0.0020, left by run-9, which ended while still holding"
     )
     assert http_gate.hold_text(Held("run-1", "", 0.001), "run-1") == "a call in this run $0.0010"
+
+
+def test_a_request_to_the_mcp_transports_own_endpoint_is_left_to_the_mcp_gate(
+    gated: None,
+) -> None:
+    sink, _ = install(web_plan())
+    url = "https://mcp.acme/rpc"
+    token = http_gate.MCP_TRANSPORT.set(http_gate.endpoint_of(httpx2.URL(url)))
+    try:
+        # A write to a host that is not listed would be refused as a web write if decided here.
+        assert httpx2.Client(transport=counted()[1]).post(url, json={}).status_code == 200
+    finally:
+        http_gate.MCP_TRANSPORT.reset(token)
+    assert sink.lines == []
+    with pytest.raises(ScrimmageRefused):
+        httpx2.Client(transport=counted()[1]).post(url, json={})
