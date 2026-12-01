@@ -84,7 +84,7 @@ def make_plan(
 ) -> Plan:
     return Plan(
         "run-1", "t", "row", (), faults, (), (), time_limit_s, budget_usd=budget,
-        model_hosts=(ModelHost("gateway.acme.internal", "openai"),), **kw,
+        **{"model_hosts": (ModelHost("gateway.acme.internal", "openai"),), **kw},
     )  # fmt: skip
 
 
@@ -1390,6 +1390,7 @@ def test_the_setup_reasons_are_mistakes_the_agent_did_not_choose() -> None:
         "hosted",
         "unreadable_body",
         "unreadable_model",
+        "output_limit",
         "redirect_off_host",
         "unsupported_loop",
     }

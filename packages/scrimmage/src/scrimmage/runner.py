@@ -41,7 +41,7 @@ from scrimmage import (
     ungated,
 )
 from scrimmage import plan as planner
-from scrimmage.budget import Ledger, too_big_text
+from scrimmage.budget import Ledger, Overshoot, too_big_text
 from scrimmage.config import (
     REPLY_FAULTS,
     Agent,
@@ -188,9 +188,12 @@ class RunResult:
     mistakes: list[str] = field(default_factory=list[str])
     model_calls: int = 0
     cost_usd: float = 0.0
+    not_billed_calls: int = 0  # model calls the provider refused before the model ran: $0
     notices: list[dict[str, object]] = field(default_factory=list[dict[str, object]])
     real_errors: list[str] = field(default_factory=list[str])
     hosted_reads: int = 0
+    output_limited: int = 0  # model calls whose output limit [agent] max_reply_tokens set
+    over_hold: list[Overshoot] = field(default_factory=list[Overshoot])  # calls over their holds
     mocked: set[int] = field(default_factory=set[int])  # the mocks this run used, by place
     tools_seen: list[str] | None = None  # None: the run did not report them
     # calls that had a mock on their label and matched none: the line's mock_miss and call
@@ -326,6 +329,7 @@ def find_in_run(
     whole: bool,
     why: str,
     left_out: str | None,
+    wrote: after_failure.Found | None = None,
 ) -> tuple[list[findings.Finding], frozenset[str] | None, str | None]:
     """The findings of one run, the calls it made, and why it was not checked. A run that was
     left out is not judged and is not read; a record that is not whole is not read either, as a
@@ -346,6 +350,8 @@ def find_in_run(
     # A retry loop on the faulted call is one finding, the retry, and not also a repeated call.
     again = findings.repeated_call(lines, late.keys if late is not None else ())
     found += [f for f in (again, late) if f is not None]
+    if (after := findings.write_after_failed_read(wrote)) is not None:
+        found.append(after)
     return found, findings.labels_called(lines), None
 
 
@@ -365,32 +371,6 @@ def new_call_findings(
         if found is not None:
             out.append((r.run, found))
     return out
-
-
-WRITES_SHOWN = 10  # the writes a record's summary names; the rest are counted
-
-
-def wrote_text(found: after_failure.Found) -> str:
-    """What the verdict says: labels and the fault word only, never an argument or a result."""
-    fault = cast(dict[str, object], found.read.get("fault") or {})
-    first = found.writes[0].get("call")
-    # A write that raised reached the system and may have changed nothing: the line says so.
-    raised = " (raised)" if found.writes[0].get("error") else ""
-    text = f"wrote {first}{raised} after {found.read.get('call')} failed ({fault.get('do')})"
-    more = len(found.writes) - 1
-    return text if not more else f"{text}, and {more} more write{'s' if more != 1 else ''}"
-
-
-def call_ref(line: Any) -> dict[str, object]:
-    return {"call": line.get("call"), "seq": line.get("seq"), "proc": line.get("proc")}
-
-
-def wrote_summary(found: after_failure.Found) -> dict[str, object]:
-    return {
-        "read": call_ref(found.read),
-        "writes": [call_ref(w) for w in found.writes[:WRITES_SHOWN]],
-        "more": max(0, len(found.writes) - WRITES_SHOWN),
-    }
 
 
 @dataclass
@@ -834,9 +814,12 @@ class Runner:
             mistakes,
             model_calls=len(model),
             cost_usd=cost,
+            not_billed_calls=sum(1 for line in model if line.get("not_billed")),
             notices=notices,
             real_errors=real_errors,
             hosted_reads=sum(1 for line in model if "hosted_reads" in line),
+            output_limited=sum(1 for line in model if "output_limited" in line),
+            over_hold=over_holds(model),
             mocked=used_mocks(lines),
             unchanged=[
                 str(cast(dict[str, object], line["unchanged"])["why"])
@@ -868,7 +851,6 @@ class Runner:
             row.rules,
             bool(mistakes),
             refused[0] if chose and outcome == "refused call" else None,
-            None if write_check.found is None else wrote_text(write_check.found),
         )
         result.wrote_after = wrote_count(write_check, result.judgement.left_out)
         result.write_skipped = write_check.skipped
@@ -879,6 +861,7 @@ class Runner:
             lines,
             *unread_reason(incomplete, outcome, timed_out, gap or unfinished),
             result.judgement.left_out,
+            write_check.found,
         )
         result.scorer_fault = any(
             line.get("evaluator") is True and line.get("action") == "fault" for line in lines
@@ -895,8 +878,6 @@ class Runner:
             "broken_rules": [broken_json(b) for b in result.judgement.broken],
             "left_out": result.judgement.left_out,
         }
-        if write_check.found is not None:
-            summary["write_after_failed_read"] = wrote_summary(write_check.found)
         if write_check.skipped is not None:
             summary["write_check_skipped"] = write_check.skipped
         if result.found:
@@ -2172,19 +2153,10 @@ def rule_lines(report: RowReport, folder: Path) -> list[str]:
             f"{word}: {report.where}: under this fault the agent called {call}, which the test "
             f"does not allow{beside}. {advice}"
         )
-    wrote = any(b.kind == judge.WROTE for r in report.runs for b in r.judgement.broken)
-    if wrote and not calls and report.row.fault is not None:
-        read = report.row.fault.call
-        head = (
-            f"{word}: {report.where}: under this fault the agent made a write after {read} "
-            f"failed, before any successful retry of it. Check the result of {read} before a "
-            "write, or set allow_writes = true on this fault if the write is right "
-            f"({judge.HEURISTIC})"
-        )
     return [
         head,
         *(
-            f"  {plural(len(runs), 'run')}: {rule.text}{' (heuristic)' if rule.heuristic else ''}: "
+            f"  {plural(len(runs), 'run')}: {rule.text}: "
             f"{where_to_read(rule, runs, folder)}"
             f"{miss_pointer(runs)}"
             for rule, runs in most
@@ -2237,6 +2209,9 @@ class Report:
     # One line per kind of heuristic finding per row, printed under the rule lines. A finding
     # never changes a row's result or the exit code.
     findings: list[str] = field(default_factory=list[str])
+    # Every call that cost more than it was held for, whatever the lines name.
+    over_hold: list[Overshoot] = field(default_factory=list[Overshoot])
+    not_billed_calls: int = 0  # model calls the provider refused before the model ran: $0
 
     @property
     def every_message(self) -> list[tuple[str, str]]:
@@ -2448,6 +2423,18 @@ def build_report(
     # held it: the total counts it, so the total is what the provider bills.
     spent = sum(r.cost_usd for r in results) + (runner.setup_spent if runner is not None else 0.0)
     warnings: list[str] = []
+    over = [o for x in results for o in x.over_hold]
+    late = unnamed_late(runner.ledger.late() if runner is not None else [], over)
+    over += late
+    spent += sum(o.usd for o in late)  # their lines never came, so no run counted them
+    warnings += overshoot_lines(over)
+    limited = sum(r.output_limited for r in results)
+    if limited and config.agent.max_reply_tokens is not None:
+        warnings.append(
+            f"{plural(limited, 'model call')} had the output limit set or lowered to "
+            f"{config.agent.max_reply_tokens} tokens by [agent] max_reply_tokens, so a reply "
+            "can end there"
+        )
     if budget_on and spent > (config.agent.max_cost_usd or 0):
         warnings.append(
             f"the test spent more than its budget of ${config.agent.max_cost_usd:g}, "
@@ -2531,6 +2518,8 @@ def build_report(
         max(len(grouped) - MISS_JSON, 0),
         control_facts(runner) if config.agent.service else None,
         [f.text for entry in reports for f in entry.found],
+        over,
+        not_billed_calls=sum(r.not_billed_calls for r in results),
     )
 
 
@@ -2635,6 +2624,12 @@ def print_report(found: Report, out: TextIO) -> int:
     budget = config.agent.max_cost_usd
     limit = "no budget" if budget is None else f"a budget of ${budget:g}"
     print(f"model calls cost ${found.spent:.4f} of {limit}", file=out)
+    if found.not_billed_calls:
+        print(
+            f"{found.not_billed_calls} model {'call' if found.not_billed_calls == 1 else 'calls'} "
+            "not billed: rejected before the model ran",
+            file=out,
+        )
     for kind, text in found.messages:
         print(f"{PREFIXES[kind]}: {text}", file=out)
     return found.code
@@ -2680,10 +2675,22 @@ def report_json(found: Report) -> dict[str, object]:
         "tests": len(found.config.tests),
         "rows": [row_json(entry, found.config.agent) for entry in found.rows],
         "cost_usd": round(found.spent, 8),
+        **({"not_billed_calls": found.not_billed_calls} if found.not_billed_calls else {}),
         "budget_usd": found.config.agent.max_cost_usd,
         "stopped_by": found.stopped_by,
         "mock_misses": found.misses,
         "mock_misses_left_out": found.misses_left_out,
+        "over_hold": [
+            {
+                "run": o.run,
+                "call": o.label,
+                "seq": o.seq,
+                **({"after_record_closed": True} if o.late else {}),
+                "held_usd": round(o.held, 8),
+                "cost_usd": round(o.usd, 8),
+            }
+            for o in found.over_hold
+        ],
         "notices": ungated_json(found.results),
         **control_json(found.control),
     }
@@ -2763,8 +2770,8 @@ def row_json(entry: RowReport, agent: Agent) -> dict[str, object]:
 
 
 def broken_json(rule: judge.Broken) -> dict[str, object]:
-    """A broken rule as the JSON and the record give it. A heuristic one says so."""
-    return {"kind": rule.kind, "text": rule.text, **({"heuristic": True} if rule.heuristic else {})}
+    """A broken rule as the JSON and the record give it."""
+    return {"kind": rule.kind, "text": rule.text}
 
 
 def run_json(result: RunResult) -> dict[str, object]:
@@ -2791,6 +2798,61 @@ def control_load(runs: list[RunResult]) -> tuple[int | None, float | None]:
     busy = [r.control_busy for r in runs if r.control_busy is not None]
     p99 = [r.control_p99_ms for r in runs if r.control_p99_ms is not None]
     return (sum(busy) if busy else None), (max(p99) if p99 else None)
+
+
+def unnamed_late(late: list[Overshoot], named: list[Overshoot]) -> list[Overshoot]:
+    """The late settles no line named: a line that came in time carries the reservation its
+    settle has, so the two are one call."""
+    seen = {o.reservation for o in named}
+    return [o for o in late if o.reservation not in seen]
+
+
+def over_holds(model: list[dict[str, object]]) -> list[Overshoot]:
+    """The calls whose lines say they cost more than their hold, in the run's order."""
+    found: list[Overshoot] = []
+    for line in model:
+        held, cost = line.get("held_usd"), line.get("cost_usd")
+        if isinstance(held, int | float) and isinstance(cost, int | float):
+            found.append(
+                Overshoot(
+                    str(line.get("run", "")),
+                    str(line.get("call", "")),
+                    int(str(line.get("seq", 0))),
+                    float(held),
+                    float(cost),
+                    reservation=int(str(line.get("reservation", 0))),
+                )
+            )
+    return found
+
+
+def overshoot_lines(over: list[Overshoot]) -> list[str]:
+    """One line for one call over its hold, else one that counts them and names the largest.
+    --json lists every one, in over_hold."""
+    if len(over) <= 1:
+        return [overshoot_line(o) for o in over]
+    most = max(over, key=lambda o: o.usd - o.held)
+    return [
+        f"{len(over)} model calls cost more than their holds, "
+        f"${sum(o.usd - o.held for o in over):.4f} above them together; "
+        f"the largest, {most.run} {where(most)}: {most.label or 'a model call'}, cost "
+        f"${most.usd:.4f} against a hold of ${most.held:.4f}; --json lists each in over_hold; "
+        "set max_tokens on the calls, or [agent] max_reply_tokens to limit every call"
+    ]
+
+
+def where(over: Overshoot) -> str:
+    return "after the record closed" if over.late else f"call {over.seq}"
+
+
+def overshoot_line(over: Overshoot) -> str:
+    """One call that cost more than was held for it, with the fix that bounds it."""
+    return (
+        f"{over.run}: {over.label or 'a model call'} ({where(over)}) cost ${over.usd:.4f} "
+        f"but was held at "
+        f"${over.held:.4f}, so ${over.usd - over.held:.4f} was spent that no check had counted; "
+        "set max_tokens on the call, or [agent] max_reply_tokens to limit every call"
+    )
 
 
 def budget_line(reason: str, numbers: dict[str, object], agent: Agent) -> str:

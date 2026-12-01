@@ -18,7 +18,7 @@ from typing import cast
 from scrimmage import prices
 from scrimmage.judge import normal
 from scrimmage.prices import Rates as Rates
-from scrimmage.providers.base import NO_FIELDS
+from scrimmage.providers.base import NO_FIELDS, loads_unique
 from scrimmage.providers.base import Fields as Fields
 from scrimmage.providers.base import Given as Given
 from scrimmage.providers.base import Offered as Offered
@@ -513,6 +513,48 @@ def output_cap(wire: Fields, path: str, default: int) -> int:
     if isinstance(value, int) and not isinstance(value, bool) and 0 < value <= MAX_TOKENS:
         return value
     return default
+
+
+def limit_output(body: bytes, path: str, limit: int) -> bytes | None:
+    """The request body with max_tokens lowered to limit, or None to send it as it is.
+
+    Every Messages request sets max_tokens, so none is added, and one that is no valid count is
+    the API's to refuse. Every other field keeps its place and value; only the whitespace
+    between them goes. None as well for a body that cannot be written again, such as a lone
+    surrogate or a number past a float.
+    """
+    del path
+    try:
+        doc = _obj(loads_unique(body))
+    except (ValueError, RecursionError):
+        return None
+    value = doc.get("max_tokens")
+    if not (isinstance(value, int) and not isinstance(value, bool) and limit < value <= MAX_TOKENS):
+        return None
+    doc["max_tokens"] = limit
+    try:
+        return json.dumps(doc, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()
+    except (ValueError, RecursionError):
+        return None
+
+
+def output_conflict(body: bytes, limit: int) -> str | None:
+    """Why the body cannot go with max_tokens at limit: Anthropic needs thinking's budget_tokens
+    below max_tokens, so a budget at or above limit would make the API refuse the call."""
+    try:
+        doc = _obj(json.loads(body))
+    except (ValueError, RecursionError):
+        return None
+    thinking = _obj(doc.get("thinking"))
+    budget = thinking.get("budget_tokens")
+    if thinking.get("type") != "enabled" or not isinstance(budget, int) or isinstance(budget, bool):
+        return None
+    if budget < limit:
+        return None
+    return (
+        f"the request's thinking budget_tokens ({budget}) is not below max_tokens ({limit}), "
+        "which the API needs"
+    )
 
 
 def request_tier(wire: Fields | None) -> str | None:
@@ -1100,3 +1142,32 @@ def _write_rate(rates: Rates, kind: str) -> float:
     multiple of its input price."""
     own: float | None = getattr(rates, kind)
     return WRITE_MULTIPLE[kind] * rates.input if own is None else own
+
+
+# Statuses a provider sends for a request it refused before the model ran. A 400 is told apart
+# by its body; 408, 499 and the 5xx can come after the model ran, so they are not here.
+REFUSED = frozenset({401, 403, 404, 413, 422, 429})
+ABOUT_OUTPUT = ("output", "max_tokens", "could not finish")
+
+
+def refused_before_model(status: int, body: bytes) -> bool:
+    """Whether this error reply says the request was refused before the model ran, which
+    providers do not bill. A 400 counts only when its body names the request as invalid and
+    does not speak of the output: OpenAI also answers 400 after it generated, when the output
+    hit its limit. Anthropic's invalid_request_error is always a refusal.
+    A reply that cannot be told apart is not one: a false zero is the dangerous error."""
+    if status in REFUSED:
+        return True
+    if status != 400:
+        return False
+    try:
+        doc = json.loads(body)
+        error = doc["error"]
+        kind, code, text = error.get("type"), error.get("code"), str(error.get("message", ""))
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return False
+    if kind != "invalid_request_error":
+        return False
+    if any(word in f"{code} {text}".lower() for word in ABOUT_OUTPUT):
+        return False
+    return doc.get("type") == "error"

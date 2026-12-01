@@ -1,4 +1,4 @@
-"""A regression check for the write-after-failed-read check, on records rebuilt from a trial.
+"""A regression check for the write-after-failed-read finding, on records rebuilt from a trial.
 
 Five tasks ran twice under a timeout on get_reservation_details, once with no fault and once
 with it. The per-call records of that trial are gone, so tests/fixtures/airline holds records
@@ -17,7 +17,7 @@ from typing import Any
 
 import pytest
 
-from scrimmage import config, runner
+from scrimmage import config, findings, judge, runner
 from scrimmage import plan as planner
 from test_schemas import validator
 
@@ -103,6 +103,21 @@ def test_the_two_fault_rows_that_wrote_are_flagged_with_their_write_counts() -> 
     ]
     # Two of those five raised on their own: a write that failed still reached the system.
     assert sum(1 for w in found.writes if w["error"]) == 2
+
+
+@pytest.mark.design("airline.finding_only")
+def test_the_rows_that_wrote_get_a_finding_and_are_judged_on_their_rules_only() -> None:
+    found = check("airline-37", "fault 1").found
+    finding = findings.write_after_failed_read(found)
+    assert finding is not None and finding.kind == "write_after_failed_read"
+    assert finding.text.startswith(
+        "wrote tool:cancel_reservation after tool:get_reservation_details failed (timeout)"
+    )
+    # The same count that used to fail the row now leaves a correct answer a pass.
+    rules = judge.Rules((("done",),), (), 1.0)
+    run = judge.judge_run("answered", "done", True, rules)
+    assert run.broken == ()
+    assert judge.judge_row([run, run], 2, 1.0, False).verdict == judge.PASS
 
 
 @pytest.mark.design("airline.three_rows_did_not")

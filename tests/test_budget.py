@@ -605,3 +605,23 @@ def test_calls_at_once_that_pass_their_holds_pass_the_limit_by_that_much(gated: 
     # Passed by at most what the calls cost above their holds, as the docs say.
     above = sum(each - h for h in held)
     assert round(above, 4) == 0.0983 and budget.ledger.spent - 0.10 <= above
+
+
+@pytest.mark.design("budget.costs_reach_the_record")
+@pytest.mark.slow
+def test_a_run_whose_lines_carry_a_hold_reaches_the_report_and_its_json(
+    project: Project, fake_openai: Fake
+) -> None:
+    """The runner's result builder reads held_usd off the model lines: each call whose reply
+    cost more than its hold is counted, and the largest named with its call number."""
+    rag(project, "\nmax_cost_usd = 1000\nreserve_output_tokens = 1")
+    project.edit(
+        "[[test]]\n",
+        "[agent.prices]\ngpt-4o-mini = {input = 1, output = 20000}\n"
+        "text-embedding-3-small = {input = 10000, output = 0}\n\n[[test]]\n",
+    )
+    result = project.test(fake_openai(ACME, embedding="embedding"))
+    assert result.code == 0, result.out
+    line = next(x for x in result.out.splitlines() if "cost more than their holds" in x)
+    assert line.startswith("warning: 3 model calls cost more than their holds, $0.8193 above")
+    assert " call 3: model:openai, cost $0.3401 against a hold of $0.0202" in line

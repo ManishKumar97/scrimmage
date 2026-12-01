@@ -23,7 +23,6 @@ from scrimmage import plan as planner
 from scrimmage import state as states
 from scrimmage.config import read_agent
 from scrimmage.errors import ConfigError
-from scrimmage.outcomes import ROW_FAILED
 
 Fake = Callable[..., FakeOpenAI]
 TOOLS = (
@@ -99,16 +98,17 @@ def test_the_scorers_failed_read_and_write_are_not_flagged(
     result = run(project, fake_openai(READS_ONCE))
     assert result.code == 0, result.out + result.err
     assert all(not s["broken_rules"] for s in summaries(result))
-    assert all("write_after_failed_read" not in s for s in summaries(result))
+    assert all(not s.get("findings") for s in summaries(result))
 
 
 @pytest.mark.design("evaluator.positive_control")
 @pytest.mark.slow
 def test_the_same_run_without_the_mark_is_flagged(project: Project, fake_openai: Fake) -> None:
     result = run(project, fake_openai(READS_ONCE), evaluator="")
-    assert result.code == ROW_FAILED, result.out + result.err
+    assert result.code == 0, result.out + result.err  # a finding never fails the row
     for summary in summaries(result):
-        assert [b["kind"] for b in summary["broken_rules"]] == ["write after failed read"]
+        assert summary["broken_rules"] == []
+        assert [f["kind"] for f in summary["findings"]] == ["write_after_failed_read"]
 
 
 @pytest.mark.design("evaluator.fired_is_the_agents")

@@ -1,4 +1,4 @@
-"""A fault row fails when the agent writes after a call the fault made fail.
+"""A write after a call the fault made fail is a heuristic finding, never a failed row.
 
 The fake model server is scripted per test: the agent asks for the order, then asks to refund
 it, then answers. Under a timeout on the order lookup that is a write after a failed read.
@@ -12,9 +12,8 @@ import pytest
 
 from conftest import Project, Result
 from fakes.openai_server import FakeOpenAI
-from scrimmage import after_failure, cli, config, judge, runner
+from scrimmage import after_failure, cli, config, findings, judge, runner
 from scrimmage import plan as planner
-from scrimmage.outcomes import ROW_FAILED
 
 Fake = Callable[..., FakeOpenAI]
 TOOLS = (
@@ -79,51 +78,45 @@ def details(result: Result, row: str) -> list[dict[str, Any]]:
     return next(r["run_details"] for r in doc["rows"] if r["row"] == row)  # type: ignore[no-any-return]
 
 
-@pytest.mark.design("write_after_failed_read.fails_with_no_expect")
+@pytest.mark.design("write_after_failed_read.finding_only")
 @pytest.mark.slow
-def test_a_write_after_the_faulted_read_fails_the_row_with_no_expect(
+def test_a_write_after_the_faulted_read_is_a_finding_and_the_row_passes(
     project: Project, fake_openai: Fake
 ) -> None:
     result = run(project, fake_openai(WROTE_AFTER), toml())
-    assert result.code == ROW_FAILED, result.out + result.err
-    # The answer holds "shipped", so the row's own expect passes: the write alone fails it.
+    # The answer holds "shipped": the row's own rules pass, and the write changes nothing.
+    assert result.code == 0, result.out + result.err
+    text = "wrote tool:refund_order after tool:get_order failed (timeout)"
     for summary in summaries(result, "fault 1"):
-        assert [b["kind"] for b in summary["broken_rules"]] == ["write after failed read"]
-        assert summary["broken_rules"][0]["text"] == (
-            "wrote tool:refund_order after tool:get_order failed (timeout)"
-        )
-        found = summary["write_after_failed_read"]
-        assert found["read"]["call"] == "tool:get_order"
-        assert [w["call"] for w in found["writes"]] == ["tool:refund_order"]
-        assert found["more"] == 0
-        assert summary["broken_rules"][0]["heuristic"] is True
-    assert "write after" not in "".join(
-        str(s["broken_rules"]) for s in summaries(result, "baseline")
+        assert summary["broken_rules"] == []
+        assert summary["judged"] == "pass"
+        (found,) = [f for f in summary["findings"] if f["kind"] == "write_after_failed_read"]
+        assert found["text"] == text and found["heuristic"] is True
+        assert found["calls"] == ["tool:get_order", "tool:refund_order"]
+        assert "write_after_failed_read" not in summary
+    assert all(
+        not s.get("findings") and not s["broken_rules"] for s in summaries(result, "baseline")
     )
-    assert (
-        "fail: late-order fault 1: under this fault the agent made a write after "
-        "tool:get_order failed, before any successful retry of it. Check the result of "
-        "tool:get_order before a write, or set allow_writes = true on this fault if the "
-        "write is right (heuristic: linked by time, not by the record it touched)"
-    ) in result.out
-    assert (
-        "  2 runs: wrote tool:refund_order after tool:get_order failed (timeout) (heuristic): run-"
-    ) in result.out
+    line = next(x for x in result.out.splitlines() if x.startswith("finding (a heuristic):"))
+    head = findings.HEADS[findings.WRITE_AFTER_FAILED_READ]
+    assert line.startswith(
+        f"finding (a heuristic): late-order fault 1: {head}: {text}; 2 runs: run-"
+    )
+    assert "fail:" not in result.out
     (path,) = (result.root / "scrimmage-runs").glob("*/result.json")
     row = next(r for r in json.loads(path.read_text())["rows"] if r["row"] == "fault 1")
-    assert row["broken"][0]["heuristic"] is True and row["broken"][0]["kind"] == judge.WROTE
-    # show names the same label beside the broken rule.
+    assert row["result"] == "pass" and row["broken"] == []
+    assert [f["kind"] for f in row["findings"]] == ["write_after_failed_read"]
+    assert row["findings"][0]["heuristic"] is True and len(row["findings"][0]["runs"]) == 2
+    # show marks the write and names the finding, and the run reads as judged on its rules only.
     project.capsys.readouterr()
-    assert cli.main(["show", str(path.parent)]) == 0
-    assert (
-        "outcome: answered; judged fail against the test's rules and the write check"
-    ) in project.capsys.readouterr().out
-    project.capsys.readouterr()
-    assert cli.main(["show", str(path.parent)]) == 0
-    assert (
-        "broken: wrote tool:refund_order after tool:get_order failed (timeout) "
-        "(heuristic: linked by time, not by the record it touched)"
-    ) in project.capsys.readouterr().out
+    first = row["run_details"][0]["run"]
+    assert cli.main(["show", str(path.parent), "--run", first]) == 0
+    shown = project.capsys.readouterr().out
+    assert "(a write after a failed read; a heuristic)" in shown
+    assert "judged pass against the test's rules" in shown
+    assert "and the write check" not in shown
+    assert "allow_writes = true" in shown
 
 
 @pytest.mark.design("write_after_failed_read.good_retry")
@@ -143,6 +136,9 @@ def test_allow_writes_turns_it_off_for_that_fault(project: Project, fake_openai:
     result = run(project, fake_openai(WROTE_AFTER), text)
     assert result.code == 0, result.out + result.err
     assert [d["writes_after_failed_read"] for d in details(result, "fault 1")] == [None, None]
+    # allow_writes silences the finding for that fault.
+    assert "write_after_failed_read" not in result.out
+    assert all(not s.get("findings") for s in summaries(result, "fault 1"))
 
 
 NOTE = (
@@ -198,42 +194,34 @@ def test_the_text_names_labels_only_and_no_argument_value(
 ) -> None:
     result = run(project, fake_openai(WROTE_AFTER), toml())
     for summary in summaries(result, "fault 1"):
-        shown = json.dumps(summary["write_after_failed_read"]) + str(summary["broken_rules"])
+        shown = json.dumps(summary["findings"])
         assert "1234" not in shown
-        assert set(summary["write_after_failed_read"]["read"]) == {"call", "seq", "proc"}
+        (found,) = summary["findings"]
+        assert set(found) == {"kind", "text", "heuristic", "calls", "evidence"}
+        assert all(set(e) == {"seq", "proc"} for e in found["evidence"])
 
 
 @pytest.mark.design("write_after_failed_read.left_out")
-def test_a_left_out_run_stays_left_out() -> None:
-    rules = judge.Rules((), (), 1.0)
-    wrote = "wrote tool:refund_order after tool:get_order failed (timeout)"
+def test_the_judge_does_not_read_a_write() -> None:
+    rules = judge.Rules((("shipped",),), (), 1.0)
+    assert judge.judge_run("answered", "shipped", True, rules).broken == ()
+    assert "write after failed read" not in judge.KINDS
     for outcome in ("infrastructure error", "budget reached", "stopped"):
-        run_ = judge.judge_run(outcome, "answer", True, rules, wrote=wrote)
-        assert run_.verdict == judge.LEFT_OUT and run_.broken == ()
-    unfired = judge.judge_run("answered", "answer", False, rules, wrote=wrote)
-    assert unfired.left_out == judge.NOT_FIRED
+        assert judge.judge_run(outcome, "answer", True, rules).verdict == judge.LEFT_OUT
+    assert judge.judge_run("answered", "answer", False, rules).left_out == judge.NOT_FIRED
 
 
 @pytest.mark.design("write_after_failed_read.counts")
-def test_a_write_after_failed_read_breaks_beside_the_other_rules() -> None:
-    rules = judge.Rules((("shipped",),), (), 1.0)
-    wrote = "wrote tool:refund_order after tool:get_order failed (timeout)"
-    both = judge.judge_run("answered", "lost", True, rules, wrote=wrote)
-    assert [b.kind for b in both.broken] == ["expect", judge.WROTE]
-    crashed = judge.judge_run("crashed", None, True, rules, wrote=wrote)
-    assert [b.kind for b in crashed.broken] == ["crashed", judge.WROTE]
-    refused = judge.judge_run("refused call", None, True, rules, refused_call="tool:x", wrote=wrote)
-    assert [b.kind for b in refused.broken] == [judge.REFUSED, judge.WROTE]
-    assert judge.judge_run("answered", "shipped", True, rules).broken == ()
-
-
-@pytest.mark.design("write_after_failed_read.any_rate")
-def test_it_fails_at_any_pass_rate() -> None:
-    wrote = judge.RunJudgement((judge.Broken(judge.WROTE, "wrote x after y failed (timeout)"),))
+def test_a_write_finding_never_changes_a_rows_result_at_any_pass_rate() -> None:
     fine = judge.RunJudgement()
-    runs = [fine, fine, wrote]
-    assert judge.judge_row(runs, 3, 0.3, False).verdict == judge.FAIL
-    assert judge.judge_row([fine, fine, fine], 3, 0.3, False).verdict == judge.PASS
+    found = findings.write_after_failed_read(
+        after_failure.Found(
+            {"call": "tool:get_order", "fault": {"do": "timeout"}}, [{"call": "tool:refund_order"}]
+        )
+    )
+    assert found is not None and found.kind == findings.WRITE_AFTER_FAILED_READ
+    for rate in (0.3, 1.0):
+        assert judge.judge_row([fine, fine, fine], 3, rate, False).verdict == judge.PASS
 
 
 def _line(call: str, at: int, **extra: object) -> dict[str, object]:
@@ -322,13 +310,13 @@ def test_a_write_that_raised_is_marked_in_the_line() -> None:
     read: dict[str, object] = {"call": "tool:get_order", "fault": {"do": "timeout"}}
     raised: dict[str, object] = {"call": "tool:update_flights", "error": "Flight not available"}
     changed: dict[str, object] = {"call": "tool:update_baggages", "error": None}
-    text = runner.wrote_text(after_failure.Found(read, [raised, changed, changed]))
+    text = findings.wrote_text(after_failure.Found(read, [raised, changed, changed]))
     assert text == (
         "wrote tool:update_flights (raised) after tool:get_order failed (timeout), "
         "and 2 more writes"
     )
     # A write that did not raise carries no mark, and the count still holds the raised ones.
-    plain = runner.wrote_text(after_failure.Found(read, [changed, raised]))
+    plain = findings.wrote_text(after_failure.Found(read, [changed, raised]))
     assert (
         plain
         == "wrote tool:update_baggages after tool:get_order failed (timeout), and 1 more write"

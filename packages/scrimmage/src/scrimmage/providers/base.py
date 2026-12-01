@@ -103,6 +103,19 @@ class Given:
     prefixes: frozenset[tuple[int, bytes]] = frozenset()
 
 
+def loads_unique(body: bytes) -> object:
+    """The body's JSON, or ValueError when an object in it names a key twice: writing it again
+    would keep one of the two, and the request would no longer be the one the agent sent."""
+
+    def pairs(items: list[tuple[str, object]]) -> dict[str, object]:
+        found = dict(items)
+        if len(found) != len(items):
+            raise ValueError("a key is named twice")
+        return found
+
+    return json.loads(body, object_pairs_hook=pairs)
+
+
 def definition_key(description: object, parameters: object) -> str:
     """What a function tool says about itself to the model, as one text to compare."""
     return json.dumps([description, parameters], sort_keys=True, default=str)
@@ -172,9 +185,24 @@ class Meter(Protocol):
         else default, times what the API bills it for, such as one reply for each choice."""
         ...
 
+    def limit_output(self, body: bytes, path: str, limit: int) -> bytes | None:
+        """The request body with its output limit set or lowered to limit, or None when it
+        needs no change, as when it is no JSON object or its limit is already that low."""
+        ...
+
+    def output_conflict(self, body: bytes, limit: int) -> str | None:
+        """Why the body cannot go with its output limit at limit, or None when it can."""
+        ...
+
     def request_tier(self, wire: Fields | None) -> str | None: ...
 
     def gateway_cost(self, value: object, before: float | None = None) -> float | None: ...
+
+    def refused_before_model(self, status: int, body: bytes) -> bool:
+        """Whether an error reply with no usage says the provider refused the request before
+        the model ran, which it does not bill. False when it cannot be told: the call stays an
+        estimate."""
+        ...
 
     @property
     def fees(self) -> tuple[str, ...]:

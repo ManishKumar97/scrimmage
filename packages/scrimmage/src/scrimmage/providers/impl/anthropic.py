@@ -91,8 +91,11 @@ class Anthropic:
     # Meter
     usage = staticmethod(table.usage)
     output_cap = staticmethod(table.output_cap)
+    limit_output = staticmethod(table.limit_output)
+    output_conflict = staticmethod(table.output_conflict)
     request_tier = staticmethod(table.request_tier)
     gateway_cost = staticmethod(table.gateway_cost)
+    refused_before_model = staticmethod(table.refused_before_model)
 
     @staticmethod
     def snapshot_family(model: str) -> str:

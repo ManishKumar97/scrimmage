@@ -25,6 +25,8 @@ from dataclasses import dataclass, replace
 # answer within the client's 10 s socket timeout, twice with a clock retry, ends its wait
 # with a refusal. So a ticket not asked for in three times that lost its release.
 LOST_S = 60.0
+# A call over its hold by more than this is over it; less is rounding in the prices.
+OVER_EPS = 1e-9
 # How soon a held call asks again: the head of the line within ASK_FIRST_S, each ticket
 # ahead of it a little later, as it cannot be served before those are. With the gate's
 # jitter, 100 waiters ask about 100 times a second, not 533, so a settle is not stuck
@@ -66,6 +68,19 @@ class Held:
 
 
 @dataclass(frozen=True)
+class Overshoot:
+    """A call that cost more than its hold, so money was spent that no check had counted."""
+
+    run: str
+    label: str
+    seq: int  # the call's number in its run, as its record line has it
+    held: float
+    usd: float
+    late: bool = False  # its cost arrived after its run's record closed, with no line of its own
+    reservation: int = 0  # the ledger's number for the call, which its line carries too
+
+
+@dataclass(frozen=True)
 class Shortfall:
     """Why a reservation was refused, with the numbers at that moment."""
 
@@ -98,6 +113,7 @@ class Ledger:
         self._held: dict[int, Held] = {}
         self._line: dict[int, _Ticket] = {}  # waiting calls, in the order they came
         self._closed: set[str] = set()
+        self._late: list[Overshoot] = []
         self._next = 0
         self._clock = clock
         self._lock = threading.Lock()
@@ -157,6 +173,10 @@ class Ledger:
             if not self._held:
                 self.reserved = 0.0  # no rounding left over for a waiter to wait on
             self.spent += usd
+            if usd > hold.usd + OVER_EPS and hold.run in self._closed:
+                self._late.append(
+                    Overshoot(hold.run, hold.label, 0, hold.usd, usd, True, reservation)
+                )
 
     def close_run(self, run: str) -> None:
         """The run's program has ended. Its tickets go; its holds stay, as a call that was
@@ -165,6 +185,12 @@ class Ledger:
             self._closed.add(run)
             for number in [n for n, t in self._line.items() if t.run == run]:
                 del self._line[number]
+
+    def late(self) -> list[Overshoot]:
+        """Calls that cost more than their holds and settled after their run closed: the run's
+        record may have closed before their lines, so the lines may name none of them."""
+        with self._lock:
+            return list(self._late)
 
     def leaked(self) -> list[Held]:
         """Holds whose run ended without settling them."""

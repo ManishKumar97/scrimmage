@@ -24,7 +24,7 @@ from scrimmage.providers.base import Given as Given
 from scrimmage.providers.base import Offered as Offered
 from scrimmage.providers.base import Reply as Reply
 from scrimmage.providers.base import Usage as Usage
-from scrimmage.providers.base import definition_key
+from scrimmage.providers.base import definition_key, loads_unique
 from scrimmage.providers.impl.marks import among, digest, keyed, normalised, running
 from scrimmage.providers.impl.wire import fields_dict, reply_value, wrap_fields
 
@@ -784,8 +784,11 @@ def name_in(fields: dict[str, object]) -> str | None:
     return value if isinstance(value, str) and value else None
 
 
+OUTPUT_KEYS = ("max_completion_tokens", "max_tokens", "max_output_tokens")
+
+
 def max_output(fields: dict[str, object]) -> int | None:
-    for key in ("max_completion_tokens", "max_tokens", "max_output_tokens"):
+    for key in OUTPUT_KEYS:
         value = fields.get(key)
         if isinstance(value, int) and not isinstance(value, bool) and 0 < value <= MAX_TOKENS:
             return value
@@ -798,6 +801,49 @@ def output_cap(wire: Fields, path: str, default: int) -> int:
     fields = fields_dict(wire)
     cap = max_output(fields) or default
     return cap * choices(fields) if is_chat_completions(path) else cap
+
+
+def limit_output(body: bytes, path: str, limit: int) -> bytes | None:
+    """The request body with its output limit set or lowered to limit, or None to send it as it is.
+
+    A request that sets no limit gets one: max_completion_tokens on Chat Completions, which
+    counts a reasoning model's reasoning tokens, and max_output_tokens on Responses. A valid
+    limit above the new one is lowered in the key it was set in. A limit that is no valid count,
+    is null, or is past the largest count the API reads is the agent's own, and the API answers
+    it: it is left alone. Every other field keeps its place and value; only the whitespace
+    between them goes. None as well for a body
+    that is not a JSON object, a path that is neither API, an object that names a key twice, and a
+    body that cannot be written again, such as a lone surrogate or a number past a float.
+    """
+    try:
+        doc = _obj(loads_unique(body))
+    except (ValueError, RecursionError):
+        return None
+    if not doc:
+        return None
+    keys = [k for k in OUTPUT_KEYS if k in doc]
+    changed = False
+    if not keys:
+        if is_chat_completions(path):
+            doc["max_completion_tokens"], changed = limit, True
+        elif is_responses(path):
+            doc["max_output_tokens"], changed = limit, True
+    for key in keys:
+        value = doc[key]
+        if isinstance(value, int) and not isinstance(value, bool) and limit < value <= MAX_TOKENS:
+            doc[key], changed = limit, True
+    if not changed:
+        return None
+    try:
+        return json.dumps(doc, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()
+    except (ValueError, RecursionError):  # UnicodeEncodeError is a ValueError
+        return None
+
+
+def output_conflict(body: bytes, limit: int) -> str | None:
+    """Why the body cannot go with its output limit at limit: nothing, for OpenAI."""
+    del body, limit
+    return None
 
 
 def choices(fields: dict[str, object]) -> int:
@@ -1045,3 +1091,33 @@ def _count(numbers: dict[str, object], in_chat: str, in_responses: str) -> int |
     if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= MAX_TOKENS:
         return None
     return value
+
+
+# Statuses a provider sends for a request it refused before the model ran. A 400 is told apart
+# by its body; 408, 499 and the 5xx can come after the model ran, so they are not here.
+REFUSED = frozenset({401, 403, 404, 413, 422, 429})
+ABOUT_OUTPUT = ("output", "max_tokens", "could not finish")
+
+
+def refused_before_model(status: int, body: bytes) -> bool:
+    """Whether this error reply says the request was refused before the model ran, which
+    providers do not bill. A 400 counts only when its body names the request as invalid and
+    does not speak of the output: OpenAI also answers 400 after it generated, when the output
+    hit its limit. It carries a code when it names what was wrong with the request;
+    one with no code is not told apart.
+    A reply that cannot be told apart is not one: a false zero is the dangerous error."""
+    if status in REFUSED:
+        return True
+    if status != 400:
+        return False
+    try:
+        doc = json.loads(body)
+        error = doc["error"]
+        kind, code, text = error.get("type"), error.get("code"), str(error.get("message", ""))
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return False
+    if kind != "invalid_request_error":
+        return False
+    if any(word in f"{code} {text}".lower() for word in ABOUT_OUTPUT):
+        return False
+    return isinstance(code, str)

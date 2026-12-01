@@ -34,7 +34,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple, NoReturn, Protocol, cast
 
 from scrimmage import changes, credentials, delay, hooks, threads
 from scrimmage import probe as probing
-from scrimmage.budget import ASK_MAX_S, Held, Shortfall, too_big_text
+from scrimmage.budget import ASK_MAX_S, OVER_EPS, Held, Shortfall, too_big_text
 from scrimmage.changes import Changed, Unchangeable
 from scrimmage.client import ControlError
 from scrimmage.config import BUILT_REPLIES, CONNECTION, REPLY_FAULTS, Fault, slow_seconds
@@ -107,6 +107,7 @@ MISTAKE_REASONS = (
     "web_write",
     "unreadable_body",
     "unreadable_model",
+    "output_limit",
     "redirect_off_host",
     "unsupported_loop",
     "unlisted",
@@ -117,6 +118,7 @@ SETUP_REASONS = (
     "hosted",
     "unreadable_body",
     "unreadable_model",
+    "output_limit",
     "redirect_off_host",
     "unsupported_loop",
 )
@@ -1180,6 +1182,7 @@ def hold_for(ctx: Bound, step: Step, request: Any, extra: dict[str, object]) -> 
     if rates is None:
         ctx.run.refuse(step, "no_price")
         refuse(ctx.run, step, no_price(model, provider.price_example))
+    limit_output(ctx, step, provider, request, extra)
     body = body_of(request) or b""
     fields = provider.request_fields(body) if body else None
     output = provider.output_cap(
@@ -1187,6 +1190,34 @@ def hold_for(ctx: Bound, step: Step, request: Any, extra: dict[str, object]) -> 
     )
     asked = provider.output_cap(fields or NO_FIELDS, str(request.url.path), 0)
     return Hold(worst(ctx, provider, request, len(body) // CHAR_PER_TOKEN, output, rates), asked)
+
+
+def limit_output(
+    ctx: Bound, step: Step, provider: ModelProvider, request: Any, extra: dict[str, object]
+) -> None:
+    """Under [agent] max_reply_tokens, set or lower the request's output limit to it, so the
+    provider stops the reply at the limit and the hold is the most the call can cost. Only
+    that limit changes: the line says so, and the report counts the calls."""
+    limit = ctx.run.plan.max_reply_tokens
+    body = body_of(request)
+    if limit is None or not body:
+        return
+    changed = provider.limit_output(body, str(request.url.path), limit)
+    if changed is None:
+        return
+    conflict = provider.output_conflict(body, limit)
+    if conflict is not None:
+        ctx.run.refuse(step, "output_limit")
+        refuse(
+            ctx.run,
+            step,
+            f"[agent] max_reply_tokens ({limit}) would lower this call's output limit, but "
+            f"{conflict}: raise max_reply_tokens above the thinking budget, or lower the budget",
+        )
+    request.stream = type(request.stream)(changed)
+    request._content = changed  # pyright: ignore[reportPrivateUsage]
+    request.headers["content-length"] = str(len(changed))
+    extra["output_limited"] = limit
 
 
 def reserve(ctx: Bound, step: Step, request: Any, extra: dict[str, object]) -> int | None:
@@ -1232,6 +1263,7 @@ def ask(
         ctx.run.refuse(step, "control_unreachable")
         refuse(ctx.run, step, f"the budget could not be checked, so the call is refused: {exc}")
     if not isinstance(answer, Shortfall):
+        ctx.run.holds[answer] = hold.usd
         return answer
     own = waits_on_itself(answer, plan.run)
     bound = budget_wait(plan, started - ctx.run.began, own=own)
@@ -1511,6 +1543,8 @@ def failed(
 
 def settle(ctx: Bound, reservation: int | None, usd: float) -> None:
     """Replace the reservation, off the agent's thread or loop: the sender delivers it."""
+    if reservation is not None:
+        ctx.run.holds.pop(reservation, None)
     if reservation is not None and ctx.sender is not None:
         ctx.sender.put_settle(reservation, usd)
 
@@ -1863,6 +1897,10 @@ def capture(
             extra.update(status=response.status_code, cost_usd=None, cost_estimated=False)
         if after_reply_fault(step, extra):
             extra["after_reply_fault"] = True
+        held = None if reservation is None else ctx.run.holds.get(reservation)
+        if held is not None and usd > held + OVER_EPS:
+            extra["held_usd"] = round(held, 8)  # this call cost more than it held
+            extra["reservation"] = reservation  # the ledger names a late settle by it
         ctx.run.finish(step)
         settle(ctx, reservation, usd)
 
@@ -1921,7 +1959,12 @@ def record(
     asked = provider.request_fields(body_of(request) or b"") or NO_FIELDS
     used = provider.usage(body, output_required=step.call.name == "chat", asked=asked)
     tokens_in, tokens_out, cached = used.input, used.output, used.cached
-    if not used.known:
+    refused = not used.known and rejected(ctx, request, provider, response.status_code, body)
+    if refused:
+        # A request the provider refused before the model ran is not billed, so nothing here is
+        # spend, and the sizes of the request and of the error are no tokens either.
+        tokens_in = tokens_out = 0
+    elif not used.known:
         tokens_in = len(body_of(request) or b"") // CHAR_PER_TOKEN
         tokens_out = len(body) // CHAR_PER_TOKEN
     free = step.call.name in provider.free_ops
@@ -1933,7 +1976,10 @@ def record(
     exact = used.cost
     if exact is None:
         exact = provider.gateway_cost(response.headers.get(COST_HEADER))
-    if rates and used.known:
+    barred = refused and exact is None
+    if barred:
+        usd = 0.0
+    elif rates and used.known:
         # The reply says its tier; a reply that does not is settled at the tier it was held at.
         at = rates.at(used.tier or held_tier(ctx, provider, request))
         if rates.unpriced(used.tier):
@@ -1952,11 +1998,29 @@ def record(
         result=blob(body, ctx.sender, total=size, scrub=ctx.run.secrets),
         tokens={"input": tokens_in, "output": tokens_out, "cached": cached},
         cost_usd=None if usd is None else round(usd, 8),
-        cost_estimated=usd is not None and (not used.known or unpriced is not None) and not free,
+        cost_estimated=usd is not None
+        and not barred
+        and (not used.known or unpriced is not None)
+        and not free,
     )
+    if barred:
+        extra["not_billed"] = "rejected"
     if unpriced is not None:
         extra["unpriced_tier"] = unpriced
     return usd or 0.0
+
+
+def rejected(ctx: Bound, request: Any, provider: ModelProvider, status: int, body: bytes) -> bool:
+    """The provider refused this request before the model ran, which it does not bill.
+
+    Only on the provider's own host: a gateway in model_hosts has its own error rules. The
+    provider reads the reply; one that cannot be told apart stays an estimate, since a false
+    zero is the dangerous error.
+    """
+    host = host_of(request.url)
+    if host not in provider.hosts or any(h == host for h, _ in ctx.run.plan.registry.listed):
+        return False
+    return provider.refused_before_model(status, body)
 
 
 def web_recorded(request: Any, response: Any, body: bytes, encoding: str) -> dict[str, object]:
