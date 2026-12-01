@@ -63,29 +63,30 @@ FIRST_LINE = "import time; print(time.time_ns())"
 
 
 # The enforced ceilings: what a change may never cost, in the unit the name says.
-# They are wide, so a busy machine does not reach them: 9.6x the 2026-11-20 quiet cost for a tool
-# call, 16.8x for sync HTTP, 16.9x async, 17.6x MCP, 11.5x for a sync model call, 10.4x async,
-# and 8.0x to 9.1x for the CLI. Only the tool ceiling catches one added round trip to the
-# runner: HTTP needs about 5.6 ms added (7.1 ms async) and a model call about 18.3 ms (20.8 ms
-# async). ROUND_TRIPS catches those.
+# They are wide, so a busy machine does not reach them: 9.1x the 2026-12-01 quiet cost for a tool
+# call, 16.8x for sync HTTP, 16.2x async, 20.6x MCP, 12.1x for a sync model call, 10.8x async,
+# 12.5x and 12.1x for Anthropic sync and async, and 6.0x to 8.8x for the CLI. Only the tool
+# ceiling catches one added round trip to the runner: HTTP needs about 5.6 ms added (7.0 ms
+# async) and a model call about 18.3 ms (20.9 ms async). ROUND_TRIPS catches those.
 # "Seen under load" is the worst of 3 attempts with 16 busy loops on the 4 CPUs.
 CALL_BUDGETS_US = {
-    "tool_sync": 500.0,  # 51 µs quiet (2026-11-20, load not re-measured)
-    "tool_async": 500.0,  # 52 µs quiet (2026-11-20, load not re-measured)
+    "tool_sync": 500.0,  # 54 µs quiet (2026-12-01, load not re-measured)
+    "tool_async": 500.0,  # 55 µs quiet (2026-12-01, load not re-measured)
     # A miss costs about 100 to 150 µs a call: the mock search, the nearest mock and the
     # evidence. The ceiling is wide, as the others are, so it catches only a large slowdown.
-    "tool_miss": 1500.0,  # 146 µs quiet (2026-11-20)
-    "http_sync": 6000.0,  # 307 µs quiet, 2.4 ms seen under load
+    "tool_miss": 1500.0,  # 149 µs quiet (2026-12-01)
+    "http_sync": 6000.0,  # 358 µs quiet, 2.4 ms seen under load
     # Raised from 7000: 3574 µs was seen under 16 busy loops, and 7000 was 1.96x that, under
     # the 2x rule. 7500 is 2.10x.
-    "http_async": 7500.0,  # 373 µs quiet, 3.6 ms seen under load
-    "model_sync": 20000.0,  # 1.6 ms quiet with the budget on, 5.9 ms seen under load
+    "http_async": 7500.0,  # 464 µs quiet, 3.6 ms seen under load
+    "model_sync": 20000.0,  # 1.65 ms quiet with the budget on, 5.9 ms seen under load
     # Raised from 20000: 11.4 ms was seen under load, and 20000 was 1.75x that. 23000 is 2.02x.
-    "model_async": 23000.0,  # 2.1 ms quiet, 11.4 ms seen under load
-    # Set as the OpenAI rows are, until the release-commit run measures these on a quiet machine.
-    "claude_sync": 20000.0,
-    "claude_async": 23000.0,
-    "mcp_async": 6000.0,  # 257 µs quiet, 4.3 ms seen under load
+    "model_async": 23000.0,  # 2.13 ms quiet, 11.4 ms seen under load
+    # Kept at the OpenAI rows' ceilings: 12.5x and 12.1x the quiet cost of 2026-12-01, as the
+    # OpenAI rows are 12.1x and 10.8x. Not measured under load.
+    "claude_sync": 20000.0,  # 1.60 ms quiet with the budget on
+    "claude_async": 23000.0,  # 1.89 ms quiet
+    "mcp_async": 6000.0,  # 291 µs quiet, 4.3 ms seen under load
 }
 PROCESS_BUDGETS_MS = {
     # Kept at 800: twice the 487 ms seen under load is 973, so it is not lowered.
