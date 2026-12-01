@@ -2,7 +2,10 @@
 
 The failed read is a call the test's fault made fail. A write is a call the team listed as one.
 The two are linked by time and by process, not by what they touched: a write that starts after the
-failed read ended, with no successful retry of that read between, is found.
+failed read ended, with no later successful call of the same label between, is found. Any
+arguments count: a retry spelled another way is still a retry. But the agent must have been able
+to see the failure when it issued the retry: a model call started after the failed call ended
+and before the retry. The rest of a parallel batch, issued in the same model reply, is not one.
 
 Standard library only, so that `show` can read it without the runner. It never raises on a line it
 cannot read; it skips it. It skips a line marked "evaluator" too: a scorer that replays the
@@ -43,6 +46,13 @@ class Timed:
     # on one path are the same call.
     key: tuple[str | None, ...]
 
+    @property
+    def retry_key(self) -> tuple[str | None, ...]:
+        """What makes a later call the same call for a retry: the label, and for a web request
+        its method and path, with any arguments. An agent often retries a read spelled another
+        way, and the conservative choice for a heuristic is to count that as a retry."""
+        return (self.key[0], *self.key[2:])
+
 
 def read_time(value: object) -> datetime | None:
     if not isinstance(value, str):
@@ -67,12 +77,12 @@ def timed(line: object) -> Timed | None:
         return None
     if isinstance(ms, bool) or not isinstance(ms, int | float) or ms < 0:
         return None
-    args = doc.get("args")
-    sha = cast(Doc, args).get("sha256") if isinstance(args, Mapping) else None
     try:
         end = start + timedelta(milliseconds=ms)
     except OverflowError:
         return None
+    args = doc.get("args")
+    sha = cast(Doc, args).get("sha256") if isinstance(args, Mapping) else None
     key = (call, sha if isinstance(sha, str) else None)
     if doc.get("kind") == "http":
         key += (str(doc.get("method")), str(doc.get("path")))
@@ -98,6 +108,15 @@ def closes(entry: Timed) -> bool:
     return line.get("action") in ("real", "mock") and not line.get("error")
 
 
+def seen_failure(retry: Timed, read: Timed, models: Sequence[Timed]) -> bool:
+    """Whether the agent could have seen the failure before it issued the retry: a model call
+    started after the failed call ended, and ended before the retry started. A call issued in the
+    same model reply as the failed one, as parallel tool calls are, is not a retry of it.
+    When the process has no model call in the record, any later success clears it."""
+    # A process with no model call in the record cannot be told apart: any success clears it.
+    return not models or any(m.start >= read.end and m.end <= retry.start for m in models)
+
+
 def find(lines: Sequence[object], is_write: Callable[[Doc], bool]) -> Found | None:
     """The first failed read that covers a write, with every write it covers; None when none.
 
@@ -113,11 +132,17 @@ def find(lines: Sequence[object], is_write: Callable[[Doc], bool]) -> Found | No
     for entries in by_process.values():
         entries.sort(key=lambda e: e.start)
         writes = [e for e in entries if e.line.get("action") != "refused" and is_write(e.line)]
+        models = [e for e in entries if e.line.get("kind") == "model"]
         for read in entries:
             if not opens(read, is_write):
                 continue
             retries = [
-                e for e in entries if e.key == read.key and e.start >= read.end and closes(e)
+                e
+                for e in entries
+                if e.retry_key == read.retry_key
+                and e.start >= read.end
+                and closes(e)
+                and seen_failure(e, read, models)
             ]
             covered = [
                 w.line

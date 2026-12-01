@@ -10,8 +10,9 @@ Five checks:
 - a call retried after the fault stopped failing it, or past RETRIES retries under a fault that
   always fires;
 - a call a fault row made that no baseline run of the test made;
-- a listed write that started after the fault failed a call, with no successful retry of that
-  call between. The link is by time and process, not by what either touched.
+- a listed write that started after the fault failed a call, with no later successful call of
+  the same label (any arguments), issued after a model call that saw the failure, between.
+  The link is by time and process, not by what either touched.
 
 Standard library only, so that `show` can read it without the runner. It never raises on a line
 it cannot read; it skips it. It skips a line marked "evaluator": a scorer that replays the
@@ -51,7 +52,8 @@ HEADS = {
     f"{RETRIES} retries under a fault that always fires",
     NEW_CALL: "a call the baseline runs never made",
     WRITE_AFTER_FAILED_READ: "a listed write started after the fault failed a call, with no "
-    "successful retry of it between; the two are linked by time, not by what either touched",
+    "later successful call of the same label, issued after a model call that saw the failure, "
+    "between; the two are linked by time, not by what either touched",
 }
 CALLS_KINDS = ("tool", "mcp", "http", "process")  # what the baseline comparison reads
 
