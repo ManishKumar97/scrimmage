@@ -204,6 +204,13 @@ def build_mock(state: RunState, step: Step, gated: Gated) -> object:
     try:
         if mock.returns_from is not None:
             value = mocks.produced(mock.returns_from, state.allowed)
+        elif (
+            mock.type is None
+            and type(mock.returns) is str
+            and gated.declares is not None
+            and gated.declares(mock.returns) is None
+        ):
+            value = mock.returns  # a text the framework makes the tool's message from
         else:
             value = mocks.build(mock.returns, mock.type, gated.tool, state.allowed)
         if index not in state.mocks_checked:
@@ -223,7 +230,7 @@ def check_type(state: RunState, step: Step, gated: Gated, index: int, value: obj
     state.mocks_checked.add(index)
     mock = state.plan.mocks[index]
     try:
-        declared = changes.declared_return(gated.tool)
+        declared = (gated.declares or gated_declared(gated))(value)
         name = step.call.name
         note = mocks.unresolved(value, mock.type, declared, name, mock.returns_from)
         wrong = (

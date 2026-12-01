@@ -8,7 +8,6 @@ from typing import Any
 
 import pytest
 from langchain_core.messages import AIMessage, ToolMessage
-from langgraph.prebuilt import ToolNode  # noqa: F401  (loads langgraph.graph, as a real graph does)
 from langgraph.types import Command
 
 from conftest import Project
@@ -162,3 +161,25 @@ def test_a_text_for_a_tool_declared_to_return_a_message_is_fine() -> None:
     assert langchain_gate.empties(declared_message()) == ""
     assert langchain_gate.empties(str) == ""
     assert isinstance(langchain_gate.empties(int), tool_gate.NoEmpty)
+
+
+@pytest.mark.slow
+def test_a_text_mock_on_a_message_tool_gets_no_type_notice(project: Project) -> None:
+    graph(project, "answer_message_tools", fault(*CASES[0][:3]))
+    project.edit('real     = ["tool:check_inventory"]', "real     = []")
+    texts = (
+        '[[test.mock]]\ncall = "tool:check_inventory"\nreturns = "SKU-42: 12 in stock"\n\n'
+        '[[test.mock]]\ncall = "tool:get_stock"\nreturns = "SKU-42: 7 on the shelf"\n'
+    )
+    project.edit(STOCK_MOCK, texts)
+    fake = FakeOpenAI(["acme_check_inventory", "acme_get_stock", "acme_answer"])
+    fake.start()
+    try:
+        result = project.test(fake)
+    finally:
+        fake.stop()
+    assert result.code == 0, result.out + result.err
+    notices = [x for run in result.records() for x in run if x.get("notice") == "mock_type"]
+    assert notices == [], notices
+    assert "declared to return" not in result.out + result.err
+
