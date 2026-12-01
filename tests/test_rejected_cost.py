@@ -157,6 +157,7 @@ def test_a_status_that_can_come_after_the_model_ran_stays_an_estimate(
     "reply",
     [
         TRUNCATED,  # the real after-generation 400: invalid_request_error with no code
+        openai_error(None, "worded some other way"),  # no code: not told apart from the above
         openai_error("max_output_tokens_reached"),
         openai_error("invalid_value", "the output limit was reached"),
         openai_error("invalid_value", kind="server_error"),
