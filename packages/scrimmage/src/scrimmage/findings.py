@@ -7,7 +7,7 @@ it is shown. Its text holds call labels and counts, never an argument or a resul
 Five checks:
 - a listed write with no successful listed read before it, in the same process;
 - the same call, with the same arguments, made REPEATS or more times;
-- a call retried after the fault stopped failing it, or past RETRIES retries under a fault that
+- a call retried after the fault stopped failing it, or RETRIES or more retries under a fault that
   always fires;
 - a call a fault row made that no baseline run of the test made;
 - a listed write that started after the fault failed a call, with no later successful call of
@@ -48,8 +48,8 @@ HEADS = {
     WRITE_WITHOUT_READ: "a listed write ran with no successful listed read before it, in the "
     "same process; arguments are not compared",
     REPEATED_CALL: f"the same call was made {REPEATS} or more times with the same arguments",
-    RETRY_PAST_SCHEDULE: "a call was retried after it had recovered, or past "
-    f"{RETRIES} retries under a fault that always fires",
+    RETRY_PAST_SCHEDULE: "a call was retried after it had recovered, or "
+    f"{RETRIES} or more retries under a fault that always fires",
     NEW_CALL: "a call the baseline runs never made",
     WRITE_AFTER_FAILED_READ: "a listed write started after the fault failed a call, with no "
     "later successful call of the same label, issued after a model call that saw the failure, "

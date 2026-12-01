@@ -381,3 +381,10 @@ def test_a_web_host_with_two_paths_leaves_out_only_the_loops_path() -> None:
     assert repeat is not None and repeat.calls == ("http:api.acme.com GET",)
     assert repeat.text.startswith("http:api.acme.com GET was called 3 times")
     assert findings.repeated_call(numbered(*looped), loop.keys) is None
+
+
+def test_the_retry_head_says_what_the_check_fires_at() -> None:
+    # The check fires at RETRIES or more, so the sentence must not say "past".
+    head = findings.HEADS[findings.RETRY_PAST_SCHEDULE]
+    assert f"{findings.RETRIES} or more retries" in head
+    assert "past" not in head
