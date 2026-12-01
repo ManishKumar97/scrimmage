@@ -288,6 +288,9 @@ OWN_PATTERNS = {
     ("credentials.py", r"/{2,}"),
     ("labels.py", r"/(?:(?![?#])[\x21-\x7e])*"),
 }
+# A word that is a provider's API path elsewhere and here is LangGraph's own state field, the
+# default messages_key of ToolNode, on which the LangChain adapter finds a tool's ToolMessage.
+OWN_WORDS = {("langchain_gate.py", "messages")}
 # The modules that get parsed wire data only from a provider, so they never parse JSON
 # themselves: json.loads returns Any, which the opaque types cannot see through. The report
 # hands a recorded reply's bytes to its provider. Its two other readers parse the records the
@@ -716,7 +719,9 @@ def problems_in(source: str, module: str = "") -> list[str]:
             and isinstance(node.value, str)
             and id(node) not in docstrings
         ):
-            if node.value in literals:
+            if (module, node.value) in OWN_WORDS:
+                pass
+            elif node.value in literals:
                 found.append(f"names the API path {node.value!r}")
             elif node.value in keys:
                 found.append(f"names the wire key {node.value!r}")

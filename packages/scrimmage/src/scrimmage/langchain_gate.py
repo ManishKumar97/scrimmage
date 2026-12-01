@@ -467,20 +467,19 @@ def tool_message_in(value: object) -> tuple[Any, Callable[[Any], object]] | None
     return itself, or a Command whose update holds exactly one in its messages."""
     tool_message = loaded("langchain_core.messages", "ToolMessage")
     command_type = loaded("langgraph.types", "Command")
-    state = loaded("langgraph.graph", "MessagesState")
     if tool_message is None:
         return None
     if isinstance(value, tool_message):
         return value, lambda new: new
-    if command_type is None or state is None or not isinstance(value, command_type):
+    if command_type is None or not isinstance(value, command_type):
         return None
     command = cast("Any", value)
     update = cast("object", command.update)
     if not isinstance(update, dict):
         return None
     fields = cast("dict[str, object]", update)
-    key = next(iter(state.__annotations__))  # the state field LangGraph keeps messages in
-    messages = fields.get(key)
+    # ToolNode's default messages_key. A graph with another key falls to the refusal.
+    messages = fields.get("messages")
     if not isinstance(messages, list):
         return None
     held = cast("list[object]", messages)
@@ -492,7 +491,7 @@ def tool_message_in(value: object) -> tuple[Any, Callable[[Any], object]] | None
     def put(new: Any) -> object:
         kept = [*held]
         kept[at] = new
-        return dataclasses.replace(command, update={**fields, key: kept})
+        return dataclasses.replace(command, update={**fields, "messages": kept})
 
     return held[at], put
 
