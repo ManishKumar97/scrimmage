@@ -1,6 +1,6 @@
 # Model prices in dollars per million tokens, standard tier, with the rates of the other service tiers
 # under tiers.<name>.
-# Checked by hand against OpenAI's pricing page on 22 November 2026; a price changes by a plain PR to
+# Checked by hand against OpenAI's pricing page on 1 December 2026; a price changes by a plain PR to
 # this file.
 # A team overrides or adds a model under [agent.prices] in scrimmage.toml.
 # A [long] table holds the rates of a call with more than `above` input tokens. OpenAI charges the
@@ -14,13 +14,14 @@
 # Ultrafast for gpt-6.2-astra and gpt-6.2-sol is the page's list rate, 6 times Standard. Until
 # 28 February 2027 OpenAI bills 3 times Standard, so these two tiers are twice the bill until then
 # and exact after.
-# Left out on purpose: gpt-5.6-sol, whose listed price is promotional until 30 November 2026 and has
-# no list price on the page; the Batch tier, which is not a service_tier a reply names; flex for
-# gpt-5.5-pro, which has no long rate on the page; and the trusted-access models.
+# Left out on purpose: gpt-5.6-sol, which the page now lists at 4 input and 20 output but with no
+# long rate that can be read from it, and a price without its long rate would undercharge a long
+# call; the Batch tier, which is not a service_tier a reply names; flex for gpt-5.5-pro, which has
+# no long rate on the page; and the trusted-access models.
 
 [openai]
 url = "https://developers.openai.com/api/docs/pricing"
-as_of = "2026-11-22"
+as_of = "2026-12-01"
 
 [openai.models."gpt-4o"]
 input = 2.50
