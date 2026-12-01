@@ -929,11 +929,12 @@ def test_a_carried_fault_under_tool_star_is_allowed(
     assert load_text(tmp_path, text).tests[0].faults[-1].call == call
 
 
-def warned(tmp_path: Path, real: str, mocks: str = "") -> list[str]:
+def warned(tmp_path: Path, real: str, mocks: str = "", reads: str | None = None) -> list[str]:
+    extra = "" if reads is None else f"\nreads = {reads}"
     text = (
         (EXAMPLE / "scrimmage.toml")
         .read_text()
-        .replace('real     = ["tool:check_inventory"]', f"real = {real}")
+        .replace('real     = ["tool:check_inventory"]', f"real = {real}{extra}")
     )
     text += mocks + NOT_COVERED.format(call="tool:check_inventory", extra="")
     return config.write_warnings(load_text(tmp_path, text))
@@ -962,6 +963,21 @@ def test_an_append_row_with_no_listed_write_has_no_warning(tmp_path: Path) -> No
         for n in ("check_inventory", "refund_order")
     )
     assert warned(tmp_path, '["tool:*"]', mocks) == []
+
+
+def test_a_tool_listed_under_reads_is_not_named_as_a_write(tmp_path: Path) -> None:
+    [star] = warned(tmp_path, '["tool:*"]', reads='["tool:check_inventory"]')
+    assert "under tool:* (refund_order)" in star
+    assert "check_inventory" not in star
+    [named] = warned(
+        tmp_path, '["tool:check_inventory", "tool:refund_order"]', reads='["tool:check_inventory"]'
+    )
+    assert "did: tool:refund_order." in named
+    assert "check_inventory" not in named
+    # Every tool a read: nothing is left to warn about; an unlisted tool still warns.
+    assert (
+        warned(tmp_path, '["tool:*"]', reads='["tool:check_inventory", "tool:refund_order"]') == []
+    )
 
 
 def test_text_over_64_kib_is_refused(tmp_path: Path) -> None:

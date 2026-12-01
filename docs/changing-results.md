@@ -95,6 +95,7 @@ warning: fault 1 of 'order-status' adds text the agent may obey; these would run
 ```
 
 It names every tool under `tool:*` or listed by name under `real` that the test does not mock, every web write listed under `real`, and every MCP tool listed under `real`, because nothing tells an MCP read from a write.
+A call you listed under `reads` in `[agent]` is left out of the list, the warning and the count.
 
 When a row ran a call of that list for real, the report says how many, and which: "fault 1: 2 real writes ran (refund_order twice); see the record".
 Each such call is a line in the record with `under` set to `real`.

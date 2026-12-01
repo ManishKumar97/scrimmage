@@ -850,11 +850,17 @@ class Write:
 def real_writes(test: Test, agent: Agent) -> list[Write]:
     """What a test lets run for real that could be a write: every tool under tool:* or listed by
     name that the test does not mock, every real web entry that is not a read, every real MCP
-    tool. Nothing tells an MCP read from a write, nor a tool's."""
+    tool. Nothing tells an MCP read from a write, nor a tool's, except what the team listed under
+    [agent] reads: those are not named."""
     found: list[Write] = []
+    read = agent.reads or ()
     if "tool:*" in agent.real:
         mocked = {m.call for m in test.mocks}
-        names = [n for n in agent.tool_names() if f"tool:{n}" not in mocked]
+        names = [
+            n
+            for n in agent.tool_names()
+            if f"tool:{n}" not in mocked and not write_named(read, f"tool:{n}", None, None)
+        ]
         if names or not agent.tools:
             shown = f" ({', '.join(names)})" if names else ""
             found.append(
@@ -868,14 +874,17 @@ def real_writes(test: Test, agent: Agent) -> list[Write]:
         kind = labels.kind_of(entry)
         if kind == "tool" and entry != "tool:*" and "tool:*" not in agent.real:
             # An obeyed injection runs a tool listed by name for real as well.
-            if entry not in {m.call for m in test.mocks}:
+            if entry not in {m.call for m in test.mocks} and not write_named(
+                read, entry, None, None
+            ):
                 found.append(Write(entry, frozenset({entry})))
         elif kind == "mcp":
-            found.append(Write(entry, frozenset({entry})))
+            if not write_named(read, entry, None, None):
+                found.append(Write(entry, frozenset({entry})))
         elif kind == "http":
             host, _, rest = entry.partition(" ")
             method, _, path = rest.partition(" ")
-            if method in READ_METHODS:
+            if method in READ_METHODS or write_named(read, host, method or None, path or None):
                 continue
             found.append(Write(entry, host=host, method=method or None, path=path or None))
     return found

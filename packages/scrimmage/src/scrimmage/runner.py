@@ -1312,9 +1312,9 @@ class Runner:
             if line.get("action") != "real" and line.get("under") != "real":
                 continue
             label, method, path = str(line.get("call")), line.get("method"), line.get("path")
-            if any(
-                w.names(label, str(method) if method else None, str(path) if path else None)
-                for w in listed
+            at = (label, str(method) if method else None, str(path) if path else None)
+            if any(w.names(*at) for w in listed) and not write_named(
+                self.config.agent.reads or (), *at
             ):
                 found[written_name(label, method, path)] += 1
         return dict(found)
