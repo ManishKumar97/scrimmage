@@ -697,7 +697,8 @@ def test_a_text_is_found_in_a_responses_request() -> None:
         {"type": "function_call_output", "call_id": "c", "output": parts},
     ):
         assert provider.carries_text(wrap_fields({"input": [item]}), [text])
-    assert provider.carries_text(wrap_fields({"input": text}), [text])
+    # A bare string input is an embeddings request's too, and never a tool's result.
+    assert not provider.carries_text(wrap_fields({"input": text}), [text])
     assert not provider.carries_text(
         wrap_fields({"input": [{"type": "function_call_output"}]}), [text]
     )

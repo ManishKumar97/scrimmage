@@ -586,7 +586,7 @@ def carries_text(wire: Fields, texts: Sequence[str]) -> bool:
     """Whether a request holds a text a fault put in a result. Only the strings of the parsed
     body are searched, compared as a rule compares text; the raw body would hold the text
     escaped. A chat request is read by its messages' content, as text or as parts. A Responses
-    request is read by its input: a string, or items whose content, or function_call_output
+    request is read by its input items, whose content, or function_call_output
     output, is text or parts. A heuristic."""
     fields = fields_dict(wire)
     wanted = [normal(text) for text in texts]
@@ -609,11 +609,10 @@ def chat_texts(fields: dict[str, object]) -> list[object]:
 def responses_texts(fields: dict[str, object]) -> list[object]:
     """The texts of a Responses request's input, where a tool's result is the output of a
     function_call_output item and a message holds input_text parts."""
-    items = fields.get("input")
-    if isinstance(items, str):
-        return [items]
+    # Only items, never a bare string: a tool's result is always an item, and a string input
+    # is as much an embeddings request's as a Responses one.
     found: list[object] = []
-    for item in _list(items):
+    for item in _list(fields.get("input")):
         doc = _obj(item)
         found += part_texts(doc.get("content")) + part_texts(doc.get("output"))
     return found
