@@ -120,6 +120,7 @@ def test_without_a_run_the_gate_passes_the_request_through(gated: None) -> None:
     state.install(None)
     assert client().post(URL, json=BODY).status_code == 200
     assert sink.lines == []
+    assert sink.notices == []  # the locked httpx2 is inside the tested range
 
 
 @pytest.mark.design("gate.other_hosts_gated")
