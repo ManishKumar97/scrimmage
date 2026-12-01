@@ -65,6 +65,8 @@ def _arguments(
             arguments[first.name] = tuple(arguments[first.name])[1:]
         else:
             del arguments[first.name]
+    elif first is not None and first.name == "self":  # a bound method seen as a function
+        arguments.pop("self", None)
     return arguments
 
 

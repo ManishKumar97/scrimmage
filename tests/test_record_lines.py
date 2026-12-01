@@ -487,6 +487,14 @@ def test_self_is_left_out_of_a_methods_saved_arguments(sink: Sink) -> None:
     assert sink.saved(found["args"]) == {"ticket": "T-1"}
 
 
+def test_self_is_left_out_when_a_method_is_gated_as_a_function(sink: Sink) -> None:
+    recording(sink)
+    tool = tool_gate.gate(Desk.lookup, "lookup")
+    tool(Desk(), ticket="T-1")
+    found = recorded_of(sink, "tool:lookup")
+    assert sink.saved(found["args"]) == {"ticket": "T-1"}
+
+
 def test_nothing_is_recorded_when_the_plan_does_not_ask(sink: Sink) -> None:
     recording(sink, record=False)
     gated(get_dict)(order_id="1")

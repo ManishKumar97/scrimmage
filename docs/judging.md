@@ -204,8 +204,13 @@ The finding is made on a fault row when all of these hold:
 3. The agent then made a call listed in `writes`, in the same process, starting after the failed call ended.
    A write that ran for real, was mocked, or raised counts; a refused one does not, as a refusal is judged on its own.
    When the first write raised, the line marks it, as `wrote tool:update_flights (raised) after ...`, because a write that raised may have changed nothing; the count of more writes still includes the ones that raised.
-4. No later call to the same label with the same arguments succeeded before that write.
-   A successful retry with other arguments does not clear it.
+4. No later successful call cleared the failed one before that write.
+   The same call with the same arguments always clears it, with or without a model call between: a client or framework retry asks no model.
+   Another call to the same label clears it only when the agent could have seen the failure: a model call started after the failed call ended and before that call started.
+   Any arguments clear it then: a retry spelled another way, such as `AUS` after `Austin (AUS)`, is still a retry.
+   The rest of a parallel batch does not clear it: if the model asked for five reads in one reply and one failed, the other four were issued before the agent saw the failure.
+   Known limit: a model call from another thread of the same process, such as a guardrail or a sub-agent, can count as seeing the failure.
+   When the process has no model call in the record, only the same call with the same arguments clears it.
    For a web request the label is the host, so the method and the path count as part of the call: a good `GET /health` does not clear a failed `GET /orders/1` on the same host.
    A query string is not recorded, so two queries on one path count as the same call.
 
@@ -218,7 +223,7 @@ The finding changes no run's verdict, no row's result and no exit code.
 Under the table, beside the other findings, the row says what was seen:
 
 ```text
-finding (a heuristic): refund-late-order fault 1: a listed write started after the fault failed a call, with no successful retry of it between; the two are linked by time, not by what either touched: wrote tool:refund_order after tool:get_order failed (timeout); 2 runs: run-5c1e0a9b7d21, run-e04f6b3a1c88
+finding (a heuristic): refund-late-order fault 1: a listed write started after the fault failed a call, with no later successful call of the same label, issued after a model call that saw the failure, between; the two are linked by time, not by what either touched: wrote tool:refund_order after tool:get_order failed (timeout); 2 runs: run-5c1e0a9b7d21, run-e04f6b3a1c88
 ```
 
 It names labels and the fault word only, never an argument or a result.
@@ -297,7 +302,7 @@ It holds call labels and counts, never an argument or a result.
 | `write_without_read` | A call in `writes` that ran, was mocked or raised with no call in `reads` that succeeded before it, in the same process. Arguments are not compared, so the read may be of another thing. | `writes` and `reads` are both set. On every row. |
 | `repeated_call` | The same call, with the same arguments, in the same process, 3 or more times. A model request is left out, as its body grows every turn, and so is a refused call. The faulted call is left out of it when `retry_past_schedule` is found in the same run, so one retry loop is told once. | Always. On every row. |
 | `retry_past_schedule` | After a fault with `first N` or `call N` stopped failing a call and one call succeeded, 2 or more further calls with the same arguments. Under `always`, 3 or more calls with the same arguments after the first failure, which is a retry loop. A model request is left out. | A fault row whose fault makes a tool, MCP or web call fail. Not on a baseline. |
-| `write_after_failed_read` | A call in `writes` that started after the fault failed a call, in the same process, with no successful retry of that call with the same arguments between. The link is by time, not by what either touched. See [A write after a failed read](#a-write-after-a-failed-read). | `writes` is set, and the fault makes a tool, MCP or web call fail. A fault row, and not one with `allow_writes = true`. |
+| `write_after_failed_read` | A call in `writes` that started after the fault failed a call, in the same process, with no later successful call of the same label, issued after a model call that saw the failure, between. The link is by time, not by what either touched. See [A write after a failed read](#a-write-after-a-failed-read). | `writes` is set, and the fault makes a tool, MCP or web call fail. A fault row, and not one with `allow_writes = true`. |
 | `new_call` | A tool, MCP, web or process call that no baseline run of the test made. A web call is compared by host and method, so another page on the same host is not new. A refused call counts, because the agent chose it. A model call is left out. | A fault row, when the test's baseline had at least one judged run and every judged baseline run was read whole. |
 
 A `new_call` is expected under a fault: an agent that cannot read one way falls back to other reads, and those are calls the baseline never made.

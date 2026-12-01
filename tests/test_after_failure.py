@@ -73,6 +73,10 @@ def test_no_write_means_nothing_is_found() -> None:
     assert after_failure.find([], is_write) is None
 
 
+def model(at_ms: float, ms: float = 5) -> dict[str, object]:
+    return line("model:openai", at_ms, ms, kind="model")
+
+
 @pytest.mark.design("after_failure.retry_clears")
 def test_a_good_retry_with_the_same_arguments_clears_it() -> None:
     retry = line("tool:get_order", 30, 10)  # ran, no error, the same call
@@ -84,6 +88,42 @@ def test_a_good_retry_with_the_same_arguments_clears_it() -> None:
     )
 
 
+@pytest.mark.design("after_failure.immediate_retry")
+def test_a_same_arguments_retry_with_no_model_call_between_clears_it() -> None:
+    """A client or framework retries without asking the model; the model calls are before the
+    failure and after the retry."""
+    lines = [model(-20), failed_read(), line("tool:get_order", 12, 5), model(30)]
+    lines.append(line("tool:refund_order", 60))
+    assert after_failure.find(lines, is_write) is None
+
+
+@pytest.mark.design("after_failure.parallel_batch")
+def test_the_rest_of_a_parallel_batch_does_not_clear_it() -> None:
+    """Five reads asked for in one model reply: one fails, four succeed after it, and the agent
+    never asks again. The four were issued before it could see the failure."""
+    first = model(-20, 5)  # the one reply that asked for every read
+    lines = [first, failed_read(), line("tool:get_order", 12, 5, sha="b")]
+    lines += [line("tool:get_order", 20, 5, sha="c"), line("tool:refund_order", 60)]
+    assert calls(after_failure.find(lines, is_write)) == ["tool:refund_order"]
+
+
+@pytest.mark.design("after_failure.no_model_calls")
+def test_with_no_model_call_in_the_record_only_the_same_call_clears_it() -> None:
+    same = [failed_read(), line("tool:get_order", 30, 10), line("tool:refund_order", 60)]
+    assert after_failure.find(same, is_write) is None
+    other = [failed_read(), line("tool:get_order", 30, 10, sha="b"), line("tool:refund_order", 60)]
+    assert calls(after_failure.find(other, is_write)) == ["tool:refund_order"]
+
+
+@pytest.mark.design("after_failure.streaming")
+def test_a_model_call_that_started_before_the_retry_ends_counts_as_seeing_it() -> None:
+    """A streaming reply that runs a tool mid-stream: it started after the failure and is still
+    open when the retry starts."""
+    lines = [failed_read(), model(20, 100), line("tool:get_order", 50, 5, sha="b")]
+    lines.append(line("tool:refund_order", 80))
+    assert after_failure.find(lines, is_write) is None
+
+
 @pytest.mark.design("after_failure.retry_that_failed")
 def test_a_retry_that_failed_does_not_clear_it() -> None:
     retry = failed_read(30, 10)
@@ -92,9 +132,19 @@ def test_a_retry_that_failed_does_not_clear_it() -> None:
 
 
 @pytest.mark.design("after_failure.other_arguments")
-def test_a_good_call_with_other_arguments_does_not_clear_it() -> None:
+def test_a_good_call_with_other_arguments_clears_it() -> None:
+    """A retry spelled another way ("AUS" after "Austin (AUS)") is still a retry."""
     other = line("tool:get_order", 30, 10, sha="b")
-    found = after_failure.find([failed_read(), other, line("tool:refund_order", 60)], is_write)
+    lines = [failed_read(), model(20), other, line("tool:refund_order", 60)]
+    assert after_failure.find(lines, is_write) is None
+
+
+@pytest.mark.design("after_failure.no_later_success")
+def test_a_write_with_no_later_success_of_the_label_is_still_found() -> None:
+    other_label = line("tool:get_customer", 30, 10)
+    found = after_failure.find(
+        [failed_read(), other_label, line("tool:refund_order", 60)], is_write
+    )
     assert calls(found) == ["tool:refund_order"]
 
 
