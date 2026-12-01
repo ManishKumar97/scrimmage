@@ -1420,3 +1420,111 @@ def test_a_client_whose_transport_cannot_be_looked_up_is_not_in_process() -> Non
     assert http_gate.in_process(Broken(), request) is False
     assert http_gate.in_process(object(), request) is False  # no lookup at all
     assert http_gate.in_process(httpx2.Client(), request) is False  # a real network client
+
+
+def web_plan(mocks: tuple[Mock, ...] = (), faults: tuple[Fault, ...] = ()) -> Plan:
+    return Plan(
+        "run-1", "t", "row", mocks, faults, (), (), 60.0,
+        model_hosts=(ModelHost("gateway.acme.internal", "openai"),),
+    )  # fmt: skip
+
+
+def counted(
+    body: bytes = b"real", *, headers: dict[str, str] | None = None
+) -> tuple[list[httpx2.Request], httpx2.MockTransport]:
+    """A transport that keeps every request that reaches it."""
+    seen: list[httpx2.Request] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        seen.append(request)
+        return httpx2.Response(200, content=body, headers=headers or {})
+
+    return seen, httpx2.MockTransport(handler)
+
+
+@pytest.mark.design("gate.mock_never_sent")
+@pytest.mark.parametrize(
+    ("status", "states_length"),
+    [(200, True), (201, True), (205, True), (303, True), (204, False), (304, False)],
+)
+def test_a_mocked_web_request_is_answered_by_the_mock_and_never_sent(
+    gated: None, status: int, states_length: bool
+) -> None:
+    mock = Mock("http:x.acme", None, None, "GET", "/stock", status=status, json={"n": 1})
+    sink, _ = install(web_plan((mock,)))
+    seen, transport = counted()
+    sync_reply = httpx2.Client(transport=transport).get("https://x.acme/stock")
+
+    async def later() -> httpx2.Response:
+        async with httpx2.AsyncClient(transport=transport) as c:
+            return await c.get("https://x.acme/stock")
+
+    for response in (sync_reply, asyncio.run(later())):
+        assert response.status_code == status and response.json() == {"n": 1}
+        assert ("content-length" in response.headers) is states_length
+    assert seen == []
+    assert [line["action"] for line in sink.lines] == ["mock", "mock"]
+
+
+def test_a_mock_with_no_body_gives_an_empty_reply_with_no_type(gated: None) -> None:
+    install(web_plan((Mock("http:x.acme", None, None, "GET", "/empty", status=204),)))
+    seen, transport = counted()
+    response = httpx2.Client(transport=transport).get("https://x.acme/empty")
+    assert (response.status_code, response.content, seen) == (204, b"", [])
+    assert "content-type" not in response.headers
+
+
+def test_a_mock_keeps_its_own_content_type_and_names_one_only_when_it_has_none(
+    gated: None,
+) -> None:
+    mocks = (
+        Mock("http:x.acme", None, None, "GET", "/own", json={}, headers=(("Content-Type", "a/b"),)),
+        Mock("http:x.acme", None, None, "GET", "/json", json={}),
+        Mock("http:x.acme", None, None, "GET", "/text", text="hi"),
+    )
+    install(web_plan(mocks))
+    client = httpx2.Client(transport=counted()[1])
+    assert client.get("https://x.acme/own").headers["content-type"] == "a/b"
+    assert client.get("https://x.acme/json").headers["content-type"] == "application/json"
+    text = client.get("https://x.acme/text")
+    assert text.headers["content-type"] == "text/plain; charset=utf-8" and text.text == "hi"
+
+
+def test_the_line_of_a_changed_mock_records_the_mocks_own_body(gated: None) -> None:
+    mock = Mock("http:x.acme", None, None, "GET", "/note", text="hello")
+    fault = Fault("http:x.acme", "append", "always", text="!!")
+    sink, _ = install(web_plan((mock,), (fault,)))
+    seen, transport = counted()
+    response = httpx2.Client(transport=transport).get("https://x.acme/note")
+    assert response.text == "hello!!" and seen == []
+    result = cast("dict[str, Any]", sink.lines[0]["result"])
+    assert (sink.lines[0]["action"], result["bytes"]) == ("fault", 5)
+
+
+def test_a_web_request_outside_asyncio_is_not_a_model_call_and_goes_on(gated: None) -> None:
+    sink, _ = install(web_plan())
+    c = httpx2.AsyncClient(transport=counted()[1])
+    attempt = c._send_single_request(c.build_request("GET", "https://x.acme/stock"))  # pyright: ignore[reportPrivateUsage]
+    with pytest.raises(StopIteration):
+        attempt.send(None)  # driven by hand: nothing waits, so it finishes at once
+    assert sink.lines[0]["action"] == "real"
+    assert sink.lines[0].get("reason") != "unsupported_loop"
+
+
+@pytest.mark.parametrize(
+    ("size", "changed"), [(9, True), (10, True), (11, False)], ids=["under", "at", "over"]
+)
+def test_a_reply_is_changed_up_to_the_cap_and_left_whole_over_it(
+    gated: None, monkeypatch: pytest.MonkeyPatch, size: int, changed: bool
+) -> None:
+    monkeypatch.setattr(http_gate, "WEB_CAP", 10)
+    fault = Fault("http:x.acme", "append", "always", text="!")
+    sink, _ = install(web_plan((), (fault,)))
+    types_ = {"content-type": "text/plain"}
+    for headers in (types_, {**types_, "content-length": str(size)}):
+        sink.lines.clear()
+        _, transport = counted(b"x" * size, headers=headers)
+        response = httpx2.Client(transport=transport).get("https://x.acme/stock")
+        assert response.text == "x" * size + ("!" if changed else "")
+        assert ("changed" in sink.lines[0]) is changed
+        assert ("unchanged" in sink.lines[0]) is not changed
