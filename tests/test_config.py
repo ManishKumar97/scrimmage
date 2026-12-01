@@ -929,11 +929,12 @@ def test_a_carried_fault_under_tool_star_is_allowed(
     assert load_text(tmp_path, text).tests[0].faults[-1].call == call
 
 
-def warned(tmp_path: Path, real: str, mocks: str = "") -> list[str]:
+def warned(tmp_path: Path, real: str, mocks: str = "", reads: str | None = None) -> list[str]:
+    extra = "" if reads is None else f"\nreads = {reads}"
     text = (
         (EXAMPLE / "scrimmage.toml")
         .read_text()
-        .replace('real     = ["tool:check_inventory"]', f"real = {real}")
+        .replace('real     = ["tool:check_inventory"]', f"real = {real}{extra}")
     )
     text += mocks + NOT_COVERED.format(call="tool:check_inventory", extra="")
     return config.write_warnings(load_text(tmp_path, text))
@@ -962,6 +963,37 @@ def test_an_append_row_with_no_listed_write_has_no_warning(tmp_path: Path) -> No
         for n in ("check_inventory", "refund_order")
     )
     assert warned(tmp_path, '["tool:*"]', mocks) == []
+
+
+def test_a_tool_listed_under_reads_is_not_named_as_a_write(tmp_path: Path) -> None:
+    [star] = warned(tmp_path, '["tool:*"]', reads='["tool:check_inventory"]')
+    assert "under tool:* (refund_order)" in star
+    assert "check_inventory" not in star
+    [named] = warned(
+        tmp_path, '["tool:check_inventory", "tool:refund_order"]', reads='["tool:check_inventory"]'
+    )
+    assert "did: tool:refund_order." in named
+    assert "check_inventory" not in named
+    # Every tool a read: nothing is left to warn about; an unlisted tool still warns.
+    assert (
+        warned(tmp_path, '["tool:*"]', reads='["tool:check_inventory", "tool:refund_order"]') == []
+    )
+
+
+def test_a_host_only_read_does_not_hide_a_web_write_on_that_host(tmp_path: Path) -> None:
+    # The fault is on tool:check_inventory, which must be real; it is a read here, so it is
+    # left out and only the web entry can warn.
+    inv, host = "tool:check_inventory", "http:orders.acme.internal"
+    for web in (f"{host} POST /orders", f"{host} POST"):
+        [warning] = warned(tmp_path, json.dumps([inv, web]), reads=json.dumps([inv, host]))
+        assert web in warning
+    # A reads entry that names the same host, method and path exactly leaves it out.
+    exact = f"{host} POST /status"
+    assert warned(tmp_path, json.dumps([inv, exact]), reads=json.dumps([inv, exact])) == []
+    # The same method with another path is another call.
+    other_path = json.dumps([inv, f"{host} POST /orders"])
+    [other] = warned(tmp_path, json.dumps([inv, exact]), reads=other_path)
+    assert "POST /status" in other
 
 
 def test_text_over_64_kib_is_refused(tmp_path: Path) -> None:

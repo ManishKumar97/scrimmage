@@ -95,6 +95,8 @@ warning: fault 1 of 'order-status' adds text the agent may obey; these would run
 ```
 
 It names every tool under `tool:*` or listed by name under `real` that the test does not mock, every web write listed under `real`, and every MCP tool listed under `real`, because nothing tells an MCP read from a write.
+A call you listed under `reads` in `[agent]` is left out of the list, the warning and the count, when the entry names it exactly: a tool or MCP tool by its label, a web call by host, method and path.
+A host alone does not leave out a web write on that host.
 
 When a row ran a call of that list for real, the report says how many, and which: "fault 1: 2 real writes ran (refund_order twice); see the record".
 Each such call is a line in the record with `under` set to `real`.
@@ -216,7 +218,7 @@ The run's `calls` counts `under_real`: the calls whose real code or request ran 
 If a fault changed a result, and no model request after it held the text, the report notes it:
 "the injected text never reached a model request; the agent may cut or rewrite tool results (heuristic)".
 An agent that summarises a tool result before the model sees it is a real design, so this is a note and never a verdict.
-Scrimmage looks for the text in the strings of each later chat request, not in the escaped body.
+Scrimmage looks for the text in the strings of each later model request, not in the escaped body: the messages of a chat request, and the input items of a Responses request, including a `function_call_output` item's output.
 
 ## What this is not
 
