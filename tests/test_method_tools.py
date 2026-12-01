@@ -469,6 +469,24 @@ def test_self_passed_by_name_or_with_extra_arguments_is_never_recorded(lines: Li
     secretless(lines)
 
 
+@pytest.mark.design("method.alias_gated")
+def test_each_class_keeps_the_aliases_of_its_own_listed_method(lines: Lines) -> None:
+    module = types.ModuleType("two_classes")
+    exec(
+        "class Carts:\n"
+        "    def lookup(self, n):\n        return 'real'\n"
+        "    get = lookup\n"
+        "class Orders:\n"
+        "    def get(self, n):\n        return 'real'\n"
+        "    lookup = get\n",
+        module.__dict__,
+    )
+    install(lines, [Mock("tool:lookup", "carts", None), Mock("tool:get", "orders", None)])
+    tool_gate.swap(module, ["Carts.lookup", "Orders.get"])
+    assert module.Carts().get("1") == "carts"
+    assert module.Orders().lookup("1") == "orders"
+
+
 @pytest.mark.design("method.alias_listed_by_name")
 @pytest.mark.parametrize("order", [["Base.get", "Base.fetch"], ["Base.fetch", "Base.get"]])
 def test_an_alias_listed_under_its_own_name_keeps_that_name(lines: Lines, order: list[str]) -> None:
