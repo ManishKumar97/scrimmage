@@ -1045,3 +1045,33 @@ def _count(numbers: dict[str, object], in_chat: str, in_responses: str) -> int |
     if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= MAX_TOKENS:
         return None
     return value
+
+
+# Statuses a provider sends for a request it refused before the model ran. A 400 is told apart
+# by its body; 408, 499 and the 5xx can come after the model ran, so they are not here.
+REFUSED = frozenset({401, 403, 404, 413, 422, 429})
+ABOUT_OUTPUT = ("output", "max_tokens", "could not finish")
+
+
+def refused_before_model(status: int, body: bytes) -> bool:
+    """Whether this error reply says the request was refused before the model ran, which
+    providers do not bill. A 400 counts only when its body names the request as invalid and
+    does not speak of the output: OpenAI also answers 400 after it generated, when the output
+    hit its limit. It carries a code when it names what was wrong with the request;
+    one with no code is not told apart.
+    A reply that cannot be told apart is not one: a false zero is the dangerous error."""
+    if status in REFUSED:
+        return True
+    if status != 400:
+        return False
+    try:
+        doc = json.loads(body)
+        error = doc["error"]
+        kind, code, text = error.get("type"), error.get("code"), str(error.get("message", ""))
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return False
+    if kind != "invalid_request_error":
+        return False
+    if any(word in f"{code} {text}".lower() for word in ABOUT_OUTPUT):
+        return False
+    return isinstance(code, str)

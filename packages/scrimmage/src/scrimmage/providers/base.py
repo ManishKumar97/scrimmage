@@ -176,6 +176,12 @@ class Meter(Protocol):
 
     def gateway_cost(self, value: object, before: float | None = None) -> float | None: ...
 
+    def refused_before_model(self, status: int, body: bytes) -> bool:
+        """Whether an error reply with no usage says the provider refused the request before
+        the model ran, which it does not bill. False when it cannot be told: the call stays an
+        estimate."""
+        ...
+
     @property
     def fees(self) -> tuple[str, ...]:
         """The per-request fees a price file may set for this provider, such as a search."""

@@ -69,6 +69,7 @@ class OpenAI:
     output_cap = staticmethod(table.output_cap)
     request_tier = staticmethod(table.request_tier)
     gateway_cost = staticmethod(table.gateway_cost)
+    refused_before_model = staticmethod(table.refused_before_model)
 
     @staticmethod
     def snapshot_family(model: str) -> str:
