@@ -219,8 +219,8 @@ class RunResult:
     write_skipped: str | None = None
     # The run's record holds a call made inside [agent] evaluator.
     scored: bool = False
-    # The fault fired on a call made inside [agent] evaluator: the scorer's replay met it.
-    scorer_fault: bool = False
+    # A fault skipped a call made inside [agent] evaluator: the scorer's replay named it.
+    scorer_skipped: bool = False
     # Findings: heuristic checks over the record, which never change a verdict. Empty when none
     # was found or the run was not checked.
     found: list[findings.Finding] = field(default_factory=list[findings.Finding])
@@ -864,8 +864,8 @@ class Runner:
             result.judgement.left_out,
             write_check.found,
         )
-        result.scorer_fault = any(
-            line.get("evaluator") is True and line.get("action") == "fault" for line in lines
+        result.scorer_skipped = any(
+            line.get("evaluator") is True and line.get("fault_skipped") is True for line in lines
         )
         summary: dict[str, object] = {
             "answer": None if answer is None else redact_decoded(answer, self.scrub),
@@ -2300,14 +2300,14 @@ def build_report(
             for r in mine
             if r.write_skipped
         ]
-        ended = Counter(r.outcome for r in mine if not r.exercised and not r.scorer_fault)
+        ended = Counter(r.outcome for r in mine if not r.exercised and not r.scorer_skipped)
         if ended:
             notes.append(f"{where}: not exercised, the fault did not fire: {counts(ended)}")
-        ended = Counter(r.outcome for r in mine if not r.exercised and r.scorer_fault)
+        ended = Counter(r.outcome for r in mine if not r.exercised and r.scorer_skipped)
         if ended:
             notes.append(
-                f"{where}: not exercised, the fault fired only inside the evaluator, never in "
-                f"the agent's own calls: {counts(ended)}"
+                f"{where}: not exercised, the fault did not fire: the agent's own calls never "
+                f"met it, and a fault skips the evaluator's calls: {counts(ended)}"
             )
         ended = Counter(r.outcome for r in mine if r.exercised and r.outcome != "answered")
         if ended:

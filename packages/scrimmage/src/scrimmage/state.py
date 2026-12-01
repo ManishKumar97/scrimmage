@@ -235,6 +235,8 @@ class Step:
     waiting_since: float | None = None  # while a slowed call waits: when it began
     # A chat request that, as sent, held what a fault in a model's reply gave the agent.
     carries_reply_fault: bool = False
+    # A fault names this call, and it was made inside [agent] evaluator, so the fault skipped it.
+    fault_skipped: bool = False
 
 
 def this_process() -> dict[str, object]:
@@ -630,17 +632,25 @@ class RunState:
         """Count the call and decide what it gets. A poisoned run refuses every call."""
         self.check_time()
         plan = self.plan
+        skipped = False
         with self._lock:
             if self.refused is not None:
                 decision = engine.Decision("refused", reason="poisoned")
             elif plan.unavailable is not None:
                 decision = engine.Decision("refused", reason="no_plan")
             else:
-                numbers = self.counters.note(call)
-                decision = engine.decide(call, plan, numbers)
+                if scoring():
+                    # The scorer's call: no fault takes it over and none counts it, so the
+                    # agent's "first N" and "every N" stay the agent's.
+                    skipped = any(engine.names(fault, call) for fault in plan.faults)
+                    decision = engine.settled(call, plan)
+                else:
+                    numbers = self.counters.note(call)
+                    decision = engine.decide(call, plan, numbers)
                 if decision.action == "refused":
                     self.refused = call.label
             step = Step(call, decision, args, now_iso(), time.monotonic())
+            step.fault_skipped = skipped
             step.miss = self.found_miss(call, plan, decision)
             return self._going(step)
 
@@ -1129,6 +1139,8 @@ class RunState:
             line["fault"] = fired
         if scoring():
             line["evaluator"] = True
+            if step.fault_skipped:
+                line["fault_skipped"] = True
         if decision.mock is not None:
             line["mock"] = decision.mock
         if decision.under is not None:

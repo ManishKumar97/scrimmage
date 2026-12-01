@@ -244,7 +244,7 @@ When `writes` is not in the file and a test has a fault that could be checked, `
 Some agents score themselves.
 A benchmark such as tau2-bench runs its evaluator in the agent's own process, after the conversation.
 The evaluator replays the agent's writes and runs the expected actions, reads included, through the same tools.
-Scrimmage gates all of those calls, so the fault meets them too, and the check above would read the scorer's write as the agent's.
+Scrimmage gates all of those calls, so the check above would read the scorer's write as the agent's.
 
 You name the scorer once, under `[agent]`:
 
@@ -256,6 +256,7 @@ evaluator = "tau2.evaluator.evaluator:evaluate_simulation"
 
 Scrimmage wraps that function when its module is imported, as it wraps a tool.
 Every call made while it runs gets `"evaluator": true` in its record line.
+A fault never fires on such a call: it runs as its real or mocked self, and its line also says `"fault_skipped": true` when a fault named it.
 Only calls made on the thread the scorer runs on are marked, and only while it runs.
 A call it makes on another thread, such as a thread it starts or a task it gives a pool, is read as the agent's, and so is a call in an asyncio task it creates.
 A scorer that does its work on threads can therefore be flagged: that is a false flag, and it never hides a write the agent made.
@@ -264,12 +265,13 @@ The wrapper writes no line of its own and changes nothing the function returns.
 A marked call is the scorer's, not the agent's:
 
 - the check for a write after a failed read does not read it, neither as the failed read nor as the write nor as the retry that clears it;
-- it does not count toward whether the fault fired, so a row where only the scorer met the fault is not exercised, and the note says the fault fired only inside the evaluator;
+- a fault never fires on it and never counts it, so `first 3` and `call 2` count only the agent's own calls;
+- a row where the agent's calls never met the fault is not exercised, and the note says a fault skips the evaluator's calls;
 - it does not count in a row's `tools` column.
 
-Faults and mocks still apply inside the scorer as they do anywhere, because it calls the same tools.
-So a fault on a write tool can break a benchmark's gold replay and score a correct agent 0.
-Aim faults at reads, or say in the test that the score is not comparable.
+Mocks still apply inside the scorer, because it calls the same tools.
+Faults do not, so a fault on a write tool cannot break a benchmark's gold replay.
+The gold state holds every write it should, and an agent that failed to write is scored as it would be without Scrimmage.
 Without `evaluator`, a scorer that writes after its own failed read is flagged by the finding.
 Name it, or the check reads the scorer as the agent.
 
