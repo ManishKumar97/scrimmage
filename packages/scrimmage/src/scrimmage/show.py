@@ -610,7 +610,9 @@ def run_text(doc: Doc, row: Doc | None) -> list[str]:
     if doc["answer_preview"] is not None:
         lines.append(f"answer: {doc['answer_preview']}")
     broken = cast(list[Doc], doc["broken"])
-    lines += [f"broken: {b['text']}" for b in broken]
+    lines += [
+        f"broken: {b['text']}" + (" (a heuristic)" if b.get("heuristic") else "") for b in broken
+    ]
     tail = cast("Doc | None", doc["log_tail"])
     if tail is not None:
         last = tail["line"] if tail["line"] is not None else "(empty)"

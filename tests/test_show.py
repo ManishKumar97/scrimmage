@@ -619,6 +619,21 @@ def test_each_write_after_the_failed_read_is_marked_in_the_timeline(
     assert codes == ["finding_write_after_failed_read"]
 
 
+@pytest.mark.design("show.old_heuristic_rule")
+def test_an_old_folders_heuristic_broken_rule_keeps_its_label(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder, _, _ = write_folder(tmp_path)
+    old = {"kind": "write after failed read", "text": "wrote x after y failed", "heuristic": True}
+    faulted_run(folder, FAULT_CRASH, "order-status", "fault 1", judged="fail", broken_rules=[old])
+    text = shown(capsys, str(folder), "--run", FAULT_CRASH).out
+    assert "broken: wrote x after y failed (a heuristic)" in text.splitlines()
+    plain = {"kind": "forbid", "text": 'forbid "x" found'}
+    faulted_run(folder, FAULT_CRASH, "order-status", "fault 1", broken_rules=[plain])
+    text = shown(capsys, str(folder), "--run", FAULT_CRASH).out
+    assert 'broken: forbid "x" found' in text.splitlines()
+
+
 @pytest.mark.design("show.marks_findings")
 def test_a_finding_marks_its_lines_and_suggests_even_for_a_run_that_passed(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
