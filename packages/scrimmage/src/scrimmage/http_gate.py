@@ -1959,7 +1959,12 @@ def record(
     asked = provider.request_fields(body_of(request) or b"") or NO_FIELDS
     used = provider.usage(body, output_required=step.call.name == "chat", asked=asked)
     tokens_in, tokens_out, cached = used.input, used.output, used.cached
-    if not used.known:
+    refused = not used.known and rejected(ctx, request, provider, response.status_code, body)
+    if refused:
+        # A request the provider refused before the model ran is not billed, so nothing here is
+        # spend, and the sizes of the request and of the error are no tokens either.
+        tokens_in = tokens_out = 0
+    elif not used.known:
         tokens_in = len(body_of(request) or b"") // CHAR_PER_TOKEN
         tokens_out = len(body) // CHAR_PER_TOKEN
     free = step.call.name in provider.free_ops
@@ -1971,7 +1976,10 @@ def record(
     exact = used.cost
     if exact is None:
         exact = provider.gateway_cost(response.headers.get(COST_HEADER))
-    if rates and used.known:
+    barred = refused and exact is None
+    if barred:
+        usd = 0.0
+    elif rates and used.known:
         # The reply says its tier; a reply that does not is settled at the tier it was held at.
         at = rates.at(used.tier or held_tier(ctx, provider, request))
         if rates.unpriced(used.tier):
@@ -1990,11 +1998,29 @@ def record(
         result=blob(body, ctx.sender, total=size, scrub=ctx.run.secrets),
         tokens={"input": tokens_in, "output": tokens_out, "cached": cached},
         cost_usd=None if usd is None else round(usd, 8),
-        cost_estimated=usd is not None and (not used.known or unpriced is not None) and not free,
+        cost_estimated=usd is not None
+        and not barred
+        and (not used.known or unpriced is not None)
+        and not free,
     )
+    if barred:
+        extra["not_billed"] = "rejected"
     if unpriced is not None:
         extra["unpriced_tier"] = unpriced
     return usd or 0.0
+
+
+def rejected(ctx: Bound, request: Any, provider: ModelProvider, status: int, body: bytes) -> bool:
+    """The provider refused this request before the model ran, which it does not bill.
+
+    Only on the provider's own host: a gateway in model_hosts has its own error rules. The
+    provider reads the reply; one that cannot be told apart stays an estimate, since a false
+    zero is the dangerous error.
+    """
+    host = host_of(request.url)
+    if host not in provider.hosts or any(h == host for h, _ in ctx.run.plan.registry.listed):
+        return False
+    return provider.refused_before_model(status, body)
 
 
 def web_recorded(request: Any, response: Any, body: bytes, encoding: str) -> dict[str, object]:

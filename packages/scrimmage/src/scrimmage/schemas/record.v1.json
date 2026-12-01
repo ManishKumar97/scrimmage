@@ -607,6 +607,10 @@
           "const": true,
           "description": "A model's real 400 to a chat request that, as sent, held what a fault in a model's reply gave the agent: the agent's result, not an infrastructure error."
         },
+        "not_billed": {
+          "const": "rejected",
+          "description": "On a model call the provider answered with an error status (4xx or 5xx) and no usage block: it bills no such call, so it is settled at 0 and cost_estimated is false."
+        },
         "unpriced_tier": {
           "type": "string",
           "description": "On a model call whose reply named a service tier the price row does not list: that tier. The call is settled at the dearest rates the row does list, and cost_estimated is true."
