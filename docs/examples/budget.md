@@ -71,7 +71,7 @@ order-status  baseline  -                     3     -      3     3/3     100%  4
 order-status  fault 1   tool:get_order error  1     1      0     0/0     -     -        1.0    0.01282  no result
 range: a 95% Wilson interval, from these runs alone
 model calls cost $0.0527 of a budget of $0.05
-warning: 4 model calls cost more than their holds, $0.0231 above them together; the largest, run-3f2a91c07b5d: model:openai, cost $0.0128 against a hold of $0.0070; --json lists each in over_hold; set max_tokens on the calls to bound their output
+warning: 4 model calls cost more than their holds, $0.0231 above them together; the largest, run-3f2a91c07b5d: model:openai, cost $0.0128 against a hold of $0.0070; --json lists each in over_hold; set max_tokens on the calls, or [agent] max_reply_tokens to limit every call
 warning: the test spent more than its budget of $0.05, because the last calls cost more than was reserved for them
 note: order-status fault 1: 1 budget reached
 test mistake: order-status fault 1: no result: 0 of 3 runs were judged, and a result needs 2
@@ -86,6 +86,7 @@ The test stopped with exit code 2, and the fault row has no result, as only one 
 The cap is passed by what the last calls cost above their holds.
 On this page one call does it; with other settings several calls can, as [The budget](../limits/budget.md) says.
 Scrimmage cannot know how long a reply will be before it is sent, and the `warning:` lines say so: the first counts the calls that cost more than their holds, and `--json` lists each as `over_hold`.
+Set `max_reply_tokens` under `[agent]` to stop every reply at its hold; see [The budget](../budget.md#two-calls-the-hold-gets-wrong).
 The 7 turns left in the bot's 8 never ran.
 
 ## A model with no price

@@ -23,7 +23,7 @@ A call that finished in another process can still count at its hold for a moment
 Scrimmage reads it from the reply's usage, after undoing `gzip`, `deflate` or `br`; for `br` it uses your program's own `brotli` or `brotlicffi` 1.2 or later, which is also what makes httpx ask for `br`.
 So calls at once cannot together pass the limit while each costs no more than it held.
 A call can cost more: a reply with no output limit that writes more than `reserve_output_tokens`, or an input with more tokens than the estimate, such as an image.
-Then the limit can be passed by what the calls cost above their holds, added together, and the report says so, naming the largest; see [A call can cost more than its hold](limits/budget.md#the-budget).
+Then the limit can be passed by what the calls cost above their holds, added together; see [A call can cost more than its hold](limits/budget.md#the-budget).
 The real cost prices the input tokens the provider served from its prompt cache at the cached price, as OpenAI bills them.
 
 To turn the budget off on purpose:
@@ -87,6 +87,55 @@ A run killed while one of its calls holds money, such as one that ignored SIGTER
 It counts as spent from then on: a call it keeps out is refused at once, and the refusal names it as `left by run-3f2a, which ended while still holding`.
 The report then warns: `warning: run-3f2a ended with model:openai still holding $0.0331 of the budget`.
 
-To hold less, set `max_tokens` on the call, lower `reserve_output_tokens`, or lower `parallel`.
+## Two calls the hold gets wrong
+
+A hold is only as good as the output limit the call states.
+Two real agents show the two ways it goes wrong:
+
+| The call | The hold | What goes wrong |
+|---|---|---|
+| sets no output limit, as LiteLLM does in tau-squared | `reserve_output_tokens`, 4096 by default | a reply that writes more costs more than its hold, so calls in flight can pass `max_cost_usd` |
+| sets a huge limit, as LangChain Deep Agents does with `max_tokens` 128000 on `claude-sonnet-4-6` | the whole limit, about $1.93 for one call | a $0.40 cap cannot start the first call, though the run really costs about $0.05 |
+
+Scrimmage never changes a request unless you ask.
+Every call that costs more than its hold is named in the report, with its run, its hold and its cost, and in `over_hold` in `--json`.
+
+To keep the cap hard in both cases, set one number for the whole test:
+
+```toml
+[agent]
+max_cost_usd = 0.40
+max_reply_tokens = 4096
+```
+
+Scrimmage then sets the output limit of every model call to 4096 tokens when it states none, and lowers it to 4096 when it states more.
+That is `max_completion_tokens` on Chat Completions, `max_output_tokens` on Responses and `max_tokens` on Anthropic's Messages.
+It limits reasoning tokens too, as providers count them as output.
+The provider stops the reply at that limit, so a call can never cost more than its hold, and the cap holds.
+The hold falls to that limit as well, so a small cap can start the call.
+
+What it costs the agent:
+
+- A reply longer than the limit ends there, with a finish reason of `length` or `max_tokens`, so the agent sees a cut-off reply.
+  Choose a limit above what your agent really writes.
+- The report says how many calls were limited: `3 model calls had the output limit set or lowered to 4096 tokens by [agent] max_reply_tokens, so a reply can end there`.
+  The record line of each carries `output_limited`, and its `args` still show the request as the agent sent it.
+- Only the output limit changes.
+  The other fields keep their order and values, and the output limit is no part of the prompt a provider caches, so prompt caching is unaffected.
+  The JSON is written again without spaces between fields.
+- Anthropic's `thinking.budget_tokens` must stay below `max_tokens`, so a limit under it is refused by the API.
+- It applies only while `max_cost_usd` is set: with the budget off, nothing is held and nothing is changed.
+- A call with no limit to a path that is neither Chat Completions nor Responses, such as embeddings, is not changed.
+- A request body Scrimmage cannot read, such as a compressed or streamed one, is not changed, and holds as before.
+
+What to do in each case:
+
+| Your agent | Do this |
+|---|---|
+| sets no output limit | set `max_reply_tokens` to the most a reply should write, or set `max_tokens` in the agent; otherwise read the `over_hold` lines |
+| sets a huge limit | set `max_reply_tokens` to what it really writes, or lower the limit in the agent |
+| sets a sensible limit | nothing; the hold is already close to the cost |
+
+To hold less, set `max_tokens` on the call, set `max_reply_tokens`, lower `reserve_output_tokens`, or lower `parallel`.
 
 Example: [A budget that stops a looping agent](examples/budget.md) reaches its cap and shows a model with no price refused.

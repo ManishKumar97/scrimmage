@@ -2,6 +2,7 @@
 
 import asyncio
 import io
+import json
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -10,7 +11,7 @@ import httpx2
 import pytest
 
 from report_cases import CASES, FOLDER, FakeLedger, FakeRunner
-from scrimmage import http_gate, state
+from scrimmage import http_gate, provider_anthropic, provider_openai, state
 from scrimmage.budget import Ledger, Overshoot
 from scrimmage.client import ControlClient, Sender
 from scrimmage.control import ControlServer
@@ -67,7 +68,7 @@ class Stack:
     """The real ledger, control server and client, the sender thread never started: the next
     reserve carries the last call's settle, as in a program that makes one call at a time."""
 
-    def __init__(self, tmp_path: Path, shape: Shape) -> None:
+    def __init__(self, tmp_path: Path, shape: Shape, output: int | None = None) -> None:
         self.ledger = Ledger(LIMIT)
         self.holds: list[float] = []
         reserve = self.ledger.reserve
@@ -84,7 +85,7 @@ class Stack:
         self.client = ControlClient(self.control.url, TOKEN)
         self.sender = Sender(self.client, "run-1")
         run = state.RunState(
-            make_plan(budget=LIMIT, reserve_output_tokens=64),
+            make_plan(budget=LIMIT, reserve_output_tokens=64, max_reply_tokens=output),
             self.sender,
             [],
         )
@@ -106,11 +107,11 @@ class Stack:
 
 
 @pytest.fixture
-def stack_for(tmp_path: Path) -> Iterator[Callable[[Shape], Stack]]:
+def stack_for(tmp_path: Path) -> Iterator[Callable[..., Stack]]:
     made: list[Stack] = []
 
-    def build(shape: Shape) -> Stack:
-        made.append(Stack(tmp_path, shape))
+    def build(shape: Shape, output: int | None = None) -> Stack:
+        made.append(Stack(tmp_path, shape, output))
         return made[-1]
 
     yield build
@@ -130,7 +131,7 @@ def check(stack: Stack) -> None:
 
 @SHAPES
 def test_a_sync_reply_above_its_hold_is_named(
-    stack_for: Callable[[Shape], Stack], shape: Shape
+    stack_for: Callable[..., Stack], shape: Shape
 ) -> None:
     stack = stack_for(shape)
     with httpx2.Client(transport=stack.transport) as http:
@@ -142,7 +143,7 @@ def test_a_sync_reply_above_its_hold_is_named(
 
 @SHAPES
 def test_an_async_reply_above_its_hold_is_named(
-    stack_for: Callable[[Shape], Stack], shape: Shape
+    stack_for: Callable[..., Stack], shape: Shape
 ) -> None:
     stack = stack_for(shape)
 
@@ -180,7 +181,8 @@ def test_the_line_names_the_call_its_hold_and_its_cost() -> None:
     line = overshoot_line(Overshoot("run-3f2a", "model:openai", 0.0328, 0.2301))
     assert line == (
         "run-3f2a: model:openai cost $0.2301 but was held at $0.0328, so $0.1973 was spent "
-        "that no check had counted; set max_tokens on the call to bound its output"
+        "that no check had counted; set max_tokens on the call, "
+        "or [agent] max_reply_tokens to limit every call"
     )
 
 
@@ -218,3 +220,137 @@ def test_a_test_with_no_overshoot_says_nothing_of_it() -> None:
     found = found_with([])
     assert report_json(found)["over_hold"] == []
     assert not any("was held at" in text for _, text in found.every_message)
+
+
+# The two opposite real cases: a call with no limit, whose reply can write past its hold, and a
+# call whose own limit is far above what it writes, whose hold no small cap can fit.
+HUGE = {**ANTHROPIC.body, "max_tokens": 128000}
+OUTPUT = 100  # [agent] max_reply_tokens in the tests below
+
+
+def body_of(request: httpx2.Request) -> dict[str, Any]:
+    return json.loads(request.content)  # type: ignore[no-any-return]
+
+
+@pytest.mark.parametrize(
+    ("shape", "key"),
+    [(CHAT, "max_completion_tokens"), (RESPONSES, "max_output_tokens")],
+    ids=["chat", "responses"],
+)
+def test_a_call_with_no_limit_is_sent_with_one_and_held_at_it(
+    stack_for: Callable[..., Stack], shape: Shape, key: str
+) -> None:
+    stack = stack_for(shape, OUTPUT)
+    with httpx2.Client(transport=stack.transport) as http:
+        http.post(shape.url, json=shape.body)
+    (request,) = stack.sent
+    assert body_of(request) == {**shape.body, key: OUTPUT}
+    assert int(request.headers["content-length"]) == len(request.content)
+    hold = (10 * 2.00 + OUTPUT * 8.00) / 1e6  # gpt-4.1, input at the estimate below
+    assert stack.holds[0] == pytest.approx(hold, rel=0.5) and stack.holds[0] < 0.002
+
+
+def test_the_same_call_without_the_setting_is_sent_as_it_was(
+    stack_for: Callable[..., Stack],
+) -> None:
+    stack = stack_for(CHAT)
+    with httpx2.Client(transport=stack.transport) as http:
+        http.post(CHAT.url, json=CHAT.body)
+    assert body_of(stack.sent[0]) == CHAT.body
+
+
+def test_an_async_call_with_no_limit_is_sent_with_one(
+    stack_for: Callable[..., Stack],
+) -> None:
+    stack = stack_for(CHAT, OUTPUT)
+
+    async def run() -> None:
+        async with httpx2.AsyncClient(transport=stack.transport) as http:
+            await http.post(CHAT.url, json=CHAT.body)
+
+    asyncio.run(run())
+    assert body_of(stack.sent[0])["max_completion_tokens"] == OUTPUT
+
+
+def test_a_huge_limit_without_the_setting_cannot_fit_a_small_cap(
+    stack_for: Callable[..., Stack],
+) -> None:
+    stack = stack_for(Shape(ANTHROPIC.url, HUGE, ANTHROPIC.reply, ANTHROPIC.label))
+    with httpx2.Client(transport=stack.transport) as http, pytest.raises(ScrimmageRefused):
+        http.post(ANTHROPIC.url, json=HUGE)  # held at 128000 tokens: $1.92, above the cap
+    assert stack.sent == []
+
+
+def test_a_huge_limit_is_lowered_so_a_small_cap_can_start_the_call(
+    stack_for: Callable[..., Stack],
+) -> None:
+    stack = stack_for(Shape(ANTHROPIC.url, HUGE, ANTHROPIC.reply, ANTHROPIC.label), OUTPUT)
+    with httpx2.Client(transport=stack.transport) as http:
+        assert http.post(ANTHROPIC.url, json=HUGE).status_code == 200
+    assert body_of(stack.sent[0]) == {**HUGE, "max_tokens": OUTPUT}
+
+
+def test_a_limit_already_below_the_setting_is_left_alone(
+    stack_for: Callable[..., Stack],
+) -> None:
+    stack = stack_for(ANTHROPIC, OUTPUT)  # max_tokens 16
+    with httpx2.Client(transport=stack.transport) as http:
+        http.post(ANTHROPIC.url, json=ANTHROPIC.body)
+    assert body_of(stack.sent[0]) == ANTHROPIC.body
+
+
+def test_the_limited_call_is_marked_on_its_line(stack_for: Callable[..., Stack]) -> None:
+    stack = stack_for(CHAT, OUTPUT)
+    lines: list[dict[str, Any]] = []
+    put = stack.sender.put
+    stack.sender.put = lambda line, **k: (lines.append(line), put(line, **k))[1]  # type: ignore[method-assign]
+    with httpx2.Client(transport=stack.transport) as http:
+        http.post(CHAT.url, json=CHAT.body)
+    assert [line.get("output_limited") for line in lines if line.get("kind") == "model"] == [OUTPUT]
+
+
+def test_with_the_setting_the_sum_of_costs_cannot_pass_the_cap(
+    stack_for: Callable[..., Stack],
+) -> None:
+    """Each reply is held at OUTPUT tokens and a real provider stops there, so calls made at
+    once never settle above their holds. Here the fake writes only what the limit allows."""
+    stack = stack_for(CHAT, OUTPUT)
+    reply = {"choices": [], "usage": {"prompt_tokens": 10, "completion_tokens": OUTPUT}}
+    stack.transport = httpx2.MockTransport(lambda _: httpx2.Response(200, json=reply))
+    made = 0
+    with httpx2.Client(transport=stack.transport) as http:
+        for _ in range(500):
+            try:
+                http.post(CHAT.url, json=CHAT.body)
+            except ScrimmageRefused:
+                break
+            made += 1
+    assert made and stack.ledger.overshot() == [] and stack.ledger.spent <= LIMIT
+
+
+def test_a_limit_is_lowered_in_the_key_the_request_set_it_in() -> None:
+    chat = "/v1/chat/completions"
+    base = {"model": "m", "n": 2, "temperature": 0.1}
+    lower = provider_openai.limit_output
+    for before in (9000, None):
+        body = lower(json.dumps({**base, "max_tokens": before}).encode(), chat, 50)
+        assert body is not None and json.loads(body) == {**base, "max_tokens": 50}
+    assert lower(json.dumps({**base, "max_completion_tokens": 50}).encode(), chat, 50) is None
+    assert lower(b"not json", chat, 50) is None
+    assert lower(b'{"model": "m"}', "/v1/embeddings", 50) is None  # no output to limit
+    assert provider_anthropic.limit_output(b'{"model": "m"}', "/v1/messages", 50) is None
+    assert provider_anthropic.limit_output(b'{"max_tokens": 51}', "/v1/messages", 50) == (
+        b'{"max_tokens":50}'
+    )
+
+
+def test_the_report_counts_the_calls_whose_limit_was_set() -> None:
+    case = CASES["budget_reached"]()
+    object.__setattr__(case.config.agent, "max_reply_tokens", 100)
+    case.results[0].output_limited = 3
+    found = build_report(case.config, case.results, FOLDER, case.runner)  # type: ignore[arg-type]
+    said = [text for kind, text in found.every_message if kind == WARNINGS]
+    assert (
+        "3 model calls had the output limit set or lowered to 100 tokens by "
+        "[agent] max_reply_tokens, so a reply can end there"
+    ) in said

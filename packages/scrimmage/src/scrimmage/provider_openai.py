@@ -784,8 +784,11 @@ def name_in(fields: dict[str, object]) -> str | None:
     return value if isinstance(value, str) and value else None
 
 
+OUTPUT_KEYS = ("max_completion_tokens", "max_tokens", "max_output_tokens")
+
+
 def max_output(fields: dict[str, object]) -> int | None:
-    for key in ("max_completion_tokens", "max_tokens", "max_output_tokens"):
+    for key in OUTPUT_KEYS:
         value = fields.get(key)
         if isinstance(value, int) and not isinstance(value, bool) and 0 < value <= MAX_TOKENS:
             return value
@@ -798,6 +801,40 @@ def output_cap(wire: Fields, path: str, default: int) -> int:
     fields = fields_dict(wire)
     cap = max_output(fields) or default
     return cap * choices(fields) if is_chat_completions(path) else cap
+
+
+def limit_output(body: bytes, path: str, limit: int) -> bytes | None:
+    """The request body with its output limit lowered to limit, or None when it needs no change.
+
+    A request that sets no limit gets one: max_completion_tokens on Chat Completions, which
+    counts a reasoning model's reasoning tokens, and max_output_tokens on Responses. A limit
+    above the new one is lowered in the key it was set in. Every other field keeps its place and
+    value; only the whitespace between them goes. None as well for a body that is not a JSON
+    object and a path that is neither API.
+    """
+    try:
+        doc = _obj(json.loads(body))
+    except (ValueError, RecursionError):
+        return None
+    if not doc:
+        return None
+    keys = [k for k in OUTPUT_KEYS if k in doc]
+    if not keys:
+        if is_chat_completions(path):
+            keys = ["max_completion_tokens"]
+        elif is_responses(path):
+            keys = ["max_output_tokens"]
+        else:
+            return None
+    changed = False
+    for key in keys:
+        value = doc.get(key)
+        if isinstance(value, int) and not isinstance(value, bool) and 0 < value <= limit:
+            continue
+        doc[key], changed = limit, True
+    if not changed:
+        return None
+    return json.dumps(doc, ensure_ascii=False, separators=(",", ":")).encode()
 
 
 def choices(fields: dict[str, object]) -> int:

@@ -191,6 +191,7 @@ class RunResult:
     notices: list[dict[str, object]] = field(default_factory=list[dict[str, object]])
     real_errors: list[str] = field(default_factory=list[str])
     hosted_reads: int = 0
+    output_limited: int = 0  # model calls whose output limit [agent] max_reply_tokens set
     mocked: set[int] = field(default_factory=set[int])  # the mocks this run used, by place
     tools_seen: list[str] | None = None  # None: the run did not report them
     # calls that had a mock on their label and matched none: the line's mock_miss and call
@@ -837,6 +838,7 @@ class Runner:
             notices=notices,
             real_errors=real_errors,
             hosted_reads=sum(1 for line in model if "hosted_reads" in line),
+            output_limited=sum(1 for line in model if "output_limited" in line),
             mocked=used_mocks(lines),
             unchanged=[
                 str(cast(dict[str, object], line["unchanged"])["why"])
@@ -2452,6 +2454,13 @@ def build_report(
     warnings: list[str] = []
     over = runner.ledger.overshot() if runner is not None else []
     warnings += overshoot_lines(over)
+    limited = sum(r.output_limited for r in results)
+    if limited and config.agent.max_reply_tokens is not None:
+        warnings.append(
+            f"{plural(limited, 'model call')} had the output limit set or lowered to "
+            f"{config.agent.max_reply_tokens} tokens by [agent] max_reply_tokens, so a reply "
+            "can end there"
+        )
     if budget_on and spent > (config.agent.max_cost_usd or 0):
         warnings.append(
             f"the test spent more than its budget of ${config.agent.max_cost_usd:g}, "
@@ -2818,7 +2827,7 @@ def overshoot_lines(over: list[Overshoot]) -> list[str]:
         f"${sum(o.usd - o.held for o in over):.4f} above them together; "
         f"the largest, {most.run}: {most.label or 'a model call'}, cost "
         f"${most.usd:.4f} against a hold of ${most.held:.4f}; --json lists each in over_hold; "
-        "set max_tokens on the calls to bound their output"
+        "set max_tokens on the calls, or [agent] max_reply_tokens to limit every call"
     ]
 
 
@@ -2827,7 +2836,7 @@ def overshoot_line(over: Overshoot) -> str:
     return (
         f"{over.run}: {over.label or 'a model call'} cost ${over.usd:.4f} but was held at "
         f"${over.held:.4f}, so ${over.usd - over.held:.4f} was spent that no check had counted; "
-        "set max_tokens on the call to bound its output"
+        "set max_tokens on the call, or [agent] max_reply_tokens to limit every call"
     )
 
 

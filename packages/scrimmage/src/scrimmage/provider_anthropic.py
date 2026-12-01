@@ -515,6 +515,26 @@ def output_cap(wire: Fields, path: str, default: int) -> int:
     return default
 
 
+def limit_output(body: bytes, path: str, limit: int) -> bytes | None:
+    """The request body with max_tokens lowered to limit, or None when it needs no change.
+
+    Every Messages request sets max_tokens, so none is added: a body without it is the API's to
+    refuse. Every other field keeps its place and value; only the whitespace between them goes.
+    """
+    del path
+    try:
+        doc = _obj(json.loads(body))
+    except (ValueError, RecursionError):
+        return None
+    value = doc.get("max_tokens")
+    if "max_tokens" not in doc or (
+        isinstance(value, int) and not isinstance(value, bool) and 0 < value <= limit
+    ):
+        return None
+    doc["max_tokens"] = limit
+    return json.dumps(doc, ensure_ascii=False, separators=(",", ":")).encode()
+
+
 def request_tier(wire: Fields | None) -> str | None:
     """The tier a request names. service_tier auto and standard_only name none; speed fast is
     the fast tier, which costs more."""

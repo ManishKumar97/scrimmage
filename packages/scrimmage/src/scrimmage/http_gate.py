@@ -1180,6 +1180,7 @@ def hold_for(ctx: Bound, step: Step, request: Any, extra: dict[str, object]) -> 
     if rates is None:
         ctx.run.refuse(step, "no_price")
         refuse(ctx.run, step, no_price(model, provider.price_example))
+    limit_output(plan, provider, request, extra)
     body = body_of(request) or b""
     fields = provider.request_fields(body) if body else None
     output = provider.output_cap(
@@ -1187,6 +1188,25 @@ def hold_for(ctx: Bound, step: Step, request: Any, extra: dict[str, object]) -> 
     )
     asked = provider.output_cap(fields or NO_FIELDS, str(request.url.path), 0)
     return Hold(worst(ctx, provider, request, len(body) // CHAR_PER_TOKEN, output, rates), asked)
+
+
+def limit_output(
+    plan: Plan, provider: ModelProvider, request: Any, extra: dict[str, object]
+) -> None:
+    """Under [agent] max_reply_tokens, set or lower the request's output limit to it, so the
+    provider stops the reply at the limit and the hold is the most the call can cost. Only
+    that limit changes: the line says so, and the report counts the calls."""
+    limit = plan.max_reply_tokens
+    body = body_of(request)
+    if limit is None or not body:
+        return
+    changed = provider.limit_output(body, str(request.url.path), limit)
+    if changed is None:
+        return
+    request.stream = type(request.stream)(changed)
+    request._content = changed  # pyright: ignore[reportPrivateUsage]
+    request.headers["content-length"] = str(len(changed))
+    extra["output_limited"] = limit
 
 
 def reserve(ctx: Bound, step: Step, request: Any, extra: dict[str, object]) -> int | None:

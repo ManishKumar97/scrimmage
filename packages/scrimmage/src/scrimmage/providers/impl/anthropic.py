@@ -91,6 +91,7 @@ class Anthropic:
     # Meter
     usage = staticmethod(table.usage)
     output_cap = staticmethod(table.output_cap)
+    limit_output = staticmethod(table.limit_output)
     request_tier = staticmethod(table.request_tier)
     gateway_cost = staticmethod(table.gateway_cost)
 

@@ -411,6 +411,11 @@
             "type": "string"
           }
         },
+        "output_limited": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The output limit [agent] max_output_tokens set or lowered this call's request to. The args are the request as the agent sent it."
+        },
         "hosted_reads": {
           "type": "array",
           "items": {
