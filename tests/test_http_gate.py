@@ -21,7 +21,7 @@ import pytest
 
 from scrimmage import http_gate, state
 from scrimmage import plan as plan_module
-from scrimmage.budget import Ledger, Shortfall
+from scrimmage.budget import Held, Ledger, Shortfall, too_big_text
 from scrimmage.client import ControlClient
 from scrimmage.config import Fault, Mock, ModelHost
 from scrimmage.decide import Call, Counters
@@ -1528,3 +1528,107 @@ def test_a_reply_is_changed_up_to_the_cap_and_left_whole_over_it(
         assert response.text == "x" * size + ("!" if changed else "")
         assert ("changed" in sink.lines[0]) is changed
         assert ("unchanged" in sink.lines[0]) is not changed
+
+
+def timed_plan(seconds: float) -> Plan:
+    return Plan("run-1", "t", "row", (), (), (), (), seconds)
+
+
+@pytest.mark.parametrize(
+    ("limit", "elapsed", "own", "waits"),
+    [
+        (100.0, 0.0, True, 30.0),  # the cap
+        (100.0, 90.0, True, 5.0),  # half of what is left
+        (100.0, 120.0, True, 0.0),  # nothing left is never negative
+        (100.0, 0.0, False, 90.0),  # until a tenth of the limit short of it
+        (20.0, 0.0, False, 18.0),
+        (100.0, 95.0, False, 0.0),
+    ],
+)
+def test_the_wait_for_the_budget_is_short_on_itself_and_long_on_other_runs(
+    limit: float, elapsed: float, own: bool, waits: float
+) -> None:
+    assert http_gate.budget_wait(timed_plan(limit), elapsed, own=own) == waits
+
+
+class Jitter:
+    """Stands in for the program's own random source: always the top or the bottom."""
+
+    def __init__(self, top: bool) -> None:
+        self.top = top
+
+    def uniform(self, low: float, high: float) -> float:
+        return high if self.top else low
+
+
+@pytest.mark.parametrize(
+    ("hint", "step"),
+    [
+        (None, http_gate.WAIT_STEP_S),
+        (1.0, 1.0),
+        (http_gate.ASK_MAX_S, http_gate.ASK_MAX_S),
+        (http_gate.ASK_MAX_S + 1, http_gate.WAIT_STEP_S),
+        (0.0, http_gate.WAIT_STEP_S),
+        (-1.0, http_gate.WAIT_STEP_S),
+        (float("nan"), http_gate.WAIT_STEP_S),
+        (float("inf"), http_gate.WAIT_STEP_S),
+    ],
+)
+def test_a_held_call_asks_again_after_half_the_hint_and_up_to_all_of_it(
+    monkeypatch: pytest.MonkeyPatch, hint: float | None, step: float
+) -> None:
+    monkeypatch.setattr(http_gate, "JITTER", Jitter(top=False))
+    assert http_gate.next_ask_s(hint) == step / 2
+    monkeypatch.setattr(http_gate, "JITTER", Jitter(top=True))
+    assert http_gate.next_ask_s(hint) == step
+
+
+def test_a_call_waits_on_itself_when_its_own_and_ended_holds_leave_no_room() -> None:
+    holds = (Held("r", "a", 1.0), Held("z", "b", 2.0), Held("q", "c", 1.0, ended=True))
+
+    def short(limit: float) -> Shortfall:
+        return Shortfall("held", 1.0, 1.0, 4.0, limit, 1, holds)
+
+    # spent 1 + ended 1 + its own 1 + the call 1 is 4, and another run's hold is not its own
+    assert http_gate.waits_on_itself(short(3.0), "r") is True
+    assert http_gate.waits_on_itself(short(4.0), "r") is False
+    assert http_gate.waits_on_itself(short(4.5), "r") is False
+
+
+def shortfall(why: str, holds: int = 0, usd: float = 0.01, limit: float = 0.05) -> Shortfall:
+    named = tuple(
+        Held("run-1" if i == 0 else f"other-{i}", f"call{i}", 0.001) for i in range(holds)
+    )
+    return Shortfall(why, usd, 0.04, 0.0, limit, None, named)
+
+
+def test_a_refusal_for_the_budget_names_the_holds_the_wait_and_the_fix() -> None:
+    plan = timed_plan(60.0)
+    text = http_gate.shortfall_text(shortfall("held", holds=2), 3.4, plan, own=False)
+    assert "call0 in this run $0.0010" in text and "call1 in other-1 $0.0010" in text
+    assert "waited 3s for them to finish" in text and "reserve_output_tokens" in text
+    on_itself = http_gate.shortfall_text(shortfall("held"), 3.4, plan, own=True)
+    assert "waiting on itself" in on_itself and "reserve_output_tokens" not in on_itself
+    left = http_gate.shortfall_text(shortfall("left"), 0.0, plan, own=False)
+    assert "can never give its hold back" in left and "waited" not in left
+    spent = http_gate.shortfall_text(shortfall("spent"), 0.0, plan, own=False)
+    assert "waited" not in spent and "reserve_output_tokens" in spent
+    too_big = http_gate.shortfall_text(shortfall("spent", usd=0.5), 0.0, plan, own=False)
+    assert "could cost up to" not in too_big
+    assert too_big == too_big_text(0.5, 0.05, plan.reserve_output_tokens, 0)
+
+
+@pytest.mark.parametrize(("holds", "more"), [(4, None), (5, None), (6, 1), (8, 3), (10, 5)])
+def test_a_refusal_names_five_holds_and_counts_the_rest(holds: int, more: int | None) -> None:
+    text = http_gate.shortfall_text(shortfall("spent", holds=holds), 0.0, timed_plan(60.0), True)
+    assert (f"and {more} more" in text) is (more is not None)
+    assert "and 0 more" not in text
+    assert text.count(" in other-") + text.count(" in this run ") == min(holds, 5)
+
+
+def test_a_hold_that_was_left_by_an_ended_run_says_so() -> None:
+    left = Held("run-9", "chat", 0.002, ended=True)
+    assert http_gate.hold_text(left, "run-1") == (
+        "chat in run-9 $0.0020, left by run-9, which ended while still holding"
+    )
+    assert http_gate.hold_text(Held("run-1", "", 0.001), "run-1") == "a call in this run $0.0010"
