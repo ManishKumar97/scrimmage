@@ -182,7 +182,7 @@ CI also runs the gate tests every day against the newest release of each library
 | Library | Tested from | Tested up to |
 |---|---|---|
 | httpx | 0.28 | 0.29 |
-| httpx2 | 2.16 | 2.16 |
+| httpx2 | 2.16 | 2.17 |
 | langchain-core | 1.8 | 1.8 |
 | mcp | 2.3 | 2.3 |
 | openai-agents | 0.20 | 0.26 |

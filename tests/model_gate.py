@@ -76,8 +76,12 @@ class Sink:
         self.lines: list[dict[str, Any]] = []
         self.blobs: dict[str, bytes] = {}
         self.settles: list[tuple[int, float]] = []
+        self.notices: list[dict[str, Any]] = []
 
     def put(self, line: dict[str, Any], *, keep: bool = False) -> bool:
+        if line.get("notice") == "newer_version":
+            self.notices.append(line)  # a release past the tested range adds it; kept apart so
+            return True  # it does not shift the lines a test reads by position
         self.lines.append(line)
         return True
 
