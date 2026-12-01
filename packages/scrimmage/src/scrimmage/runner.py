@@ -2824,17 +2824,10 @@ def control_load(runs: list[RunResult]) -> tuple[int | None, float | None]:
 
 
 def unnamed_late(late: list[Overshoot], named: list[Overshoot]) -> list[Overshoot]:
-    """The late settles no line of a run named: a line that came in time already names its call,
-    and matches its settle by run, hold and cost."""
-    seen = Counter((o.run, round(o.held, 8), round(o.usd, 8)) for o in named)
-    left: list[Overshoot] = []
-    for o in late:
-        key = (o.run, round(o.held, 8), round(o.usd, 8))
-        if seen[key] > 0:
-            seen[key] -= 1
-        else:
-            left.append(o)
-    return left
+    """The late settles no line named: a line that came in time carries the reservation its
+    settle has, so the two are one call."""
+    seen = {o.reservation for o in named}
+    return [o for o in late if o.reservation not in seen]
 
 
 def over_holds(model: list[dict[str, object]]) -> list[Overshoot]:
@@ -2850,6 +2843,7 @@ def over_holds(model: list[dict[str, object]]) -> list[Overshoot]:
                     int(str(line.get("seq", 0))),
                     float(held),
                     float(cost),
+                    reservation=int(str(line.get("reservation", 0))),
                 )
             )
     return found

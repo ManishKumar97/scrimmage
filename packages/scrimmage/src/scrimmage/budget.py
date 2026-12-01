@@ -77,6 +77,7 @@ class Overshoot:
     held: float
     usd: float
     late: bool = False  # its cost arrived after its run's record closed, with no line of its own
+    reservation: int = 0  # the ledger's number for the call, which its line carries too
 
 
 @dataclass(frozen=True)
@@ -173,7 +174,9 @@ class Ledger:
                 self.reserved = 0.0  # no rounding left over for a waiter to wait on
             self.spent += usd
             if usd > hold.usd + OVER_EPS and hold.run in self._closed:
-                self._late.append(Overshoot(hold.run, hold.label, 0, hold.usd, usd, True))
+                self._late.append(
+                    Overshoot(hold.run, hold.label, 0, hold.usd, usd, True, reservation)
+                )
 
     def close_run(self, run: str) -> None:
         """The run's program has ended. Its tickets go; its holds stay, as a call that was

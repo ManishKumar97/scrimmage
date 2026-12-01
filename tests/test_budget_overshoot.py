@@ -498,9 +498,53 @@ def test_a_late_overshoot_whose_line_came_in_time_is_named_once() -> None:
     assert isinstance(held, int)
     ledger.close_run("run-1")
     ledger.settle(held, 0.5)
-    named = [Overshoot("run-1", "model:openai", 3, 0.01, 0.5)]
+    named = [Overshoot("run-1", "model:openai", 3, 0.01, 0.5, reservation=held)]
     assert unnamed_late(ledger.late(), named) == []
     assert len(unnamed_late(ledger.late(), [])) == 1
+
+
+def test_two_late_calls_with_the_same_hold_and_cost_are_each_named_by_their_own_number() -> None:
+    ledger = Ledger(10.0)
+    first = ledger.reserve(0.01, "run-1", "model:openai")
+    second = ledger.reserve(0.01, "run-1", "model:openai")
+    assert isinstance(first, int) and isinstance(second, int)
+    ledger.close_run("run-1")
+    ledger.settle(first, 0.5)
+    ledger.settle(second, 0.5)
+    named = [Overshoot("run-1", "model:openai", 3, 0.01, 0.5, reservation=first)]
+    (left,) = unnamed_late(ledger.late(), named)
+    assert left.reservation == second and left.usd == 0.5
+
+
+def test_a_late_call_with_no_line_is_counted_beside_a_call_with_the_same_hold_and_cost() -> None:
+    """Call A's line arrives; call B's run closed first, so it has none. Both are named and
+    the total holds both costs."""
+    ledger = Ledger(10.0)
+    a = ledger.reserve(0.01, "run-1", "model:openai")
+    b = ledger.reserve(0.01, "run-1", "model:openai")
+    assert isinstance(a, int) and isinstance(b, int)
+    ledger.settle(a, 0.5)  # in time: its line names it
+    ledger.close_run("run-1")
+    ledger.settle(b, 0.5)  # after the close: the same hold and cost, and no line
+    case = CASES["budget_reached"]()
+    case.results[0].over_hold = [Overshoot("run-1", "model:openai", 1, 0.01, 0.5, reservation=a)]
+    plain = build_report(case.config, case.results, FOLDER, FakeRunner(stopped_by="budget"))  # type: ignore[arg-type]
+    case.runner = FakeRunner(stopped_by="budget", ledger=ledger)  # type: ignore[arg-type]
+    found = build_report(case.config, case.results, FOLDER, case.runner)  # type: ignore[arg-type]
+    assert [(o.late, o.reservation) for o in found.over_hold] == [(False, a), (True, b)]
+    assert found.spent == pytest.approx(plain.spent + 0.5)
+    said = [text for kind, text in found.every_message if kind == WARNINGS]
+    assert any(text.startswith("2 model calls cost more than their holds") for text in said)
+
+
+def test_the_line_of_an_overshooting_call_carries_the_ledgers_number_for_it(
+    stack_for: Callable[..., Stack],
+) -> None:
+    stack = stack_for(CHAT)
+    late_call(stack)  # no line is kept for it by the ledger, but the sender saw one
+    (line,) = model_lines(stack)
+    (late,) = stack.ledger.late()
+    assert line["reservation"] == late.reservation
 
 
 def test_a_settle_within_its_hold_after_the_run_closed_is_not_an_overshoot() -> None:

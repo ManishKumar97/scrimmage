@@ -1900,6 +1900,7 @@ def capture(
         held = None if reservation is None else ctx.run.holds.get(reservation)
         if held is not None and usd > held + OVER_EPS:
             extra["held_usd"] = round(held, 8)  # this call cost more than it held
+            extra["reservation"] = reservation  # the ledger names a late settle by it
         ctx.run.finish(step)
         settle(ctx, reservation, usd)
 

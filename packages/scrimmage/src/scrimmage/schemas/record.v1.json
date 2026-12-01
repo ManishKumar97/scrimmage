@@ -412,6 +412,11 @@
             "type": "string"
           }
         },
+        "reservation": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The budget's number for this call, set with held_usd so a settle that arrives after the record closed can be told from a call that has a line."
+        },
         "held_usd": {
           "type": "number",
           "minimum": 0,
