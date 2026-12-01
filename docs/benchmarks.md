@@ -149,7 +149,7 @@ The cost per run comes from the slope between a test of 1 run and a test of 11 r
 
 The suite's slow tier has a test, `tests/test_benchmark_budgets.py`, that fails when a cost goes over its ceiling.
 The ceilings are set far above today's quiet numbers, and above the worst seen on a machine under heavy load.
-That is 9.1 times for a tool call, 16.8 times for a sync web request, 16.2 times for an async one, 20.6 times for an MCP call, 12.1 times for a sync model call, 10.8 times for an async one, and 6.0 to 8.8 times for the CLI.
+That is 9.1 to 9.3 times for a tool call, 16.8 times for a sync web request, 16.2 times for an async one, 20.6 times for an MCP call, 12.1 times for a sync model call, 10.8 times for an async one, and 6.0 to 8.8 times for the CLI.
 So they do not fail because the machine is busy, and they catch only a large slowdown.
 Of the per-call ceilings, only the tool call's catches one added round trip to the runner.
 A sync web request needs about 5.6 ms added to fail, and an async one about 7.0 ms.

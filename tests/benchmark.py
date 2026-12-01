@@ -63,11 +63,11 @@ FIRST_LINE = "import time; print(time.time_ns())"
 
 
 # The enforced ceilings: what a change may never cost, in the unit the name says.
-# They are wide, so a busy machine does not reach them: 9.1x the 2026-12-01 quiet cost for a tool
-# call, 16.8x for sync HTTP, 16.2x async, 20.6x MCP, 12.1x for a sync model call, 10.8x async,
-# 12.5x and 12.1x for Anthropic sync and async, and 6.0x to 8.8x for the CLI. Only the tool
-# ceiling catches one added round trip to the runner: HTTP needs about 5.6 ms added (7.0 ms
-# async) and a model call about 18.3 ms (20.9 ms async). ROUND_TRIPS catches those.
+# They are wide, so a busy machine does not reach them: 9.1x to 9.3x the 2026-12-01 quiet cost for a
+# tool call, 16.8x for sync HTTP, 16.2x async, 20.6x MCP, 12.1x for a sync model call, 10.8x async,
+# 12.5x and 12.1x for Anthropic sync and async, and 6.0x to 8.8x for the CLI. Only the tool ceiling
+# catches one added round trip to the runner: HTTP needs about 5.6 ms added (7.0 ms async) and a
+# model call about 18.3 ms (20.9 ms async). ROUND_TRIPS catches those.
 # "Seen under load" is the worst of 3 attempts with 16 busy loops on the 4 CPUs.
 CALL_BUDGETS_US = {
     "tool_sync": 500.0,  # 54 µs quiet (2026-12-01, load not re-measured)
@@ -90,13 +90,13 @@ CALL_BUDGETS_US = {
 }
 PROCESS_BUDGETS_MS = {
     # Kept at 800: twice the 487 ms seen under load is 973, so it is not lowered.
-    "startup, first line": 800.0,  # 90 ms quiet, 487 ms seen under load
-    "startup, whole process": 1150.0,  # 102 ms quiet, 558 ms seen under load
-    "scrimmage check": 520.0,  # 49 ms quiet, 253 ms seen under load
-    "scrimmage --help": 600.0,  # 49 ms quiet, 289 ms seen under load
-    "import scrimmage.cli": 500.0,  # 45 ms quiet, 232 ms seen under load
+    "startup, first line": 800.0,  # 114.6 ms quiet (2026-12-01), 487 ms seen under load
+    "startup, whole process": 1150.0,  # 132.9 ms quiet (2026-12-01), 558 ms seen under load
+    "scrimmage check": 520.0,  # 86.3 ms quiet (2026-12-01), 253 ms seen under load
+    "scrimmage --help": 600.0,  # 68.2 ms quiet (2026-12-01), 289 ms seen under load
+    "import scrimmage.cli": 500.0,  # 63.2 ms quiet (2026-12-01), 232 ms seen under load
 }
-RUN_BUDGET_MS = {"run": 1450.0}  # 150 ms quiet, 654 ms seen under load
+RUN_BUDGET_MS = {"run": 1450.0}  # 154.7 ms quiet (2026-12-01), 654 ms seen under load
 # Requests to the runner that one gated call waits on: a count, so no machine can change it.
 ROUND_TRIPS = {
     "tool_sync": 0.0,
