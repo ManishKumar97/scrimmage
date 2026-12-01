@@ -177,6 +177,11 @@
         "cost_usd": {
           "$ref": "#/$defs/dollars"
         },
+        "not_billed_calls": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Present when some model calls were refused by the provider before the model ran: they are not billed and are not in cost_usd."
+        },
         "budget_usd": {
           "anyOf": [
             {

@@ -6,6 +6,7 @@ have run: a 400 sent after it generated, a 5xx, a timeout, a stream that fails a
 reply that carries a usage block is priced from it, whatever its status."""
 
 import asyncio
+import io
 import json
 from pathlib import Path
 from typing import Any
@@ -13,7 +14,11 @@ from typing import Any
 import httpx2
 import pytest
 
+from report_cases import AGENT, FOLDER, FakeRunner, load
+from report_cases import run as a_run
+from scrimmage import plan
 from scrimmage.prices import Rates
+from scrimmage.runner import build_report, print_report, report_json
 from test_http_gate import Budget, gated, install, make_plan
 
 __all__ = ["gated"]  # the fixture, used by name
@@ -200,3 +205,33 @@ def test_an_error_that_carries_usage_is_priced_from_it(gated: None, api: str, mo
     assert "not_billed" not in line
     assert [usd for _, usd in settles] == [pytest.approx(PRICED)]
 
+
+TEST = """
+[[test]]
+name     = "order-status"
+question = "Where is order 1234?"
+expect   = ["shipped"]
+"""
+
+
+def reported(refused: tuple[int, ...]) -> tuple[str, dict[str, object]]:
+    cfg = load(AGENT + TEST)
+    (row,) = plan.rows(cfg)
+    results = [a_run(row, n, not_billed_calls=count) for n, count in enumerate(refused)]
+    rep = build_report(cfg, results, FOLDER, FakeRunner())  # type: ignore[arg-type]
+    out = io.StringIO()
+    print_report(rep, out)
+    return out.getvalue(), report_json(rep)
+
+
+def test_the_report_counts_the_calls_not_billed_beside_the_cost() -> None:
+    text, doc = reported((2, 0, 3))
+    assert doc["not_billed_calls"] == 5
+    lines = text.splitlines()
+    cost = next(i for i, x in enumerate(lines) if x.startswith("model calls cost"))
+    assert lines[cost + 1] == "5 model calls not billed: rejected before the model ran"
+
+
+def test_a_report_with_no_such_call_says_nothing_of_them() -> None:
+    text, doc = reported((0, 0))
+    assert "not_billed_calls" not in doc and "not billed" not in text

@@ -188,6 +188,7 @@ class RunResult:
     mistakes: list[str] = field(default_factory=list[str])
     model_calls: int = 0
     cost_usd: float = 0.0
+    not_billed_calls: int = 0  # model calls the provider refused before the model ran: $0
     notices: list[dict[str, object]] = field(default_factory=list[dict[str, object]])
     real_errors: list[str] = field(default_factory=list[str])
     hosted_reads: int = 0
@@ -834,6 +835,7 @@ class Runner:
             mistakes,
             model_calls=len(model),
             cost_usd=cost,
+            not_billed_calls=sum(1 for line in model if line.get("not_billed")),
             notices=notices,
             real_errors=real_errors,
             hosted_reads=sum(1 for line in model if "hosted_reads" in line),
@@ -2237,6 +2239,7 @@ class Report:
     # One line per kind of heuristic finding per row, printed under the rule lines. A finding
     # never changes a row's result or the exit code.
     findings: list[str] = field(default_factory=list[str])
+    not_billed_calls: int = 0  # model calls the provider refused before the model ran: $0
 
     @property
     def every_message(self) -> list[tuple[str, str]]:
@@ -2531,6 +2534,7 @@ def build_report(
         max(len(grouped) - MISS_JSON, 0),
         control_facts(runner) if config.agent.service else None,
         [f.text for entry in reports for f in entry.found],
+        not_billed_calls=sum(r.not_billed_calls for r in results),
     )
 
 
@@ -2635,6 +2639,11 @@ def print_report(found: Report, out: TextIO) -> int:
     budget = config.agent.max_cost_usd
     limit = "no budget" if budget is None else f"a budget of ${budget:g}"
     print(f"model calls cost ${found.spent:.4f} of {limit}", file=out)
+    if found.not_billed_calls:
+        print(
+            f"{found.not_billed_calls} model calls not billed: rejected before the model ran",
+            file=out,
+        )
     for kind, text in found.messages:
         print(f"{PREFIXES[kind]}: {text}", file=out)
     return found.code
@@ -2680,6 +2689,7 @@ def report_json(found: Report) -> dict[str, object]:
         "tests": len(found.config.tests),
         "rows": [row_json(entry, found.config.agent) for entry in found.rows],
         "cost_usd": round(found.spent, 8),
+        **({"not_billed_calls": found.not_billed_calls} if found.not_billed_calls else {}),
         "budget_usd": found.config.agent.max_cost_usd,
         "stopped_by": found.stopped_by,
         "mock_misses": found.misses,
