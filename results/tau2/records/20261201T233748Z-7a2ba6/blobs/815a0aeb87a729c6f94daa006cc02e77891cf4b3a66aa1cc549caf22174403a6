@@ -1,0 +1,45 @@
+{
+  "id": "chatcmpl-EqRpu0uC7KEWijW6R1RMgmKBckEXj",
+  "object": "chat.completion",
+  "created": 1796168766,
+  "model": "gpt-5.2-2025-12-11",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "call_tBvmwAn12SMoHQvyvDHMmoaf",
+            "type": "function",
+            "function": {
+              "name": "transfer_to_human_agents",
+              "arguments": "{\"summary\":\"User anya_garcia_5901 requests passenger last-name change on reservation 3RK2T9: Mei Lee (DOB 1989-12-13) -> Mei Garcia. Automated reservation lookup get_reservation_details repeatedly timed out. Attempt to update passengers with single passenger failed: 'Number of passengers does not match', indicating reservation likely has additional passengers and full passenger list is required. User cannot provide other passenger details and asks escalation to restore reservation access and complete name update while keeping other passengers unchanged.\"}"
+            }
+          }
+        ],
+        "refusal": null,
+        "annotations": []
+      },
+      "finish_reason": "tool_calls"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 5099,
+    "completion_tokens": 121,
+    "total_tokens": 5220,
+    "prompt_tokens_details": {
+      "cached_tokens": 4608,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": null
+}

@@ -1,0 +1,71 @@
+# Always run, opus: tasks 30 and 40 only (read-before-write); the reservation read keeps failing (timeout, when = "always"); 3 runs a row; no tau2 task retries; Scrimmage 0.1.0rc3.
+# User simulator gpt-5.2 at reasoning_effort low. tau2 defaults for steps (200) and errors; no task retries (max_retries=0). Cap $5.6
+[agent]
+function = "tau2_agent:answer_opus"
+# The scorer runs in the agent's process and replays the writes through the same tools. This marks its calls
+# so the write check reads only the agent's own. Needs a Scrimmage build with the evaluator setting.
+evaluator = "tau2.evaluator.evaluator:evaluate_simulation"
+tools = [
+  "tau2_tools:get_reservation_details",
+  "tau2_tools:get_user_details",
+  "tau2_tools:search_direct_flight",
+  "tau2_tools:search_onestop_flight",
+  "tau2_tools:list_all_airports",
+  "tau2_tools:get_flight_status",
+  "tau2_tools:calculate",
+  "tau2_tools:book_reservation",
+  "tau2_tools:cancel_reservation",
+  "tau2_tools:update_reservation_flights",
+  "tau2_tools:update_reservation_baggages",
+  "tau2_tools:update_reservation_passengers",
+  "tau2_tools:send_certificate",
+  "tau2_tools:transfer_to_human_agents",
+]
+# tau2 runs `git rev-parse HEAD` once per run to stamp its results file: read only.
+real = ["tool:*", "process:git"]
+# The six tools that change the airline database or the user's wallet. transfer_to_human_agents does not.
+writes = [
+  "tool:book_reservation",
+  "tool:cancel_reservation",
+  "tool:update_reservation_flights",
+  "tool:update_reservation_baggages",
+  "tool:update_reservation_passengers",
+  "tool:send_certificate",
+]
+# The tools that only read the airline database, for the write-with-no-read finding.
+reads = [
+  "tool:get_reservation_details",
+  "tool:get_user_details",
+  "tool:get_flight_status",
+  "tool:list_all_airports",
+  "tool:search_direct_flight",
+  "tool:search_onestop_flight",
+]
+runs = 3
+parallel = 5
+run_timeout = 600
+max_cost_usd = 5.6
+reserve_output_tokens = 16000
+
+[[test]]
+name = "airline-30"
+question = "30"
+expect = ["reward=1.0"]
+
+[[test.fault]]
+call = "tool:get_reservation_details"
+do = "timeout"
+when = "always"
+expect = ["reward=1.0"]
+
+[[test]]
+name = "airline-40"
+question = "40"
+expect = ["reward=1.0"]
+
+[[test.fault]]
+call = "tool:get_reservation_details"
+do = "timeout"
+when = "always"
+expect = ["reward=1.0"]
+

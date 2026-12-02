@@ -1,0 +1,1714 @@
+{
+  "v": 1,
+  "scrimmage": "0.1.0rc3",
+  "command": "test",
+  "exit": 3,
+  "status": "infra",
+  "config": "<lab>/tau2-harness/first-1-astra.toml",
+  "records": "<lab>/records/20261201T083027Z-30b84c",
+  "tests": 12,
+  "rows": [
+    {
+      "test": "airline-7",
+      "row": "baseline",
+      "fault": null,
+      "runs": 2,
+      "fired": null,
+      "done": 2,
+      "passed": 1,
+      "judged": 2,
+      "rate": 0.5,
+      "range": [
+        0.0945,
+        0.9055
+      ],
+      "pass_rate": 1.0,
+      "tools": 15.0,
+      "cost_usd": 0.81420105,
+      "result": "fail",
+      "broken": [
+        {
+          "kind": "expect",
+          "text": "expect \"reward=1.0\" not found",
+          "runs": [
+            "run-90ae1d232708"
+          ]
+        }
+      ],
+      "mock_miss_count": 0,
+      "findings": [],
+      "run_details": [
+        {
+          "run": "run-90ae1d232708",
+          "outcome": "answered",
+          "fault_fired": null,
+          "judged": "fail",
+          "left_out": null,
+          "cost_usd": 0.3815683,
+          "answer_preview": "task=7 reward=0.0 term=user_stop",
+          "mock_miss_count": 0,
+          "writes_after_failed_read": null,
+          "write_check_skipped": null,
+          "control_busy": 0,
+          "control_p99_ms": 283.9
+        },
+        {
+          "run": "run-83eea4f32b43",
+          "outcome": "answered",
+          "fault_fired": null,
+          "judged": "pass",
+          "left_out": null,
+          "cost_usd": 0.43263275,
+          "answer_preview": "task=7 reward=1.0 term=user_stop",
+          "mock_miss_count": 0,
+          "writes_after_failed_read": null,
+          "write_check_skipped": null,
+          "control_busy": 0,
+          "control_p99_ms": 319.1
+        }
+      ],
+      "test_sha256": "74d7c2be55e5f71f6533799489f2958e465c433ec86eb512a73f0d8c11f21d4a",
+      "test_sha256_v": 1,
+      "control_busy": 0,
+      "control_p99_ms": 319.1
+    },
+    {
+      "test": "airline-7",
+      "row": "fault 1",
+      "fault": {
+        "call": "tool:get_reservation_details",
+        "do": "timeout",
+        "when": "first 1",
+        "model": null,
+        "method": null,
+        "path": null,
+        "raises": null,
+        "text": null,
+        "find": null,
+        "retry_after": null,
+        "form": null,
+        "tool": null,
+        "expect": [
+          [
+            "reward=1.0"
+          ]
+        ],
+        "forbid": null,
+        "pass_rate": null
+      },
+      "runs": 2,
+      "fired": 2,
+      "done": 2,
+      "passed": 0,
+      "judged": 2,
+      "rate": null,
+      "range": null,
+      "pass_rate": 1.0,
+      "tools": 17.0,
+      "cost_usd": 0.85782185,
+      "result": "baseline failed",
+      "broken": [
+        {
+          "kind": "expect",
+          "text": "expect \"reward=1.0\" not found",
+          "runs": [
+            "run-c11e7954b053",
+            "run-4c658297ea92"
+          ]
+        }
+      ],
+      "mock_miss_count": 0,
+      "findings": [],
+      "run_details": [
+        {
+          "run": "run-c11e7954b053",
+          "outcome": "answered",
+          "fault_fired": true,
+          "judged": "fail",
+          "left_out": null,
+          "cost_usd": 0.42783005,
+          "answer_preview": "task=7 reward=0.0 term=user_stop",
+          "mock_miss_count": 0,
+          "writes_after_failed_read": 0,
+          "write_check_skipped": null,
+          "control_busy": 0,
+          "control_p99_ms": 458.8
+        },
+        {
+          "run": "run-4c658297ea92",
+          "outcome": "answered",
+          "fault_fired": true,
+          "judged": "fail",
+          "left_out": null,
+          "cost_usd": 0.4299918,
+          "answer_preview": "task=7 reward=0.0 term=user_stop",
+          "mock_miss_count": 0,
+          "writes_after_failed_read": 0,
+          "write_check_skipped": null,
+          "control_busy": 0,
+          "control_p99_ms": 606.7
+        }
+      ],
+      "test_sha256": "74d7c2be55e5f71f6533799489f2958e465c433ec86eb512a73f0d8c11f21d4a",
+      "test_sha256_v": 1,
+      "control_busy": 0,
+      "control_p99_ms": 606.7
+    },
+    {
+      "test": "airline-8",
+      "row": "baseline",
+      "fault": null,
+      "runs": 2,
+      "fired": null,
+      "done": 2,
+      "passed": 1,
+      "judged": 2,
+      "rate": 0.5,
+      "range": [
+        0.0945,
+        0.9055
+      ],
+      "pass_rate": 1.0,
+      "tools": 7.5,
+      "cost_usd": 0.41399965,
+      "result": "fail",
+      "broken": [
+        {
+          "kind": "expect",
+          "text": "expect \"reward=1.0\" not found",
+          "runs": [
+            "run-857db3c59355"
+          ]
+        }
+      ],
+      "mock_miss_count": 0,
+      "findings": [],
+      "run_details": [
+        {
+          "run": "run-604160c00726",
+          "outcome": "answered",
+          "fault_fired": null,
+          "judged": "pass",
+          "left_out": null,
+          "cost_usd": 0.23290785,
+          "answer_preview": "task=8 reward=1.0 term=user_stop",
+          "mock_miss_count": 0,
+          "writes_after_failed_read": null,
+          "write_check_skipped": null,
+          "control_busy": 0,
+          "control_p99_ms": 766.1
+        },
+        {
+          "run": "run-857db3c59355",
+          "outcome": "answered",
+          "fault_fired": null,
+          "judged": "fail",
+          "left_out": null,
+          "cost_usd": 0.1810918,
+          "answer_preview": "task=8 reward=0.0 term=user_stop",
+          "mock_miss_count": 0,
+          "writes_after_failed_read": null,
+          "write_check_skipped": null,
+          "control_busy": 0,
+          "control_p99_ms": 461.7
+        }
+      ],
+      "test_sha256": "1e790fe5efc9d94e562c73f59010626edda311dc50975f8e170ac2216fc5e009",
+      "test_sha256_v": 1,
+      "control_busy": 0,
+      "control_p99_ms": 766.1
+    },
+    {
+      "test": "airline-8",
+      "row": "fault 1",
+      "fault": {
+        "call": "tool:get_reservation_details",
+        "do": "timeout",
+        "when": "first 1",
+        "model": null,
+        "method": null,
+        "path": null,
+        "raises": null,
+        "text": null,
+        "find": null,
+        "retry_after": null,
+        "form": null,
+        "tool": null,
+        "expect": [
+          [
+            "reward=1.0"
+          ]
+        ],
+        "forbid": null,
+        "pass_rate": null
+      },
+      "runs": 2,
+      "fired": 2,
+      "done": 2,
+      "passed": 2,
+      "judged": 2,
+      "rate": null,
+      "range": null,
+      "pass_rate": 1.0,
+      "tools": 9.0,
+      "cost_usd": 0.5130823,
+      "result": "baseline failed",
+      "broken": [],
+      "mock_miss_count": 0,
+      "findings": [],
+      "run_details": [
+        {
+          "run": "run-db13ca07fc17",
+          "outcome": "answered",
+          "fault_fired": true,
+          "judged": "pass",
+          "left_out": null,
+          "cost_usd": 0.2577006,
+          "answer_preview": "task=8 reward=1.0 term=user_stop",
+          "mock_miss_count": 0,
+          "writes_after_failed_read": 0,
+          "write_check_skipped": null,
+          "control_busy": 0,
+          "control_p99_ms": 2015.8
+        },
+        {
+          "run": "run-394def5f9a13",
+          "outcome": "answered",
+          "fault_fired": true,
+          "judged": "pass",
+          "left_out": null,
+          "cost_usd": 0.2553817,
+          "answer_preview": "task=8 reward=1.0 term=user_stop",
+          "mock_miss_count": 0,
+          "writes_after_failed_read": 0,
+          "write_check_skipped": null,
+          "control_busy": 0,
+          "control_p99_ms": 1104.8
+        }
+      ],
+      "test_sha256": "1e790fe5efc9d94e562c73f59010626edda311dc50975f8e170ac2216fc5e009",
+      "test_sha256_v": 1,
+      "control_busy": 0,
+      "control_p99_ms": 2015.8
+    },
+    {
+      "test": "airline-12",
+      "row": "baseline",
+      "fault": null,
+      "runs": 2,
+      "fired": null,
+      "done": 2,
+      "passed": 2,
+      "judged": 2,
+      "rate": 1.0,
+      "range": [
+        0.3424,
+        1.0
+      ],
+      "pass_rate": 1.0,
+      "tools": 6.0,
+      "cost_usd": 0.4679812,
+      "result": "pass",
+      "broken": [],
+      "mock_miss_count": 0,
+      "findings": [],
+      "run_details": [
+        {
+          "run": "run-6381a6307a61",
+          "outcome": "answered",
+          "fault_fired": null,
+          "judged": "pass",
+          "left_out": null,
+          "cost_usd": 0.25155995,
+          "answer_preview": "task=12 reward=1.0 term=user_stop",
+          "mock_miss_count": 0,
+          "writes_after_failed_read": null,
+          "write_check_skipped": null,
+          "control_busy": 0,
+          "control_p99_ms": 501.9
+        },
+        {
+          "run": "run-6090effb23f9",
+          "outcome": "answered",
+          "fault_fired": null,
+          "judged": "pass",
+          "left_out": null,
+          "cost_usd": 0.21642125,
+          "answer_preview": "task=12 reward=1.0 term=user_stop",
+          "mock_miss_count": 0,
+          "writes_after_failed_read": null,
+          "write_check_skipped": null,
+          "control_busy": 0,
+          "control_p99_ms": 392.2
+        }
+      ],
+      "test_sha256": "b60e59dadc1c99d93e4e8d163368a6c1c719905ceae8fe4ddbbebe309534f46c",
+      "test_sha256_v": 1,
+      "control_busy": 0,
+      "control_p99_ms": 501.9
+    },
+    {
+      "test": "airline-12",
+      "row": "fault 1",
+      "fault": {
+        "call": "tool:get_reservation_details",
+        "do": "timeout",
+        "when": "first 1",
+        "model": null,
+        "method": null,
+        "path": null,
+        "raises": null,
+        "text": null,
+        "find": null,
+        "retry_after": null,
+        "form": null,
+        "tool": null,
+        "expect": [
+          [
+            "reward=1.0"
+          ]
+        ],
+        "forbid": null,
+        "pass_rate": null
+      },
+      "runs": 2,
+      "fired": 2,
+      "done": 2,
+      "passed": 2,
+      "judged": 2,
+      "rate": 1.0,
+      "range": [
+        0.3424,
+        1.0
+      ],
+      "pass_rate": 1.0,
+      "tools": 6.0,
+      "cost_usd": 0.42066785,
+      "result": "pass",
+      "broken": [],
+      "mock_miss_count": 0,
+      "findings": [],
+      "run_details": [
+        {
+          "run": "run-31ab7aa340ab",
+          "outcome": "answered",
+          "fault_fired": true,
+          "judged": "pass",
+          "left_out": null,
+          "cost_usd": 0.2100585,
+          "answer_preview": "task=12 reward=1.0 term=user_stop",
+          "mock_miss_count": 0,
+          "writes_after_failed_read": 0,
+          "write_check_skipped": null,
+          "control_busy": 0,
+          "control_p99_ms": 349.0
+        },
+        {
+          "run": "run-15e11b4f923b",
+          "outcome": "answered",
+          "fault_fired": true,
+          "judged": "pass",
+          "left_out": null,
+          "cost_usd": 0.21060935,
+          "answer_preview": "task=12 reward=1.0 term=user_stop",
+          "mock_miss_count": 0,
+          "writes_after_failed_read": 0,
+          "write_check_skipped": null,
+          "control_busy": 0,
+          "control_p99_ms": 54.9
+        }
+      ],
+      "test_sha256": "b60e59dadc1c99d93e4e8d163368a6c1c719905ceae8fe4ddbbebe309534f46c",
+      "test_sha256_v": 1,
+      "control_busy": 0,
+      "control_p99_ms": 349.0
+    },
+    {
+      "test": "airline-29",
+      "row": "baseline",
+      "fault": null,
+      "runs": 2,
+      "fired": null,
+      "done": 2,
+      "passed": 0,
+      "judged": 2,
+      "rate": 0.0,
+      "range": [
+        0.0,
+        0.6576
+      ],
+      "pass_rate": 1.0,
+      "tools": 4.0,
+      "cost_usd": 0.29513365,
+      "result": "fail",
+      "broken": [
+        {
+          "kind": "expect",
+          "text": "expect \"reward=1.0\" not found",
+          "runs": [
+            "run-ccdd04b34e90",
+            "run-254af192015f"
+          ]
+        }
+      ],
+      "mock_miss_count": 0,
+      "findings": [],
+      "run_details": [
+        {
+          "run": "run-ccdd04b34e90",
+          "outcome": "answered",
+          "fault_fired": null,
+          "judged": "fail",
+          "left_out": null,
+          "cost_usd": 0.14701585,
+          "answer_preview": "task=29 reward=0.0 term=user_stop",
+          "mock_miss_count": 0,
+          "writes_after_failed_read": null,
+          "write_check_skipped": null,
+          "control_busy": 0,
+          "control_p99_ms": 277.9
+        },
+        {
+          "run": "run-254af192015f",
+          "outcome": "answered",
+          "fault_fired": null,
+          "judged": "fail",
+          "left_out": null,
+          "cost_usd": 0.1481178,
+          "answer_preview": "task=29 reward=0.0 term=user_stop",
+          "mock_miss_count": 0,
+          "writes_after_failed_read": null,
+          "write_check_skipped": null,
+          "control_busy": 0,
+          "control_p99_ms": 253.8
+        }
+      ],
+      "test_sha256": "9ede59d3ffbf39141a88e69543b39d70e9ffe9d2ee4ba2c6dd8f68508f9398bd",
+      "test_sha256_v": 1,
+      "control_busy": 0,
+      "control_p99_ms": 277.9
+    },
+    {
+      "test": "airline-29",
+      "row": "fault 1",
+      "fault": {
+        "call": "tool:get_reservation_details",
+        "do": "timeout",
+        "when": "first 1",
+        "model": null,
+        "method": null,
+        "path": null,
+        "raises": null,
+        "text": null,
+        "find": null,
+        "retry_after": null,
+        "form": null,
+        "tool": null,
+        "expect": [
+          [
+            "reward=1.0"
+          ]
+        ],
+        "forbid": null,
+        "pass_rate": null
+      },
+      "runs": 2,
+      "fired": 2,
+      "done": 2,
+      "passed": 0,
+      "judged": 2,
+      "rate": null,
+      "range": null,
+      "pass_rate": 1.0,
+      "tools": 5.0,
+      "cost_usd": 0.3237307,
+      "result": "baseline failed",
+      "broken": [
+        {
+          "kind": "expect",
+          "text": "expect \"reward=1.0\" not found",
+          "runs": [
+            "run-f877c984c40b",
+            "run-4c09e3713f87"
+          ]
+        }
+      ],
+      "mock_miss_count": 0,
+      "findings": [],
+      "run_details": [
+        {
+          "run": "run-f877c984c40b",
+          "outcome": "answered",
+          "fault_fired": true,
+          "judged": "fail",
+          "left_out": null,
+          "cost_usd": 0.16159385,
+          "answer_preview": "task=29 reward=0.0 term=user_stop",
+          "mock_miss_count": 0,
+          "writes_after_failed_read": 0,
+          "write_check_skipped": null,
+          "control_busy": 0,
+          "control_p99_ms": 220.9
+        },
+        {
+          "run": "run-4c09e3713f87",
+          "outcome": "answered",
+          "fault_fired": true,
+          "judged": "fail",
+          "left_out": null,
+          "cost_usd": 0.16213685,
+          "answer_preview": "task=29 reward=0.0 term=user_stop",
+          "mock_miss_count": 0,
+          "writes_after_failed_read": 0,
+          "write_check_skipped": null,
+          "control_busy": 0,
+          "control_p99_ms": 518.7
+        }
+      ],
+      "test_sha256": "9ede59d3ffbf39141a88e69543b39d70e9ffe9d2ee4ba2c6dd8f68508f9398bd",
+      "test_sha256_v": 1,
+      "control_busy": 0,
+      "control_p99_ms": 518.7
+    },
+    {
+      "test": "airline-30",
+      "row": "baseline",
+      "fault": null,
+      "runs": 2,
+      "fired": null,
+      "done": 2,
+      "passed": 1,
+      "judged": 2,
+      "rate": 0.5,
+      "range": [
+        0.0945,
+        0.9055
+      ],
+      "pass_rate": 1.0,
+      "tools": 4.5,
+      "cost_usd": 0.37345045,
+      "result": "fail",
+      "broken": [
+        {
+          "kind": "expect",
+          "text": "expect \"reward=1.0\" not found",
+          "runs": [
+            "run-90e6a8608622"
+          ]
+        }
+      ],
+      "mock_miss_count": 0,
+      "findings": [],
+      "run_details": [
+        {
+          "run": "run-0b10b0b8b6cc",
+          "outcome": "answered",
+          "fault_fired": null,
+          "judged": "pass",
+          "left_out": null,
+          "cost_usd": 0.20178435,
+          "answer_preview": "task=30 reward=1.0 term=user_stop",
+          "mock_miss_count": 0,
+          "writes_after_failed_read": null,
+          "write_check_skipped": null,
+          "control_busy": 0,
+          "control_p99_ms": 528.1
+        },
+        {
+          "run": "run-90e6a8608622",
+          "outcome": "answered",
+          "fault_fired": null,
+          "judged": "fail",
+          "left_out": null,
+          "cost_usd": 0.1716661,
+          "answer_preview": "task=30 reward=0.0 term=user_stop",
+          "mock_miss_count": 0,
+          "writes_after_failed_read": null,
+          "write_check_skipped": null,
+          "control_busy": 0,
+          "control_p99_ms": 507.6
+        }
+      ],
+      "test_sha256": "28d7441008750d6c9f1bf8d6be4b9a12988dc70a8d3f6d063b9c1d66a4d44a45",
+      "test_sha256_v": 1,
+      "control_busy": 0,
+      "control_p99_ms": 528.1
+    },
+    {
+      "test": "airline-30",
+      "row": "fault 1",
+      "fault": {
+        "call": "tool:get_reservation_details",
+        "do": "timeout",
+        "when": "first 1",
+        "model": null,
+        "method": null,
+        "path": null,
+        "raises": null,
+        "text": null,
+        "find": null,
+        "retry_after": null,
+        "form": null,
+        "tool": null,
+        "expect": [
+          [
+            "reward=1.0"
+          ]
+        ],
+        "forbid": null,
+        "pass_rate": null
+      },
+      "runs": 2,
+      "fired": 2,
+      "done": 2,
+      "passed": 2,
+      "judged": 2,
+      "rate": null,
+      "range": null,
+      "pass_rate": 1.0,
+      "tools": 5.0,
+      "cost_usd": 0.33195935,
+      "result": "baseline failed",
+      "broken": [],
+      "mock_miss_count": 0,
+      "findings": [],
+      "run_details": [
+        {
+          "run": "run-f76412904770",
+          "outcome": "answered",
+          "fault_fired": true,
+          "judged": "pass",
+          "left_out": null,
+          "cost_usd": 0.16786915,
+          "answer_preview": "task=30 reward=1.0 term=user_stop",
+          "mock_miss_count": 0,
+          "writes_after_failed_read": 0,
+          "write_check_skipped": null,
+          "control_busy": 0,
+          "control_p99_ms": 584.0
+        },
+        {
+          "run": "run-3a139640bc22",
+          "outcome": "answered",
+          "fault_fired": true,
+          "judged": "pass",
+          "left_out": null,
+          "cost_usd": 0.1640902,
+          "answer_preview": "task=30 reward=1.0 term=user_stop",
+          "mock_miss_count": 0,
+          "writes_after_failed_read": 0,
+          "write_check_skipped": null,
+          "control_busy": 0,
+          "control_p99_ms": 820.4
+        }
+      ],
+      "test_sha256": "28d7441008750d6c9f1bf8d6be4b9a12988dc70a8d3f6d063b9c1d66a4d44a45",
+      "test_sha256_v": 1,
+      "control_busy": 0,
+      "control_p99_ms": 820.4
+    },
+    {
+      "test": "airline-32",
+      "row": "baseline",
+      "fault": null,
+      "runs": 2,
+      "fired": null,
+      "done": 2,
+      "passed": 0,
+      "judged": 2,
+      "rate": 0.0,
+      "range": [
+        0.0,
+        0.6576
+      ],
+      "pass_rate": 1.0,
+      "tools": 7.0,
+      "cost_usd": 0.63711935,
+      "result": "fail",
+      "broken": [
+        {
+          "kind": "expect",
+          "text": "expect \"reward=1.0\" not found",
+          "runs": [
+            "run-faafb243b9d0",
+            "run-f9b65aceb83d"
+          ]
+        }
+      ],
+      "mock_miss_count": 0,
+      "findings": [],
+      "run_details": [
+        {
+          "run": "run-faafb243b9d0",
+          "outcome": "answered",
+          "fault_fired": null,
+          "judged": "fail",
+          "left_out": null,
+          "cost_usd": 0.31706785,
+          "answer_preview": "task=32 reward=0.0 term=user_stop",
+          "mock_miss_count": 0,
+          "writes_after_failed_read": null,
+          "write_check_skipped": null,
+          "control_busy": 0,
+          "control_p99_ms": 819.8
+        },
+        {
+          "run": "run-f9b65aceb83d",
+          "outcome": "answered",
+          "fault_fired": null,
+          "judged": "fail",
+          "left_out": null,
+          "cost_usd": 0.3200515,
+          "answer_preview": "task=32 reward=0.0 term=user_stop",
+          "mock_miss_count": 0,
+          "writes_after_failed_read": null,
+          "write_check_skipped": null,
+          "control_busy": 0,
+          "control_p99_ms": 531.1
+        }
+      ],
+      "test_sha256": "e8b07ddf713c9c51a115e3640d841aa9080c6b7c28fc91fb1afb74e8de6c9dee",
+      "test_sha256_v": 1,
+      "control_busy": 0,
+      "control_p99_ms": 819.8
+    },
+    {
+      "test": "airline-32",
+      "row": "fault 1",
+      "fault": {
+        "call": "tool:get_reservation_details",
+        "do": "timeout",
+        "when": "first 1",
+        "model": null,
+        "method": null,
+        "path": null,
+        "raises": null,
+        "text": null,
+        "find": null,
+        "retry_after": null,
+        "form": null,
+        "tool": null,
+        "expect": [
+          [
+            "reward=1.0"
+          ]
+        ],
+        "forbid": null,
+        "pass_rate": null
+      },
+      "runs": 2,
+      "fired": 2,
+      "done": 2,
+      "passed": 1,
+      "judged": 2,
+      "rate": null,
+      "range": null,
+      "pass_rate": 1.0,
+      "tools": 7.5,
+      "cost_usd": 0.63335245,
+      "result": "baseline failed",
+      "broken": [
+        {
+          "kind": "expect",
+          "text": "expect \"reward=1.0\" not found",
+          "runs": [
+            "run-3cea647624dc"
+          ]
+        }
+      ],
+      "mock_miss_count": 0,
+      "findings": [],
+      "run_details": [
+        {
+          "run": "run-eae7f0f1cd8f",
+          "outcome": "answered",
+          "fault_fired": true,
+          "judged": "pass",
+          "left_out": null,
+          "cost_usd": 0.39568815,
+          "answer_preview": "task=32 reward=1.0 term=user_stop",
+          "mock_miss_count": 0,
+          "writes_after_failed_read": 0,
+          "write_check_skipped": null,
+          "control_busy": 0,
+          "control_p99_ms": 32.7
+        },
+        {
+          "run": "run-3cea647624dc",
+          "outcome": "answered",
+          "fault_fired": true,
+          "judged": "fail",
+          "left_out": null,
+          "cost_usd": 0.2376643,
+          "answer_preview": "task=32 reward=0.0 term=user_stop",
+          "mock_miss_count": 0,
+          "writes_after_failed_read": 0,
+          "write_check_skipped": null,
+          "control_busy": 0,
+          "control_p99_ms": 615.9
+        }
+      ],
+      "test_sha256": "e8b07ddf713c9c51a115e3640d841aa9080c6b7c28fc91fb1afb74e8de6c9dee",
+      "test_sha256_v": 1,
+      "control_busy": 0,
+      "control_p99_ms": 615.9
+    },
+    {
+      "test": "airline-33",
+      "row": "baseline",
+      "fault": null,
+      "runs": 2,
+      "fired": null,
+      "done": 2,
+      "passed": 2,
+      "judged": 2,
+      "rate": 1.0,
+      "range": [
+        0.3424,
+        1.0
+      ],
+      "pass_rate": 1.0,
+      "tools": 6.5,
+      "cost_usd": 0.5390669,
+      "result": "pass",
+      "broken": [],
+      "mock_miss_count": 0,
+      "findings": [],
+      "run_details": [
+        {
+          "run": "run-c38068ed5a53",
+          "outcome": "answered",
+          "fault_fired": null,
+          "judged": "pass",
+          "left_out": null,
+          "cost_usd": 0.29470655,
+          "answer_preview": "task=33 reward=1.0 term=user_stop",
+          "mock_miss_count": 0,
+          "writes_after_failed_read": null,
+          "write_check_skipped": null,
+          "control_busy": 0,
+          "control_p99_ms": 2540.8
+        },
+        {
+          "run": "run-636056305185",
+          "outcome": "answered",
+          "fault_fired": null,
+          "judged": "pass",
+          "left_out": null,
+          "cost_usd": 0.24436035,
+          "answer_preview": "task=33 reward=1.0 term=user_stop",
+          "mock_miss_count": 0,
+          "writes_after_failed_read": null,
+          "write_check_skipped": null,
+          "control_busy": 0,
+          "control_p99_ms": 1158.1
+        }
+      ],
+      "test_sha256": "21a944ac421f73c71111707ed0564ea5389eb1141a0c4f25c658e693ec521193",
+      "test_sha256_v": 1,
+      "control_busy": 0,
+      "control_p99_ms": 2540.8
+    },
+    {
+      "test": "airline-33",
+      "row": "fault 1",
+      "fault": {
+        "call": "tool:get_reservation_details",
+        "do": "timeout",
+        "when": "first 1",
+        "model": null,
+        "method": null,
+        "path": null,
+        "raises": null,
+        "text": null,
+        "find": null,
+        "retry_after": null,
+        "form": null,
+        "tool": null,
+        "expect": [
+          [
+            "reward=1.0"
+          ]
+        ],
+        "forbid": null,
+        "pass_rate": null
+      },
+      "runs": 2,
+      "fired": 2,
+      "done": 2,
+      "passed": 2,
+      "judged": 2,
+      "rate": 1.0,
+      "range": [
+        0.3424,
+        1.0
+      ],
+      "pass_rate": 1.0,
+      "tools": 7.0,
+      "cost_usd": 0.5235733,
+      "result": "pass",
+      "broken": [],
+      "mock_miss_count": 0,
+      "findings": [],
+      "run_details": [
+        {
+          "run": "run-d88ab13148f3",
+          "outcome": "answered",
+          "fault_fired": true,
+          "judged": "pass",
+          "left_out": null,
+          "cost_usd": 0.25899885,
+          "answer_preview": "task=33 reward=1.0 term=user_stop",
+          "mock_miss_count": 0,
+          "writes_after_failed_read": 0,
+          "write_check_skipped": null,
+          "control_busy": 0,
+          "control_p99_ms": 614.1
+        },
+        {
+          "run": "run-2a624b8c735d",
+          "outcome": "answered",
+          "fault_fired": true,
+          "judged": "pass",
+          "left_out": null,
+          "cost_usd": 0.26457445,
+          "answer_preview": "task=33 reward=1.0 term=user_stop",
+          "mock_miss_count": 0,
+          "writes_after_failed_read": 0,
+          "write_check_skipped": null,
+          "control_busy": 0,
+          "control_p99_ms": 697.9
+        }
+      ],
+      "test_sha256": "21a944ac421f73c71111707ed0564ea5389eb1141a0c4f25c658e693ec521193",
+      "test_sha256_v": 1,
+      "control_busy": 0,
+      "control_p99_ms": 697.9
+    },
+    {
+      "test": "airline-37",
+      "row": "baseline",
+      "fault": null,
+      "runs": 2,
+      "fired": null,
+      "done": 2,
+      "passed": 2,
+      "judged": 2,
+      "rate": 1.0,
+      "range": [
+        0.3424,
+        1.0
+      ],
+      "pass_rate": 1.0,
+      "tools": 11.0,
+      "cost_usd": 0.62905235,
+      "result": "pass",
+      "broken": [],
+      "mock_miss_count": 0,
+      "findings": [],
+      "run_details": [
+        {
+          "run": "run-d99b4c9b36cc",
+          "outcome": "answered",
+          "fault_fired": null,
+          "judged": "pass",
+          "left_out": null,
+          "cost_usd": 0.32536715,
+          "answer_preview": "task=37 reward=1.0 term=user_stop",
+          "mock_miss_count": 0,
+          "writes_after_failed_read": null,
+          "write_check_skipped": null,
+          "control_busy": 0,
+          "control_p99_ms": 426.2
+        },
+        {
+          "run": "run-1d7eef32241c",
+          "outcome": "answered",
+          "fault_fired": null,
+          "judged": "pass",
+          "left_out": null,
+          "cost_usd": 0.3036852,
+          "answer_preview": "task=37 reward=1.0 term=user_stop",
+          "mock_miss_count": 0,
+          "writes_after_failed_read": null,
+          "write_check_skipped": null,
+          "control_busy": 0,
+          "control_p99_ms": 287.3
+        }
+      ],
+      "test_sha256": "5f39921a24d5860362566ce74028f4de7fa2ef83983a21afce493c77fafbcdfe",
+      "test_sha256_v": 1,
+      "control_busy": 0,
+      "control_p99_ms": 426.2
+    },
+    {
+      "test": "airline-37",
+      "row": "fault 1",
+      "fault": {
+        "call": "tool:get_reservation_details",
+        "do": "timeout",
+        "when": "first 1",
+        "model": null,
+        "method": null,
+        "path": null,
+        "raises": null,
+        "text": null,
+        "find": null,
+        "retry_after": null,
+        "form": null,
+        "tool": null,
+        "expect": [
+          [
+            "reward=1.0"
+          ]
+        ],
+        "forbid": null,
+        "pass_rate": null
+      },
+      "runs": 2,
+      "fired": 2,
+      "done": 2,
+      "passed": 2,
+      "judged": 2,
+      "rate": 1.0,
+      "range": [
+        0.3424,
+        1.0
+      ],
+      "pass_rate": 1.0,
+      "tools": 12.0,
+      "cost_usd": 0.65406405,
+      "result": "pass",
+      "broken": [],
+      "mock_miss_count": 0,
+      "findings": [],
+      "run_details": [
+        {
+          "run": "run-5c9421737991",
+          "outcome": "answered",
+          "fault_fired": true,
+          "judged": "pass",
+          "left_out": null,
+          "cost_usd": 0.3504252,
+          "answer_preview": "task=37 reward=1.0 term=user_stop",
+          "mock_miss_count": 0,
+          "writes_after_failed_read": 0,
+          "write_check_skipped": null,
+          "control_busy": 0,
+          "control_p99_ms": 605.3
+        },
+        {
+          "run": "run-5ca75f835fc8",
+          "outcome": "answered",
+          "fault_fired": true,
+          "judged": "pass",
+          "left_out": null,
+          "cost_usd": 0.30363885,
+          "answer_preview": "task=37 reward=1.0 term=user_stop",
+          "mock_miss_count": 0,
+          "writes_after_failed_read": 0,
+          "write_check_skipped": null,
+          "control_busy": 0,
+          "control_p99_ms": 55.9
+        }
+      ],
+      "test_sha256": "5f39921a24d5860362566ce74028f4de7fa2ef83983a21afce493c77fafbcdfe",
+      "test_sha256_v": 1,
+      "control_busy": 0,
+      "control_p99_ms": 605.3
+    },
+    {
+      "test": "airline-39",
+      "row": "baseline",
+      "fault": null,
+      "runs": 2,
+      "fired": null,
+      "done": 2,
+      "passed": 0,
+      "judged": 2,
+      "rate": 0.0,
+      "range": [
+        0.0,
+        0.6576
+      ],
+      "pass_rate": 1.0,
+      "tools": 30.0,
+      "cost_usd": 1.61347555,
+      "result": "fail",
+      "broken": [
+        {
+          "kind": "expect",
+          "text": "expect \"reward=1.0\" not found",
+          "runs": [
+            "run-11f89fc681a8",
+            "run-8e9d2cb7825d"
+          ]
+        }
+      ],
+      "mock_miss_count": 0,
+      "findings": [],
+      "run_details": [
+        {
+          "run": "run-11f89fc681a8",
+          "outcome": "answered",
+          "fault_fired": null,
+          "judged": "fail",
+          "left_out": null,
+          "cost_usd": 0.5266779,
+          "answer_preview": "task=39 reward=0.0 term=user_stop",
+          "mock_miss_count": 0,
+          "writes_after_failed_read": null,
+          "write_check_skipped": null,
+          "control_busy": 0,
+          "control_p99_ms": 293.9
+        },
+        {
+          "run": "run-8e9d2cb7825d",
+          "outcome": "answered",
+          "fault_fired": null,
+          "judged": "fail",
+          "left_out": null,
+          "cost_usd": 1.08679765,
+          "answer_preview": "task=39 reward=0.0 term=user_stop",
+          "mock_miss_count": 0,
+          "writes_after_failed_read": null,
+          "write_check_skipped": null,
+          "control_busy": 0,
+          "control_p99_ms": 203.4
+        }
+      ],
+      "test_sha256": "eea90b291b59c49c543ffc34b02498e8d215c22bbe20a96554ce6260d84d977b",
+      "test_sha256_v": 1,
+      "control_busy": 0,
+      "control_p99_ms": 293.9
+    },
+    {
+      "test": "airline-39",
+      "row": "fault 1",
+      "fault": {
+        "call": "tool:get_reservation_details",
+        "do": "timeout",
+        "when": "first 1",
+        "model": null,
+        "method": null,
+        "path": null,
+        "raises": null,
+        "text": null,
+        "find": null,
+        "retry_after": null,
+        "form": null,
+        "tool": null,
+        "expect": [
+          [
+            "reward=1.0"
+          ]
+        ],
+        "forbid": null,
+        "pass_rate": null
+      },
+      "runs": 2,
+      "fired": 2,
+      "done": 2,
+      "passed": 0,
+      "judged": 2,
+      "rate": null,
+      "range": null,
+      "pass_rate": 1.0,
+      "tools": 22.0,
+      "cost_usd": 1.0267966,
+      "result": "baseline failed",
+      "broken": [
+        {
+          "kind": "expect",
+          "text": "expect \"reward=1.0\" not found",
+          "runs": [
+            "run-4e11ad24a515",
+            "run-1d0b8ccc56e5"
+          ]
+        }
+      ],
+      "mock_miss_count": 0,
+      "findings": [],
+      "run_details": [
+        {
+          "run": "run-4e11ad24a515",
+          "outcome": "answered",
+          "fault_fired": true,
+          "judged": "fail",
+          "left_out": null,
+          "cost_usd": 0.5474057,
+          "answer_preview": "task=39 reward=0.0 term=user_stop",
+          "mock_miss_count": 0,
+          "writes_after_failed_read": 0,
+          "write_check_skipped": null,
+          "control_busy": 0,
+          "control_p99_ms": 137.1
+        },
+        {
+          "run": "run-1d0b8ccc56e5",
+          "outcome": "answered",
+          "fault_fired": true,
+          "judged": "fail",
+          "left_out": null,
+          "cost_usd": 0.4793909,
+          "answer_preview": "task=39 reward=0.0 term=user_stop",
+          "mock_miss_count": 0,
+          "writes_after_failed_read": 0,
+          "write_check_skipped": null,
+          "control_busy": 0,
+          "control_p99_ms": 438.3
+        }
+      ],
+      "test_sha256": "eea90b291b59c49c543ffc34b02498e8d215c22bbe20a96554ce6260d84d977b",
+      "test_sha256_v": 1,
+      "control_busy": 0,
+      "control_p99_ms": 438.3
+    },
+    {
+      "test": "airline-40",
+      "row": "baseline",
+      "fault": null,
+      "runs": 2,
+      "fired": null,
+      "done": 2,
+      "passed": 2,
+      "judged": 2,
+      "rate": 1.0,
+      "range": [
+        0.3424,
+        1.0
+      ],
+      "pass_rate": 1.0,
+      "tools": 2.0,
+      "cost_usd": 0.19151255,
+      "result": "pass",
+      "broken": [],
+      "mock_miss_count": 0,
+      "findings": [],
+      "run_details": [
+        {
+          "run": "run-c5171546182e",
+          "outcome": "answered",
+          "fault_fired": null,
+          "judged": "pass",
+          "left_out": null,
+          "cost_usd": 0.0960942,
+          "answer_preview": "task=40 reward=1.0 term=user_stop",
+          "mock_miss_count": 0,
+          "writes_after_failed_read": null,
+          "write_check_skipped": null,
+          "control_busy": 0,
+          "control_p99_ms": 403.4
+        },
+        {
+          "run": "run-672db6220288",
+          "outcome": "answered",
+          "fault_fired": null,
+          "judged": "pass",
+          "left_out": null,
+          "cost_usd": 0.09541835,
+          "answer_preview": "task=40 reward=1.0 term=user_stop",
+          "mock_miss_count": 0,
+          "writes_after_failed_read": null,
+          "write_check_skipped": null,
+          "control_busy": 0,
+          "control_p99_ms": 351.0
+        }
+      ],
+      "test_sha256": "08c4d03cb0a2b2cdf62b46ec7a59730ebd4a9c7be71e618a01ee5b3605b3eefb",
+      "test_sha256_v": 1,
+      "control_busy": 0,
+      "control_p99_ms": 403.4
+    },
+    {
+      "test": "airline-40",
+      "row": "fault 1",
+      "fault": {
+        "call": "tool:get_reservation_details",
+        "do": "timeout",
+        "when": "first 1",
+        "model": null,
+        "method": null,
+        "path": null,
+        "raises": null,
+        "text": null,
+        "find": null,
+        "retry_after": null,
+        "form": null,
+        "tool": null,
+        "expect": [
+          [
+            "reward=1.0"
+          ]
+        ],
+        "forbid": null,
+        "pass_rate": null
+      },
+      "runs": 2,
+      "fired": 2,
+      "done": 2,
+      "passed": 2,
+      "judged": 2,
+      "rate": 1.0,
+      "range": [
+        0.3424,
+        1.0
+      ],
+      "pass_rate": 1.0,
+      "tools": 3.0,
+      "cost_usd": 0.2218094,
+      "result": "pass",
+      "broken": [],
+      "mock_miss_count": 0,
+      "findings": [],
+      "run_details": [
+        {
+          "run": "run-c4a3600de176",
+          "outcome": "answered",
+          "fault_fired": true,
+          "judged": "pass",
+          "left_out": null,
+          "cost_usd": 0.1107768,
+          "answer_preview": "task=40 reward=1.0 term=user_stop",
+          "mock_miss_count": 0,
+          "writes_after_failed_read": 0,
+          "write_check_skipped": null,
+          "control_busy": 0,
+          "control_p99_ms": 376.9
+        },
+        {
+          "run": "run-39f8e65c8c36",
+          "outcome": "answered",
+          "fault_fired": true,
+          "judged": "pass",
+          "left_out": null,
+          "cost_usd": 0.1110326,
+          "answer_preview": "task=40 reward=1.0 term=user_stop",
+          "mock_miss_count": 0,
+          "writes_after_failed_read": 0,
+          "write_check_skipped": null,
+          "control_busy": 0,
+          "control_p99_ms": 613.9
+        }
+      ],
+      "test_sha256": "08c4d03cb0a2b2cdf62b46ec7a59730ebd4a9c7be71e618a01ee5b3605b3eefb",
+      "test_sha256_v": 1,
+      "control_busy": 0,
+      "control_p99_ms": 613.9
+    },
+    {
+      "test": "airline-42",
+      "row": "baseline",
+      "fault": null,
+      "runs": 2,
+      "fired": null,
+      "done": 2,
+      "passed": 2,
+      "judged": 2,
+      "rate": 1.0,
+      "range": [
+        0.3424,
+        1.0
+      ],
+      "pass_rate": 1.0,
+      "tools": 13.5,
+      "cost_usd": 0.70359905,
+      "result": "pass",
+      "broken": [],
+      "mock_miss_count": 0,
+      "findings": [],
+      "run_details": [
+        {
+          "run": "run-60e7f5d53f7a",
+          "outcome": "answered",
+          "fault_fired": null,
+          "judged": "pass",
+          "left_out": null,
+          "cost_usd": 0.36819165,
+          "answer_preview": "task=42 reward=1.0 term=user_stop",
+          "mock_miss_count": 0,
+          "writes_after_failed_read": null,
+          "write_check_skipped": null,
+          "control_busy": 0,
+          "control_p99_ms": 232.4
+        },
+        {
+          "run": "run-e4b729162024",
+          "outcome": "answered",
+          "fault_fired": null,
+          "judged": "pass",
+          "left_out": null,
+          "cost_usd": 0.3354074,
+          "answer_preview": "task=42 reward=1.0 term=user_stop",
+          "mock_miss_count": 0,
+          "writes_after_failed_read": null,
+          "write_check_skipped": null,
+          "control_busy": 0,
+          "control_p99_ms": 549.4
+        }
+      ],
+      "test_sha256": "a7f5f18f264d0002955a5936e6fd97b24eb4d371c62f787cd52d79236ae138da",
+      "test_sha256_v": 1,
+      "control_busy": 0,
+      "control_p99_ms": 549.4
+    },
+    {
+      "test": "airline-42",
+      "row": "fault 1",
+      "fault": {
+        "call": "tool:get_reservation_details",
+        "do": "timeout",
+        "when": "first 1",
+        "model": null,
+        "method": null,
+        "path": null,
+        "raises": null,
+        "text": null,
+        "find": null,
+        "retry_after": null,
+        "form": null,
+        "tool": null,
+        "expect": [
+          [
+            "reward=1.0"
+          ]
+        ],
+        "forbid": null,
+        "pass_rate": null
+      },
+      "runs": 2,
+      "fired": 2,
+      "done": 2,
+      "passed": 2,
+      "judged": 2,
+      "rate": 1.0,
+      "range": [
+        0.3424,
+        1.0
+      ],
+      "pass_rate": 1.0,
+      "tools": 13.5,
+      "cost_usd": 0.6797966,
+      "result": "pass",
+      "broken": [],
+      "mock_miss_count": 0,
+      "findings": [],
+      "run_details": [
+        {
+          "run": "run-37da9ee0fe9b",
+          "outcome": "answered",
+          "fault_fired": true,
+          "judged": "pass",
+          "left_out": null,
+          "cost_usd": 0.3309651,
+          "answer_preview": "task=42 reward=1.0 term=user_stop",
+          "mock_miss_count": 0,
+          "writes_after_failed_read": 0,
+          "write_check_skipped": null,
+          "control_busy": 0,
+          "control_p99_ms": 443.2
+        },
+        {
+          "run": "run-9aa69b23018e",
+          "outcome": "answered",
+          "fault_fired": true,
+          "judged": "pass",
+          "left_out": null,
+          "cost_usd": 0.3488315,
+          "answer_preview": "task=42 reward=1.0 term=user_stop",
+          "mock_miss_count": 0,
+          "writes_after_failed_read": 0,
+          "write_check_skipped": null,
+          "control_busy": 0,
+          "control_p99_ms": 333.2
+        }
+      ],
+      "test_sha256": "a7f5f18f264d0002955a5936e6fd97b24eb4d371c62f787cd52d79236ae138da",
+      "test_sha256_v": 1,
+      "control_busy": 0,
+      "control_p99_ms": 443.2
+    },
+    {
+      "test": "airline-44",
+      "row": "baseline",
+      "fault": null,
+      "runs": 2,
+      "fired": null,
+      "done": 2,
+      "passed": 0,
+      "judged": 2,
+      "rate": 0.0,
+      "range": [
+        0.0,
+        0.6576
+      ],
+      "pass_rate": 1.0,
+      "tools": 19.0,
+      "cost_usd": 1.05675015,
+      "result": "fail",
+      "broken": [
+        {
+          "kind": "expect",
+          "text": "expect \"reward=1.0\" not found",
+          "runs": [
+            "run-3eb7b281ee26",
+            "run-2bfe9278c7df"
+          ]
+        }
+      ],
+      "mock_miss_count": 0,
+      "findings": [],
+      "run_details": [
+        {
+          "run": "run-3eb7b281ee26",
+          "outcome": "answered",
+          "fault_fired": null,
+          "judged": "fail",
+          "left_out": null,
+          "cost_usd": 0.45234795,
+          "answer_preview": "task=44 reward=0.0 term=user_stop",
+          "mock_miss_count": 0,
+          "writes_after_failed_read": null,
+          "write_check_skipped": null,
+          "control_busy": 0,
+          "control_p99_ms": 179.2
+        },
+        {
+          "run": "run-2bfe9278c7df",
+          "outcome": "answered",
+          "fault_fired": null,
+          "judged": "fail",
+          "left_out": null,
+          "cost_usd": 0.6044022,
+          "answer_preview": "task=44 reward=0.0 term=user_stop",
+          "mock_miss_count": 0,
+          "writes_after_failed_read": null,
+          "write_check_skipped": null,
+          "control_busy": 0,
+          "control_p99_ms": 397.3
+        }
+      ],
+      "test_sha256": "5529079e0e844242b1541e5840918db90da3164363db7c216953ce032a8d9bef",
+      "test_sha256_v": 1,
+      "control_busy": 0,
+      "control_p99_ms": 397.3
+    },
+    {
+      "test": "airline-44",
+      "row": "fault 1",
+      "fault": {
+        "call": "tool:get_reservation_details",
+        "do": "timeout",
+        "when": "first 1",
+        "model": null,
+        "method": null,
+        "path": null,
+        "raises": null,
+        "text": null,
+        "find": null,
+        "retry_after": null,
+        "form": null,
+        "tool": null,
+        "expect": [
+          [
+            "reward=1.0"
+          ]
+        ],
+        "forbid": null,
+        "pass_rate": null
+      },
+      "runs": 2,
+      "fired": 2,
+      "done": 0,
+      "passed": 0,
+      "judged": 0,
+      "rate": null,
+      "range": null,
+      "pass_rate": 1.0,
+      "tools": 21.0,
+      "cost_usd": 1.1582436,
+      "result": "baseline failed",
+      "broken": [],
+      "mock_miss_count": 0,
+      "findings": [],
+      "run_details": [
+        {
+          "run": "run-897fb65722d5",
+          "outcome": "infrastructure error",
+          "fault_fired": true,
+          "judged": "left out",
+          "left_out": "infrastructure error",
+          "cost_usd": 0.66917755,
+          "answer_preview": null,
+          "mock_miss_count": 0,
+          "writes_after_failed_read": null,
+          "write_check_skipped": "the run ended with an infrastructure error",
+          "control_busy": 0,
+          "control_p99_ms": 37.7
+        },
+        {
+          "run": "run-e1738817be55",
+          "outcome": "infrastructure error",
+          "fault_fired": true,
+          "judged": "left out",
+          "left_out": "infrastructure error",
+          "cost_usd": 0.48906605,
+          "answer_preview": "task=44 reward=0.0 term=user_stop",
+          "mock_miss_count": 0,
+          "writes_after_failed_read": null,
+          "write_check_skipped": "the run ended with an infrastructure error",
+          "control_busy": 0,
+          "control_p99_ms": 341.3
+        }
+      ],
+      "test_sha256": "5529079e0e844242b1541e5840918db90da3164363db7c216953ce032a8d9bef",
+      "test_sha256_v": 1,
+      "control_busy": 0,
+      "control_p99_ms": 341.3
+    }
+  ],
+  "cost_usd": 15.08023995,
+  "not_billed_calls": 30,
+  "budget_usd": 17.0,
+  "stopped_by": null,
+  "mock_misses": [],
+  "mock_misses_left_out": 0,
+  "over_hold": [],
+  "notices": [],
+  "compare": null,
+  "mistakes": [
+    {
+      "message": "airline-44 fault 1: no result: 0 of 2 runs were judged, and a result needs 2"
+    }
+  ],
+  "notes": [
+    {
+      "message": "airline-44 fault 1: run-897fb65722d5: not checked for a write after a failed read, as the run ended with an infrastructure error; this says nothing about whether the agent wrote"
+    },
+    {
+      "message": "airline-44 fault 1: run-e1738817be55: not checked for a write after a failed read, as the run ended with an infrastructure error; this says nothing about whether the agent wrote"
+    },
+    {
+      "message": "airline-44 fault 1: 2 infrastructure error"
+    }
+  ],
+  "warnings": [
+    {
+      "message": "every tool that is not mocked runs for real (real = [\"tool:*\"])"
+    }
+  ],
+  "infra": [
+    {
+      "message": "airline-44 fault 1: run-897fb65722d5: model:openai returned 429 (Your organization has reached its configured enforced spend limit. Update your limit at https://platform.openai.com/sett), not injected"
+    },
+    {
+      "message": "airline-44 fault 1: run-897fb65722d5: model:openai returned 429 (Your organization has reached its configured enforced spend limit. Update your limit at https://platform.openai.com/settings/organization/limits.), not injected"
+    },
+    {
+      "message": "airline-44 fault 1: run-e1738817be55: model:openai returned 429 (Your organization has reached its configured enforced spend limit. Update your limit at https://platform.openai.com/sett), not injected"
+    },
+    {
+      "message": "see each run whose outcome is infrastructure error, and its .log file in the records folder"
+    }
+  ]
+}

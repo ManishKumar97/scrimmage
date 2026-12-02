@@ -1,0 +1,36 @@
+{
+  "id": "chatcmpl-EpXcnFeqZeuNI0yEyB32DnaRDUkJl",
+  "object": "chat.completion",
+  "created": 1795952689,
+  "model": "gpt-4o-mini-2024-07-18",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "I would like to proceed with the booking using the travel certificate for the flight. Thank you for the clarification!",
+        "refusal": null,
+        "annotations": []
+      },
+      "logprobs": null,
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 1518,
+    "completion_tokens": 22,
+    "total_tokens": 1540,
+    "prompt_tokens_details": {
+      "cached_tokens": 1408,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": "fp_99482f7cdb"
+}

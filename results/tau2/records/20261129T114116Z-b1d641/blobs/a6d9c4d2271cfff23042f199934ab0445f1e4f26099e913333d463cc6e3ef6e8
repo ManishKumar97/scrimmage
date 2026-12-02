@@ -1,0 +1,36 @@
+{
+  "id": "chatcmpl-EpXcM8MIfHIQdDgYZRIYfbInrSO6D",
+  "object": "chat.completion",
+  "created": 1795952662,
+  "model": "gpt-4o-mini-2024-07-18",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "Hello! I would like to book a one-way flight from Chicago O'Hare (ORD) to Philadelphia (PHL) on May 26. I want to book the exact same flight I took on May 10.",
+        "refusal": null,
+        "annotations": []
+      },
+      "logprobs": null,
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 556,
+    "completion_tokens": 45,
+    "total_tokens": 601,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": "fp_4bcd97ebca"
+}

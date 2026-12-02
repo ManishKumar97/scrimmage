@@ -8,6 +8,7 @@ This file holds no numbers, so a number lives in one place only.
 |---|---|---|
 | `cs-demo/` | The config, the adapter and the records of the OpenAI customer service demo | [OpenAI customer service demo](https://manishkumar97.github.io/scrimmage/real-runs/cs-demo/) |
 | `deep-agents/` | The configs, the adapter and the records of two runs of LangChain Deep Agents | [LangChain Deep Agents](https://manishkumar97.github.io/scrimmage/real-runs/deep-agents/) |
+| `tau2/` | The configs, the adapter and the records of nine runs of the airline tasks of tau2-bench | [tau2-bench airline](https://manishkumar97.github.io/scrimmage/real-runs/tau-bench/) |
 
 Each folder holds:
 
@@ -24,6 +25,6 @@ scrimmage show results/cs-demo/records/20261201T080640Z-911b8f --run run-123530c
 ```
 
 `export.py` made the records here from the private folders a test wrote.
-It changes the paths of the machine that ran the test and the machine's host name, and nothing else.
+It changes the paths of the machine that ran the test, the machine's host name, the name of a config file that `result.json` records, a test's name, and a provider's request id in an error text, and nothing else.
 `count.py` recounts every number on the pages from these files, with the standard library only.
 `THIRD-PARTY.md` names the projects whose text is inside the records, and their licenses.

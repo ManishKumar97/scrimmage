@@ -1,0 +1,35 @@
+{
+  "id": "chatcmpl-EqRoxpsOnzagLG0MBJQmArrZ1Tc3H",
+  "object": "chat.completion",
+  "created": 1796168707,
+  "model": "gpt-5.2-2025-12-11",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\n  \"message\": \"Sounds good—please take your time.\\n\\nWhen you reply, please include:\\n\\n1) **Current checked-bag total** shown in the app for reservation **YAX4DR** (e.g., “Checked bags: 0/1/2…”)  \\n2) For the upgrade check:\\n   - **Trip type**: one-way or round-trip\\n   - **All segment flight number(s) + date(s)** (for BOS → MSP, and return if round-trip)\\n   - The reservation’s **current cabin** (basic economy / economy)\\n   - If available in your confirmation, the **current total fare paid** for the reservation (so I can enforce your **$650 max** for the business upgrade)\\n\\nOnce you send that:\\n- **Bags:** I’ll set the new checked-bag total to **(current + 2)**, then I’ll restate the exact new total and ask for a final “yes” before I submit the baggage update (so we don’t accidentally reduce anything).\\n- **Cabin upgrade:** I’ll check business pricing for those exact flights/dates and proceed only if it meets your **$650 total** limit (note: cabin changes apply to the whole reservation, not Noah-only).\\n\\nI’m ready when you are.\"\n}",
+        "refusal": null,
+        "annotations": []
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 5909,
+    "completion_tokens": 2141,
+    "total_tokens": 8050,
+    "prompt_tokens_details": {
+      "cached_tokens": 4608,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 1851,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": null
+}

@@ -1,0 +1,35 @@
+{
+  "id": "chatcmpl-EqRoKcZYCu8Y3OMYoAG7MfT4zmZAW",
+  "object": "chat.completion",
+  "created": 1796168668,
+  "model": "gpt-5.2-2025-12-11",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\n  \"message\": \"Understood—and thanks for the clear “YES.”\\n\\nI’m not able to verify the current checked-bag count on **YAX4DR** right now because the reservation-details lookup keeps timing out on our side. I don’t want to proceed blindly, because the baggage update requires me to set an **absolute total** (e.g., “2 total bags”), and **we’re not allowed to remove bags**—so if the reservation already has more than 2 bags, setting it to 2 would incorrectly reduce it.\\n\\nPlease check your confirmation email/app and tell me the **current checked bag total** on YAX4DR (usually shown as “Checked bags: X”), then I will apply your requested change:\\n- Action: **Update checked bags total to (current + 2)**\\n- Payment method: **credit_card_4938634 (Visa ••••9990)**\\n- Bag fees: expected **$0** with your **Gold** membership (2 passengers), assuming the updated total remains within your free allowance\\n\\nFor the business upgrade: send the **flight number(s)** and **date(s)** for all segments (and whether it’s **one-way or round-trip**) and I’ll check business pricing against your **$650 total cap**. Also note: upgrading **Noah only** isn’t possible within a single reservation—cabin changes apply to the entire booking.\"\n}",
+        "refusal": null,
+        "annotations": []
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 5483,
+    "completion_tokens": 1470,
+    "total_tokens": 6953,
+    "prompt_tokens_details": {
+      "cached_tokens": 4608,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 1162,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": null
+}

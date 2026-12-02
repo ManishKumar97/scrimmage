@@ -1,0 +1,36 @@
+{
+  "id": "chatcmpl-EpXctvC738HwDw0sg5MJ2iABIJjrZ",
+  "object": "chat.completion",
+  "created": 1795952695,
+  "model": "gpt-4o-mini-2024-07-18",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "To update your reservation and remove the baggage, I need to confirm the following details:\n\n- **Reservation ID**: HATHAT\n- **Total Baggages**: 0 (removing the previously added baggage)\n\nPlease confirm that you would like to proceed with this update, and I will make the necessary changes.",
+        "refusal": null,
+        "annotations": []
+      },
+      "logprobs": null,
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 5527,
+    "completion_tokens": 66,
+    "total_tokens": 5593,
+    "prompt_tokens_details": {
+      "cached_tokens": 5376,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": "fp_4bcd97ebca"
+}

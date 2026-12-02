@@ -1,0 +1,46 @@
+{
+  "id": "chatcmpl-EpXdw4q3tU38JudbNSk3clWqms5FO",
+  "object": "chat.completion",
+  "created": 1795952760,
+  "model": "gpt-4o-mini-2024-07-18",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "The cancellations have already been processed, and there are no charges associated with them since they were cancelled due to a change of plan.\n\nFor the upgrade to business class for reservation ID **M20IZO**, the total charge is $1,178. This amount will be processed using your credit card ending in **7334**.\n\nI will proceed to finalize the payment for the upgrade. Please hold on for a moment.",
+        "tool_calls": [
+          {
+            "id": "call_ptXjXbB7vvmqbW5tEaoy89IP",
+            "type": "function",
+            "function": {
+              "name": "update_reservation_flights",
+              "arguments": "{\"reservation_id\":\"M20IZO\",\"cabin\":\"business\",\"flights\":[{\"flight_number\":\"HAT157\",\"date\":\"2024-05-28\"},{\"flight_number\":\"HAT215\",\"date\":\"2024-05-30\"}],\"payment_id\":\"credit_card_9074831\"}"
+            }
+          }
+        ],
+        "refusal": null,
+        "annotations": []
+      },
+      "logprobs": null,
+      "finish_reason": "tool_calls"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 5195,
+    "completion_tokens": 158,
+    "total_tokens": 5353,
+    "prompt_tokens_details": {
+      "cached_tokens": 5120,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": "fp_4bcd97ebca"
+}

@@ -1,0 +1,35 @@
+{
+  "id": "chatcmpl-EqIegpE6Vbv6V1Uq5vBHfTDRzkfhG",
+  "object": "chat.completion",
+  "created": 1796133474,
+  "model": "gpt-5.2-2025-12-11",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "Yes—this is just a last-name update (**Mei Lee → Mei Garcia**). First name stays **Mei**.\n\nMy **user id** is **anya_garcia_5901** and my **reservation id** is **3RK2T9**.\n\nWhat do you need the date of birth for?",
+        "refusal": null,
+        "annotations": []
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 551,
+    "completion_tokens": 69,
+    "total_tokens": 620,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": null
+}

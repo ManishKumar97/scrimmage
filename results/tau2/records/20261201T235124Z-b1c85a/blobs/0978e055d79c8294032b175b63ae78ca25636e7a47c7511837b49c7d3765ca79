@@ -1,0 +1,35 @@
+{
+  "id": "chatcmpl-EqRwUfXXCKflvh6JCyhTnIarmDq3R",
+  "object": "chat.completion",
+  "created": 1796169174,
+  "model": "gpt-5.2-2025-12-11",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "Sure—here you go:\n\n- User ID: **james_taylor_7043**  \n- Reservation ID: **1N99U6**\n\nAnd thanks for confirming about the checked bag—let’s go ahead and focus on switching to a nonstop flight.",
+        "refusal": null,
+        "annotations": []
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 617,
+    "completion_tokens": 56,
+    "total_tokens": 673,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": null
+}

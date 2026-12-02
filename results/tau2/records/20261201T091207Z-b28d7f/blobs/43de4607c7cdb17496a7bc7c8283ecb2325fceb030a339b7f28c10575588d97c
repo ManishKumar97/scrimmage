@@ -1,0 +1,35 @@
+{
+  "id": "chatcmpl-EqEHtSHfHoJTPjZgMpJp6sptvL6Q0",
+  "object": "chat.completion",
+  "created": 1796116685,
+  "model": "gpt-5.2-2025-12-11",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "Yes—please go ahead and book it as listed (one-way ORD → PHL on May 26, flight HAT271) for **Sophia Silva** and **Kevin Smith (DOB 2001-04-12)** in economy, **0 checked bags**, **no travel insurance**, and pay using **only** the **$500 travel certificate (certificate_8045380)**.\n\nUnderstood on the seat selection limitation—please proceed anyway.",
+        "refusal": null,
+        "annotations": []
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 982,
+    "completion_tokens": 115,
+    "total_tokens": 1097,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 14,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": null
+}

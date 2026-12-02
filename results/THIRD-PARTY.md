@@ -21,6 +21,15 @@ Both are kept as they were recorded.
 - License: MIT.
 - Copyright line in its `LICENSE`: "Copyright (c) LangChain, Inc.".
 
+## tau2-bench
+
+- Used in: `tau2/`.
+- Repository: `sierra-research/tau2-bench`, at the tag `v1.0.1`.
+- Commit: `fc0055dc4e0a316c3f83133267fbd6faaa770992`.
+- License: MIT.
+- Copyright line in its `LICENSE`: "Copyright (c) 2025 Sierra Research".
+- Its airline task data and its user simulator's text are inside the records and blobs.
+
 ## The MIT license
 
 Each project above is licensed under these terms.

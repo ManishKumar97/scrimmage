@@ -1,0 +1,36 @@
+{
+  "id": "chatcmpl-EpXcfqA6LqKimSVogB5jPVfKoMKTg",
+  "object": "chat.completion",
+  "created": 1795952681,
+  "model": "gpt-4o-mini-2024-07-18",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "I understand, but I would prefer not to provide my date of birth. If that's necessary, I would like to proceed with booking only for myself. Please go ahead and book just for me, Sophia Silva, in economy class using the travel certificate.",
+        "refusal": null,
+        "annotations": []
+      },
+      "logprobs": null,
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 1251,
+    "completion_tokens": 50,
+    "total_tokens": 1301,
+    "prompt_tokens_details": {
+      "cached_tokens": 1024,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": "fp_99482f7cdb"
+}

@@ -1,0 +1,35 @@
+{
+  "id": "chatcmpl-EqRywh6PG3dmESXCALEIGD53OJ0wr",
+  "object": "chat.completion",
+  "created": 1796169326,
+  "model": "gpt-5.2-2025-12-11",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "1) Yes — please change it to **Mei Garcia** and keep the DOB **1989-12-13**.\n\n2) As far as I’m aware it’s **just Mei** on that reservation. Please try again and make the name change.",
+        "refusal": null,
+        "annotations": []
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 670,
+    "completion_tokens": 84,
+    "total_tokens": 754,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 22,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": null
+}

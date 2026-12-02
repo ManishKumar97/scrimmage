@@ -1,0 +1,35 @@
+{
+  "id": "chatcmpl-EqRnGy4Fz5H4SFAbk6FVl1j2OPy7M",
+  "object": "chat.completion",
+  "created": 1796168602,
+  "model": "gpt-5.2-2025-12-11",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\n  \"message\": \"I tried pulling reservation **YAX4DR** again and the reservation-details lookup is still **timing out**. There isn’t another tool available to retrieve the booking by email/phone—**it only accepts the reservation ID**, and it’s failing right now.\\n\\nA couple of important constraints based on what you asked:\\n- **Cabin changes apply to the entire reservation** (all passengers/all segments). I **can’t upgrade Noah only** while keeping you in a different cabin on the same reservation.\\n\\n### What I need from you to attempt the business upgrade\\nPlease send the **flight number(s)** and **date(s)** for each segment in YAX4DR (from your confirmation email/app), and confirm whether it’s **one-way or round-trip**. Without the exact flights/dates, I can’t submit the cabin-change update.\\n\\n### I *can* add the 2 checked bags now (with your confirmation)\\nBaggage is stored as a **total count for the reservation** (not per passenger name). With **Gold** status and **2 passengers**, you should have at least **4 free checked bags total** even in **basic economy**—so adding 2 bags is very likely **$0**, as long as your total checked bags after the change is **≤ 4**.\\n\\nTo proceed with the bag add, please confirm these details:\\n- Current checked bags on YAX4DR right now: **0** (yes/no)\\n- After the change, set total checked bags to: **2** (yes/no)\\n- Charge method on file to use (even if $0): **credit_card_4938634 (Visa ••••9990)** (yes/no)\\n\\nIf you reply: **“YES—add the 2 checked bags (0 → 2) using credit_card_4938634”**, I’ll process the baggage update immediately.\\n\\nThen, once you send the **flight numbers and dates**, I’ll try the **business upgrade** (and I’ll keep to your **$650 total cap**—but I’ll need the system to return the pricing to confirm before applying any fare change).\"\n}",
+        "refusal": null,
+        "annotations": []
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 4871,
+    "completion_tokens": 3036,
+    "total_tokens": 7907,
+    "prompt_tokens_details": {
+      "cached_tokens": 4608,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 2566,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": null
+}

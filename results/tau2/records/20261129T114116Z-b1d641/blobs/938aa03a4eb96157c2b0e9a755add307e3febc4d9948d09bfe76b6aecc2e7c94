@@ -1,0 +1,36 @@
+{
+  "id": "chatcmpl-EpXclcFyom5KbWEYbTZO8JSiGoNW8",
+  "object": "chat.completion",
+  "created": 1795952687,
+  "model": "gpt-4o-mini-2024-07-18",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "It appears that the total price for the flight is $196, but the travel certificate you are using is for $500. This means there will be a difference of $304 that cannot be refunded since the remaining amount of a travel certificate is not refundable.\n\nWould you like to proceed with the booking using the travel certificate for the flight, or would you prefer to use a different payment method?",
+        "refusal": null,
+        "annotations": []
+      },
+      "logprobs": null,
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 4904,
+    "completion_tokens": 79,
+    "total_tokens": 4983,
+    "prompt_tokens_details": {
+      "cached_tokens": 2816,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": "fp_9483e83037"
+}

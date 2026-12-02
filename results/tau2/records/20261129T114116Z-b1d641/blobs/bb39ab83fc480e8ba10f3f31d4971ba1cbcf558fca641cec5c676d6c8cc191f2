@@ -1,0 +1,46 @@
+{
+  "id": "chatcmpl-EpXcv4InFzFNqlWhIw79nH0gSUKKl",
+  "object": "chat.completion",
+  "created": 1795952697,
+  "model": "gpt-4o-mini-2024-07-18",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "call_sEN8awUYjY3GATqu8EpaD6Rr",
+            "type": "function",
+            "function": {
+              "name": "update_reservation_baggages",
+              "arguments": "{\"reservation_id\":\"HATHAT\",\"total_baggages\":0,\"nonfree_baggages\":0,\"payment_id\":\"certificate_8045380\"}"
+            }
+          }
+        ],
+        "refusal": null,
+        "annotations": []
+      },
+      "logprobs": null,
+      "finish_reason": "tool_calls"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 5616,
+    "completion_tokens": 45,
+    "total_tokens": 5661,
+    "prompt_tokens_details": {
+      "cached_tokens": 5504,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": "fp_4bcd97ebca"
+}

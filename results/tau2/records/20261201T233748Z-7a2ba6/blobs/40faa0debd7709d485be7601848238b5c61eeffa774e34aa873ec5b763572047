@@ -1,0 +1,35 @@
+{
+  "id": "chatcmpl-EqRo0b381l1TU3AHMlXApTSIxDd9n",
+  "object": "chat.completion",
+  "created": 1796168648,
+  "model": "gpt-5.2-2025-12-11",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "Yes—**1989-12-13** is correct for **Mei Lee** on this reservation.\n\nPlease go ahead and update the name to **Mei Garcia** (first name stays **Mei**).",
+        "refusal": null,
+        "annotations": []
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 985,
+    "completion_tokens": 226,
+    "total_tokens": 1211,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 173,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": null
+}

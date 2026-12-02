@@ -1,0 +1,35 @@
+{
+  "id": "chatcmpl-EqRn3iPHN7kr1jqqhfgXXEPlUKr24",
+  "object": "chat.completion",
+  "created": 1796168589,
+  "model": "gpt-5.2-2025-12-11",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\"message\":\"I retried retrieving reservation **3RK2T9**, but the reservation-details lookup is still timing out on our side.\\n\\nWith the tools I have here, I’m not able to verify or locate bookings via **email/phone**—I can only work from the **user id / reservation id** plus the **passenger details**.\\n\\nTo proceed with updating the passenger name without pulling the reservation record, please paste the **current passenger list exactly as shown on your booking confirmation** (first name, last name, **DOB YYYY-MM-DD** for each passenger). The number of passengers must stay the same.\\n\\nFor Mei specifically: your profile has a saved passenger **Mei Lee, DOB 1989-12-13**. Can you confirm that DOB is correct for this reservation?\\n\\nOnce you confirm the DOB(s) and passenger list, I’ll summarize the exact change (Mei **Lee → Garcia**) and ask for your explicit “yes” before I submit the update.\"}",
+        "refusal": null,
+        "annotations": []
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 4158,
+    "completion_tokens": 1352,
+    "total_tokens": 5510,
+    "prompt_tokens_details": {
+      "cached_tokens": 3584,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 1133,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": null
+}

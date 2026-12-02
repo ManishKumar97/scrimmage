@@ -1,0 +1,35 @@
+{
+  "id": "chatcmpl-EqDRLK8nvzWwJXMqOJ42UM02ObCb6",
+  "object": "chat.completion",
+  "created": 1796113427,
+  "model": "gpt-5.2-2025-12-11",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\n  \"message\": \"I found reservation **3RK2T9** under user **anya_garcia_5901**. It includes passenger **Mei Lee (DOB 1989-12-13)**.\\n\\nProposed change:\\n- Update passenger name from **Mei Lee** to **Mei Garcia** (DOB stays **1989-12-13**)\\n- Reservation ID: **3RK2T9**\\n\\nPlease reply **yes** to confirm and I’ll apply this update.\"\n}",
+        "refusal": null,
+        "annotations": []
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 3892,
+    "completion_tokens": 114,
+    "total_tokens": 4006,
+    "prompt_tokens_details": {
+      "cached_tokens": 2560,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": null
+}

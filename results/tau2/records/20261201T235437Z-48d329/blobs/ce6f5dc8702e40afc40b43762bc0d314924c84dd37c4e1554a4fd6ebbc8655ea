@@ -1,0 +1,35 @@
+{
+  "id": "chatcmpl-EqRz59QqbAl4ufIDCVTNVM30e2tol",
+  "object": "chat.completion",
+  "created": 1796169335,
+  "model": "gpt-5.2-2025-12-11",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "Transfer me to a human agent, please. I need this name changed from **Mei Lee** to **Mei Garcia** on reservation **3RK2T9**.",
+        "refusal": null,
+        "annotations": []
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 899,
+    "completion_tokens": 39,
+    "total_tokens": 938,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": null
+}

@@ -1,0 +1,35 @@
+{
+  "id": "chatcmpl-EqIeuAHfa09cBWDIlreHO5D03zVoo",
+  "object": "chat.completion",
+  "created": 1796133488,
+  "model": "gpt-5.2-2025-12-11",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\n  \"message\": \"I tried to pull up reservation **3RK2T9** to read the passenger list, but the reservation-details system is timing out right now.\\n\\nWhat I *can* see on your profile (**anya_garcia_5901**) is a saved passenger:\\n- **Mei Lee** — DOB **1989-12-13**\\n\\nTo make sure we update the correct person, please confirm:\\n1) Is **1989-12-13** Mei’s correct DOB?\\n2) How many passengers are on reservation **3RK2T9**?\\n   - If it’s **only Mei**, I can proceed using that DOB.\\n   - If there are multiple passengers, please provide the **full passenger list (first name, last name, DOB for each)** so I can submit the update without risking changes to the wrong person.\\n\\nOnce you confirm, I’ll summarize the exact change (Mei **Lee → Garcia**) and ask for your explicit “yes” before I apply it.\"\n}",
+        "refusal": null,
+        "annotations": []
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 4199,
+    "completion_tokens": 765,
+    "total_tokens": 4964,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 537,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": null
+}

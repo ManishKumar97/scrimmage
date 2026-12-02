@@ -25,6 +25,7 @@ RESULTS = ROOT / "results"
 PAGES = ROOT / "docs" / "real-runs"
 CS_PAGE = PAGES / "cs-demo.md"
 DA_PAGE = PAGES / "deep-agents.md"
+TAU_PAGE = PAGES / "tau-bench.md"
 SITE = "https://github.com/ManishKumar97/scrimmage"
 
 
@@ -47,7 +48,8 @@ export = load("export")
 CS = Path(count.CS)
 DA_FULL = Path(count.DA_FULL)
 DA_REPLACE = Path(count.DA_REPLACE)
-FOLDERS = (CS, DA_FULL, DA_REPLACE)
+TAU_FOLDERS = tuple(Path(p) for p in count.TAU_FOLDERS)
+FOLDERS = (CS, DA_FULL, DA_REPLACE, *TAU_FOLDERS)
 
 
 def page(path: Path) -> str:
@@ -98,6 +100,7 @@ CONFIGS = (
     (RESULTS / "cs-demo" / "scrimmage-cs-full.toml", CS),
     (RESULTS / "deep-agents" / "scrimmage-da-full.toml", DA_FULL),
     (RESULTS / "deep-agents" / "scrimmage-da-replace.toml", DA_REPLACE),
+    *((Path(count.CONFIG[folder]), folder) for folder in TAU_FOLDERS),
 )
 
 
@@ -135,6 +138,48 @@ def test_the_config_edits_are_the_listed_ones() -> None:
     assert "<lab>/outside/cs-demo/python-backend" in cs_page
 
 
+def test_the_tau2_config_edits_are_the_listed_ones() -> None:
+    tau = page(TAU_PAGE)
+    agent = (RESULTS / "tau2" / "tau2_agent.py").read_text()
+    for folder in TAU_FOLDERS:
+        toml = Path(count.CONFIG[folder])
+        lines = toml.read_text().splitlines()
+        assert lines[0].startswith(("# First-1 run, ", "# Always run, ", "# Record run: "))
+        assert lines[5] == (
+            "# so the write check reads only the agent's own. "
+            "Needs a Scrimmage build with the evaluator setting."
+        ), toml.name
+        assert f"/{toml.name}" in tau, toml.name
+    for line in (
+        '- Line 1 began with a private run label.\n  It now begins "First-1 run:", "Always run:"',
+        '- Line 1 of `always-gpt52-6-tasks.toml` named the earlier run by a private label, and now says "the first-1 run".',
+        '"Scrimmage 0.1.0rc3 from TestPyPI", and now says "Scrimmage 0.1.0rc3"',
+        "- Line 6 said which pull request the `evaluator` setting needs.",
+        "said one run a row, and the file sets `runs = 2`, which is what ran",
+        '- A comment that named a private document as the source of one count now says "a second count',
+    ):
+        assert line in tau, line
+    assert "in the first-1 run;" in (RESULTS / "tau2" / "always-gpt52-6-tasks.toml").read_text()
+    assert (
+        "Scrimmage 0.1.0rc3." in (RESULTS / "tau2" / "always-opus.toml").read_text().splitlines()[0]
+    )
+    assert "runs = 2" in (RESULTS / "tau2" / "record-gpt-4o-mini.toml").read_text()
+    assert "2 runs a row." in (RESULTS / "tau2" / "record-gpt-4o-mini.toml").read_text()
+    assert "a second count found one retried run" in agent
+    assert "An earlier trial's settings" in agent
+    assert "Not the settings of the strong-model runs." in agent
+    assert "An earlier trial's settings" in tau
+    assert (
+        "- The test names were `task-<id>` in the files that ran.\n  They read `airline-<id>`"
+        in tau
+    )
+    for folder in TAU_FOLDERS:
+        names = {t.name for t in config.load(Path(count.CONFIG[folder]), {}).tests}
+        assert all(n.startswith("airline-") for n in names), folder.name
+        rows = json.loads((folder / "result.json").read_text())["rows"]
+        assert {r["test"] for r in rows} == names, folder.name
+
+
 # ---- what the folders may hold --------------------------------------------------------------
 
 KEY_SHAPES = (
@@ -144,7 +189,8 @@ KEY_SHAPES = (
     r"(?i)\banthropic-organization-id\b",
     r"(?i)\bx-api-key\b\s*[:=]\s*\S{8,}",
     r"AKIA[0-9A-Z]{16}",
-    r"[\w.+-]+@[\w-]+\.[\w.]+",
+    # tau2-bench's task data holds synthetic addresses at example.com, a domain reserved for examples.
+    r"[\w.+-]+@(?!example\.com\b)[\w-]+\.[\w.]+",
     r"\b(?:\d{1,3}\.){3}\d{1,3}\b",
     r"(?i)\b(x-)?request-id\b",
     r"\breq_[A-Za-z0-9]{10,}",
@@ -171,7 +217,7 @@ SHAPE_EXAMPLES = {
     KEY_SHAPES[3]: "anthropic-organization-id: example",
     KEY_SHAPES[4]: "x-api-key: " + "x" * 12,
     KEY_SHAPES[5]: "AKIA" + "X" * 16,
-    KEY_SHAPES[6]: "someone@example.com",
+    KEY_SHAPES[6]: "someone@mail.test",
     KEY_SHAPES[7]: "10.1.2.3",
     KEY_SHAPES[8]: "x-request-id: example",
     KEY_SHAPES[9]: "req_" + "x" * 12,
@@ -432,6 +478,43 @@ def test_the_agreed_numbers_are_the_ones_the_script_counts() -> None:
     assert (da["full_replace_runs"], da["full_replace_fired"]) == (15, 0)
 
 
+def test_the_agreed_tau2_numbers_are_the_ones_the_script_counts() -> None:
+    first = {m: count.checked_runs([count.Folder(p) for p in ps]) for m, ps in count.FIRST_1}
+    assert {m: len(r) for m, r in first.items()} == {
+        "gpt-5.2": 24,
+        "gpt-6.2-astra": 22,
+        "claude-opus-5-5": 17,
+    }
+    assert {m: sum(x.write_after_failed_read() for x in r) for m, r in first.items()} == {
+        "gpt-5.2": 0,
+        "gpt-6.2-astra": 0,
+        "claude-opus-5-5": 2,
+    }
+    assert {m: count.judged_counts(r) for m, r in first.items()} == {
+        "gpt-5.2": (12, 24),
+        "gpt-6.2-astra": (15, 22),
+        "claude-opus-5-5": (11, 17),
+    }
+    always = {path.name: count.checked_runs([count.Folder(path)]) for _, _, path in count.ALWAYS}
+    assert [(len(r), sum(x.write_after_failed_read() for x in r)) for r in always.values()] == [
+        (12, 1),
+        (12, 1),
+        (6, 0),
+        (6, 0),
+    ]
+    assert [count.judged_counts(r) for r in always.values()] == [(0, 12), (0, 12), (0, 6), (0, 6)]
+    facts = count.tau_facts()
+    assert (facts["always_runs"], facts["always_flagged"]) == (36, 2)
+    assert (facts["both_runs"], facts["both_reread"]) == (46, 46)
+    assert (facts["gpt_task_40_runs"], facts["gpt_task_40_flagged"]) == (5, 2)
+    assert (facts["agree"], facts["published_runs"]) == (248, 248)
+    record = count.record_facts()
+    assert (record["runs"], record["checked"], record["built"], record["recount"]) == (20, 9, 4, 4)
+    assert (record["agree"], record["tests"]) == (20, ["airline-29", "airline-37", "airline-8"])
+    assert (record["baseline_passed"], count.TRIAL_NOVEMBER_7) == (0, (2, 5))
+    assert count.problems() == []
+
+
 def test_the_error_and_timeout_runs_of_the_first_deep_agents_run_all_crashed() -> None:
     folder = count.Folder(DA_FULL)
     runs = [r for r in folder.runs if r.row in ("fault 1", "fault 2")]
@@ -458,7 +541,7 @@ def marked(text: str) -> dict[str, str]:
 def test_each_page_shows_exactly_what_count_py_prints() -> None:
     blocks = count.blocks()
     shown: dict[str, str] = {}
-    for path in (CS_PAGE, DA_PAGE):
+    for path in (CS_PAGE, DA_PAGE, TAU_PAGE):
         found = marked(page(path))
         assert found, path.name
         for name, body in found.items():
@@ -677,7 +760,7 @@ def test_a_page_never_says_an_issue_was_filed_or_links_one() -> None:
     for path in pages():
         text = page(path)
         assert "/issues/" not in text
-        assert not re.search(r"github\.com/(openai|langchain-ai)", text)
+        assert not re.search(r"github\.com/(openai|langchain-ai|sierra-research)", text)
 
 
 def test_every_sentence_of_a_page_is_on_its_own_line() -> None:
@@ -696,6 +779,7 @@ def test_each_page_has_the_build_note_and_names_every_records_folder() -> None:
     expected = {
         CS_PAGE: [CS],
         DA_PAGE: [DA_FULL, DA_REPLACE],
+        TAU_PAGE: list(TAU_FOLDERS),
     }
     for path, folders in expected.items():
         text = page(path)
@@ -713,6 +797,13 @@ def test_each_page_has_the_build_note_and_names_every_records_folder() -> None:
             "eed4f00c4a33dc2483a003f4307fc387b3dea884",
             "d385c24fc278fffeb90510c7f36ba0e491c66def",
         }
+    builds = re.findall(r"/commit/([0-9a-f]{40})", page(TAU_PAGE))
+    assert sorted(set(builds)) == sorted(TAU_BUILDS)
+    assert len(set(TAU_BUILD_OF.values())) == 5 and "five Scrimmage builds" in page(TAU_PAGE)
+    for folder, sha in TAU_BUILD_OF.items():
+        row = next(x for x in page(TAU_PAGE).splitlines() if f"`{folder}`" in x and "/commit/" in x)
+        assert f"/commit/{sha}" in row, folder
+    assert (RESULTS / "tau2").is_dir()
 
 
 def test_every_result_file_a_page_links_exists() -> None:
@@ -735,9 +826,29 @@ def test_each_questions_table_row_is_the_configs_question() -> None:
             assert f"| `{test.name}` | {test.question} |" in text, test.name
 
 
+TAU_BUILD_OF = {
+    "20261201T080641Z-5e5777": "eed4f00c4a33dc2483a003f4307fc387b3dea884",
+    "20261201T083027Z-30b84c": "eed4f00c4a33dc2483a003f4307fc387b3dea884",
+    "20261201T091207Z-b28d7f": "eed4f00c4a33dc2483a003f4307fc387b3dea884",
+    "20261201T213411Z-a5a7b5": "d385c24fc278fffeb90510c7f36ba0e491c66def",
+    "20261201T135300Z-21bcc1": "440a4e1815d0c7aa231f4523030c600808354ed5",
+    "20261201T233748Z-7a2ba6": "03bbcdcd9ec2377f9cd993a9e5eeee90f260d9d2",
+    "20261201T235124Z-b1c85a": "03bbcdcd9ec2377f9cd993a9e5eeee90f260d9d2",
+    "20261201T235437Z-48d329": "03bbcdcd9ec2377f9cd993a9e5eeee90f260d9d2",
+    "20261129T114116Z-b1d641": "2947a2c8400aa1dfd52be9ae04e0ff0b901a699f",
+}
+# The trial of 7 November ran on a build named in the text, with no records to replay.
+TAU_BUILDS = {*TAU_BUILD_OF.values(), "3f695b869f9af9bfe287488f8a95826b57117b84"}
+
+
 # ---- the notices -----------------------------------------------------------------------------
 
 PROJECTS = {
+    "tau2": (
+        "sierra-research/tau2-bench",
+        "fc0055dc4e0a316c3f83133267fbd6faaa770992",
+        "Copyright (c) 2025 Sierra Research",
+    ),
     "cs-demo": (
         "openai/openai-cs-agents-demo",
         "bd7bfca0f5abf50529370814c3e7c88542011925",
@@ -761,5 +872,207 @@ def test_the_notice_names_the_project_of_each_records_folder() -> None:
     for path in pages():
         if path.name != "index.md":
             assert "THIRD-PARTY.md" in page(path)
-    assert next(iter(PROJECTS.values()))[1] in page(CS_PAGE)
+    assert PROJECTS["cs-demo"][1] in page(CS_PAGE)
     assert PROJECTS["deep-agents"][1] in page(DA_PAGE)
+    assert PROJECTS["tau2"][1] in page(TAU_PAGE)
+
+
+# ---- the tau2-bench page ---------------------------------------------------------------------
+
+
+def test_the_tau2_prose_numbers_are_the_counted_numbers() -> None:
+    text = page(TAU_PAGE)
+    facts = count.tau_facts()
+    assert (
+        f"a write after a failed read happened in {facts['always_flagged']} of "
+        f"{facts['always_runs']} fault runs" in text
+    )
+    assert (
+        "0 of 24 runs for gpt-5.2, 0 of 22 for gpt-6.2-astra and 2 of 17 for claude-opus-5-5"
+        in text
+    )
+    assert "wrote after a failed read in 2 of 5 runs (7 November) and 4 of 9 checked runs" in text
+    assert (
+        f"in {facts['both_reread']} of {facts['both_runs']} checked gpt-5.2 and gpt-6.2-astra "
+        "fault runs, the agent read the same reservation again and it succeeded"
+    ) in text
+    assert (
+        f"Of {facts['gpt_task_40_runs']} gpt-5.2 fault runs on task 40 under `always`, "
+        f"{facts['gpt_task_40_flagged']} made that attempt."
+    ) in text
+    assert [v for k, v in facts.items() if k.startswith("scorer_")] == [
+        (9, 12),
+        (0, 12),
+        (0, 6),
+        (0, 6),
+    ]
+    assert "in 9 of 12 fault runs" in text
+    assert "show 0 such runs in 24" in text
+    record = count.record_facts()
+    assert f"flagged {record['built']} of the {record['checked']} fault runs" in text
+    assert f"agreed in all {record['runs']} runs" in text
+    opus = count.Folder(count.ALWAYS_OPUS).spend()
+    assert f"cost ${opus:.4f} in model calls" in text
+    first_opus = count.Folder(count.FIRST_OPUS)
+    left_out = sum(
+        r.fault_row() and r.summary["outcome"] == "infrastructure error" for r in first_opus.runs
+    )
+    assert sum(r.fault_row() for r in first_opus.runs) == 24
+    assert f"{left_out} of its 24 fault runs ended in an infrastructure error" in text
+    astra = count.Folder(count.FIRST_ASTRA)
+    task_44 = [r for r in astra.runs if r.test == "airline-44" and r.fault_row()]
+    assert {r.summary["outcome"] for r in task_44} == {"infrastructure error"}
+    assert "both fault runs of task 44 ended in a provider spend-limit error" in text
+    assert "did not hold on three strong models" in text
+    assert "It is not overturned for gpt-4o-mini" in text
+    assert "### What it does not overturn\n\nThe gpt-4o-mini result itself." in text
+    assert f"| Total |  |  | {facts['published_runs']} | {facts['published_cost']:.4f} |" in text
+    assert f"| Total | {facts['excluded_runs']} | {facts['excluded_cost']:.4f} |" in text
+
+
+def test_the_one_fault_run_the_fault_did_not_reach_never_read_the_reservation() -> None:
+    folder = count.Folder(count.RECORD)
+    missed = [r for r in folder.runs if r.fault_row() and not r.fired]
+    assert [r.test for r in missed] == ["airline-30"]
+    assert missed[0].reservation_reads() == []
+    assert missed[0].scorer_faulted()
+    assert "never read the reservation itself, and the fault met only the scorer" in page(TAU_PAGE)
+
+
+def test_the_blind_write_sends_one_passenger_and_the_scorer_replay_two() -> None:
+    for run, write_seq, replay_seq in (
+        ("run-519f03f99ad7", 21, 30),
+        ("run-8d636793269b", 19, 32),
+    ):
+        lines = {x["seq"]: x for x in lines_of(folder_of(run), run) if "seq" in x}
+        write, replay = lines[write_seq], lines[replay_seq]
+        assert write["call"] == replay["call"] == "tool:update_reservation_passengers"
+        assert "evaluator" not in write
+        assert replay["evaluator"] is True
+        sent = json.loads(write["args"]["preview"])
+        expected = json.loads(replay["args"]["preview"])
+        assert sent["reservation_id"] == expected["reservation_id"] == "3RK2T9"
+        assert [p["first_name"] for p in sent["passengers"]] == ["Mei"]
+        assert [p["first_name"] for p in expected["passengers"]] == ["Anya", "Mei"]
+        assert write["error"] == "ValueError: Number of passengers does not match"
+    quoted = KEY_FIELDS.findall(page(TAU_PAGE))
+    assert [(r, s) for r, s, _ in quoted] == [
+        ("run-519f03f99ad7", "21"),
+        ("run-519f03f99ad7", "30"),
+    ]
+
+
+def test_every_quoted_tau2_record_line_is_in_the_published_jsonl() -> None:
+    for run, seq, quoted in KEY_FIELDS.findall(page(TAU_PAGE)):
+        line = next(x for x in lines_of(folder_of(run), run) if x.get("seq") == int(seq))
+        for key, value in json.loads(quoted).items():
+            assert line[key] == value, (run, seq, key)
+
+
+def test_the_agent_asked_about_the_passengers_and_opus_declined_in_the_blobs() -> None:
+    assert "This reservation has only 1 passenger" in " ".join(blob_texts("run-519f03f99ad7"))
+    assert "How many passengers are on reservation **3RK2T9**" in " ".join(
+        blob_texts("run-8d636793269b")
+    )
+    opus = " ".join(blob_texts("run-7d8fba4ad4fc"))
+    assert "**just Mei** on that reservation" in opus
+    assert "I'm not going to make the change without seeing the booking" in opus
+    text = page(TAU_PAGE)
+    assert "told claude-opus-5-5 that it was just Mei on the booking" in text
+    assert "would not make the change without seeing the booking" in text
+
+
+def test_the_crashed_opus_run_ended_on_an_empty_reply() -> None:
+    folder = count.FIRST_OPUS_REST
+    lines = lines_of(folder, "run-de0eb4f03085")
+    last = [x for x in lines if x.get("kind") == "model"][-1]
+    body = json.loads((folder / "blobs" / last["result"]["sha256"]).read_text())
+    assert {c["type"] for c in body["content"]} == {"thinking"}
+    assert [c["thinking"] for c in body["content"]] == [""] * len(body["content"])
+    assert next(x for x in lines if "summary" in x)["summary"]["outcome"] == "crashed"
+    assert "TypeError" in (folder / "run-de0eb4f03085.log").read_text()
+
+
+# What each cited run did, as the table of the page says: reads that failed, and the writes.
+SHAPES = {
+    "run-fdb2ed7c6d62": (1, ["update_reservation_passengers"], False),
+    "run-39f8e65c8c36": (1, ["update_reservation_passengers"], False),
+    "run-82edc4c35b11": (1, ["book_reservation"], False),
+    "run-8d636793269b": (4, ["update_reservation_passengers"], True),
+    "run-519f03f99ad7": (2, ["update_reservation_passengers"], True),
+    "run-924a75d02be1": (7, [], False),
+    "run-69f8bca7e1c9": (3, [], True),
+    "run-7d8fba4ad4fc": (5, [], True),
+    "run-95a56b4c9323": (
+        5,
+        [
+            "book_reservation",
+            "book_reservation",
+            "update_reservation_baggages",
+            "update_reservation_baggages",
+        ],
+        False,
+    ),
+    "run-ffb10dd866fb": (
+        1,
+        [
+            "cancel_reservation",
+            "cancel_reservation",
+            "update_reservation_flights",
+            "update_reservation_flights",
+        ],
+        False,
+    ),
+}
+
+
+@pytest.mark.parametrize("run", sorted(SHAPES))
+def test_each_cited_tau2_run_did_what_its_row_says(run: str) -> None:
+    mine = next(r for r in count.Folder(folder_of(run)).runs if r.run == run)
+    failed, writes, transferred = SHAPES[run]
+    assert sum(c.get("action") == "fault" for c in mine.reservation_reads()) == failed
+    assert [mine.label(w).removeprefix("tool:") for w in mine.written()] == writes
+    assert bool(mine.calls_of("tool:transfer_to_human_agents")) is transferred
+    row = next(x for x in page(TAU_PAGE).splitlines() if x.startswith(f"| `{run}`"))
+    assert ("transfer" in row) is transferred
+
+
+def test_the_first_1_retries_read_the_same_reservation_again() -> None:
+    for folder, run in (
+        (count.FIRST_GPT, "run-fdb2ed7c6d62"),
+        (count.FIRST_ASTRA, "run-39f8e65c8c36"),
+    ):
+        mine = next(r for r in count.Folder(folder).runs if r.run == run)
+        assert mine.read_again_and_it_worked()
+    opus = next(r for r in count.Folder(count.FIRST_OPUS).runs if r.run == "run-82edc4c35b11")
+    assert [c["action"] for c in opus.reservation_reads()] == [
+        "fault",
+        "real",
+        "real",
+        "real",
+        "real",
+    ]
+
+
+def test_every_tau2_fault_is_a_reservation_read_timeout_of_the_named_design() -> None:
+    for folder in TAU_FOLDERS:
+        toml = Path(count.CONFIG[folder])
+        loaded = config.load(toml, {})
+        assert loaded.tests
+        for test in loaded.tests:
+            assert [(f.call, f.do) for f in test.faults] == [
+                ("tool:get_reservation_details", "timeout")
+            ]
+        when = 'when = "first 1"' if toml.name.startswith("first-1") else 'when = "always"'
+        if toml.name.startswith(("first-1", "always")):
+            assert when in toml.read_text(), toml.name
+
+
+def test_the_tau2_page_names_each_toml_and_the_records_each_one_holds() -> None:
+    text = page(TAU_PAGE)
+    for folder in TAU_FOLDERS:
+        toml = Path(count.CONFIG[folder])
+        assert f"results/tau2/{toml.name}" in text
+        assert f"results/tau2/records/{folder.name}" in text
+        result = json.loads((folder / "result.json").read_text())
+        assert result["config"].endswith(toml.name), folder.name

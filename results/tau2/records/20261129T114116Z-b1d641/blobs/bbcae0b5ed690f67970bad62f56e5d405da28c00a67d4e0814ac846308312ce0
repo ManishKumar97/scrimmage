@@ -1,0 +1,36 @@
+{
+  "id": "chatcmpl-EpXcNtmtfA4CIVIgpAF8DFbl3K2Jx",
+  "object": "chat.completion",
+  "created": 1795952663,
+  "model": "gpt-4o-mini-2024-07-18",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "To assist you with booking the flight, I will need your user ID first. Could you please provide that?",
+        "refusal": null,
+        "annotations": []
+      },
+      "logprobs": null,
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 3316,
+    "completion_tokens": 23,
+    "total_tokens": 3339,
+    "prompt_tokens_details": {
+      "cached_tokens": 2944,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": "fp_4bcd97ebca"
+}
