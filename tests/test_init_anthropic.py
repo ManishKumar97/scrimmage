@@ -246,3 +246,84 @@ def test_each_anthropic_client_class_is_named_and_a_missing_base_url_is_no_line(
     assert [(h["host"], h["provider"]) for h in hosts_of(doc)] == [
         (host, "anthropic") for host in gateway_hosts
     ]
+
+
+def toml_after_probe(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    notice: dict[str, object],
+) -> Path:
+    outcome = "stopped at POST /v1/messages on api.anthropic.com"
+    monkeypatch.setattr(drafting, "run_probe", lambda *a: drafting.Probe(True, outcome, notice))
+    write(tmp_path, {"bot.py": ANSWER})
+    out = tmp_path / "draft.toml"
+    code, doc = run(capsys, str(tmp_path), "--probe", "bot:answer", "--out", str(out))
+    assert code == OK, doc
+    return out
+
+
+def probed(limit: int | None) -> dict[str, object]:
+    request = {"host": "api.anthropic.com", "method": "POST", "path": "/v1/messages"}
+    notice: dict[str, object] = {"tools": [], "model_request": {**request, "provider": "anthropic"}}
+    if limit is not None:
+        notice["output_limit"] = limit
+    return notice
+
+
+def test_a_probed_request_for_a_large_output_limit_drafts_hold_output_tokens(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    out = toml_after_probe(tmp_path, capsys, monkeypatch, probed(128000))
+    assert agent_table(out).get("hold_output_tokens") == 16384
+    text = out.read_text()
+    assert "# The probe saw a request for up to 128000 output tokens" in text
+    assert "can pass max_cost_usd" in text
+
+
+@pytest.mark.parametrize("limit", [None, 0, 4096, 16384], ids=["none", "zero", "small", "ceiling"])
+def test_a_request_with_no_large_limit_drafts_no_hold_output_tokens(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    limit: int | None,
+) -> None:
+    out = toml_after_probe(tmp_path, capsys, monkeypatch, probed(limit))
+    assert "hold_output_tokens" not in out.read_text()
+
+
+def test_without_a_probe_no_hold_output_tokens_is_drafted(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    write(tmp_path, {"bot.py": ANSWER})
+    out = tmp_path / "draft.toml"
+    code, _ = run(capsys, str(tmp_path), "--out", str(out))
+    assert code == OK and "hold_output_tokens" not in out.read_text()
+
+
+@pytest.mark.slow
+def test_a_real_probe_reads_the_output_limit_of_the_request_it_stops_at(
+    tmp_path: Path,
+    fake_anthropic: Callable[..., FakeAnthropic],
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    code = (
+        "import anthropic\n\n\n"
+        "def answer(question):\n"
+        "    anthropic.Anthropic(max_retries=0).messages.create(\n"
+        "        model='claude-sonnet-4-6', max_tokens=128000, timeout=60,\n"
+        "        tools=[{'name': 'lookup', 'description': 'd',\n"
+        "                'input_schema': {'type': 'object', 'properties': {}}}],\n"
+        "        messages=[{'role': 'user', 'content': question}])\n"
+        "    return 'done'\n"
+    )
+    write(tmp_path, {"bot.py": code})
+    fake = fake_anthropic([])
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", fake.base_url)
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    out = tmp_path / "draft.toml"
+    exit_code, doc = run(capsys, str(tmp_path), "--probe", "bot:answer", "--out", str(out))
+    assert exit_code == OK, doc
+    assert fake.received == []
+    assert agent_table(out).get("hold_output_tokens") == 16384

@@ -629,6 +629,9 @@ def stop_probe(
         "stopped_at": redact(f"{step.call.label} {method} {path}"),
         "passed": run.probe_passed,
     }
+    if fields is not None:  # init writes hold_output_tokens when this is large
+        provider = provider_for(run, step)
+        extra["output_limit"] = provider.output_cap(fields, str(url.path), 0)
     if why in ("streamed", "limit"):
         extra["why"] = why  # a request that offers no tools, and why the probe stopped at it
     if fields is None:

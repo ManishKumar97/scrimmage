@@ -1084,6 +1084,11 @@
         "stopped_at": {
           "type": "string"
         },
+        "output_limit": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The output tokens the stopped request asked for, as it sent them; 0 when it set no limit."
+        },
         "why": {
           "enum": [
             "streamed",

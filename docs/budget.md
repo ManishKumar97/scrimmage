@@ -183,5 +183,7 @@ The next call is then checked against what was really spent.
 The worst case is calls in flight at the same time that each write their whole limit: parallel calls x (max_tokens - hold_output_tokens) x the output price.
 With `parallel = 4`, `max_tokens` 128000, a hold of 16384 and `claude-sonnet-4-6` at $15 per million output tokens, that is 4 x 111616 x $15 / 1,000,000, about $6.70 above the cap.
 Set `parallel = 1` to cut that to about $1.67, or use `max_reply_tokens` to make it zero.
+`scrimmage init --probe` writes `hold_output_tokens = 16384` when the probe sees a request for more than 16384 output tokens.
+It cannot tell from the code alone, as a framework or a model profile sets `max_tokens`, so without `--probe` it writes nothing.
 
 Example: [A budget that stops a looping agent](examples/budget.md) reaches its cap and shows a model with no price refused.
