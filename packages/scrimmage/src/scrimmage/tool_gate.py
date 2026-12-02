@@ -593,7 +593,9 @@ def stop_held(module: ModuleType, swapped: Sequence[Swapped]) -> None:
             fix = (
                 "call the tool through its module when the agent calls it, such as "
                 f"{short}.{attribute}(...) or getattr({short}, name)(...), and keep names, "
-                f"not functions, in {name}"
+                f"not functions, in {name}. If {name} is handed to LangChain or LangGraph, "
+                f"which gate their tools themselves, remove {done.path} from [agent] tools "
+                "instead"
             )
         try:
             cannot_gate(

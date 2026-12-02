@@ -676,3 +676,26 @@ def test_a_lazy_module_is_never_loaded_by_the_scan(
         assert not marker.exists()
     finally:
         sys.modules.pop("held_lazy", None)
+
+
+@pytest.mark.design("tools.held_in_a_container_stops")
+def test_a_listed_tool_also_handed_to_langchain_in_a_list_says_to_drop_the_entry(
+    lines: Lines, load: Load
+) -> None:
+    """The scan cannot tell a list given to LangChain, whose adapter gates the tool, from one
+    a hand-written loop calls through, so it stops, and the message names both fixes."""
+    source = (
+        FUNCTION
+        + "from langchain_core.tools import StructuredTool\n\n"
+        + "TOOLS = [refund_order]\n"
+        + "LANGCHAIN_TOOLS = [StructuredTool.from_function(t) for t in TOOLS]\n"
+    )
+    install(lines, real=["tool:*"])
+    with pytest.raises(tool_gate.ListedToolMissing) as caught:
+        load(source, ["refund_order"])
+    message = str(caught.value)
+    assert ".TOOLS[0] holds the function itself" in message
+    assert "If TOOLS is handed to LangChain or LangGraph, which gate their tools themselves" in (
+        message
+    )
+    assert ":refund_order from [agent] tools instead" in message
