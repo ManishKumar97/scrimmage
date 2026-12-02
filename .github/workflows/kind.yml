@@ -4,10 +4,9 @@ name: Kind
 # one makes a cluster. The tests make and delete their own cluster, so this job installs the
 # kind binary and does not start one.
 # A product-code change alone does not trigger it on a pull request (see tools/kind_needed.py);
-# the run on each push to main covers it.
+# the weekly run covers it, and RELEASING.md has a run by hand before each tag.
+# tests/test_kind_needed.py keeps the paths below in step with tools/kind_needed.py.
 on:
-  push:
-    branches: [main]
   schedule:
     - cron: "0 6 * * 1"
   workflow_dispatch:
@@ -22,6 +21,12 @@ on:
       - "tests/fixtures/openai/**"
       - "tests/compose/harness.py"
       - "tests/conftest.py"
+      - "packages/scrimmage/src/scrimmage/cert.py"
+      - "packages/scrimmage/src/scrimmage/control.py"
+      - "packages/scrimmage/src/scrimmage/managed.py"
+      - "packages/scrimmage/src/scrimmage/service_check.py"
+      - "packages/scrimmage/src/scrimmage/service_client.py"
+      - "packages/scrimmage/src/scrimmage/tls.py"
       - "images/runner/**"
       - "docs/kubernetes.md"
       - "tools/kind_needed.py"
@@ -31,7 +36,7 @@ permissions:
 
 concurrency:
   group: kind-${{ github.ref }}
-  # Cancel a superseded pull request run, never a run on main: main keeps a verdict for each push.
+  # Cancel a superseded pull request run only; a scheduled or manual run finishes.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
