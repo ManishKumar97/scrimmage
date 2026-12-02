@@ -34,7 +34,7 @@ Limits of judging an answer, and of what a record keeps and removes.
   A write to another record than the one that failed is flagged.
   A later success clears the failed read at once when it is the same call with the same arguments, and also when it is the same label with any arguments and a model call came between.
   So the check can miss a write after a failed read when a successful read of another object, on the same label, came after a model call: that read clears it.
-  That is a choice of precision over recall, so a flagged write is rarely a false alarm and a missed one is possible.
+  That is a choice of precision over recall, so it gives fewer false alarms and can miss a write.
   `allow_writes = true` on the fault silences the finding for a test where that is right.
 
 - **It reads one process and only the calls Scrimmage gates.** A write in a child process, on another host, or through a client that is not gated has no line, or one the check does not link.

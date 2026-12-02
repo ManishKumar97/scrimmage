@@ -37,8 +37,8 @@ Limits of the function, script, web service, Docker and Kubernetes shapes, and o
   List a module the package's own folders hold.
 
 - **`--json` prints at the end.** One document, when the command ends; nothing is printed while a test runs.
-- **The runner holds a test's record lines in memory until the test ends.** Each scrubbed line stays in memory, about 3 KB a line.
-  On the 0.1.0 wheel, 30,000 lines took 114 MB at peak and 120,000 lines took 352 MB.
+- **The runner holds a test's record lines in memory until the test ends.** Each scrubbed line stays in memory, about 3 to 4 KB a line when its arguments and result are about 1 KB.
+  On the 0.1.0 wheel, with such lines, 30,000 lines took 114 MB at peak and 120,000 lines took 352 MB.
   A run of 2,000 calls with 1 KB of arguments each is about 4 MB.
   Use fewer runs or rows in one test, or split a long test into several, so each test ends and frees its lines.
 
