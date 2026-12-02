@@ -17,13 +17,15 @@ Uploads use PyPI trusted publishing.
    It must already hold the bumped version, because the build job fails when the tag is not `v` plus the built version.
    The ruleset named "release tags: owner only" allows only the release owner to push a `v*` tag.
 4. The build job fails unless the tagged commit is on main.
-5. The build job fails unless the tag is exactly `v` plus the built version.
-6. The `check` job runs `twine check --strict` on the built files, in a job that cannot change them.
-7. The `testpypi` job publishes to TestPyPI with no approval.
-8. For a final version such as `v0.1.0`, the `pypi` job then waits for approval of the `pypi` environment.
+5. The build job fails unless the wheel and the sdist are stamped with the tagged commit and `dirty` is `false`.
+   The build writes that stamp from git, so it names the commit every record from that release will report.
+6. The build job fails unless the tag is exactly `v` plus the built version.
+7. The `check` job runs `twine check --strict` on the built files, in a job that cannot change them.
+8. The `testpypi` job publishes to TestPyPI with no approval.
+9. For a final version such as `v0.1.0`, the `pypi` job then waits for approval of the `pypi` environment.
    It publishes to PyPI after the approval.
-9. A release candidate such as `v0.1.0rc1` stops after TestPyPI.
-   The `pypi` job is skipped.
+10. A release candidate such as `v0.1.0rc1` stops after TestPyPI.
+    The `pypi` job is skipped.
 
 ## The version rule
 

@@ -1,6 +1,9 @@
 """The release workflow publishes with trusted publishing and holds no secret."""
 
+import io
+import json
 import re
+import tarfile
 import textwrap
 import zipfile
 from pathlib import Path
@@ -123,6 +126,75 @@ def test_the_version_step_refuses_a_tag_that_differs_from_the_version(
     assert not passed
     assert "bump the version" in err
     assert output == ""
+
+
+def stamp_step() -> dict[str, Any]:
+    (step,) = [s for s in load()["jobs"]["build"]["steps"] if s.get("id") == "stamp"]
+    return step
+
+
+def run_stamp_step(work: Path, monkeypatch: pytest.MonkeyPatch, sha: str) -> str:
+    """Run the workflow's own stamp script on the dist folder in work. Return "" when it
+    passes and its message when it refuses."""
+    monkeypatch.chdir(work)
+    monkeypatch.setenv("GITHUB_SHA", sha)
+    script = textwrap.dedent(stamp_step()["run"].split("<<'PY'\n", 1)[1].rsplit("PY", 1)[0])
+    try:
+        exec(compile(script, "stamp-step", "exec"), {"__name__": "__main__"})
+    except SystemExit as stop:
+        return str(stop)
+    return ""
+
+
+def fake_dist(work: Path, wheel: object, sdist: object) -> None:
+    (work / "dist").mkdir(parents=True)
+    with zipfile.ZipFile(work / "dist" / "scrimmage-0.1.0-py3-none-any.whl", "w") as z:
+        z.writestr("scrimmage/_build.json", json.dumps(wheel) + "\n")
+    with tarfile.open(work / "dist" / "scrimmage-0.1.0.tar.gz", "w:gz") as t:
+        data = (json.dumps(sdist) + "\n").encode()
+        info = tarfile.TarInfo("scrimmage-0.1.0/src/scrimmage/_build.json")
+        info.size = len(data)
+        t.addfile(info, io.BytesIO(data))
+
+
+SHA = "a" * 40
+
+
+def test_the_stamp_is_checked_after_the_build_and_before_the_version():
+    ids = [s.get("id") or s.get("name") for s in load()["jobs"]["build"]["steps"]]
+    build = next(
+        i for i, s in enumerate(load()["jobs"]["build"]["steps"]) if "uv build" in s.get("run", "")
+    )
+    names = [s.get("id") for s in load()["jobs"]["build"]["steps"]]
+    assert names.index("stamp") == build + 1 and names.index("version") > names.index("stamp"), ids
+    assert "env" not in stamp_step()  # GITHUB_SHA is the runner's own, set by Actions
+
+
+def test_the_stamp_step_passes_a_clean_build_of_the_tagged_commit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    stamp = {"commit": SHA, "dirty": False}
+    fake_dist(tmp_path, stamp, stamp)
+    assert run_stamp_step(tmp_path, monkeypatch, SHA) == ""
+
+
+@pytest.mark.parametrize(
+    ("wheel", "sdist", "sha"),
+    [
+        ({"commit": SHA, "dirty": True}, {"commit": SHA, "dirty": False}, SHA),
+        ({"commit": SHA, "dirty": False}, {"commit": SHA, "dirty": True}, SHA),
+        ({"commit": "b" * 40, "dirty": False}, {"commit": SHA, "dirty": False}, SHA),
+        ({"commit": SHA, "dirty": False}, {"commit": SHA, "dirty": False}, "c" * 40),
+        ({"commit": None, "dirty": None}, {"commit": SHA, "dirty": False}, SHA),
+        ({"commit": SHA, "dirty": False}, {"commit": None, "dirty": None}, SHA),
+        ({"commit": SHA, "dirty": None}, {"commit": SHA, "dirty": False}, SHA),
+    ],
+)
+def test_the_stamp_step_refuses_a_stamp_that_is_not_the_tagged_commit_clean(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, wheel: object, sdist: object, sha: str
+):
+    fake_dist(tmp_path, wheel, sdist)
+    assert "stamped" in run_stamp_step(tmp_path, monkeypatch, sha)
 
 
 def test_the_tagged_commit_must_be_on_main():

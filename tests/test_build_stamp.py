@@ -12,6 +12,8 @@ from pathlib import Path
 
 import pytest
 
+from test_release_workflow import run_stamp_step
+
 pytestmark = pytest.mark.slow
 
 ROOT = Path(__file__).parents[1]
@@ -170,3 +172,23 @@ def test_two_clean_builds_of_one_commit_are_byte_identical(repo: Path, tmp_path:
         sdist, wheel = build(clone / "packages" / "scrimmage", tmp_path / name / "dist")
         hashes.append((sha256(sdist), sha256(wheel)))
     assert hashes[0] == hashes[1]
+
+
+def test_the_release_check_passes_a_real_clean_build_and_refuses_a_real_dirty_one(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The step release.yml runs after the build, on real artefacts: clean passes, one source
+    file changed fails."""
+    head = run(["git", "rev-parse", "HEAD"], repo).strip()
+    clean = tmp_path / "clean"
+    build(repo / "packages" / "scrimmage", clean / "dist")
+    assert run_stamp_step(clean, monkeypatch, head) == ""
+    assert "stamped" in run_stamp_step(clean, monkeypatch, "0" * 40)  # not the tagged commit
+
+    copy = tmp_path / "copy"
+    shutil.copytree(repo, copy)
+    source = copy / "packages" / "scrimmage" / "src" / "scrimmage" / "versions.py"
+    source.write_text(source.read_text() + "\n# x\n")
+    dirty = tmp_path / "dirty"
+    build(copy / "packages" / "scrimmage", dirty / "dist")
+    assert "stamped" in run_stamp_step(dirty, monkeypatch, head)
