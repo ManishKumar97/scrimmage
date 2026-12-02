@@ -5,13 +5,12 @@ from pathlib import Path
 
 DOCS = Path(__file__).parents[1] / "docs"
 FIT = "Will Scrimmage work for your agent?"
-SIX = [
+FIVE = [
     "OpenAI and Anthropic only.",
     "LangChain and the Agents SDK only.",
     "httpx only.",
     "No streaming replies.",
     "Rules match text, not meaning.",
-    "Install from git.",
 ]
 
 ALL_TITLES = [
@@ -132,7 +131,6 @@ ALL_TITLES = [
     "Connection faults on a tool or an MCP tool.",
     "Each control request is a new connection.",
     "Guardrails.",
-    "Install from git.",
     "It reads one process and only the calls Scrimmage gates.",
     "LangChain and the Agents SDK only.",
     "LangChain versions.",
@@ -283,9 +281,9 @@ def test_the_page_opens_with_will_scrimmage_work_for_your_agent() -> None:
     assert headings[1] == f"## {FIT}"
 
 
-def test_the_fit_section_holds_the_six_in_order() -> None:
+def test_the_fit_section_holds_the_five_in_order() -> None:
     titles = re.findall(r"^- \*\*([^*]*)\*\*", "\n".join(fit_section()), re.M)
-    assert titles == SIX
+    assert titles == FIVE
 
 
 def test_every_limit_is_under_a_use_case_heading() -> None:
@@ -298,7 +296,7 @@ def test_every_limit_is_under_a_use_case_heading() -> None:
             title = re.match(r"- \*\*([^*]*)\*\*", line)
             assert title
             above = heading in ("# Limits of this version", f"## {FIT}")
-            if above and title.group(1) not in SIX:
+            if above and title.group(1) not in FIVE:
                 outside.append(line[:60])
     assert not outside, f"a limit is above the first use case heading: {outside}"
     wanted = {
@@ -351,9 +349,9 @@ def test_the_two_refuse_limits_sit_with_the_faults_not_the_budget() -> None:
         assert f"**{title}**" not in budget
 
 
-def test_each_of_the_six_links_to_its_detail() -> None:
+def test_each_of_the_five_links_to_its_detail() -> None:
     bullets = "\n".join(fit_section()).split("\n- ")[1:]
-    assert len(bullets) == len(SIX)
+    assert len(bullets) == len(FIVE)
     for bullet in bullets:
         link = re.search(r"\]\(([a-z-]+\.md)(#[a-z0-9-]+)?\)", bullet)
         assert link, f"no link in: {bullet[:40]}"
