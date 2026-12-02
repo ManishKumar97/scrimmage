@@ -81,8 +81,8 @@ Limits of the tools Scrimmage gates, of MCP tools, and of web requests and recor
   A framework that keeps the function on its own tool object, as LangChain, the Agents SDK and MCP servers do, is not reported, because its adapter gates the call.
   A second check, in the run, catches most of the rest after the fact: see the next entry.
 
-- **A listed tool the model asked for, found after the call.** When a real model reply asks for a listed tool, and a later model request carries that tool call back with its answer, while no call to the tool reached the gate in between, the run stops as a mistake that names the tool; see [Safety](../safety.md#a-tool-the-gate-cannot-reach).
-  It finds a tool held on an object, in a `functools.partial` or anywhere else, but the call it finds has already run: a mocked or refused tool ran for real once.
+- **A listed tool the model asked for, found after the call.** When a real model reply asks for a listed tool, and a later model request carries that tool call back with its answer, while no call to the tool reached the gate in between, the whole test stops as a mistake that names the tool; see [Safety](../safety.md#a-tool-the-gate-cannot-reach).
+  It finds a tool held on an object, in a `functools.partial` or anywhere else, but the call it finds has already run: a mocked or refused tool ran for real in each run that reached it before the stop, once with `parallel = 1` and in at most N runs with `parallel = N`.
   A reply whose tool call the agent never answers, such as when it asks the model again without it, is not a finding.
   Each call a reply asks for needs its own call at the gate, so a reply that asks for a tool twice needs two.
   A gate call answers the oldest open ask for that tool in the run, so when two conversations ask for the same tool at once, a gated call in one can answer the other's ask; the count stays exact, so a call past the gate is still found, but the stop can come when the other conversation answers.

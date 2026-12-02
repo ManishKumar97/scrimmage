@@ -38,9 +38,13 @@ Two checks stop such a test as a mistake.
    One that holds the function stops the test before the agent runs and before any call, and names the place, such as `acme.registry.REGISTRY['refund_order']`.
 2. In a run, when a real model reply asks for a listed tool, and a later model request carries that call back with its answer while no call to the tool reached the gate, the run stops: "the model asked for refund_order, a tool under [agent] tools, and the agent sent the model an answer to that call, though no call to refund_order reached the gate".
    This finds the tool wherever it was held, on an object or in a partial too, but only after the call: if the agent ran the tool, it ran for real, mocked or not.
+   It stops the whole test, as the budget does: no other run, row or test starts, and runs already going are stopped.
+   So the tool runs for real once in each run that reached it before the stop: once with `parallel = 1`, and in at most N runs with `parallel = N`.
+   A reply that calls it several times runs each call before the answer goes back.
 
 Both hold for every listed tool, mocked, refused or under `real`.
-Each ends the run as "refused call": the record has a refused `tool:refund_order` line, marked `by_config`, whose `mistake` is the message, the rest of the row does not run, and the exit code is 2.
+Each ends the run as "refused call": the record has a refused `tool:refund_order` line, marked `by_config`, whose `mistake` is the message, and the exit code is 2.
+Its reason is `held` for the first check, which ends the row, and `skipped_gate` for the second, which ends the whole test: `--json` shows `stopped_by` as `skipped_gate`, and the report says "a call to a listed tool skipped its gate, so the test stopped before any other run started; rows without runs have no result".
 The fix is the same: call the tool through its module when the agent calls it, such as `tools.refund_order(...)` or `getattr(tools, name)(...)`, and keep names, not functions, in a registry.
 The scan reads only those five container types and their subclasses: a `types.MappingProxyType`, a `collections.UserDict` or `UserList`, or another mapping or sequence is not read, and neither is an object or a closure.
 What neither check finds is on [Limits](limits/calls.md#tools-and-frameworks).
