@@ -2749,8 +2749,8 @@ def budget_line(reason: str, numbers: dict[str, object], agent: Agent) -> str:
     if numbers.get("serial") is True and numbers.get("own") is True:
         return (
             f"{text}; the run's own call held under [agent] hold_output_tokens is still open, "
-            "and it must finish before the next call can start: close a stream before the "
-            "next call, or read it to its end"
+            "and calls held this way run one at a time, so it must finish before the next call "
+            "can start: make them one after another in this run, and read a stream to its end"
         )
     if numbers.get("serial") is True:
         return (

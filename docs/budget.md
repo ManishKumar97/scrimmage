@@ -185,7 +185,8 @@ A call whose request asks for more output tokens than the setting is held for le
 Such calls run one at a time, first come first served: while one is in flight, the next waits in line, as for a busy budget, and goes when the first settles.
 With `parallel` above 1 they queue across all the runs of the test, not only within one run, and waiting uses the run's own time.
 A call that waits past its run's time limit is refused, and the test stops.
-A call that waits behind its own run's open under-held call, such as a stream left open, is refused after 30 seconds, or half the time the run has left, with a message that says so.
+A call that waits behind its own run's open under-held call is refused after 30 seconds, or half the time the run has left, with a message that says so.
+That covers a stream left open and two such calls made at once in one run, by threads or async code, even when the first would have finished: within one run, these calls must be made one after another.
 When replies are long, set `max_reply_tokens`, or `parallel = 1`.
 Calls whose request asks for no more than `hold_output_tokens` are held in full and run at once, as before.
 So the worst case from this setting is one call's overshoot, and a request that sets no limit is still held at `reserve_output_tokens`, as above: (the output tokens it can bill - `hold_output_tokens`) x the output price.

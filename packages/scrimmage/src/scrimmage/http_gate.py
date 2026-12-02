@@ -1389,8 +1389,8 @@ def shortfall_text(
     if short.serial and own:
         return (
             f"{text}. This run's own call held under [agent] hold_output_tokens is still open; "
-            "it must finish before this call can start: close a stream before the next call, "
-            "or read it to its end"
+            "calls held this way run one at a time, so it must finish before this call can "
+            "start: make them one after another in this run, and read a stream to its end"
         )
     if short.serial:
         return (

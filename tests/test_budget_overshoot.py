@@ -873,3 +873,4 @@ def test_a_call_behind_its_own_runs_open_under_held_stream_is_refused_at_the_sho
         in said.replace("This run's", "this run's")
     )
     assert "lower [agent] parallel" not in said
+    assert "make them one after another in this run" in said
