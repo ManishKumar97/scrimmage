@@ -1119,3 +1119,24 @@ def test_arguments_are_parsed_from_the_models_json_and_bad_text_matches_no_args(
     assert agents_gate.parsed("") == {}
     assert agents_gate.parsed("not json") == {"<unparsed arguments>": "not json"}
     assert agents_gate.parsed("[1, 2]") == {"<unparsed arguments>": "[1, 2]"}
+
+
+@pytest.mark.design("adapter.agents_replace_as_error_refused")
+@pytest.mark.slow
+def test_replace_as_error_on_a_function_tool_is_a_mistake_and_the_text_is_not_changed(
+    project: Project, fake_openai: Fake
+) -> None:
+    bot(project, fault=fault("replace", 'text = "lost"\nas_error = true\n', "check_inventory"))
+    project.edit('[[test.mock]]\ncall    = "tool:get_order"\nreturns = "shipped, Oct 30"\n', "")
+    fake = fake_openai([], responses=["agents_check_inventory", "agents_answer"])
+    result = project.test(fake)
+    assert result.code == 2, result.out + result.err
+    (line,) = tool_lines(row(result, "fault 1"))
+    assert line["action"] == "real" and "fault" not in line, line
+    assert line["mistake"] == (
+        "tool:check_inventory is an OpenAI Agents SDK function tool; its output has no error "
+        'flag, in the SDK or on the wire. Remove as_error, or use do = "error", which the SDK '
+        "turns into its own error text"
+    )
+    assert "unchanged" in line and "changed" not in line, line
+    assert "SKU-42: 12 in stock" in told(fake) and "lost" not in told(fake)

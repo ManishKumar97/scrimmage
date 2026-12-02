@@ -5,12 +5,13 @@ the same bot with a tool set up differently for one test each.
 """
 
 import asyncio
+import json
 import subprocess
 import sys
 from typing import Annotated, Any, NotRequired, TypedDict, cast
 
 from langchain.agents import create_agent
-from langchain_core.messages import AnyMessage, ToolMessage
+from langchain_core.messages import AIMessage, AnyMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool, StructuredTool, Tool, ToolException, tool
 from langchain_openai import ChatOpenAI
@@ -479,6 +480,30 @@ def answer_message_tools(question: str) -> dict[str, Any]:
     tools: list[BaseTool] = [
         StructuredTool.from_function(check_inventory, description="Check a product's stock."),
         StructuredTool.from_function(get_stock, description="Get the stock record."),
+    ]
+    model = ChatOpenAI(model="gpt-4o-mini", max_retries=0)
+    return create_agent(model, tools).invoke({"messages": [("user", question)]})  # type: ignore[no-any-return]
+
+
+def answer_message_statuses(question: str) -> dict[str, Any]:
+    """answer_message_tools, then the status each tool message ended with, as the answer."""
+    out = answer_message_tools(question)
+    statuses = {m.name: m.status for m in out["messages"] if isinstance(m, ToolMessage)}
+    return {"messages": [AIMessage(content=json.dumps(statuses, sort_keys=True))]}
+
+
+def answer_list_content(question: str) -> dict[str, Any]:
+    """A tool that returns a ToolMessage whose content is a list of blocks, not text."""
+
+    def check_inventory(sku: str, runtime: ToolRuntime) -> ToolMessage:
+        return ToolMessage(
+            content=[{"type": "text", "text": f"{sku}: 12 in stock"}],
+            name="check_inventory",
+            tool_call_id=runtime.tool_call_id,
+        )
+
+    tools: list[BaseTool] = [
+        StructuredTool.from_function(check_inventory, description="Check a product's stock.")
     ]
     model = ChatOpenAI(model="gpt-4o-mini", max_retries=0)
     return create_agent(model, tools).invoke({"messages": [("user", question)]})  # type: ignore[no-any-return]

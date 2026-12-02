@@ -349,6 +349,8 @@ def injected(line: Doc, folder: Path | None = None) -> str:
         return f"; append added: {text}"
     if "find" in changed:
         return f"; replace put this in place of its find: {text}"
+    if cast(Doc, changed).get("as_error") is True:
+        return f"; replace gave the agent, sent as an error: {text}"
     return f"; replace gave the agent: {text}"
 
 

@@ -1931,3 +1931,42 @@ def test_a_missing_jsonschema_module_does_not_hide_an_error(
         Checked(lambda n, s: Found()), held(), LABEL, "search", {"structuredContent": {}}
     )
     assert isinstance(found, str) and "properties.status.enum" in found
+
+
+@pytest.mark.design("mcp.replace_as_error")
+@pytest.mark.slow
+def test_replace_as_error_sets_the_results_is_error_with_the_text(docs: Docs) -> None:
+    docs.start("stdio", "two")
+    docs.project.monkeypatch.setenv("DOCS_TOOL", "note")
+    text = 'text = "Error: not found"\n'
+    rules = "forbid = ['never said']\n"
+    both = carried("replace", text, NOTE_LABEL, rules) + carried(
+        "replace", text + "as_error = true\n", NOTE_LABEL, rules
+    )
+    result = docs.run("acme.docs_bot:answer", both, f'real = ["{NOTE_LABEL}"]')
+    assert answer_of(result, "baseline") == "error=False blocks=2 text='one two' structured=None"
+    plain = "error=False blocks=1 text='Error: not found' structured=None"
+    assert answer_of(result, "fault 1") == plain  # the real result's status is kept
+    sent = "error=True blocks=1 text='Error: not found' structured=None"
+    assert answer_of(result, "fault 2") == sent
+    line = the_call_of(result, NOTE_LABEL, "fault 2")
+    assert line["fault"]["as_error"] is True and line["changed"]["as_error"] is True, line
+    assert "as_error" not in the_call_of(result, NOTE_LABEL, "fault 1")["changed"]
+    fits_the_schema(result)
+
+
+@pytest.mark.design("mcp.replace_as_error")
+@pytest.mark.slow
+def test_replace_as_error_on_a_result_with_structured_content_changes_nothing(
+    docs: Docs,
+) -> None:
+    """All or nothing: a whole replace has no place on structured content, so the flag is not
+    set either, and the line says why."""
+    docs.start("stdio")
+    fault = carried(
+        "replace", 'text = "Error: x"\nas_error = true\n', rules="forbid = ['never said']\n"
+    )
+    result = docs.run("acme.docs_bot:answer", fault, f'real = ["{LABEL}"]')
+    assert answer_of(result, "fault 1").startswith("error=False"), answer_of(result, "fault 1")
+    line = the_call(result)
+    assert "changed" not in line and "unchanged" in line, line

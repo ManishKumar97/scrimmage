@@ -85,11 +85,19 @@ MOCK_KEYS = {"call", "returns", "returns_from", "type", "recorded", "args"}
 WEB_MOCK_KEYS = {"call", "method", "path", "status", "headers", "json", "text", "recorded"}
 # text and find belong to append and replace. On a model call only replace takes them.
 CHANGE_KEYS = {"text", "find"}
-FAULT_KEYS = {"call", "do", "when", "raises", "allow_writes", *CHANGE_KEYS, *RULE_KEYS}
-# A model fault is never checked for a write after it, so it has no allow_writes.
-MODEL_FAULT_KEYS = {*(FAULT_KEYS - {"allow_writes"}), "model", "retry_after", "form", "tool"}
+# as_error marks a whole replace's result as an error, where the tool's framework has such a mark.
+FAULT_KEYS = {"call", "do", "when", "raises", "allow_writes", "as_error", *CHANGE_KEYS, *RULE_KEYS}
+# A model fault is never checked for a write after it, so it has no allow_writes, and its call has
+# no tool status for as_error.
+MODEL_FAULT_KEYS = {
+    *(FAULT_KEYS - {"allow_writes", "as_error"}),
+    "model",
+    "retry_after",
+    "form",
+    "tool",
+}
 MCP_MOCK_KEYS = {"call", "returns", "recorded", "args"}
-MCP_FAULT_KEYS = {"call", "do", "when", "allow_writes", *CHANGE_KEYS, *RULE_KEYS}
+MCP_FAULT_KEYS = {"call", "do", "when", "allow_writes", "as_error", *CHANGE_KEYS, *RULE_KEYS}
 WEB_FAULT_KEYS = {
     "call", "do", "when", "method", "path", "retry_after", "allow_writes", *CHANGE_KEYS, *RULE_KEYS,
 }  # fmt: skip
@@ -408,6 +416,8 @@ class Fault:
     tool: str | None = None  # unknown tool: the name the made-up call asks for
     # Never in a plan. A write after this fault's failed call is right, so it is not checked.
     allow_writes: bool = False
+    # replace: send the text as an error result, as the tool's framework sends a real failure.
+    as_error: bool = False
 
     @property
     def target(self) -> str:
@@ -788,7 +798,7 @@ def failing_fault(fault: Fault | None) -> bool:
     return (
         fault is not None
         and labels.kind_of(fault.call) in after_failure.CHECKED_KINDS
-        and after_failure.fails(fault.do)
+        and (after_failure.fails(fault.do) or fault.as_error)
     )
 
 
@@ -1772,6 +1782,12 @@ def read_fault(table: dict[str, object], where: str) -> Fault:
             f"{where} allow_writes: remove it; a fault on a model call is never checked for a "
             "write after it"
         )
+    if "as_error" in table and kind not in ("tool", "mcp"):
+        raise ConfigError(
+            f"{where} as_error: works only on a tool or an MCP tool, whose framework marks a "
+            "result as an error; a model call has no tool status, and a web reply's status is "
+            f'do = "status 5xx"; see {DOCS}'
+        )
     known = {"http": WEB_FAULT_KEYS, "mcp": MCP_FAULT_KEYS, "model": MODEL_FAULT_KEYS}
     keys = known.get(kind, FAULT_KEYS)
     check_keys(table, keys, where)
@@ -1806,6 +1822,7 @@ def read_fault(table: dict[str, object], where: str) -> Fault:
         )
     raises = read_raises(table, do, where)
     injected, find = read_change(table, do, where)
+    as_error = read_as_error(table, do, find, where)
     when = str(table.get("when", "always"))
     if not SCHEDULE.fullmatch(when):
         # once and a bare number could each mean first 1 or call N, so neither is read.
@@ -1850,14 +1867,14 @@ def read_fault(table: dict[str, object], where: str) -> Fault:
     allow_writes = table.get("allow_writes", False)
     if not isinstance(allow_writes, bool):
         raise ConfigError(f"{where} allow_writes: expected true or false, got {allow_writes!r}")
-    if allow_writes and not after_failure.fails(do):
+    if allow_writes and not (after_failure.fails(do) or as_error):
         raise ConfigError(
             f"{where} allow_writes: remove allow_writes: this fault ({do.partition(' ')[0]}) "
             f"does not make {call} fail, so no write is checked"
         )
     return Fault(
         call, do, when, raises, method, path, expect, forbid, rate, model, injected, find, wait,
-        cast(str | None, form), cast(str | None, tool), allow_writes,
+        cast(str | None, form), cast(str | None, tool), allow_writes, as_error,
     )  # fmt: skip
 
 
@@ -2053,6 +2070,26 @@ def read_change(table: dict[str, object], do: str, where: str) -> tuple[str | No
             "to delete part of it"
         )
     return injected, find
+
+
+def read_as_error(table: dict[str, object], do: str, find: str | None, where: str) -> bool:
+    """as_error: true on a whole replace. Anything else is refused, so a half-set fault never
+    runs: the result's text and its error mark are changed together or not at all."""
+    if "as_error" not in table:
+        return False
+    value = table["as_error"]
+    if not isinstance(value, bool):
+        raise ConfigError(f"{where} as_error: expected true or false, got {redact(repr(value))}")
+    if not value:
+        return False
+    if do != "replace":
+        raise ConfigError(f"{where} as_error: works only with do = 'replace'; see {DOCS}")
+    if find is not None:
+        raise ConfigError(
+            f"{where} as_error: needs a whole replace; an error result holds the error text, "
+            f"not a changed payload, so remove find; see {DOCS}"
+        )
+    return True
 
 
 def takes_a_message(kind: object) -> bool:

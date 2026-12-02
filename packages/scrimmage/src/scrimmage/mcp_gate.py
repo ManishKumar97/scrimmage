@@ -560,6 +560,8 @@ async def carry(
             return raw, changes.Unchangeable(
                 f"{fault.do} on {label} {broke}; choose text the schema accepts", "schema"
             )
+        if fault.as_error:  # with the text, as one change: the flag is the result's own
+            new["isError"] = True
         return new, done
 
     done: changes.Result | None
@@ -585,7 +587,7 @@ async def carry(
         done = changing.result
         step.extra["result"] = record(gate, run, parsed_form(result_type, changing.original))
     if isinstance(done, changes.Changed):
-        run.changed(step, done)
+        run.changed(step, done, as_error=fault.as_error)
         run.finish(step)
     else:
         assert isinstance(done, changes.Unchangeable)

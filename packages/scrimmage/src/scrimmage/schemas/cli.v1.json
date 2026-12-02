@@ -520,6 +520,10 @@
                     "null"
                   ],
                   "description": "The tool name an unknown tool fault calls, or null when the row names none and Scrimmage picks one."
+                },
+                "as_error": {
+                  "const": true,
+                  "description": "Present only when a replace sends its text as an error result."
                 }
               }
             }

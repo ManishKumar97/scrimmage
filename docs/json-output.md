@@ -155,7 +155,7 @@ Each row's keys are the table's column names, with `cost_usd` for `cost`:
 |---|---|
 | `test` | The test's name. |
 | `row` | `baseline`, or `fault N`. |
-| `fault` | The row's fault: `call`, `do`, `when`, and `model`, `method`, `path`, `raises`, `text`, `find`, `retry_after`, `form`, `tool`, `expect`, `forbid` and `pass_rate`, each `null` unless the fault sets it. `expect`, `forbid` and `pass_rate` are the fault's own rules, which judge the row in place of the test's. `null` on a baseline. |
+| `fault` | The row's fault: `call`, `do`, `when`, and `model`, `method`, `path`, `raises`, `text`, `find`, `retry_after`, `form`, `tool`, `expect`, `forbid` and `pass_rate`, each `null` unless the fault sets it. `expect`, `forbid` and `pass_rate` are the fault's own rules, which judge the row in place of the test's. `as_error` is `true`, and present only, when a `replace` is set to send its text as an error result. `null` on a baseline. |
 | `runs` | Runs that ran. |
 | `fired` | Runs in which the fault fired. `null` on a baseline. |
 | `done` | Runs that ended with an answer. |

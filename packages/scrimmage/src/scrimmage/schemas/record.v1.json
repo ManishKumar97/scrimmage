@@ -177,6 +177,10 @@
             "tool": {
               "type": "string",
               "description": "The tool name an unknown tool fault was asked to call; absent when the row names none."
+            },
+            "as_error": {
+              "const": true,
+              "description": "The replace fault was set to send its text as an error result; absent when it was not."
             }
           }
         },
@@ -556,6 +560,10 @@
             "find": {
               "$ref": "#/$defs/content",
               "description": "The find text: its preview is redacted, its sha256 is of the raw text."
+            },
+            "as_error": {
+              "const": true,
+              "description": "The tool's result was sent as an error, in the form its framework uses for a real failure."
             },
             "count": {
               "type": "integer",
