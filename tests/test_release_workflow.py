@@ -128,8 +128,11 @@ def test_the_version_step_refuses_a_tag_that_differs_from_the_version(
     assert output == ""
 
 
+STAMP_STEP = "The stamp must be the tagged commit and clean"
+
+
 def stamp_step() -> dict[str, Any]:
-    (step,) = [s for s in load()["jobs"]["build"]["steps"] if s.get("id") == "stamp"]
+    (step,) = [s for s in load()["jobs"]["build"]["steps"] if s.get("name") == STAMP_STEP]
     return step
 
 
@@ -161,12 +164,11 @@ SHA = "a" * 40
 
 
 def test_the_stamp_is_checked_after_the_build_and_before_the_version():
-    ids = [s.get("id") or s.get("name") for s in load()["jobs"]["build"]["steps"]]
-    build = next(
-        i for i, s in enumerate(load()["jobs"]["build"]["steps"]) if "uv build" in s.get("run", "")
-    )
-    names = [s.get("id") for s in load()["jobs"]["build"]["steps"]]
-    assert names.index("stamp") == build + 1 and names.index("version") > names.index("stamp"), ids
+    steps = load()["jobs"]["build"]["steps"]
+    build = next(i for i, s in enumerate(steps) if "uv build" in s.get("run", ""))
+    names = [s.get("name") for s in steps]
+    version = next(i for i, s in enumerate(steps) if s.get("id") == "version")
+    assert names.index(STAMP_STEP) == build + 1 < version
     assert "env" not in stamp_step()  # GITHUB_SHA is the runner's own, set by Actions
 
 

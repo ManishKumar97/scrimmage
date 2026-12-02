@@ -44,6 +44,18 @@ Every command's document starts with the same fields:
 | `warnings` | One item per line the text prints after `warning:`. With `real = ["tool:*"]` the first one says that every tool that is not mocked runs for real; the text prints it above the table. |
 | `infra` | One item per line the text prints after `infrastructure error:`, and the reason Scrimmage itself stopped, such as `stopped by SIGTERM`. A model call the provider failed by itself, such as a 400 or a 404, has an item here that names the run and carries the provider's own message, cut to 200 characters. So has a test whose fault rows did not run because every baseline run was such an error. When a run failed by itself, it points at the runs whose `outcome` is `infrastructure error`, in `run_details`. |
 
+Each item is an object with one field, `message`, the line's text: `{"message": "..."}`.
+It is an object so a later version can add a field to it, such as a code, without changing its type.
+The text of a message can change in any release.
+
+| Command | 0 | 1 | 2 | 3 |
+|---|---|---|---|---|
+| `test` | `passed` | `failed` | `mistake` | `infra` |
+| `check` | `valid` | | `mistake` | `infra` |
+| `record` | `complete` | `incomplete` | `mistake` | `infra` |
+| `init` | `written` | | `mistake` | `infra` |
+| `show` | `shown` | | `mistake` | `infra` |
+
 ### The build
 
 `build` names the exact build behind a document, because a version number can stand for many builds.
@@ -59,19 +71,6 @@ It has three fields.
 A source tree with no git history, such as a downloaded ZIP, builds with `commit` and `dirty` both `null`.
 The same object is in the `summary` of the last line of every run's record, and in `result.json`.
 For `show`, the envelope's `build` is that of the Scrimmage that ran `show`, not of the one that wrote the records it reads.
-
-
-Each item is an object with one field, `message`, the line's text: `{"message": "..."}`.
-It is an object so a later version can add a field to it, such as a code, without changing its type.
-The text of a message can change in any release.
-
-| Command | 0 | 1 | 2 | 3 |
-|---|---|---|---|---|
-| `test` | `passed` | `failed` | `mistake` | `infra` |
-| `check` | `valid` | | `mistake` | `infra` |
-| `record` | `complete` | `incomplete` | `mistake` | `infra` |
-| `init` | `written` | | `mistake` | `infra` |
-| `show` | `shown` | | `mistake` | `infra` |
 
 ## scrimmage test --json
 

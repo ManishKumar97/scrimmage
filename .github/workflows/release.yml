@@ -42,7 +42,6 @@ jobs:
       # The commit stamped into the package must be the tagged commit, and the source clean.
       # A stamp of null or true means the build could not name its commit or was not from it.
       - name: The stamp must be the tagged commit and clean
-        id: stamp
         run: |
           python3 - <<'PY'
           import glob
