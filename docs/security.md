@@ -99,7 +99,12 @@ HMAC-SHA256 is a standard way to prove that a message came from someone who hold
 What the signing protects against is limited.
 Any process that runs as the same user can read the run token, for example from `/proc/<pid>/environ` on Linux.
 So can any code inside the agent under test, which needs it so that its child processes can join the run.
+
 The signing keeps out programs of other users on the machine only.
+
+*Checked by: `tests/test_protocol.py::test_a_request_signed_with_another_token_is_refused`*
+
+<!-- context -->
 It follows that records are not tamper-proof against the agent under test: code in the agent could send lines of its own.
 Do not use records as audit evidence.
 
@@ -142,7 +147,7 @@ A control server that listens beyond loopback carries plans and record lines, wh
   *Checked by: `tests/test_control_tls.py::test_a_stalled_handshake_does_not_block_a_second_client_and_is_cut_at_the_deadline`, `tests/test_control_tls.py::test_a_slow_drip_is_cut_at_the_whole_request_deadline`, `tests/test_control_tls.py::test_an_unsigned_large_body_is_refused_before_it_is_read`*
 
 - That check includes the time.
-  A header the token made is good for 60 seconds, so one captured earlier and sent again, with a declared 14 MB body, is refused with `401 clock` before any of the body is read.
+  A header the token made is good for 60 seconds, so one captured earlier and sent again, with a declared 14 MB body, is refused with `401 clock` before the body is parsed.
 
   *Checked by: `tests/test_service_versions.py::test_a_signed_header_older_than_60_s_is_refused_before_any_body_is_read`*
 
@@ -183,7 +188,7 @@ It is in a mode `600` file in a mode `700` folder the runner made, never in an e
 *Checked by: `tests/test_managed_start.py::test_the_token_file_is_private_and_gone_after`*
 
 <!-- context -->
-A runner killed with SIGKILL cannot delete it; the folder then stays in the temporary folder, and its token opens nothing, as the control server it signs for has gone with that runner.
+A runner killed with SIGKILL cannot delete the folder, so it stays in the temporary folder until you remove it.
 
 The copy's environment holds none of the runner's own `SCRIMMAGE_` variables, only the settings it needs.
 On this path the control server listens on `127.0.0.1` only, over `http://`.
@@ -214,7 +219,6 @@ Any one of the process's groups counts, so a group from the pod's `supplementalG
 
 <!-- context -->
 Every container in the pod shares the group, so every container in the pod can read the token; the pod is the boundary, as it is for any Secret.
-No other pod sees the volume.
 
 Each process that serves the app removes the file's path from its own environment, so a program it starts never learns where the token is.
 The token stays in that process's memory for the service's life, where any code in the process can read it.
@@ -268,9 +272,10 @@ Each value the file reads with `${NAME}`, of 8 characters or more, is removed fr
 
 *Checked by: `tests/test_service_gate.py::test_a_header_with_a_wrong_mac_gets_503_with_no_control_request`, `tests/test_service_gate.py::test_a_second_claim_of_a_run_gets_503_claimed`, `tests/test_service_gate.py::test_the_run_header_never_reaches_the_app`, `tests/test_check_service.py::test_a_replayed_stale_probe_is_answered_as_documented`*
 
-<!-- context -->
 Each worker keeps its own record of the nonces it has seen, so a probe captured on the loopback path can be replayed once to each other worker within 60 seconds, and gets that worker's startup report.
 The report holds nothing secret, so this version does not share nonces across workers.
+
+*Checked by: `tests/test_check_service.py::test_a_replayed_stale_probe_is_answered_as_documented`, `tests/test_service_gate.py::test_the_probes_report_with_a_notice_matches_its_schema`*
 
 A probe whose signature and body are good but whose time is more than 60 seconds off the service's clock gets a signed `409` that holds no time.
 Only a holder of the token can make such a probe, so a stranger gets nothing.
@@ -296,8 +301,7 @@ The shipped network policies deny all traffic in the namespace, then allow four 
 The tests run Calico, which enforces them; a network plugin that does not enforce NetworkPolicy ignores them.
 
 <!-- context -->
-The Kubernetes tests cited below run on a kind cluster in CI on every pull request that changes them or their fixtures, after every merge to main, and every week.
-A pull request that changes only product code is checked by the run after it merges.
+The Kubernetes tests cited below run on a kind cluster; the repository's workflow files say when CI runs them.
 
 - Only the agent's pods reach the runner's control port.
   A pod in the namespace with another label gets no answer, and so does a pod in another namespace, even one with the agent's label.
@@ -334,9 +338,16 @@ A pull request that changes only product code is checked by the run after it mer
 
   *Checked by: `tests/test_k8s_security.py::test_the_agents_pods_connect_only_to_the_control_service_and_the_model`*
 
+With the policies, the agent's pods can reach port 7700, and a pod with another label cannot.
+
+*Checked by: `tests/test_k8s_security.py::test_only_the_agents_pods_reach_the_control_port`*
+
 <!-- context -->
-With the policies, the agent's pods and the processes on the node itself can reach port 7700; Calico lets a node reach its own pods, which the kubelet's probes need.
-Without them, every pod and every node in the cluster can.
+The processes on the node itself can reach port 7700 as well, because Calico lets a node reach its own pods, which the kubelet's probes need.
+
+Without a policy, a pod's connection to another pod in the namespace goes through.
+
+*Checked by: `tests/test_k8s_cluster.py::test_a_network_policy_is_enforced`*
 
 | Who | Can | What follows |
 |---|---|---|
@@ -372,7 +383,7 @@ On one node that path is inside the node; between nodes Calico carries it unencr
 *Checked by: `tests/test_k8s_cluster.py::test_the_authority_signs_only_names_under_its_constraints`, `tests/test_k8s_cluster.py::test_cert_manager_issues_a_certificate_the_sdk_accepts`*
 
 <!-- context -->
-The authority's key lives only in `scrimmage-pki`, and no test namespace holds an Issuer, so rights in a test's namespace are not rights to sign.
+Keep the authority's key and its Issuer in `scrimmage-pki` and in no test namespace, so that rights in a test's namespace are not rights to sign.
 
 ## The plan is data
 
@@ -423,10 +434,6 @@ The top level of a call's arguments is named, as those keys are your tool's own 
 Besides that mistake, three places in a recording can still name a key from a real reply.
 `capture.differ` says where a rebuilt mock differs from the reply, and its text can reach the terminal.
 The reason for a JSON text inside a reply that holds a secret names the secret-shaped key, such as `password`.
-
-<!-- context -->
-The record line's `result.preview` holds the reply as it was, under pattern redaction only, as "Records hold your data as it was" says below.
-None of them names a value.
 
 ## A fault sends nothing
 
@@ -520,12 +527,12 @@ See the limits below.
 
 Records hold your data as it was.
 Tool results, model requests and replies in `scrimmage-runs/<time>/blobs/` keep customer and personal data word for word, apart from the secret shapes above.
+The record line's `result.preview` holds the reply as it was, under pattern redaction only.
 
 *Checked by: `tests/test_redact.py::test_prose_empty_values_and_paths_are_kept`, `tests/test_redact.py::test_a_json_key_named_password_is_left_to_the_recording_layer`*
 
 <!-- context -->
-Scrimmage never deletes records.
-Delete old ones yourself, and keep them where you would keep that data.
+Delete old records yourself, and keep them where you would keep that data.
 
 ### How redaction cuts a value
 
@@ -552,7 +559,11 @@ A raw quote after a field name that sits inside a quote, as in a JSON fragment c
 
 <!-- context -->
 `Authorization=Basic%20...`, a double-encoded `password%253D`, and a multipart body with `name="password"` on one line and the value on another are not cleaned.
-JSON inside other text, as in `Result: {...}`, or across NDJSON lines, is not read as JSON: it goes through the patterns, which cut at a quote, and the result can come out broken. Only a text that is JSON as a whole is kept valid.
+JSON inside other text, as in `Result: {...}`, or across NDJSON lines, is not read as JSON: it goes through the patterns, which cut at a quote, and the result can come out broken.
+
+Only a text that is JSON as a whole is kept valid.
+
+*Checked by: `tests/test_redact.py::test_redacted_json_text_is_still_json`, `tests/test_redact.py::test_a_text_that_parsed_as_json_still_parses_if_writing_it_back_fails`*
 
 A JSON text that is redacted is written back with the input's spacing where it can be told, but pretty-printed JSON comes back on one line, and a `\u` escape style follows whether the input held any `\u`, so a text may be written with different escapes. Numbers are kept as written.
 Two keys that redact to the same text are kept apart by a suffix, in JSON text and in recorded mocks and tool values: the second becomes `[secret removed] 2`.
@@ -614,11 +625,18 @@ Model calls run for real, so a test has a budget, $5 unless you change `max_cost
 <!-- context -->
 The cap can still be passed:
 
-<!-- context -->
 - Calls that cost more than their hold, a reply past its output limit or an input with more tokens than the estimate, can together pass the cap by what they cost above it; see [A call can cost more than its hold](limits/budget.md#the-budget).
+
+  *Checked by: `tests/test_budget.py::test_a_reply_that_costs_more_than_reserved_is_visible`, `tests/test_budget.py::test_calls_at_once_that_pass_their_holds_pass_the_limit_by_that_much`*
+
 - A provider that is neither OpenAI's nor Anthropic's format, listed under `real` as a web host, is not budgeted at all.
+
+  *Checked by: `tests/test_web_requests.py::test_a_web_request_reserves_nothing_from_the_budget`*
+
 - A run killed with SIGKILL can leave a hold that never settles.
   It counts as spent, so the cap errs low, not high.
+
+  *Checked by: `tests/test_budget_wait.py::test_a_hold_left_by_an_ended_run_refuses_at_once_and_is_named`*
 
 <!-- context -->
 See [The budget](budget.md).

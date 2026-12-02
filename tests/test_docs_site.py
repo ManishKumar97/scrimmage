@@ -75,7 +75,41 @@ LIMIT = "## What Scrimmage does not protect against"
 MAX_SENTENCES = 3
 # The data and safety sections of the front pages. Their sentences are the pages' own.
 FRONT_SECTIONS = ("Your data stays on your machine", "What a test can run")
-POINTER = "Each statement above is on Safety or Security, which names its test."
+# Sentences of the front pages that only point to a page, listed one by one.
+POINTERS = {
+    "Each statement above is on Safety or Security, which names its test.",
+    "See Safety for what is gated, and Limits for the calls and tools neither check finds.",
+    "See Safety for what is gated, and Limits for what is not.",
+}
+
+# The blocks of the security page that say nothing a test could check: a definition, advice,
+# a pointer or a limit.
+# Each is named by its first 60 characters, so a new marker is a change to this list.
+CONTEXT_BLOCKS = [
+    "HMAC-SHA256 is a standard way to prove that a message came f",
+    "What the signing protects against is limited. Any process th",
+    "It follows that records are not tamper-proof against the age",
+    "TLS protects what crosses the control channel against a read",
+    "A runner killed with SIGKILL cannot delete the folder, so it",
+    "When you start the service yourself, it runs before and afte",
+    "Every container in the pod shares the group, so every contai",
+    "The service token is the one in the service's token file, wh",
+    "In a cluster the runner runs as a Job and the agent as a Dep",
+    "The tests run Calico, which enforces them; a network plugin ",
+    "The Kubernetes tests cited below run on a kind cluster; the ",
+    "The processes on the node itself can reach port 7700 as well",
+    "The runner's requests to the agent stay `http://`, so reques",
+    "With cert-manager, the option for a team that already runs i",
+    "Keep the authority's key and its Issuer in `scrimmage-pki` a",
+    "Besides that mistake, three places in a recording can still ",
+    "These are pattern matches, a heuristic: they remove secrets ",
+    "Delete old records yourself, and keep them where you would k",
+    "The rules below say where a form field, a name or a JSON tex",
+    "`Authorization=Basic%20...`, a double-encoded `password%253D",
+    "Redaction is a heuristic on known shapes.",
+    "The cap can still be passed:",
+    "See The budget.",
+]
 
 
 class Block:
@@ -140,9 +174,7 @@ def page_blocks(text: str) -> list[Block]:
             flush()
             marked = True
         else:
-            item = re.match(r"(?:- |\d+\. )", line)
-            # A marker above a list covers all of its items.
-            if (item and not (marked and chunk and chunk[0].startswith("- "))) or (
+            if re.match(r"(?:- |\d+\. )", line) or (
                 chunk and chunk[0].startswith("|") != line.startswith("|")
             ):
                 flush()
@@ -169,13 +201,13 @@ def citation_problems(name: str, text: str) -> list[str]:
             if not block.tests():
                 problems.append(f"{name}: a citation that names no tests/<file>.py::<test>")
             continue
+        if not block.table and len(block.sentences()) > MAX_SENTENCES:
+            problems.append(f"{name}: {len(block.sentences())} sentences in: {first}")
         if block.context:
             continue
         after = blocks[i + 1] if i + 1 < len(blocks) else None
         if after is None or not after.citation:
             problems.append(f"{name}: no citation after: {first}")
-        if not block.table and len(block.sentences()) > MAX_SENTENCES:
-            problems.append(f"{name}: {len(block.sentences())} sentences in: {first}")
     return problems
 
 
@@ -196,6 +228,15 @@ def test_every_security_statement_has_its_own_citation_and_at_most_three_sentenc
     assert citation_problems("security.md", guarantees("security.md")) == []
 
 
+def test_the_context_blocks_of_the_security_page_are_the_ones_listed() -> None:
+    """A marker exempts a block from its citation, so each marked block is named here. Marking
+    another block, or marking all of them, fails until the list says so too."""
+    marked = [
+        plain(block.text)[:60] for block in page_blocks(guarantees("security.md")) if block.context
+    ]
+    assert marked == CONTEXT_BLOCKS
+
+
 def test_every_sentence_of_the_front_pages_safety_sections_is_a_cited_statement() -> None:
     """The README and the index say what a test can run and where your data goes. Each sentence
     must be, word for word, in a statement block of Safety or Security that has its citation."""
@@ -210,8 +251,7 @@ def test_every_sentence_of_the_front_pages_safety_sections_is_a_cited_statement(
         for heading in FRONT_SECTIONS:
             for block in page_blocks(section(page.read_text(), heading)):
                 for sentence in block.sentences():
-                    pointer = sentence.startswith("See ") or sentence == POINTER
-                    if not pointer and sentence not in cited:
+                    if sentence not in POINTERS and sentence not in cited:
                         missing.append((page.name, sentence))
     assert missing == []
 
