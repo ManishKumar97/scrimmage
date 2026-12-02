@@ -16,7 +16,8 @@ If `HTTPS_PROXY` is set, the request goes to that proxy, which sees the connecti
 No test run makes that connection, and nothing else in Scrimmage does.
 The control server listens on `127.0.0.1`, or, for a service in a container or a cluster, on the `control` address you set, over TLS.
 Your agent's own calls, such as model calls to your provider, go where your agent sends them, or nowhere when a test mocks, faults or refuses them.
-A listed tool that your code also keeps in a registry or a list as it loads would skip its gate, so such a test stops before the agent runs; see [Safety](docs/safety.md#a-tool-the-gate-cannot-reach).
+A listed tool your code also keeps in a module-level dict, list, tuple or set, or one level inside one, stops the test before the agent runs.
+One kept on an object or wrapped, such as in a `functools.partial` or a tool object, stops the run when the model asked for it and the call did not reach the gate, after that call ran; see [Safety](docs/safety.md#a-tool-the-gate-cannot-reach), and the [limits](docs/limits.md#will-scrimmage-work-for-your-agent) for what neither finds.
 Each of these statements is checked by a test; see [Security](docs/security.md).
 
 ## Install

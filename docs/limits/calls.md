@@ -71,10 +71,12 @@ Limits of the tools Scrimmage gates, of MCP tools, and of web requests and recor
   A list, tuple, set or dictionary your code filled while it loaded, such as a decorator's registry `REGISTRY["refund_order"] = fn` or `TOOLS = [refund_order]`, still holds the original function.
   Scrimmage looks for those as the module loads, in your agent's own modules, as a global or one container down, such as a dictionary of dictionaries.
   Your agent's own modules are those under the tool module's top-level package, and any other module whose file is outside the standard library and the installed packages.
+  A decorator's registry is found whether the decorator returns the function, a `functools.wraps` wrapper, or a wrapper written without it that holds the function in its closure.
   When it finds one, the test stops as a mistake before the agent runs, whether the tool is mocked, refused or under `real` with a fault, and the message names the place, such as `acme.registry.REGISTRY['refund_order']`.
+  It stops even if nothing calls through the container, such as a list of tools kept only to build a schema, or a command table; keep names there, not functions.
   The fix is to call the tool through its module when the agent calls it, such as `tools.refund_order(...)` or `getattr(tools, name)(...)`, and keep names in the registry, not functions.
   For a method, look it up on the instance or the class at the call.
-  These still keep the original function, are not found, and run with no gate, no mock and no refusal: a closure, an object's or a class's attribute, a default argument, a `functools.partial`, a dictionary key, a container two or more levels down, and a container in an installed package that is not the tool module's own, such as a library's registry.
+  The scan does not find these, which keep the original function: a closure, an object's or a class's attribute, a default argument, a `functools.partial`, a dictionary key, a container two or more levels down, a mapping or sequence that is not one of those types or a subclass of one, such as `types.MappingProxyType`, `collections.UserDict` or `collections.UserList`, and a container in an installed package that is not the tool module's own, such as a library's registry.
   Each of them holds the function only if it was made while the tools module loaded; one made later, from the module attribute, holds the gate.
   A framework that keeps the function on its own tool object, as LangChain, the Agents SDK and MCP servers do, is not reported, because its adapter gates the call.
   A second check, in the run, catches most of the rest after the fact: see the next entry.

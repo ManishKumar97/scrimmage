@@ -42,6 +42,7 @@ Two checks stop such a test as a mistake.
 Both hold for every listed tool, mocked, refused or under `real`.
 Each ends the run as "refused call": the record has a refused `tool:refund_order` line, marked `by_config`, whose `mistake` is the message, the rest of the row does not run, and the exit code is 2.
 The fix is the same: call the tool through its module when the agent calls it, such as `tools.refund_order(...)` or `getattr(tools, name)(...)`, and keep names, not functions, in a registry.
+The scan reads only those five container types and their subclasses: a `types.MappingProxyType`, a `collections.UserDict` or `UserList`, or another mapping or sequence is not read, and neither is an object or a closure.
 What neither check finds is on [Limits](limits/calls.md#tools-and-frameworks).
 
 ## What a model request may do

@@ -8,7 +8,7 @@ FIT = "Will Scrimmage work for your agent?"
 FIT_LIMITS = [
     "OpenAI and Anthropic only.",
     "LangChain and the Agents SDK only.",
-    "A listed tool kept on an object as its module loads.",
+    "A listed tool called past its gate with no model reply asking for it.",
     "httpx only.",
     "No streaming replies.",
     "Rules match text, not meaning.",
@@ -61,7 +61,7 @@ ALL_TITLES = [
     "A lazy worker started inside a run.",
     "A library that changes its tool functions",
     "A library that loses what mocks are built from.",
-    "A listed tool kept on an object as its module loads.",
+    "A listed tool called past its gate with no model reply asking for it.",
     "A listed tool the model asked for, found after the call.",
     "A live session cookie under `session_id` is kept.",
     "A long plain request keeps the threads it started plain until it ends.",

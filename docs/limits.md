@@ -12,10 +12,11 @@ Every other limit is on one of the pages listed below, by area.
   `replace`, `garble`, `truncate`, `refuse` and `unknown tool` work on an Anthropic reply, and `bad tool args` never will be: see [Reply faults on an Anthropic call](model-faults.md#reply-faults-on-an-anthropic-call) and [`bad tool args` on an Anthropic call](model-faults.md#bad-tool-args-on-an-anthropic-call).
 - **LangChain and the Agents SDK only.** LangChain tools, which LangGraph runs, and the OpenAI Agents SDK's function tools are found by themselves; a tool on another framework is not gated.
   List each tool's function under `tools`; see [the `tools` setting](configuration.md#agent).
-- **A listed tool kept on an object as its module loads.** A tool under `tools` is gated through its module attribute.
-  A list or dictionary your code fills while the tools module loads is found, and stops the test with the place and the fix.
-  An object, a closure or a default argument made then, such as `AGENT = Agent(tools=[refund_order])` in the tools module, is not found: a call from it runs the real function with no gate, no mock and no refusal.
-  Make such objects after the tools module has loaded, from its module attribute, or call the tool through its module; see [A tool the gate cannot reach](safety.md#a-tool-the-gate-cannot-reach).
+- **A listed tool called past its gate with no model reply asking for it.** A tool under `tools` is gated through its module attribute.
+  A module-level dict, list, tuple or set that holds the function, or one level inside one, is found as the module loads and stops the test before the agent runs.
+  A function held anywhere else, such as on an object, in a `functools.partial` or in a tool object like `AGENT = Agent(tools=[refund_order])`, is found only in the run: when a model reply asked for the tool and the agent's next model request came with no call at the gate, by which time the call has run for real once.
+  A call from such a place that no model reply asked for, or that follows a streamed reply, comes on the agent's last turn or runs in another process, runs the real function with no gate, no mock and no refusal, and nothing reports it.
+  Call the tool through its module when the agent calls it; see [A tool the gate cannot reach](safety.md#a-tool-the-gate-cannot-reach).
 - **httpx only.** Web requests through httpx and httpx2 are gated; `requests`, `aiohttp`, `urllib.request`, `http.client` and raw sockets are not gated: nothing mocks, faults or refuses their requests, a request through `http.client`, `requests`, `urllib3`, `urllib.request` or `aiohttp`, the five reported libraries, leaves only an `ungated` notice line in the record, and a raw socket leaves nothing.
   A write through `requests` or `aiohttp` reaches the real system.
   A run that sends a request through `http.client`, `requests`, `urllib3`, `urllib.request` or `aiohttp` says so in the report, with the library, the host and the method.
