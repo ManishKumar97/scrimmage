@@ -2550,6 +2550,7 @@ def fault_json(fault: Fault | None) -> dict[str, object] | None:
         "expect": None if fault.expect is None else [list(item) for item in fault.expect],
         "forbid": None if fault.forbid is None else list(fault.forbid),
         "pass_rate": fault.pass_rate,
+        **({"as_error": True} if fault.as_error else {}),
     }
 
 
