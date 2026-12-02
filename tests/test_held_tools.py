@@ -81,6 +81,31 @@ def answer(question):
 """,
         "acme.held.TABLE['orders']['refund']",
     ),
+    "wrapper_without_wraps": (
+        REAL
+        + """
+REGISTRY = {}
+
+
+def register(fn):
+    REGISTRY[fn.__name__] = fn
+
+    def inner(*args, **kwargs):
+        return fn(*args, **kwargs)
+
+    return inner
+
+
+@register
+def refund_order(order_id):
+    return ran(order_id)
+
+
+def answer(question):
+    return REGISTRY["refund_order"]("1234")
+""",
+        "acme.held.REGISTRY['refund_order']",
+    ),
     "other_module": (
         REAL
         + """
@@ -168,7 +193,7 @@ def test_a_tool_a_container_still_holds_stops_the_test_before_it_runs(
     text = " ".join((result.out + result.err).split())
     assert "acme.held:refund_order is listed under [agent] tools, but acme.held" in text
     # The registry in another module is named under both modules that hold it.
-    assert where in text and " the function itself, so a call made through" in text
+    assert where in text and ", so a call made through" in text
     assert "held.refund_order(...)" in text
 
 

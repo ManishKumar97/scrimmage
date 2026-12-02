@@ -524,17 +524,35 @@ def swap_one(
     return Swapped(seen, path, tool, gated, method=False)
 
 
-def decorated(function: object, file: str | None) -> list[object]:
-    """The function and each function it wraps, by __wrapped__, that is written in the same
-    file: a decorator that keeps the function it wraps keeps one of these. A function from
-    another file, such as a library's that functools.wraps named, is left out."""
+def decorated(function: object, file: str | None, qualname: str) -> list[object]:
+    """The function and each function it wraps that is written in the same file: a decorator
+    that keeps the function it wraps keeps one of these. Wrapped means named by __wrapped__,
+    as functools.wraps does, or, for a wrapper written without it, held in the wrapper's
+    closure under the listed tool's own qualified name. A function from another file, such as
+    a library's that functools.wraps named, or a helper the closure holds, is left out."""
     out = [function]
-    inner = getattr(function, "__wrapped__", None)
-    while inner is not None and file is not None and not any(inner is f for f in out):
-        code = getattr(inner, "__code__", None)
-        if getattr(code, "co_filename", None) == file:
-            out.append(inner)
-        inner = getattr(inner, "__wrapped__", None)
+    if file is None:
+        return out
+    todo = [function]
+    visited = {id(function)}
+    while todo:
+        outer = todo.pop()
+        found: list[object] = [getattr(outer, "__wrapped__", None)]
+        for cell in getattr(outer, "__closure__", None) or ():
+            try:
+                held_here: object = cell.cell_contents
+            except ValueError:  # a cell not yet filled
+                continue
+            if inspect.isfunction(held_here) and held_here.__qualname__ == qualname:
+                found.append(held_here)
+        for inner in found:
+            if inner is None or id(inner) in visited:
+                continue
+            visited.add(id(inner))
+            code = getattr(inner, "__code__", None)
+            if getattr(code, "co_filename", None) == file:
+                out.append(inner)
+            todo.append(inner)
     return out
 
 
@@ -548,7 +566,8 @@ def stop_held(module: ModuleType, swapped: Sequence[Swapped]) -> None:
     owner: dict[int, Swapped] = {}
     functions: list[object] = []
     for done in swapped:
-        for function in decorated(done.function, file if isinstance(file, str) else None):
+        where = file if isinstance(file, str) else None
+        for function in decorated(done.function, where, done.path.partition(":")[2]):
             owner.setdefault(id(function), done)
             functions.append(function)
     packages = {module.__name__.partition(".")[0]}
