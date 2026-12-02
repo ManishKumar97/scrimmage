@@ -207,6 +207,7 @@
                 "unseen_tool",
                 "structure",
                 "ambiguous_label",
+                "skipped_gate",
                 "unknown_label",
                 "interrupted"
               ]
@@ -1231,6 +1232,7 @@
                 "unseen_tool",
                 "structure",
                 "ambiguous_label",
+                "skipped_gate",
                 "unknown_label"
               ]
             },

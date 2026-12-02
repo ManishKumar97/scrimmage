@@ -17,7 +17,7 @@ from typing import Any
 import httpx2
 import openai
 
-from acme import agent, guards
+from acme import agent, guard_registry, guards
 
 GUARD_MODEL = "llama-guard-test"
 GUARD_URL = "http://guard.test/v1"
@@ -177,7 +177,7 @@ def answer_raising_uncaught(question: str) -> str:
 
 def answer_registry(question: str) -> str:
     """The answer's check is found in a registry filled when its module was defined."""
-    return run(question, output=lambda text: guards.CHECKS["answer"](text) == "allow")
+    return run(question, output=lambda text: guard_registry.CHECKS["answer"](text) == "allow")
 
 
 def moderation_allows(text: str) -> bool:

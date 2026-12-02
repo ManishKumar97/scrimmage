@@ -16,12 +16,15 @@ If `HTTPS_PROXY` is set, the request goes to that proxy, which sees the connecti
 No test run makes that connection, and nothing else in Scrimmage does.
 The control server listens on `127.0.0.1`, or, for a service in a container or a cluster, on the `control` address you set, over TLS.
 Your agent's own calls, such as model calls to your provider, go where your agent sends them, or nowhere when a test mocks, faults or refuses them.
+A listed tool your code also keeps in a module-level dict, list, tuple or set, or one level inside one, stops the test before the agent runs.
+One kept on an object or wrapped, such as in a `functools.partial` or a tool object, stops the whole test when the model asked for it and the call did not reach the gate.
+By then it has run for real once in each run that reached it: once with `parallel = 1`, in at most N runs with `parallel = N`, and once for each call when a reply calls it several times; see [Safety](docs/safety.md#a-tool-the-gate-cannot-reach), and the [limits](docs/limits.md#will-scrimmage-work-for-your-agent) for what neither finds.
 Each of these statements is checked by a test; see [Security](docs/security.md).
 
 ## Install
 
 Scrimmage is not released on PyPI yet, so install it from a clone.
-It needs Python 3.11 or later.
+Python 3.11 to 3.14 are tested; see the [install page](docs/install.md).
 
 ```bash
 git clone https://github.com/ManishKumar97/scrimmage

@@ -57,18 +57,18 @@ def printed(agent: str, mocks: str, used: set[int], tools_seen: list[str] | None
 @pytest.mark.design("record.marker_unused_is_note")
 def test_an_unused_tool_mock_is_a_note_with_a_tools_list() -> None:
     got = printed(AGENT, TOOL_MOCK, set(), None)
-    (found,) = got.about("no run in test 'order-status' called get_order")
+    (found,) = got.about("no call to get_order reached the gate in any run of test 'order-status'")
     assert found[0] == "notes" and got.code == 0, got.text
 
 
 @pytest.mark.design("record.marker_unused_is_note")
 def test_an_unused_tool_mock_is_a_note_without_a_tools_list() -> None:
     got = printed(NO_TOOLS_LIST, TOOL_MOCK, set(), SEEN)
-    (found,) = got.about("no run in test 'order-status' called get_order")
+    (found,) = got.about("no call to get_order reached the gate in any run of test 'order-status'")
     assert found[0] == "notes" and got.code == 0, got.text
     # no run reported the tools: the labels were never checked, so no note, and a mistake
     unchecked = printed(NO_TOOLS_LIST, TOOL_MOCK, set(), None)
-    assert not unchecked.about("called get_order") and unchecked.code == 2
+    assert not unchecked.about("no call to get_order reached the gate") and unchecked.code == 2
 
 
 # The six rows of the table in C13b.6: (name, mocks, used, tools list, tools reported, kind,
@@ -85,8 +85,26 @@ ROWS = [
         "no call matched the mock on mcp:docs/search",
         2,
     ),
-    ("tool, no list", TOOL_MOCK, set(), False, SEEN, "notes", "called get_order, so its mock", 0),
-    ("tool, list", TOOL_MOCK, set(), True, None, "notes", "called get_order, so its mock", 0),
+    (
+        "tool, no list",
+        TOOL_MOCK,
+        set(),
+        False,
+        SEEN,
+        "notes",
+        "no call to get_order reached the gate",
+        0,
+    ),
+    (
+        "tool, list",
+        TOOL_MOCK,
+        set(),
+        True,
+        None,
+        "notes",
+        "no call to get_order reached the gate",
+        0,
+    ),
     (
         "other args",
         ARGS_MOCK + OTHER_ARGS,
@@ -146,6 +164,7 @@ def test_an_unused_tool_mock_is_a_note_end_to_end(project: Project, fake_openai:
     )
     result = project.test(fake)
     assert result.code == 0, result.out + result.err
-    assert "no run in test 'order-status' called refund_order, so its mock was not used" in (
-        result.out
-    )
+    assert (
+        "no call to refund_order reached the gate in any run of test 'order-status', so its "
+        "mock was not used. If the agent called refund_order, that call skipped the gate"
+    ) in " ".join(result.out.split())

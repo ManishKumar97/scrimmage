@@ -344,6 +344,10 @@ class ReplyReader(Protocol):
         """The name of the first tool the parsed reply calls, or None."""
         ...
 
+    def called_tools(self, wire: Reply) -> list[str]:
+        """The name of every tool the parsed reply calls, in order."""
+        ...
+
     def said(self, wire: Reply, parts: Sequence[object]) -> str | None:
         """The text, or a tool call's arguments, at the first of these parts a change recorded,
         in the provider's own part names, or the reply's first text if none is named."""

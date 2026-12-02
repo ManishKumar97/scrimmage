@@ -433,6 +433,15 @@ def called_tool(wire: Reply) -> str | None:
     return None
 
 
+def called_tools(wire: Reply) -> list[str]:
+    """The name of every tool a Messages reply calls, in order."""
+    return [
+        name
+        for block in _content(reply_value(wire))
+        if block.get("type") == "tool_use" and isinstance(name := block.get("name"), str)
+    ]
+
+
 def said(wire: Reply, parts: Sequence[object]) -> str | None:
     """The string at the first of these parts a change named, such as content[0].text, or at
     the reply's first text block if it named none. A tool call's input is said as the JSON the

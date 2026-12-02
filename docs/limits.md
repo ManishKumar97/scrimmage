@@ -2,7 +2,7 @@
 
 ## Will Scrimmage work for your agent?
 
-Six limits decide this.
+Seven limits decide this.
 Check them first.
 Every other limit is on one of the pages listed below, by area.
 
@@ -12,6 +12,12 @@ Every other limit is on one of the pages listed below, by area.
   `replace`, `garble`, `truncate`, `refuse` and `unknown tool` work on an Anthropic reply, and `bad tool args` never will be: see [Reply faults on an Anthropic call](model-faults.md#reply-faults-on-an-anthropic-call) and [`bad tool args` on an Anthropic call](model-faults.md#bad-tool-args-on-an-anthropic-call).
 - **LangChain and the Agents SDK only.** LangChain tools, which LangGraph runs, and the OpenAI Agents SDK's function tools are found by themselves; a tool on another framework is not gated.
   List each tool's function under `tools`; see [the `tools` setting](configuration.md#agent).
+- **A listed tool called past its gate with no model reply asking for it.** A tool under `tools` is gated through its module attribute.
+  A module-level dict, list, tuple or set that holds the function, or one level inside one, is found as the module loads and stops the test before the agent runs.
+  A function held anywhere else, such as on an object, in a `functools.partial` or in a tool object like `AGENT = Agent(tools=[refund_order])`, is found only in the run: when a model reply asked for the tool and the agent sent the model an answer to that call with no call at the gate, by which time it has run for real in each run that reached it before the stop: once with `parallel = 1`, in at most N runs already going with `parallel = N`, and once for each call when a reply calls it several times.
+  That finding stops the whole test, so no other run, row or test starts.
+  A call from such a place that no model reply asked for, or that follows a streamed reply, whose answer never goes back to the model, or that runs in another process, runs the real function with no gate, no mock and no refusal, and nothing reports it.
+  Call the tool through its module when the agent calls it; see [A tool the gate cannot reach](safety.md#a-tool-the-gate-cannot-reach).
 - **httpx only.** Web requests through httpx and httpx2 are gated; `requests`, `aiohttp`, `urllib.request`, `http.client` and raw sockets are not gated: nothing mocks, faults or refuses their requests, a request through `http.client`, `requests`, `urllib3`, `urllib.request` or `aiohttp`, the five reported libraries, leaves only an `ungated` notice line in the record, and a raw socket leaves nothing.
   A write through `requests` or `aiohttp` reaches the real system.
   A run that sends a request through `http.client`, `requests`, `urllib3`, `urllib.request` or `aiohttp` says so in the report, with the library, the host and the method.

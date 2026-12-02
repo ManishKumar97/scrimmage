@@ -2,6 +2,8 @@
 
 The swap is made lazily: an import hook waits for the agent to import the tool's
 module, then swaps each named function in it before the agent's code can look it up.
+A container the module filled as it ran, such as a decorator's registry, still holds the
+function itself; scrimmage.held finds it, and the test stops as a mistake before any call.
 """
 
 import builtins
@@ -16,7 +18,7 @@ from dataclasses import dataclass
 from types import ModuleType
 from typing import Any, NoReturn
 
-from scrimmage import capture, changes, delay, hooks, mocks
+from scrimmage import capture, changes, delay, held, hooks, mocks
 from scrimmage import decide as engine
 from scrimmage import state as states
 from scrimmage.config import Fault, slow_seconds
@@ -428,7 +430,7 @@ class Ungated(Exception):
     """In a service with no run: the tool is left as it is, and the process is broken."""
 
 
-def cannot_gate(name: str, message: str) -> NoReturn:
+def cannot_gate(name: str, message: str, cause: str = "") -> NoReturn:
     """A listed tool no gate can reach. Under a run the run is refused and the import
     fails. A service that imports it with no run stops before it listens; once listening,
     it is marked broken, so no run request is served and plain requests are untouched."""
@@ -438,7 +440,7 @@ def cannot_gate(name: str, message: str) -> NoReturn:
         process.structure("scrimmage", message, process.stop)
         raise Ungated(message)
     if run is not None:
-        run.cannot_gate(name, message)
+        run.cannot_gate(name, message, cause)
     raise ListedToolMissing(message)
 
 
@@ -452,11 +454,26 @@ def swap(
 
     listed is the name the tools list gives this file, when it was imported by another.
     """
+    swapped: list[Swapped] = []
     for name in names:
         try:
-            swap_one(module, names, name, renamed, listed)
+            done = swap_one(module, names, name, renamed, listed)
         except Ungated:
             continue  # a service that listens already: its run requests are refused
+        if done is not None:
+            swapped.append(done)
+    stop_held(module, swapped)
+
+
+@dataclass(frozen=True, slots=True)
+class Swapped:
+    """A tool whose gate was just set."""
+
+    seen: str  # the name the model sees
+    path: str  # module:name, as listed
+    function: Callable[..., Any]  # the team's function, which the gate wraps
+    gate: Callable[..., Any]
+    method: bool
 
 
 def swap_one(
@@ -465,24 +482,23 @@ def swap_one(
     name: str,
     renamed: dict[str, str] | None,
     listed: str | None,
-) -> None:
+) -> Swapped | None:
     class_name, dot, method = name.partition(".")
     tool = getattr(module, class_name, None)
     if listed is not None and tool is None:
-        return
+        return None
     path = f"{listed or module.__name__}:{name}"
     seen = (renamed or {}).get(path, method or name)
     if dot:
         # A method listed under its own name keeps it, even if it is an alias of another.
         mine = {n.partition(".")[2] for n in names if n.partition(".")[0] == class_name}
-        swap_method(tool, path, method, seen, mine - {method})
-        return
+        return swap_method(tool, path, method, seen, mine - {method})
     if hasattr(tool, "invoke") and hasattr(tool, "_run"):
         run = current()
         process = run.process if run is not None else states.process()
         if process is not None:  # a framework's tool object: only its adapter can vouch for it
             process.listed.discard(seen)
-        return
+        return None
     if isinstance(tool, type):  # calling it makes an object: no tool ran
         cannot_gate(
             seen,
@@ -501,8 +517,97 @@ def swap_one(
             f"{module.__name__}:{name} is listed under [agent] tools, but "
             f"{module.__name__} has no function {name}",
         )
-    if not is_gate(tool):
-        setattr(module, name, gate(tool, seen))
+    if is_gate(tool):
+        return None
+    gated = gate(tool, seen)
+    setattr(module, name, gated)
+    return Swapped(seen, path, tool, gated, method=False)
+
+
+def decorated(function: object, file: str | None, qualname: str) -> list[object]:
+    """The function and each function it wraps that is written in the same file: a decorator
+    that keeps the function it wraps keeps one of these. Wrapped means named by __wrapped__,
+    as functools.wraps does, or, for a wrapper written without it, held in the wrapper's
+    closure under the listed tool's own qualified name. A function from another file, such as
+    a library's that functools.wraps named, or a helper the closure holds, is left out."""
+    out = [function]
+    if file is None:
+        return out
+    todo = [function]
+    visited = {id(function)}
+    while todo:
+        outer = todo.pop()
+        found: list[object] = [getattr(outer, "__wrapped__", None)]
+        for cell in getattr(outer, "__closure__", None) or ():
+            try:
+                held_here: object = cell.cell_contents
+            except ValueError:  # a cell not yet filled
+                continue
+            if inspect.isfunction(held_here) and held_here.__qualname__ == qualname:
+                found.append(held_here)
+        for inner in found:
+            if inner is None or id(inner) in visited:
+                continue
+            visited.add(id(inner))
+            code = getattr(inner, "__code__", None)
+            if getattr(code, "co_filename", None) == file:
+                out.append(inner)
+            todo.append(inner)
+    return out
+
+
+def stop_held(module: ModuleType, swapped: Sequence[Swapped]) -> None:
+    """A tool a container in a loaded module still holds, such as a registry its decorator
+    filled as the module ran, would run with no gate when called from there. The tool is a
+    gate that cannot be built: the run stops as a mistake in the test, before any call."""
+    if not swapped:
+        return
+    file = getattr(module, "__file__", None)
+    owner: dict[int, Swapped] = {}
+    functions: list[object] = []
+    for done in swapped:
+        where = file if isinstance(file, str) else None
+        for function in decorated(done.function, where, done.path.partition(":")[2]):
+            owner.setdefault(id(function), done)
+            functions.append(function)
+    packages = {module.__name__.partition(".")[0]}
+    packages.update(done.path.partition(".")[0].partition(":")[0] for done in swapped)
+    places = held.held(functions, packages)
+    for done in swapped:
+        mine = [p for p in places if owner[id(p.function)] is done]
+        if not mine:
+            continue
+        where = " and ".join(p.where for p in mine[:3])
+        what = "the function itself"
+        if all(p.function is not done.function for p in mine):
+            what = "the function its decorator wraps"
+        name = mine[0].name
+        if done.method:
+            fix = (
+                "look the method up on the instance or the class when the agent calls it, "
+                f"such as getattr(toolkit, name)(...), and keep names, not functions, in {name}"
+            )
+        else:
+            module_name, _, attribute = done.path.partition(":")
+            short = module_name.rpartition(".")[2]
+            fix = (
+                "call the tool through its module when the agent calls it, such as "
+                f"{short}.{attribute}(...) or getattr({short}, name)(...), and keep names, "
+                f"not functions, in {name}. If {name} is handed to LangChain or LangGraph, "
+                f"which gate their tools themselves, remove {done.path} from [agent] tools "
+                "instead"
+            )
+        try:
+            cannot_gate(
+                done.seen,
+                f"{done.path} is listed under [agent] tools, but {where} "
+                f"{'holds' if len(mine) == 1 else 'hold'} {what}, so a call made through "
+                f"{'it' if len(mine) == 1 else 'them'} would skip the gate and run the real "
+                f"tool; {fix}",
+                cause="held",
+            )
+        except Ungated:
+            continue
 
 
 def is_agents_tool(tool: object) -> bool:
@@ -514,7 +619,7 @@ def is_agents_tool(tool: object) -> bool:
 
 def swap_method(
     owner: object, path: str, method: str, seen: str, listed: Set[str] = frozenset()
-) -> None:
+) -> Swapped | None:
     """Gate a method on its class, so every instance, made before or after, goes through it.
 
     The function is found in the class's method order, so one from a base class is gated
@@ -540,13 +645,14 @@ def swap_method(
         cannot_gate(seen, f"{where} it is {what}, so it cannot be gated as a tool")
     if is_gate(function):
         if method in owner.__dict__:
-            return  # this class is gated already
+            return None  # this class is gated already
         function = inspect.unwrap(function, stop=lambda f: not is_gate(f))  # a base class's gate
-    gated = gate(function, seen, bound=not static)
+    the_gate = gate(function, seen, bound=not static)
+    gated: Any = the_gate
     if static:
-        gated = staticmethod(gated)
+        gated = staticmethod(the_gate)
     elif of_class:
-        gated = classmethod(gated)
+        gated = classmethod(the_gate)
     # An alias in a class body, fetch = get, is the same object under another name.
     aliases = {
         name
@@ -559,6 +665,7 @@ def swap_method(
             setattr(owner, name, gated)
     except (TypeError, AttributeError) as exc:  # a metaclass that refuses new attributes
         cannot_gate(seen, f"{where} its class does not let Scrimmage set the gate on it: {exc}")
+    return Swapped(seen, path, function, the_gate, method=True)
 
 
 @contextmanager

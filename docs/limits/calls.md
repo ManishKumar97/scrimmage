@@ -67,11 +67,33 @@ Limits of the tools Scrimmage gates, of MCP tools, and of web requests and recor
   Faults are not dropped with refusals kept, because the error type is part of what the gate relies on.
   The same goes for `mcp`: a mock must never become a real call.
 
-- **Tools reached by import path.** A tool your code stores in a list or dictionary the moment it is defined keeps the original function, so the gate cannot reach it.
-  A marker for those comes later.
+- **Tools reached by import path.** The gate replaces a listed tool's module attribute once its module has run.
+  A list, tuple, set or dictionary your code filled while it loaded, such as a decorator's registry `REGISTRY["refund_order"] = fn` or `TOOLS = [refund_order]`, still holds the original function.
+  Scrimmage looks for those as the module loads, in your agent's own modules, as a global or one container down, such as a dictionary of dictionaries.
+  Your agent's own modules are those under the tool module's top-level package, and any other module whose file is outside the standard library and the installed packages.
+  A decorator's registry is found whether the decorator returns the function, a `functools.wraps` wrapper, or a wrapper written without it that holds the function in its closure.
+  When it finds one, the test stops as a mistake before the agent runs, whether the tool is mocked, refused or under `real` with a fault, and the message names the place, such as `acme.registry.REGISTRY['refund_order']`.
+  It stops even if nothing calls through the container, such as a list of tools kept only to build a schema, or a command table; keep names there, not functions.
+  The fix is to call the tool through its module when the agent calls it, such as `tools.refund_order(...)` or `getattr(tools, name)(...)`, and keep names in the registry, not functions.
+  For a method, look it up on the instance or the class at the call.
+  The scan does not find these, which keep the original function: a closure, an object's or a class's attribute, a default argument, a `functools.partial`, a dictionary key, a container two or more levels down, a mapping or sequence that is not one of those types or a subclass of one, such as `types.MappingProxyType`, `collections.UserDict` or `collections.UserList`, and a container in an installed package that is not the tool module's own, such as a library's registry.
+  Each of them holds the function only if it was made while the tools module loaded; one made later, from the module attribute, holds the gate.
+  A framework that keeps the function on its own tool object, as LangChain, the Agents SDK and MCP servers do, is not reported, because its adapter gates the call.
+  A second check, in the run, catches most of the rest after the fact: see the next entry.
+
+- **A listed tool the model asked for, found after the call.** When a real model reply asks for a listed tool, and a later model request carries that tool call back with its answer, while no call to the tool reached the gate in between, the whole test stops as a mistake that names the tool; see [Safety](../safety.md#a-tool-the-gate-cannot-reach).
+  It finds a tool held on an object, in a `functools.partial` or anywhere else, but the call it finds has already run: a mocked or refused tool ran for real in each run that reached it before the stop, once with `parallel = 1` and in at most N runs with `parallel = N`.
+  A reply whose tool call the agent never answers, such as when it asks the model again without it, is not a finding.
+  Each call a reply asks for needs its own call at the gate, so a reply that asks for a tool twice needs two.
+  A gate call answers the oldest open ask for that tool in the run, so when two conversations ask for the same tool at once, a gated call in one can answer the other's ask; the count stays exact, so a call past the gate is still found, but the stop can come when the other conversation answers.
+  It does not look at a streamed reply, a reply Scrimmage built or changed, such as a mock or a reply fault, a tool run in another process than the one that sent the model request, or a call whose answer never goes back to the model.
+  So a listed tool the agent calls with no model reply asking for it, or on its last turn, still runs past the gate unseen.
+  It can stop a run where nothing skipped the gate: an agent that answers the call without running the tool, such as one that checks the arguments and sends the model an error.
+  To tell the two apart, open the run with `scrimmage show`: the model's reply asks for the tool, and the refused `tool:<name>` line follows with no call to it in between; if your code did not call the function there, it is this case.
 
 - **Methods stored as the class is made.** A class whose metaclass, decorator or class body stores its methods in a table, and calls them from the table, keeps the original functions, so the gate cannot reach them.
-  A bound method stored before the module finished loading does the same.
+  A table at the top of the module, such as `TABLE = {"get": Toolkit.get}`, is found and stops the test, as a registry of functions does; a table inside the class is not found.
+  A bound method stored before the module finished loading is not found either.
   A method looked up on the instance or the class at the call, such as `getattr(toolkit, name)`, is gated.
 
 - **An alias at the top of a module.** `fetch = get_order` in a module keeps the original function under `fetch`, so a call through `fetch` is not gated or recorded.

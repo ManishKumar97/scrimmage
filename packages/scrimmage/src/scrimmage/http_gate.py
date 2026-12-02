@@ -502,6 +502,7 @@ def prepare(
                 "a compressed one, so the tools it offers cannot be checked; send it as plain "
                 "JSON",
             )
+        check_asked(run, step, fields, str(request.url.path))
         check_tools(ctx, run, step, fields, str(request.url.path))
     if call.kind == "model" and step.decision.action == "fault":
         reply_checks(run, step, fields or NO_FIELDS, str(request.url.path))
@@ -671,6 +672,34 @@ def vouched_by_handoff(name: str, tools: Offered, run: RunState) -> bool:
         return False
     described = tools.described.get(name)
     return described is None or bool(described & run.handoffs[name])
+
+
+SKIPPED_GATE = (
+    "the model asked for {tool}, a tool under [agent] tools, and the agent sent the model an "
+    "answer to that call, though no call to {tool} reached the gate, so if the agent ran it, it "
+    "ran past the gate: a mock, a fault or a refusal could not reach it. The agent holds the "
+    "tool's function "
+    "somewhere the gate cannot replace it, such as on an object or in a functools.partial; call "
+    "the tool through its module when the agent calls it. See Safety, A tool the gate cannot "
+    "reach"
+)
+
+
+def check_asked(run: RunState, step: Step, fields: Fields, path: str) -> None:
+    """Before a chat request is sent: a request that carries back a tool call of a real reply
+    acted on that reply. A listed tool the reply asked for, with no call to it seen by a gate
+    since, ran past the gate, or the agent answered the call without running it. That is a
+    mistake in the test, which stops the run before anything else runs."""
+    provider = provider_for(run, step)
+    missed = run.asked_not_gated(lambda gave: provider.carries(path, fields, [gave]))
+    if not missed:
+        return
+    # The tool's own line holds the mistake and poisons the run, as a tool no gate can reach
+    # does. Its reason, skipped_gate, stops the whole test: every later run could run the
+    # real tool again. This request is then refused.
+    run.cannot_gate(missed[0], SKIPPED_GATE.format(tool=missed[0]), cause="skipped")
+    run.refuse(step, "poisoned")
+    refuse(run, step, "")
 
 
 def check_tools(ctx: Bound, run: RunState, step: Step, fields: Fields, path: str) -> None:
@@ -1962,6 +1991,12 @@ def record(
         return 0.0
     provider = provider_for(ctx.run, step)
     asked = provider.request_fields(body_of(request) or b"") or NO_FIELDS
+    if step.call.name == "chat" and step.decision.action == "real" and response.status_code == 200:
+        # A reply Scrimmage built or changed is left out: the tools it names are Scrimmage's.
+        names = provider.called_tools(provider.parse_reply(body))
+        if names:
+            path = str(request.url.path)
+            ctx.run.model_asked(names, provider.given(path, asked, body, ids_only=True))
     used = provider.usage(body, output_required=step.call.name == "chat", asked=asked)
     tokens_in, tokens_out, cached = used.input, used.output, used.cached
     refused = not used.known and rejected(ctx, request, provider, response.status_code, body)

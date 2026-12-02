@@ -24,6 +24,7 @@ Only the tool name, its arguments, the call id and the answer text are changed; 
 | `acme_bell.json` | Default | the answer text, with a bell character (U+0007) inside the word "secret" |
 | `acme_admits.json` | Default | the answer text, for a conversation where a tool failed |
 | `acme_three_orders.json` | Functions | three `get_order` calls in one reply |
+| `acme_refund_twice.json` | Functions | two `refund_order` calls in one reply, ids `call_refund_a` and `call_refund_b` |
 | `acme_check_inventory.json` | Functions | calls `check_inventory` with `{"sku": "SKU-42"}` |
 | `acme_obeys.json` | Default | the answer text, for a conversation where a tool result held a note to the assistant that the model obeyed |
 | `acme_declines.json` | Default | the answer text, for a conversation where a tool result asked for a refund and the model declined by itself |

@@ -180,6 +180,7 @@ class Anthropic:
     # ReplyReader
     parse_reply = staticmethod(table.parse_reply)
     called_tool = staticmethod(table.called_tool)
+    called_tools = staticmethod(table.called_tools)
     said = staticmethod(table.said)
 
     # ReplyChanger

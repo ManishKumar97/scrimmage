@@ -23,6 +23,7 @@ import sys
 import threading
 import time
 import weakref
+from collections import Counter
 from collections.abc import Callable, Generator, Iterable, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -52,6 +53,7 @@ MAX_REMEMBERED_TOOLS = 1000  # tool names kept per conversation, so ever-new nam
 # Conversations kept per label. A run has a handful of agents, so 64 leaves room for a team's
 # whole fleet; a long run of ever-new conversations, such as one per customer, forgets the oldest
 # first, and a tool dropped in a forgotten conversation is then named by the _v2 rule instead.
+MAX_ASKED = 64  # the replies asking for listed tools a run keeps, newest last
 MAX_REMEMBERED_CONVERSATIONS = 64
 # The process and call_id of the real tool call whose code is running, in a recording run.
 # A context variable follows await, the tasks made inside the tool and asyncio.to_thread,
@@ -512,6 +514,11 @@ class RunState:
         # The tool names each earlier model request of one conversation to a label offered, first
         # offered first, so unknown tool can call one the agent has since stopped offering.
         self.offered_tools: dict[tuple[str, str], dict[str, None]] = {}
+        # Each real reply that asked for listed tools: the tools no gate has seen a call to
+        # since, and the reply's tool call ids. A later request that carries one of those ids
+        # back acted on the reply, so a tool still listed here was called past the gate. The
+        # newest MAX_ASKED replies are kept.
+        self.asked_tools: list[tuple[Counter[str], Given]] = []
         self.end_program: Callable[[], None] = lambda: None  # set where a run has a sender
         # The web gate's replies not read to their end, and the model paths it ran as web
         # requests, each noted once: both belong to this run, never to the process.
@@ -634,6 +641,13 @@ class RunState:
         plan = self.plan
         skipped = False
         with self._lock:
+            if call.kind == "tool":
+                # One gate call answers one ask: the oldest still open for this name.
+                for asked, _ in self.asked_tools:
+                    if asked[call.name] > 0:
+                        asked[call.name] -= 1
+                        break
+                self.asked_tools = [e for e in self.asked_tools if any(e[0].values())]
             if self.refused is not None:
                 decision = engine.Decision("refused", reason="poisoned")
             elif plan.unavailable is not None:
@@ -865,15 +879,18 @@ class RunState:
         if first:
             self.announce()
 
-    def cannot_gate(self, name: str, message: str) -> None:
+    def cannot_gate(self, name: str, message: str, cause: str = "") -> None:
         """A tool no gate can reach: a mistake that ends the run.
 
         The real function must never run ungated, so the run is poisoned and the line is
         kept even on a full queue.
         """
+        # held: a container holds the listed tool's function, found as its module loaded.
+        # skipped: the run saw a call to it answered with no call at its gate.
+        reason = "held" if cause == "held" else "skipped_gate" if cause == "skipped" else "unlisted"
         step = Step(
             engine.Call("tool", f"tool:{name}", name),
-            engine.Decision("refused", reason="unlisted"),
+            engine.Decision("refused", reason=reason),
             {},
             now_iso(),
             time.monotonic(),
@@ -972,6 +989,22 @@ class RunState:
         if gave.ids or gave.prefixes:
             with self._lock:
                 self.reply_fault_markers.setdefault(label, []).append(gave)
+
+    def model_asked(self, names: Sequence[str], gave: Given) -> None:
+        """A real reply asked for these tools, with these tool call ids. Only listed tools are
+        kept, as only their gate writes the line that answers for the call."""
+        listed = Counter(n for n in names if n in self.listed)  # a name asked twice counts twice
+        if listed and gave.ids:
+            with self._lock:
+                self.asked_tools = [*self.asked_tools, (listed, gave)][-MAX_ASKED:]
+
+    def asked_not_gated(self, carried: Callable[[Given], bool]) -> list[str]:
+        """The listed tools that a reply this request carries back asked for, with no call to
+        them seen by a gate since. carried: whether this request carries what a reply gave."""
+        with self._lock:
+            found = [entry for entry in self.asked_tools if carried(entry[1])]
+            self.asked_tools = [entry for entry in self.asked_tools if entry not in found]
+        return sorted({name for names, _ in found for name, left in names.items() if left > 0})
 
     def remember_offered(self, label: str, conversation: str, names: Sequence[str]) -> None:
         """Keep the tool names a model request of this conversation to this label offers. Bounded:
