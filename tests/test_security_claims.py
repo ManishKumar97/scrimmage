@@ -160,6 +160,9 @@ def test_the_only_processes_scrimmage_starts_are_its_runs() -> None:
         ("managed.py", "subprocess.Popen("),
         ("run_command.py", "os.execvpe("),
         ("mcp_server.py", "open_process("),
+        # The git call at build time: the hatchling hook that writes the commit stamp. It is
+        # not part of the installed package.
+        ("hatch_build.py", "subprocess.run("),
         # It names the module to patch its thread pool when the agent imports it; it never
         # makes a pool or starts a process itself.
         ("threadctx.py", "multiprocessing.pool"),
@@ -190,6 +193,7 @@ def test_the_only_processes_scrimmage_starts_are_its_runs() -> None:
         ("runner.py", "subprocess"),
         ("runner.py", "concurrent"),
         ("managed.py", "subprocess"),
+        ("hatch_build.py", "subprocess"),
         ("http_gate.py", "asyncio"),
         ("mcp_gate.py", "asyncio"),
         ("start.py", "asyncio"),

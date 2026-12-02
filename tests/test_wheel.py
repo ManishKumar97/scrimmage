@@ -115,7 +115,7 @@ def sdist_top(sdist: Path) -> set[str]:
         return {n.split("/")[1] for n in archive.getnames() if n.count("/") >= 1} - {""}
 
 
-TOP = {"src", "pyproject.toml", "README.md", "LICENSE", "PKG-INFO"}
+TOP = {"src", "pyproject.toml", "README.md", "LICENSE", "PKG-INFO", "hatch_build.py"}
 
 
 @pytest.mark.slow
