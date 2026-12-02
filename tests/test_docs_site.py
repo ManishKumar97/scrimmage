@@ -82,34 +82,37 @@ POINTERS = {
     "See Safety for what is gated, and Limits for what is not.",
 }
 
-# The blocks of the security page that say nothing a test could check: a definition, advice,
-# a pointer or a limit.
+# The blocks of each page that say nothing a test could check: a definition, advice,
+# a pointer or a disclosed limit.
 # Each is named by its first 60 characters, so a new marker is a change to this list.
-CONTEXT_BLOCKS = [
-    "HMAC-SHA256 is a standard way to prove that a message came f",
-    "What the signing protects against is limited. Any process th",
-    "It follows that records are not tamper-proof against the age",
-    "TLS protects what crosses the control channel against a read",
-    "A runner killed with SIGKILL cannot delete the folder, so it",
-    "When you start the service yourself, it runs before and afte",
-    "Every container in the pod shares the group, so every contai",
-    "The service token is the one in the service's token file, wh",
-    "In a cluster the runner runs as a Job and the agent as a Dep",
-    "The tests run Calico, which enforces them; a network plugin ",
-    "The Kubernetes tests cited below run on a kind cluster; the ",
-    "The processes on the node itself can reach port 7700 as well",
-    "The runner's requests to the agent stay `http://`, so reques",
-    "With cert-manager, the option for a team that already runs i",
-    "Keep the authority's key and its Issuer in `scrimmage-pki` a",
-    "Besides that mistake, three places in a recording can still ",
-    "These are pattern matches, a heuristic: they remove secrets ",
-    "Delete old records yourself, and keep them where you would k",
-    "The rules below say where a form field, a name or a JSON tex",
-    "`Authorization=Basic%20...`, a double-encoded `password%253D",
-    "Redaction is a heuristic on known shapes.",
-    "The cap can still be passed:",
-    "See The budget.",
-]
+CONTEXT_BLOCKS = {
+    "security.md": [
+        "HMAC-SHA256 is a standard way to prove that a message came f",
+        "What the signing protects against is limited. Any process th",
+        "It follows that records are not tamper-proof against the age",
+        "TLS protects what crosses the control channel against a read",
+        "What the runner's requests to the service expose is on A ser",
+        "SIGKILL gives a runner no chance to clean up, so after one, ",
+        "When you start the service yourself, it runs before and afte",
+        "Every container in the pod shares the group, so every contai",
+        "The service token is the one in the service's token file, wh",
+        "In a cluster the runner runs as a Job and the agent as a Dep",
+        "The tests run Calico, which enforces them; a network plugin ",
+        "The Kubernetes tests cited below run on a kind cluster; the ",
+        "Keep untrusted processes off the nodes that run these pods: ",
+        "The runner's requests to the agent stay `http://`, so reques",
+        "With cert-manager, the option for a team that already runs i",
+        "Keep the authority's key and its Issuer in `scrimmage-pki` a",
+        "Besides that mistake, a recording can still name a key from ",
+        "These are pattern matches, a heuristic: they remove secrets ",
+        "Delete old records yourself, and keep them where you would k",
+        "The rules below say where a form field, a name or a JSON tex",
+        "JSON inside other text, as in `Result: {...}`, or across NDJ",
+        "Redaction is a heuristic on known shapes.",
+        "The cap can still be passed:",
+        "See The budget.",
+    ],
+}
 
 
 class Block:
@@ -223,18 +226,16 @@ def section(text: str, heading: str) -> str:
 
 
 def test_every_security_statement_has_its_own_citation_and_at_most_three_sentences() -> None:
-    """Safety is held to this rule from the next change; until then it is only read, by the
-    test below, for the sentences the front pages repeat."""
     assert citation_problems("security.md", guarantees("security.md")) == []
 
 
-def test_the_context_blocks_of_the_security_page_are_the_ones_listed() -> None:
+@pytest.mark.parametrize("name", sorted(CONTEXT_BLOCKS))
+def test_the_context_blocks_of_a_page_are_the_ones_listed(name: str) -> None:
     """A marker exempts a block from its citation, so each marked block is named here. Marking
     another block, or marking all of them, fails until the list says so too."""
-    marked = [
-        plain(block.text)[:60] for block in page_blocks(guarantees("security.md")) if block.context
-    ]
-    assert marked == CONTEXT_BLOCKS
+    text = guarantees(name) if name == "security.md" else (DOCS / name).read_text()
+    marked = [plain(block.text)[:60] for block in page_blocks(text) if block.context]
+    assert marked == CONTEXT_BLOCKS[name]
 
 
 def test_every_sentence_of_the_front_pages_safety_sections_is_a_cited_statement() -> None:

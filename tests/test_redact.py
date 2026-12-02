@@ -1799,3 +1799,20 @@ def test_a_text_just_under_the_caps_is_read_for_a_bounded_amount_of_work(
     assert not redact_module.holds_candidate(nested)
     monkeypatch.setattr(redact_module, "READ_WORK_FLOOR", 0)
     assert redact_module.holds_candidate(nested)
+
+
+@pytest.mark.design("redact.known_gaps")
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Authorization=Basic%20dXNlcjpwYXNzd29yZA==",
+        "x=password%253Dhunter22222",
+        'Content-Disposition: form-data; name="password"\r\n\r\nhunter22222\r\n',
+    ],
+    ids=["basic-with-percent-20", "double-encoded-field", "multipart-field"],
+)
+def test_the_three_shapes_the_security_page_says_are_not_cleaned_are_kept_as_they_are(
+    text: str,
+) -> None:
+    """These are limits the page owns up to; if redaction learns one, the page changes with it."""
+    assert redact(text) == text
