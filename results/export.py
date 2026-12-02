@@ -25,6 +25,12 @@ import sys
 from pathlib import Path
 
 HOST = re.compile(r'("proc":\s*\{\s*"host":\s*")([^"]*)(")')
+# A path no --path mapping covered. A model's own "/home/user/..." example is allowed.
+LEFT_OVER = (
+    re.compile(r"/home/(?!user/)[A-Za-z][\w.-]*/"),
+    re.compile(r"/Users/\w+"),
+    re.compile(r"/tmp/[A-Za-z]+-\d+/"),
+)
 HASH = re.compile(r"\b[0-9a-f]{64}\b")
 
 # The runs a results page cites. A cited run is copied with the blobs its lines name.
@@ -93,6 +99,12 @@ def export(source: Path, dest: Path, paths: list[tuple[str, str]]) -> dict[str, 
         for old, _ in paths:
             if old in changed:
                 raise SystemExit(f"export: {old} is still in {path.name}")
+        for shape in LEFT_OVER:
+            found = shape.search(changed)
+            if found:
+                raise SystemExit(
+                    f"export: {found.group(0)} is left in {path.name}; map it with --path"
+                )
         (dest / path.name).write_text(changed, encoding="utf-8", newline="")
         totals["files"] += 1
         totals["files_changed"] += changed != text

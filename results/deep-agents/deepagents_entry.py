@@ -1,7 +1,7 @@
 """Call deepagents' create_deep_agent unchanged, default tools and default backend.
 
 Not part of their repo. One wrapper per provider; model names are the ones their
-README and docstrings use. No real key is used in step 0.
+README and docstrings use. No real key is used here.
 """
 from __future__ import annotations
 
@@ -59,7 +59,7 @@ def _default_model():
 
     The library's default, ChatAnthropic(model_name="claude-sonnet-4-6"), sends max_tokens 128000, so the
     budget holds $1.93 for each call. With DA_MAX_TOKENS=N the same model is built with max_tokens=N, which
-    lowers only that hold. Test-only difference, named on the results page.
+    lowers only that hold. A test-only difference, named on the deep-agents results page.
     """
     n = os.environ.get("DA_MAX_TOKENS")
     if not n:

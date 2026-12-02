@@ -23,7 +23,8 @@ Both are kept as they were recorded.
 
 ## The MIT license
 
-Each project above is licensed under these terms, with its own copyright line in place of the one shown here.
+Each project above is licensed under these terms.
+Each project's copyright line, listed above, goes with this text.
 
 ```text
 Permission is hereby granted, free of charge, to any person obtaining a copy
