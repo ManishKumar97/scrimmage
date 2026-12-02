@@ -101,8 +101,9 @@ Any process that runs as the same user can read the run token, for example from 
 So can any code inside the agent under test, which needs it so that its child processes can join the run.
 
 The signing keeps out programs of other users on the machine only.
+The control server answers only requests signed with the run token, and a token Scrimmage writes to a file is readable by your user alone.
 
-*Checked by: `tests/test_protocol.py::test_a_request_signed_with_another_token_is_refused`*
+*Checked by: `tests/test_protocol.py::test_a_request_signed_with_another_token_is_refused`, `tests/test_managed_start.py::test_the_token_file_is_private_and_gone_after`*
 
 <!-- context -->
 It follows that records are not tamper-proof against the agent under test: code in the agent could send lines of its own.
@@ -275,7 +276,7 @@ Each value the file reads with `${NAME}`, of 8 characters or more, is removed fr
 Each worker keeps its own record of the nonces it has seen, so a probe captured on the loopback path can be replayed once to each other worker within 60 seconds, and gets that worker's startup report.
 The report holds nothing secret, so this version does not share nonces across workers.
 
-*Checked by: `tests/test_check_service.py::test_a_replayed_stale_probe_is_answered_as_documented`, `tests/test_service_gate.py::test_the_probes_report_with_a_notice_matches_its_schema`*
+*Checked by: `tests/test_check_service.py::test_a_replayed_stale_probe_is_answered_as_documented`*
 
 A probe whose signature and body are good but whose time is more than 60 seconds off the service's clock gets a signed `409` that holds no time.
 Only a holder of the token can make such a probe, so a stranger gets nothing.
