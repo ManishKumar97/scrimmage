@@ -20,7 +20,7 @@ It decides by the kind of call.
 A [gated](concepts.md#gate) call that can write, such as a refund tool listed under `tools`, an MCP tool call, or an httpx request that is not a `GET` or `HEAD`, never runs for real unless the test mocks it or lists it under `real`.
 A listed tool your code also keeps in a module-level dict, list, tuple or set, or one level inside one, stops the test before the agent runs.
 One kept on an object or wrapped, such as in a `functools.partial` or a tool object, stops the whole test when the model asked for it and the call did not reach the gate.
-By then it has run for real once in each run that reached it: once with `parallel = 1`, in at most N runs with `parallel = N`, and once for each call when a reply calls it several times; see [Safety](safety.md#a-tool-the-gate-cannot-reach), and the [limits](limits.md#will-scrimmage-work-for-your-agent) for what neither finds.
+By then it has run for real once in each run that reached it: once with `parallel = 1`, in at most N runs with `parallel = N` (4 by default for a function or script agent), and once for each call when a reply calls it several times; see [Safety](safety.md#a-tool-the-gate-cannot-reach), and the [limits](limits.md#will-scrimmage-work-for-your-agent) for what neither finds.
 A web `GET` or `HEAD` runs for real, even when the service changes data on it, so mock a `GET` that writes.
 Every gated call goes into a record on your machine, so you can see what the agent was given and what it did next.
 [Safety](safety.md) lists what is gated, and [Limits](limits.md) lists what is not.
@@ -39,18 +39,14 @@ Each of these statements is checked by a test; see [Security](security.md).
 ## Install
 
 Python 3.11 to 3.14 are tested; see the [install page](install.md).
-It is not released on PyPI yet, so you install it from a clone of the repository.
-A plain `pip install scrimmage` takes an empty placeholder, so do not use it.
 
 ```bash
-git clone https://github.com/ManishKumar97/scrimmage
-cd scrimmage
 python -m venv .venv
 . .venv/bin/activate
-pip install ./packages/scrimmage
+pip install scrimmage
 ```
 
-[Install](install.md) has uv, a wheel and the extras.
+[Install](install.md) has uv, a clone, a wheel and the extras.
 Then follow the [5-minute quickstart](quickstart.md): a failing row, then a fix.
 
 [Install](install.md){ .md-button .md-button--primary }
@@ -65,7 +61,7 @@ To test an agent, you write two things:
 
 The agent calls a real model, so you need an OpenAI or an Anthropic API key.
 For an agent on Anthropic's library, see [An agent that uses the anthropic library](model-faults.md#an-agent-that-uses-the-anthropic-library) and the [worked example](examples/anthropic-agent.md).
-Scrimmage is not on PyPI yet, so you install it from a clone of the repository; see [Install](install.md).
+Install it with `pip install scrimmage`; see [Install](install.md).
 
 The bot has two tools, one that reads and one that writes:
 

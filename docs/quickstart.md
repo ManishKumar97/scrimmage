@@ -13,11 +13,11 @@ The rest of this page walks through the example with a file already written.
 ## 1. Get the example and install Scrimmage
 
 ```bash
-git clone https://github.com/ManishKumar97/scrimmage
+git clone --branch v0.1.0 https://github.com/ManishKumar97/scrimmage
 cd scrimmage
 python -m venv .venv
 . .venv/bin/activate
-pip install ./packages/scrimmage openai
+pip install scrimmage openai
 export OPENAI_API_KEY=...   # your own key
 cd tests/example
 ```

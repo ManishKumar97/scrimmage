@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 from types import ModuleType
 
@@ -125,8 +126,12 @@ def test_the_quickstart_installs_as_the_install_page_says() -> None:
         if lang == "bash"
         for line in body.splitlines()
     ]
-    assert "pip install ./packages/scrimmage" in install
-    assert "pip install ./packages/scrimmage openai" in quick
+    assert "pip install scrimmage" in install
+    assert "pip install scrimmage openai" in quick
+    # The example in the clone must match the release the user installs.
+    pyproject = ROOT / "packages" / "scrimmage" / "pyproject.toml"
+    version = tomllib.loads(pyproject.read_text())["project"]["version"]
+    assert f"git clone --branch v{version} https://github.com/ManishKumar97/scrimmage" in quick
     for line in ("python -m venv .venv", ". .venv/bin/activate"):
         assert line in install and line in quick
 

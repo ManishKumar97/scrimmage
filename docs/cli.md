@@ -108,7 +108,7 @@ Without `--service`, `scrimmage check` reads the file only, as above.
 $ scrimmage check --service
 scrimmage check: scrimmage.toml is valid: 1 test, 2 rows, 2 runs, 4 tools, no budget
 service     POST http://127.0.0.1:8765/chat   gated (asgi, starlette), pid 7
-version     scrimmage 0.1.0rc3 in the service and here
+version     scrimmage 0.1.0 in the service and here
 python      3.12.9 (main, Oct  9 2026, 00:00:00) [GCC 12.2.0] at /usr/local/bin/python
 tools       check_inventory, get_order, get_stock, refund_order   (match the file)
 control     http://127.0.0.1:8766 reached, no TLS, on this machine, this runner, 3 ms
@@ -199,7 +199,7 @@ Making new certificates means running the command again, then restarting the run
 It prints the two lines the service's environment needs, and the `control_tls` line for the file, with absolute paths so the line works from any folder.
 In a container, `SCRIMMAGE_CONTROL_CA` is the path where `ca.pem` is mounted there, not the printed path.
 The port is left as `<port>` for you to fill in.
-The command needs the `cert` extra, `pip install "./packages/scrimmage[cert]"` from the clone; without it the command says so and exits 2.
+The command needs the `cert` extra, `pip install "scrimmage[cert]"`; without it the command says so and exits 2.
 
 | Code | Meaning |
 |---|---|

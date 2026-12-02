@@ -2,7 +2,7 @@
 
 ## Will Scrimmage work for your agent?
 
-Seven limits decide this.
+Six limits decide this.
 Check them first.
 Every other limit is on one of the pages listed below, by area.
 
@@ -14,7 +14,7 @@ Every other limit is on one of the pages listed below, by area.
   List each tool's function under `tools`; see [the `tools` setting](configuration.md#agent).
 - **A listed tool called past its gate with no model reply asking for it.** A tool under `tools` is gated through its module attribute.
   A module-level dict, list, tuple or set that holds the function, or one level inside one, is found as the module loads and stops the test before the agent runs.
-  A function held anywhere else, such as on an object, in a `functools.partial` or in a tool object like `AGENT = Agent(tools=[refund_order])`, is found only in the run: when a model reply asked for the tool and the agent sent the model an answer to that call with no call at the gate, by which time it has run for real in each run that reached it before the stop: once with `parallel = 1`, in at most N runs already going with `parallel = N`, and once for each call when a reply calls it several times.
+  A function held anywhere else, such as on an object, in a `functools.partial` or in a tool object like `AGENT = Agent(tools=[refund_order])`, is found only in the run: when a model reply asked for the tool and the agent sent the model an answer to that call with no call at the gate, by which time it has run for real in each run that reached it before the stop: once with `parallel = 1`, in at most N runs already going with `parallel = N` (the default is 4 for a function or script agent and 1 for a service, so with the default up to 4 runs can each reach it), and once for each call when a reply calls it several times.
   That finding stops the whole test, so no other run, row or test starts.
   A call from such a place that no model reply asked for, or that follows a streamed reply, whose answer never goes back to the model, or that runs in another process, runs the real function with no gate, no mock and no refusal, and nothing reports it.
   Call the tool through its module when the agent calls it; see [A tool the gate cannot reach](safety.md#a-tool-the-gate-cannot-reach).
@@ -27,8 +27,6 @@ Every other limit is on one of the pages listed below, by area.
   Test a route that returns one reply; see [Each run](services.md#each-run).
 - **Rules match text, not meaning.** `expect` finds text, so "shipped" passes inside "has not shipped".
   Write a `forbid` for the wrong answer too; see [How text is compared](judging.md#how-text-is-compared).
-- **Install from git.** Scrimmage is not on PyPI yet; the name there holds an empty placeholder.
-  Install it from a clone; see [From a clone](install.md#from-a-clone).
 
 If none of these applies, the area pages below are detail for your use case.
 
