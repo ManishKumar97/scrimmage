@@ -2,6 +2,8 @@
 
 A test runs your agent many times.
 A tool that changes data, such as `refund_order`, must never run for real by accident.
+Scrimmage stops that for [gated](concepts.md#gate) calls.
+The calls it does not gate are on [Limits](limits/calls.md).
 
 Nothing can reliably tell a read from a write by looking at a tool, so Scrimmage does not try.
 
@@ -9,6 +11,14 @@ This page has the rules each gate applies, call by call.
 Where your data goes, the control channel, records and how to report a problem are on [Security](security.md).
 
 ## A gated tool is refused unless the test allows it
+
+A gated tool call, MCP tool call or web write other than a `GET` or `HEAD` runs for real only if the test lists it under `real`; a call the test mocks does not run at all.
+
+*Checked by: `tests/test_decide.py::test_a_mock_wins_over_real`, `tests/test_decide.py::test_a_listed_tool_runs_for_real`, `tests/test_decide.py::test_an_unlisted_unmocked_tool_is_refused`, `tests/test_langgraph.py::test_an_unlisted_write_tool_is_refused_and_never_runs`, `tests/test_mcp.py::test_an_unlisted_tool_is_refused_and_never_reaches_the_server`, `tests/test_web_requests.py::test_every_method_but_get_and_head_is_refused`, `tests/test_tool_gate.py::test_a_mocked_tools_body_never_runs`, `tests/test_mcp.py::test_the_server_never_sees_a_mocked_or_faulted_call`, `tests/test_web_requests.py::test_a_mocked_write_is_answered_and_never_sent`, `tests/test_http_gate.py::test_a_mocked_web_request_is_answered_by_the_mock_and_never_sent`*
+
+In a service, a write made outside any request runs only if `background_real` lists it.
+
+*Checked by: `tests/test_threadctx.py::test_an_outside_write_listed_under_background_real_passes_and_one_under_real_alone_does_not`, `tests/test_threadctx.py::test_background_real_lets_an_outside_call_through_and_never_a_call_inside_a_run`*
 
 A [gated](concepts.md#gate) tool call runs for real only if it is listed under `[agent] real`, in your program or in a child process that joined the run.
 Any tool can be mocked instead, write tools included, so a test can give `refund_order` a fixed reply and see what the agent does next.
@@ -29,6 +39,12 @@ This does not cover a call that misses a mock with `args`: such a gated call is 
 A mock with no `args` on a tool that writes answers every call and hides any difference between calls; `args` pins it to the arguments you name.
 
 ## A tool the gate cannot reach
+
+A listed tool your code also keeps in a module-level dict, list, tuple or set, or one level inside one, stops the test before the agent runs.
+One kept on an object or wrapped, such as in a `functools.partial` or a tool object, stops the whole test when the model asked for it and the call did not reach the gate.
+By then it has run for real once in each run that reached it: once with `parallel = 1`, in at most N runs with `parallel = N` (4 by default for a function or script agent), and once for each call when a reply calls it several times.
+
+*Checked by: `tests/test_held_tools.py::test_a_tool_a_container_still_holds_stops_the_test_before_it_runs`, `tests/test_held_tools.py::test_each_plain_container_that_holds_the_function_stops_the_import`, `tests/test_held_tools.py::test_a_tool_the_model_asked_for_that_skipped_the_gate_stops_the_test`, `tests/test_held_tools.py::test_a_skipped_gate_stops_the_whole_test_so_the_tool_runs_at_most_once_per_started_run`, `tests/test_held_tools.py::test_a_reply_that_asks_twice_needs_two_calls_at_the_gate`*
 
 A tool under `tools` is gated by replacing its module attribute once its module has run.
 Code that kept the real function somewhere else while that module loaded, such as in a registry, a list of tools, an object or a `functools.partial`, can call it past the gate.
@@ -77,8 +93,12 @@ A web request through httpx or httpx2 is decided by its method, its path and the
 Each hop of a redirect is decided on its own, so a redirect cannot turn a read into a write that goes unchecked.
 A refusal here ends the run, as it does for a tool.
 
-A `GET` that changes data, which some services allow, is not caught. Mock it.
-Other HTTP libraries are not gated. Only your listed tools guard a write sent with one: a gated tool under `tools` that is neither mocked nor under `real` never runs, so the write inside it never happens.
+A web `GET` or `HEAD` runs for real, even when the service changes data on it, so mock a `GET` that writes.
+
+*Checked by: `tests/test_web_requests.py::test_get_and_head_run_for_real`, `tests/test_web_requests.py::test_every_method_but_get_and_head_is_refused`*
+
+Other HTTP libraries are not gated.
+Only your listed tools guard a write sent with one: a gated tool under `tools` that is neither mocked nor under `real` never runs when the agent calls it through its module, so the write inside it never happens.
 A run that sends a request through http.client, requests, urllib3, urllib.request or aiohttp says so in the report, with the library, the host and the method.
 A write sent that way is not stopped.
 A raw socket, pycurl or grpc is not reported at all.
@@ -124,7 +144,7 @@ A tool listed under `real` that starts a program, such as an agent's shell tool,
 `scrimmage init --probe` decides none of these, so a probe is not stopped by a start before the first model request.
 
 So a rerun never reaches a write through a gated child: the child joins and is refused, or never starts.
-The exceptions are all in [Limits](limits/agents.md#a-function-or-a-script-agent).
+The exceptions are all in [Limits](limits/agents.md#a-function-or-a-script-agent) and [Limits](limits/calls.md).
 
 A program on another Python is not gated, and it may be something unrelated, such as `pip`, so it is decided as any program is: it runs only if `real` lists it, such as `process:python` or `process:pip`.
 Once listed it runs untouched. It cannot import a module that holds a tool under `tools`, or run that file: the import fails or the program stops, and the run ends as "refused call".
@@ -194,7 +214,7 @@ Otherwise a typo such as `refund_ordr` would leave the real `refund_order` runni
 
 ## What the gates assume
 
-Scrimmage stops ordinary code from running a write by accident.
+Scrimmage stops ordinary code from running a write through a gated call by accident; what is not gated is on [Limits](limits/calls.md).
 It runs inside your program, so it cannot stop code written to get around it.
 Code that deliberately works around a gate, or calls the plain function directly, is outside what it covers.
 So a test is not a sandbox.

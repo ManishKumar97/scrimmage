@@ -44,9 +44,11 @@ Run these in order.
    A docs-only merge does not change what was measured, so the benchmark is not rerun for it.
 2. The "Newest releases" and "Next releases" workflows must be green on the commit you will tag.
    If they have not run on it, start each by hand with `workflow_dispatch` from the Actions page, and wait for it.
-3. Run the real-model check of the example pages once, with `OPENAI_API_KEY` set:
+3. Start the "Kind" workflow by hand with `workflow_dispatch` on the commit you will tag, and wait for it to go green.
+   It no longer runs on each push to main, so a run from the weekly schedule may be days old.
+4. Run the real-model check of the example pages once, with `OPENAI_API_KEY` set:
    `SCRIMMAGE_REAL=1 uv run pytest -n 0 -s tests/test_docs_examples_real.py`.
-   It calls real models and costs about 4 cents.
+   It calls real models and costs about 3 cents.
    It spends, so it needs the release owner's OK first.
    `tests/README.md` has the details.
 

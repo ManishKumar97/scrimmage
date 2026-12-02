@@ -69,12 +69,191 @@ def test_every_test_a_page_cites_exists() -> None:
     assert missing == []
 
 
-def test_every_security_statement_says_what_checks_it() -> None:
-    """Each section that states a guarantee ends its statements with a "Checked by" line."""
-    page = (DOCS / "security.md").read_text()
-    guarantees = page.split("## What Scrimmage does not protect against")[0]
-    for section in guarantees.split("\n## ")[1:]:
-        assert "*Checked by: `tests/" in section, section.splitlines()[0]
+CONTEXT = "<!-- context -->"
+CHECKED_BY = "*Checked by:"
+LIMIT = "## What Scrimmage does not protect against"
+MAX_SENTENCES = 3
+# The data and safety sections of the front pages. Their sentences are the pages' own.
+FRONT_SECTIONS = ("Your data stays on your machine", "What a test can run")
+# Sentences of the front pages that only point to a page, listed one by one.
+POINTERS = {
+    "Each statement above is on Safety or Security, which names its test.",
+    "See Safety for what is gated, and Limits for the calls and tools neither check finds.",
+    "See Safety for what is gated, and Limits for what is not.",
+}
+
+# The blocks of the security page that say nothing a test could check: a definition, advice,
+# a pointer or a limit.
+# Each is named by its first 60 characters, so a new marker is a change to this list.
+CONTEXT_BLOCKS = [
+    "HMAC-SHA256 is a standard way to prove that a message came f",
+    "What the signing protects against is limited. Any process th",
+    "It follows that records are not tamper-proof against the age",
+    "TLS protects what crosses the control channel against a read",
+    "A runner killed with SIGKILL cannot delete the folder, so it",
+    "When you start the service yourself, it runs before and afte",
+    "Every container in the pod shares the group, so every contai",
+    "The service token is the one in the service's token file, wh",
+    "In a cluster the runner runs as a Job and the agent as a Dep",
+    "The tests run Calico, which enforces them; a network plugin ",
+    "The Kubernetes tests cited below run on a kind cluster; the ",
+    "The processes on the node itself can reach port 7700 as well",
+    "The runner's requests to the agent stay `http://`, so reques",
+    "With cert-manager, the option for a team that already runs i",
+    "Keep the authority's key and its Issuer in `scrimmage-pki` a",
+    "Besides that mistake, three places in a recording can still ",
+    "These are pattern matches, a heuristic: they remove secrets ",
+    "Delete old records yourself, and keep them where you would k",
+    "The rules below say where a form field, a name or a JSON tex",
+    "`Authorization=Basic%20...`, a double-encoded `password%253D",
+    "Redaction is a heuristic on known shapes.",
+    "The cap can still be passed:",
+    "See The budget.",
+]
+
+
+class Block:
+    """One paragraph, list item or table of a page: what a "statement" is."""
+
+    def __init__(self, lines: list[str], context: bool) -> None:
+        self.text = "\n".join(lines)
+        self.context = context
+        self.table = lines[0].lstrip().startswith("|")
+        self.citation = self.text.strip().startswith(CHECKED_BY)
+
+    def sentences(self) -> list[str]:
+        return split_sentences(self.text)
+
+    def tests(self) -> list[tuple[str, str]]:
+        return re.findall(r"(tests/\w+\.py)::(\w+)", self.text) if self.citation else []
+
+
+def plain(text: str) -> str:
+    """The text with its links set aside, a link's words kept, on one line."""
+    text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"<a id=[^>]*></a>", "", text)
+    text = re.sub(r"^\s*(?:[-*]|\d+\.)\s+", "", text)
+    return " ".join(text.split())
+
+
+def split_sentences(text: str) -> list[str]:
+    """Sentences, a full stop inside a code span not counted as an end."""
+    spans: list[str] = []
+
+    def keep(found: re.Match[str]) -> str:
+        spans.append(found.group(0))
+        return f"\0{len(spans) - 1}\0"
+
+    held = re.sub(r"`[^`]*`", keep, plain(text))
+    parts = [part for part in re.split(r"(?<=[.!?])\s+", held) if part]
+    return [re.sub(r"\0(\d+)\0", lambda m: spans[int(m[1])], part) for part in parts]
+
+
+def page_blocks(text: str) -> list[Block]:
+    """The blocks of a page, headings and code left out. A line of `<!-- context -->` above a
+    block says it states nothing a test could check: a definition, a pointer or a how-to."""
+    found: list[Block] = []
+    chunk: list[str] = []
+    marked = False
+    fenced = False
+
+    def flush() -> None:
+        nonlocal marked
+        if chunk:
+            found.append(Block(chunk.copy(), marked))
+            chunk.clear()
+            marked = False
+
+    for line in text.splitlines():
+        if line.strip().startswith("```"):
+            flush()
+            fenced = not fenced
+        elif fenced or line.startswith("#") or not line.strip():
+            flush()
+        elif line.strip() == CONTEXT:
+            flush()
+            marked = True
+        else:
+            if re.match(r"(?:- |\d+\. )", line) or (
+                chunk and chunk[0].startswith("|") != line.startswith("|")
+            ):
+                flush()
+            chunk.append(line)
+    flush()
+    return found
+
+
+def citation_problems(name: str, text: str) -> list[str]:
+    """What breaks the rule: each statement block has at most three sentences and is followed,
+    before the next block, by its own "Checked by" line naming a test that exists. A table is one
+    block whatever its cells hold."""
+    problems: list[str] = []
+    blocks = page_blocks(text)
+    for i, block in enumerate(blocks):
+        first = plain(block.text)[:60]
+        if block.citation:
+            before = blocks[i - 1] if i else None
+            if before is None or before.citation or before.context:
+                problems.append(f"{name}: a citation with no statement before it: {first}")
+            for path, test in block.tests():
+                if f"def {test}(" not in (ROOT / path).read_text():
+                    problems.append(f"{name}: {path}::{test} does not exist")
+            if not block.tests():
+                problems.append(f"{name}: a citation that names no tests/<file>.py::<test>")
+            continue
+        if not block.table and len(block.sentences()) > MAX_SENTENCES:
+            problems.append(f"{name}: {len(block.sentences())} sentences in: {first}")
+        if block.context:
+            continue
+        after = blocks[i + 1] if i + 1 < len(blocks) else None
+        if after is None or not after.citation:
+            problems.append(f"{name}: no citation after: {first}")
+    return problems
+
+
+def guarantees(name: str) -> str:
+    """The part of a page that states what Scrimmage guarantees: from its first section to the
+    list of what it does not protect against."""
+    above = (DOCS / name).read_text().split(LIMIT)[0]
+    return "## " + above.split("\n## ", 1)[1]
+
+
+def section(text: str, heading: str) -> str:
+    return text.split(f"\n## {heading}\n")[1].split("\n## ")[0]
+
+
+def test_every_security_statement_has_its_own_citation_and_at_most_three_sentences() -> None:
+    """Safety is held to this rule from the next change; until then it is only read, by the
+    test below, for the sentences the front pages repeat."""
+    assert citation_problems("security.md", guarantees("security.md")) == []
+
+
+def test_the_context_blocks_of_the_security_page_are_the_ones_listed() -> None:
+    """A marker exempts a block from its citation, so each marked block is named here. Marking
+    another block, or marking all of them, fails until the list says so too."""
+    marked = [
+        plain(block.text)[:60] for block in page_blocks(guarantees("security.md")) if block.context
+    ]
+    assert marked == CONTEXT_BLOCKS
+
+
+def test_every_sentence_of_the_front_pages_safety_sections_is_a_cited_statement() -> None:
+    """The README and the index say what a test can run and where your data goes. Each sentence
+    must be, word for word, in a statement block of Safety or Security that has its citation."""
+    cited: set[str] = set()
+    for name in ("safety.md", "security.md"):
+        blocks = page_blocks((DOCS / name).read_text())
+        for i, block in enumerate(blocks[:-1]):
+            if not block.citation and not block.context and blocks[i + 1].citation:
+                cited.update(block.sentences())
+    missing = []
+    for page in (ROOT / "README.md", DOCS / "index.md"):
+        for heading in FRONT_SECTIONS:
+            for block in page_blocks(section(page.read_text(), heading)):
+                for sentence in block.sentences():
+                    if sentence not in POINTERS and sentence not in cited:
+                        missing.append((page.name, sentence))
+    assert missing == []
 
 
 def test_the_quickstart_shows_the_example_as_it_is() -> None:

@@ -50,7 +50,7 @@ SCRIMMAGE_REAL=1 uv run pytest -n 0 -s tests/test_docs_examples_real.py
 
 `-s` shows what each run answered, which is what to read when a rule fails.
 Pages use `gpt-4o-mini`, except `one-model.md`, whose baseline row also calls `gpt-4.1`.
-The last full run, 14 pages, cost $0.0368, on 03bbcdc.
+The last full run, 14 pages, cost $0.0307, on 5bc2ce0.
 Each page prints `REAL SPEND`, and the total prints at the end.
 Every `scrimmage test` the check runs gets `--max-cost-usd 0.05`, so the runner refuses spend over that cap.
 Run it with `-n 0`: the check fails under xdist.
@@ -91,7 +91,9 @@ The tests are marked `kind` and `slow`, and they are left out of every run unles
 With it set, a missing `kind`, `kubectl`, `helm` or `docker` makes them fail, not skip.
 The merge gate runs them for a branch only when `uv run python tools/kind_needed.py origin/main` exits 0, which it does for a change under `tests/k8s/`, to a kind test file, under `images/runner/` or to `docs/kubernetes.md`.
 They also run once on main at the end of each slice of work, whatever the script says.
-A change to product code alone does not run kind; the kind run on main at the end of each slice covers it.
+A change to the service modules the cluster runs (`cert.py`, `control.py`, `managed.py`, `service_check.py`, `service_client.py` and `tls.py`) runs kind on its pull request.
+A change to other product code alone does not; the weekly kind run covers it, and `RELEASING.md` has a run by hand before each tag.
+So main can fail kind for up to a week between releases, and the next pull request that runs kind meets that failure first.
 A session takes about four minutes to make its cluster.
 Run one file at a time, in one process:
 
@@ -143,7 +145,7 @@ The reason text counts for nothing, so a new skip in CI needs a mark, and a step
 
 ## Coverage
 
-CI measures branch coverage on Python 3.12 and later, in every process a test starts, and 3.11 runs every test with no tracer.
+CI measures line and branch coverage together on Python 3.12 and later, in every process a test starts, and 3.11 runs every test with no tracer.
 On 3.11, `sys.settrace` raises `RuntimeError` in a thread that starts while another thread is in a Python audit hook ([gh-98257](https://github.com/python/cpython/issues/98257), fixed in 3.12).
 Coverage calls it as each thread starts, and the suite and the SDK each have such a hook, so a thread now and then died before its first line.
 A coverage run on 3.11 stops at once and says so.

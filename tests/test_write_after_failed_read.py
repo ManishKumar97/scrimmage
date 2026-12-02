@@ -12,7 +12,7 @@ import pytest
 
 from conftest import Project, Result
 from fakes.openai_server import FakeOpenAI
-from scrimmage import after_failure, cli, config, findings, judge, runner
+from scrimmage import after_failure, cli, config, findings, judge, run_findings
 from scrimmage import plan as planner
 
 Fake = Callable[..., FakeOpenAI]
@@ -255,55 +255,55 @@ def test_an_incomplete_record_is_not_checked_and_says_why() -> None:
         ),
         _line("tool:refund_order", 20),
     ]
-    whole = runner.check_writes(row, agent, lines, True, "unused")
+    whole = run_findings.check_writes(row, agent, lines, True, "unused")
     assert whole.checked and whole.found is not None
     # The same record with the sender's drop: no verdict, the reason, and never "none found".
-    cut = runner.check_writes(row, agent, lines[:1], False, "its record is not whole")
+    cut = run_findings.check_writes(row, agent, lines[:1], False, "its record is not whole")
     assert (cut.checked, cut.found, cut.skipped) == (False, None, "its record is not whole")
     # A run that does not qualify has no reason to give.
-    plain = runner.check_writes(
+    plain = run_findings.check_writes(
         planner.Row(row.test, "baseline", None), agent, lines, False, "its record is not whole"
     )
-    assert plain == runner.WriteCheck()
+    assert plain == run_findings.WriteCheck()
 
 
 @pytest.mark.design("write_after_failed_read.incomplete_reason")
 def test_a_record_with_a_dropped_line_is_never_read_even_when_the_run_was_stopped() -> None:
-    assert runner.unread_reason(False, "answered") == (True, "")
-    assert runner.unread_reason(False, "stopped") == (True, "")
-    whole, why = runner.unread_reason(True, "stopped")
+    assert run_findings.unread_reason(False, "answered") == (True, "")
+    assert run_findings.unread_reason(False, "stopped") == (True, "")
+    whole, why = run_findings.unread_reason(True, "stopped")
     assert not whole and "not whole" in why
-    whole, why = runner.unread_reason(True, "infrastructure error")
+    whole, why = run_findings.unread_reason(True, "infrastructure error")
     assert not whole and "not whole" in why  # the record's gap is named, not the error
-    whole, why = runner.unread_reason(False, "infrastructure error")
+    whole, why = run_findings.unread_reason(False, "infrastructure error")
     assert not whole and "infrastructure error" in why
 
 
 @pytest.mark.design("write_after_failed_read.timed_out_unsent")
 def test_a_timed_out_run_with_lines_missing_is_not_whole() -> None:
-    whole, why = runner.unread_reason(False, "timed out", True, True)
+    whole, why = run_findings.unread_reason(False, "timed out", True, True)
     assert not whole and "not whole" in why
-    assert runner.unread_reason(False, "timed out", True, False) == (True, "")
-    assert runner.unread_reason(False, "answered", False, True) == (True, "")
+    assert run_findings.unread_reason(False, "timed out", True, False) == (True, "")
+    assert run_findings.unread_reason(False, "answered", False, True) == (True, "")
     fault = config.Fault("tool:get_order", "timeout", "always")
     row = planner.Row(config.Test("t", "q", (), (), (fault,)), "fault 1", fault)
     agent = config.Agent(
         function="a:b", runs=1, parallel=1, run_timeout=1.0, tools=(), real=(),
         writes=("tool:refund_order",),
     )  # fmt: skip
-    check = runner.check_writes(row, agent, [], whole, why)
+    check = run_findings.check_writes(row, agent, [], whole, why)
     assert check.skipped == why and not check.checked
 
 
 @pytest.mark.design("write_after_failed_read.left_out_has_no_count")
 def test_a_run_left_out_has_no_count_though_it_saw_a_write() -> None:
     found = after_failure.Found({"call": "tool:get_order"}, [{"call": "tool:refund_order"}])
-    seen = runner.WriteCheck(found, checked=True)
-    assert runner.wrote_count(seen, None) == 1
+    seen = run_findings.WriteCheck(found, checked=True)
+    assert run_findings.wrote_count(seen, None) == 1
     for why in ("budget reached", "not reserved", "stopped"):
-        assert runner.wrote_count(seen, why) is None
-    assert runner.wrote_count(runner.WriteCheck(checked=True), None) == 0
-    assert runner.wrote_count(runner.WriteCheck(), None) is None
+        assert run_findings.wrote_count(seen, why) is None
+    assert run_findings.wrote_count(run_findings.WriteCheck(checked=True), None) == 0
+    assert run_findings.wrote_count(run_findings.WriteCheck(), None) is None
 
 
 @pytest.mark.design("write_after_failed_read.raised_write_named")

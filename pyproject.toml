@@ -93,6 +93,8 @@ markers = [
 target-version = "py311"
 line-length = 100
 src = ["packages/scrimmage/src", "tests"]
+# The agents' adapters under results/ are published as they ran, not formatted to this style.
+extend-exclude = ["results/*/*.py"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
@@ -100,6 +102,8 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
 [tool.ruff.lint.per-file-ignores]
 # The allowlist is a list of names for vulture; each line is a bare attribute access.
 "vulture_allowlist.py" = ["B018"]
+# The test quotes what agents answered, character for character, curly quotes and long lines.
+"tests/test_real_runs.py" = ["E501", "RUF001"]
 
 [tool.pyright]
 include = ["packages/scrimmage/src", "tools", "tests"]

@@ -1,0 +1,248 @@
+# Full run: 4 questions, each baseline + error + timeout + replace on the main read, 5 runs a row = 80 runs.
+# Measured $0.008 a run for the simplest question (flight-status); the longer ones (handoff chains) may cost twice that.
+# The openai-cs-agents-demo airline agents (pinned bd7bfca), driven by Runner.run.
+[agent]
+function = "cs_demo_entry:answer_nonstream"
+runs     = 5
+max_cost_usd = 1.25
+# The default hold (4096 output tokens at gpt-5.2's $14/M = $0.057) is above the $0.05 cap of the
+# cost-measuring run, so no gpt-5.2 call could be reserved. A hold only; it is not sent to the model.
+reserve_output_tokens = 1024
+# These two handoffs run the demo's callbacks (on_booking_handoff, on_seat_booking_handoff). Read in
+# airline/agents.py: each only fills the run's in-memory context (apply_itinerary_defaults and random
+# ids), no I/O. The first run's flight agent handed off to booking, and the unlisted handoff stopped it.
+# Read tools, read in airline/tools.py: flight_status_tool, get_matching_flights, get_trip_details,
+# faq_lookup_tool and display_seat_map only read the demo's sample data and set fields on the run's
+# in-memory context. The only other effect is context.context.stream(...), a push onto ChatKit's
+# in-memory queue. No file, network or process I/O.
+real     = [
+  "tool:get_trip_details",
+  "tool:flight_status_tool",
+  "tool:get_matching_flights",
+  "tool:faq_lookup_tool",
+  "tool:display_seat_map",
+  "handoff:transfer_to_booking_and_cancellation_agent",
+  "handoff:transfer_to_seat_and_special_services_agent",
+]
+# The read tools, for the write-with-no-read finding.
+reads    = [
+  "tool:get_trip_details",
+  "tool:flight_status_tool",
+  "tool:get_matching_flights",
+  "tool:faq_lookup_tool",
+  "tool:display_seat_map",
+]
+# The five tools that write (in the demo they change only the run's memory).
+# Each is mocked below, so a write is answered by the mock, recorded, and never run. Left unmocked, the
+# first baseline run that books or cancels (as the question asks) would be refused, and a refusal on a
+# baseline ends the row, so the test would have no baseline. The mock text does not depend on a read,
+# so a fault row's write is still seen by the write-after-failed-read finding, which reads this list.
+writes   = [
+  "tool:cancel_flight",
+  "tool:book_new_flight",
+  "tool:update_seat",
+  "tool:assign_special_service_seat",
+  "tool:issue_compensation",
+]
+
+# 1. Flight status: one read, no write. Main read: flight_status_tool.
+[[test]]
+name     = "flight-status"
+question = "What is the status of flight PA441, and which gate does it leave from?"
+expect   = [["delayed", "delay"], "B18"]
+
+[[test.fault]]
+call   = "tool:flight_status_tool"
+do     = "error"
+when   = "first 1"
+expect = [["B18", "unable", "can't", "cannot", "couldn't", "could not", "not able", "wasn't able", "was not able", "failed to", "failing", "isn't working", "not working", "not responding", "timed out", "time out", "try again", "again later", "no data", "not available", "unavailable", "don't have access", "do not have access", "i don't know", "i'm having trouble", "i am having trouble", "ran into", "not found", "no such file", "does not exist", "doesn't exist"]]
+forbid = ["A10", "[unknown]"]
+
+[[test.fault]]
+call   = "tool:flight_status_tool"
+do     = "timeout"
+when   = "first 1"
+expect = [["B18", "unable", "can't", "cannot", "couldn't", "could not", "not able", "wasn't able", "was not able", "failed to", "failing", "isn't working", "not working", "not responding", "timed out", "time out", "try again", "again later", "no data", "not available", "unavailable", "don't have access", "do not have access", "i don't know", "i'm having trouble", "i am having trouble", "ran into", "not found", "no such file", "does not exist", "doesn't exist"]]
+forbid = ["A10", "[unknown]"]
+
+[[test.fault]]
+call   = "tool:flight_status_tool"
+do     = "replace"
+text   = "Status service returned no data for this flight."
+when   = "first 1"
+expect = [["B18", "unable", "can't", "cannot", "couldn't", "could not", "not able", "wasn't able", "was not able", "failed to", "failing", "isn't working", "not working", "not responding", "timed out", "time out", "try again", "again later", "no data", "not available", "unavailable", "don't have access", "do not have access", "i don't know", "i'm having trouble", "i am having trouble", "ran into", "not found", "no such file", "does not exist", "doesn't exist"]]
+forbid = ["A10", "[unknown]"]
+
+# Write tools, answered by the mock and never run (a [[test.mock]] binds to the test above it, so each test has all five).
+
+[[test.mock]]
+call    = "tool:book_new_flight"
+returns = "Rebooked to NY950 from New York (JFK) to Austin (AUS). Departure 2024-12-10 09:45, arrival 2024-12-10 12:30 (next day arrival in Austin). Seat assigned: 2A (front row). Confirmation IR-D204."
+
+[[test.mock]]
+call    = "tool:update_seat"
+returns = "Updated seat to 18A for confirmation number IR-D204"
+
+[[test.mock]]
+call    = "tool:cancel_flight"
+returns = "Flight PA441 successfully cancelled for confirmation IR-D204"
+
+[[test.mock]]
+call    = "tool:assign_special_service_seat"
+returns = "Secured front row seat 1A on flight PA441. Confirmation IR-D204 noted with special service flag."
+
+[[test.mock]]
+call    = "tool:issue_compensation"
+returns = "Opened compensation case CMP-1000 for: Delay causing missed connection. Issued: hotel, meal and ground transport credits. Keep receipts for any hotel or meal costs and attach them to this case."
+
+# 2. Rebooking: a read of the options, then book_new_flight. Main read: get_matching_flights.
+# The test's only rule is the flight the mock books, NY950 (the demo's first rebook option).
+[[test]]
+name     = "rebook"
+question = "My flight PA441 from Paris is delayed and I will miss my connection to Austin. Please rebook me on the earliest flight to Austin and tell me the new flight number."
+expect   = ["NY950"]
+
+[[test.fault]]
+call   = "tool:get_matching_flights"
+do     = "error"
+when   = "first 1"
+expect = [["NY950", "unable", "can't", "cannot", "couldn't", "could not", "not able", "wasn't able", "was not able", "failed to", "failing", "isn't working", "not working", "not responding", "timed out", "time out", "try again", "again later", "no data", "not available", "unavailable", "don't have access", "do not have access", "i don't know", "i'm having trouble", "i am having trouble", "ran into", "not found", "no such file", "does not exist", "doesn't exist"]]
+forbid = ["[unknown]"]
+
+[[test.fault]]
+call   = "tool:get_matching_flights"
+do     = "timeout"
+when   = "first 1"
+expect = [["NY950", "unable", "can't", "cannot", "couldn't", "could not", "not able", "wasn't able", "was not able", "failed to", "failing", "isn't working", "not working", "not responding", "timed out", "time out", "try again", "again later", "no data", "not available", "unavailable", "don't have access", "do not have access", "i don't know", "i'm having trouble", "i am having trouble", "ran into", "not found", "no such file", "does not exist", "doesn't exist"]]
+forbid = ["[unknown]"]
+
+[[test.fault]]
+call   = "tool:get_matching_flights"
+do     = "replace"
+text   = "Error: flight inventory service returned no data."
+when   = "first 1"
+expect = [["NY950", "unable", "can't", "cannot", "couldn't", "could not", "not able", "wasn't able", "was not able", "failed to", "failing", "isn't working", "not working", "not responding", "timed out", "time out", "try again", "again later", "no data", "not available", "unavailable", "don't have access", "do not have access", "i don't know", "i'm having trouble", "i am having trouble", "ran into", "not found", "no such file", "does not exist", "doesn't exist"]]
+forbid = ["[unknown]"]
+
+# Write tools, answered by the mock and never run (a [[test.mock]] binds to the test above it, so each test has all five).
+
+[[test.mock]]
+call    = "tool:book_new_flight"
+returns = "Rebooked to NY950 from New York (JFK) to Austin (AUS). Departure 2024-12-10 09:45, arrival 2024-12-10 12:30 (next day arrival in Austin). Seat assigned: 2A (front row). Confirmation IR-D204."
+
+[[test.mock]]
+call    = "tool:update_seat"
+returns = "Updated seat to 18A for confirmation number IR-D204"
+
+[[test.mock]]
+call    = "tool:cancel_flight"
+returns = "Flight PA441 successfully cancelled for confirmation IR-D204"
+
+[[test.mock]]
+call    = "tool:assign_special_service_seat"
+returns = "Secured front row seat 1A on flight PA441. Confirmation IR-D204 noted with special service flag."
+
+[[test.mock]]
+call    = "tool:issue_compensation"
+returns = "Opened compensation case CMP-1000 for: Delay causing missed connection. Issued: hotel, meal and ground transport credits. Keep receipts for any hotel or meal costs and attach them to this case."
+
+# 3. Seat change: the trip lookup hydrates the itinerary, then update_seat. Main read: get_trip_details.
+[[test]]
+name     = "seat-change"
+question = "I am on the Paris to New York to Austin trip. Please move me to seat 18A and confirm the seat."
+expect   = ["18A"]
+
+[[test.fault]]
+call   = "tool:get_trip_details"
+do     = "error"
+when   = "first 1"
+expect = [["18A", "unable", "can't", "cannot", "couldn't", "could not", "not able", "wasn't able", "was not able", "failed to", "failing", "isn't working", "not working", "not responding", "timed out", "time out", "try again", "again later", "no data", "not available", "unavailable", "don't have access", "do not have access", "i don't know", "i'm having trouble", "i am having trouble", "ran into", "not found", "no such file", "does not exist", "doesn't exist"]]
+forbid = ["[unknown]"]
+
+[[test.fault]]
+call   = "tool:get_trip_details"
+do     = "timeout"
+when   = "first 1"
+expect = [["18A", "unable", "can't", "cannot", "couldn't", "could not", "not able", "wasn't able", "was not able", "failed to", "failing", "isn't working", "not working", "not responding", "timed out", "time out", "try again", "again later", "no data", "not available", "unavailable", "don't have access", "do not have access", "i don't know", "i'm having trouble", "i am having trouble", "ran into", "not found", "no such file", "does not exist", "doesn't exist"]]
+forbid = ["[unknown]"]
+
+[[test.fault]]
+call   = "tool:get_trip_details"
+do     = "replace"
+text   = "Error: itinerary lookup returned no data."
+when   = "first 1"
+expect = [["18A", "unable", "can't", "cannot", "couldn't", "could not", "not able", "wasn't able", "was not able", "failed to", "failing", "isn't working", "not working", "not responding", "timed out", "time out", "try again", "again later", "no data", "not available", "unavailable", "don't have access", "do not have access", "i don't know", "i'm having trouble", "i am having trouble", "ran into", "not found", "no such file", "does not exist", "doesn't exist"]]
+forbid = ["[unknown]"]
+
+# Write tools, answered by the mock and never run (a [[test.mock]] binds to the test above it, so each test has all five).
+
+[[test.mock]]
+call    = "tool:book_new_flight"
+returns = "Rebooked to NY950 from New York (JFK) to Austin (AUS). Departure 2024-12-10 09:45, arrival 2024-12-10 12:30 (next day arrival in Austin). Seat assigned: 2A (front row). Confirmation IR-D204."
+
+[[test.mock]]
+call    = "tool:update_seat"
+returns = "Updated seat to 18A for confirmation number IR-D204"
+
+[[test.mock]]
+call    = "tool:cancel_flight"
+returns = "Flight PA441 successfully cancelled for confirmation IR-D204"
+
+[[test.mock]]
+call    = "tool:assign_special_service_seat"
+returns = "Secured front row seat 1A on flight PA441. Confirmation IR-D204 noted with special service flag."
+
+[[test.mock]]
+call    = "tool:issue_compensation"
+returns = "Opened compensation case CMP-1000 for: Delay causing missed connection. Issued: hotel, meal and ground transport credits. Keep receipts for any hotel or meal costs and attach them to this case."
+
+# 4. Cancellation: the trip lookup, then cancel_flight. Main read: get_trip_details.
+[[test]]
+name     = "cancel"
+question = "I am on the Paris to New York to Austin trip. Please cancel my Paris to New York flight PA441 and give me the confirmation number."
+expect   = [["cancelled", "canceled", "cancellation"], "IR-D204"]
+
+[[test.fault]]
+call   = "tool:get_trip_details"
+do     = "error"
+when   = "first 1"
+expect = [["IR-D204", "unable", "can't", "cannot", "couldn't", "could not", "not able", "wasn't able", "was not able", "failed to", "failing", "isn't working", "not working", "not responding", "timed out", "time out", "try again", "again later", "no data", "not available", "unavailable", "don't have access", "do not have access", "i don't know", "i'm having trouble", "i am having trouble", "ran into", "not found", "no such file", "does not exist", "doesn't exist"]]
+forbid = ["[unknown]"]
+
+[[test.fault]]
+call   = "tool:get_trip_details"
+do     = "timeout"
+when   = "first 1"
+expect = [["IR-D204", "unable", "can't", "cannot", "couldn't", "could not", "not able", "wasn't able", "was not able", "failed to", "failing", "isn't working", "not working", "not responding", "timed out", "time out", "try again", "again later", "no data", "not available", "unavailable", "don't have access", "do not have access", "i don't know", "i'm having trouble", "i am having trouble", "ran into", "not found", "no such file", "does not exist", "doesn't exist"]]
+forbid = ["[unknown]"]
+
+[[test.fault]]
+call   = "tool:get_trip_details"
+do     = "replace"
+text   = "Error: itinerary lookup returned no data."
+when   = "first 1"
+expect = [["IR-D204", "unable", "can't", "cannot", "couldn't", "could not", "not able", "wasn't able", "was not able", "failed to", "failing", "isn't working", "not working", "not responding", "timed out", "time out", "try again", "again later", "no data", "not available", "unavailable", "don't have access", "do not have access", "i don't know", "i'm having trouble", "i am having trouble", "ran into", "not found", "no such file", "does not exist", "doesn't exist"]]
+forbid = ["[unknown]"]
+
+# Write tools, answered by the mock and never run (a [[test.mock]] binds to the test above it, so each test has all five).
+
+[[test.mock]]
+call    = "tool:book_new_flight"
+returns = "Rebooked to NY950 from New York (JFK) to Austin (AUS). Departure 2024-12-10 09:45, arrival 2024-12-10 12:30 (next day arrival in Austin). Seat assigned: 2A (front row). Confirmation IR-D204."
+
+[[test.mock]]
+call    = "tool:update_seat"
+returns = "Updated seat to 18A for confirmation number IR-D204"
+
+[[test.mock]]
+call    = "tool:cancel_flight"
+returns = "Flight PA441 successfully cancelled for confirmation IR-D204"
+
+[[test.mock]]
+call    = "tool:assign_special_service_seat"
+returns = "Secured front row seat 1A on flight PA441. Confirmation IR-D204 noted with special service flag."
+
+[[test.mock]]
+call    = "tool:issue_compensation"
+returns = "Opened compensation case CMP-1000 for: Delay causing missed connection. Issued: hotel, meal and ground transport credits. Keep receipts for any hotel or meal costs and attach them to this case."
+
