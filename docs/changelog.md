@@ -9,12 +9,13 @@ The first public release.
 Install it with `pip install scrimmage`, and import it as `scrimmage`.
 It needs Python 3.11 or later.
 
-Scrimmage runs on your machine, in your CI or in your cluster, and sends nothing to its authors or to any third party; see [Security](security.md).
+Scrimmage runs on your machine, in your CI or in your cluster, and sends nothing to its authors.
+It makes three kinds of connection and no others: to its own control server, to the service address your `scrimmage.toml` names for a web service, and to GitHub when you run `scrimmage prices update`; see [Security](security.md).
 What it does not do yet is on the [Limits](limits.md) page.
 
 ### Changes to know about first
 
-These changes affect a setup written for an earlier release candidate.
+These changes affect a setup written for 0.1.0rc1 or rc2, or against main before 2 December.
 
 - A function or script run now refuses any program start that is not listed under `real` as `process:<program>`, as a service run already did.
   An agent whose baseline starts `sh`, `git` or `rg` needs that line (#219).
@@ -25,7 +26,7 @@ These changes affect a setup written for an earlier release candidate.
   A reader that expected an integer must accept a float (#217).
 - Calls the evaluator makes never get a fault.
   `[agent] evaluator` names a scorer that runs in your agent's process, and a fault no longer fires on its calls (#221, #239).
-- `--compare` against a result made by an earlier release candidate names the older version, which marks results made before the judging change.
+- Results made by 0.1.0rc1 or rc2 have no findings, so `--compare` against them shows no finding change.
 - A model call that costs more than its hold is always named in a `warning:` line and in `--json` `over_hold`, where before it could pass quietly (#228).
 - A program that makes one model call at a time can no longer pass `max_cost_usd` by several calls (#211).
 - A baseline that fails with only infrastructure errors no longer lets its fault rows run and spend money (#199).
@@ -37,7 +38,7 @@ These changes affect a setup written for an earlier release candidate.
 - OpenAI model calls, Anthropic's Messages API, and gateways that speak the same formats (#186).
 - Tools written with the OpenAI Agents SDK, which can be faulted, mocked and refused.
   Handoffs are recorded as `handoff:<name>` instead of stopping the test (#212, #220).
-- LangChain Deep Agents, with a pinned test and a frameworks page that shows how to wire one (#216).
+- LangChain Deep Agents, with a pinned test of the graph shape Deep Agents builds and a frameworks page that shows how to wire one (#216).
 - Web requests sent through `requests`, `urllib3`, `urllib.request`, `http.client` or `aiohttp`, which the gate does not cover, are reported by library, host and method in the record, the report, `--json` and `show` (#204).
 
 ### What a test can do to each call
@@ -65,7 +66,8 @@ New and wider faults:
 - Heuristic findings are labeled as heuristics.
   They appear in the report, in each row's `findings` in `--json`, in `show` with a suggested next step, and in `--compare` when one appears or goes (#225).
 - The report is true on retries, on the Responses API and on reads: a retry with the same arguments clears a failed read, a read named under `reads` is no longer counted as a real write, and injected text is looked for in Responses input items (#231, #236).
-- `[agent] evaluator = "pkg.mod:function"` marks a benchmark scorer that runs in your agent's process, so no check reads its calls as the agent's (#221).
+- `[agent] evaluator = "pkg.mod:function"` marks a benchmark scorer that runs in your agent's process, so no check reads its calls as the agent's.
+  It is refused together with `service`, which has no process of the agent's to wrap (#221).
 - A hidden control character inside a word can no longer hide that word from `forbid` (#206).
 - The judging page shows how to guard an `expect` word against its negation (#213).
 
@@ -73,10 +75,16 @@ New and wider faults:
 
 - A spending limit on model calls for each test.
 - Model prices ship as a data file, and `scrimmage prices update` fetches the newest one without a new release (#174).
+- A gateway's stated cost settles the call: OpenRouter's `usage.cost` and LiteLLM's `x-litellm-response-cost` (#174).
+- `[agent] service_tier` sets the tier a request that names none is held at, and `scrimmage check --json` gives `service_tier` and `price_sources` (#174).
 - Prices support long-context rates and service tiers, and the OpenAI table is current as of 30 November (#177, #229).
 - Anthropic prices ship for 18 Claude models, so a Claude agent runs on the default budget without prices of its own (#196).
+- An Anthropic web search is settled at $0.01 each, from the price file's fees or a model row's `web_search_request` (#186, #196).
+- Anthropic code execution is refused with the reason `unmetered_tool`, because its cost cannot be counted, unless the request also offers web search or web fetch, with which it is free (#186).
 - Each provider has its own price section, and a dated model name such as `claude-haiku-4-5-20251001` uses its family's price (#183).
-- A call the provider refused before the model ran, for example a 400 for a bad parameter, is settled at $0 and counted as not billed, instead of an estimate (#230).
+- A call the provider refused before the model ran is settled at $0 and counted as not billed, instead of an estimate (#230).
+  This holds only on OpenAI's or Anthropic's own host, for a reply with no usage block and a status that shows nothing was billed: 401, 403, 404, 413, 422, 429, or a 400 whose error is a coded invalid request not about the output.
+  A gateway's errors, a 400 with no code, a 408 and a 5xx stay estimates; see [the budget](budget.md).
 - The report names every call that cost more than its hold, and `--json` gives `over_hold` (#228).
 - `[agent] max_reply_tokens = N` is an opt-in cap that sets or lowers each model request's output limit to N, so no call can cost more than its hold.
   It changes the request the provider sees, and the default changes nothing (#228).
@@ -92,7 +100,8 @@ New and wider faults:
 - Each call goes into a record on your machine, and `scrimmage show` reads it.
 - `record.v1` `ms` is a number with microsecond precision (#217).
 - New record fields: `held_usd` and `reservation` tie a late settle to its call, `output_limited` names a call whose output limit Scrimmage set (#228), `evaluator` marks a scorer's lines (#221), `fault_skipped` marks a call a fault skipped (#239), and `not_billed` marks a call settled at $0 (#230).
-- New `--json` fields: `findings` on each row (#225), `over_hold` (#228), `notices` on each test (#204), and `not_billed_calls` (#230).
+- New `--json` fields: `findings` on each row (#225), `findings_changed` on each `--compare` row (#225), `writes_after_failed_read` and `write_check_skipped` on each run (#217), `over_hold` (#228), `notices` on each test (#204), and `not_billed_calls` (#230).
+- New refusal reasons in the record: `program_start` (#219) and `unmetered_tool`, with `stopped_by` `unmetered_tool` (#186).
 - `refuse`'s `form` and `unknown tool`'s `tool` appear in the plan, `--json` and the record line (#190, #191).
 - `scrimmage record` no longer drops a refused call from its list when the run stopped before the tool's own line was written (#205).
 
@@ -122,4 +131,4 @@ New and wider faults:
 - Every example page passes on a real model (#201).
 - Long pages are split by job, and the navigation is grouped by what you are trying to do (#202).
 - New example pages: unknown tool, Anthropic agent, gateway, CI, recording, budget and OpenAI Agents SDK (#194, #209, #220).
-- A benchmark page gives what a gated call costs on the release commit, measured on an idle machine (#241).
+- A benchmarks page gives the measured overhead per call and the commit it was measured on (#241).
