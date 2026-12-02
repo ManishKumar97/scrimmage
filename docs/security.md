@@ -8,18 +8,45 @@ The line "Checked by" under it names the test in the repository that fails if th
 
 ## Your data stays on your machine
 
+Scrimmage runs on your machine, in your CI or in your cluster.
 Scrimmage has no telemetry and no hosted service, and it sends nothing to its authors.
+
+*Checked by: `tests/test_security_claims.py::test_the_only_connections_are_to_the_control_server_and_the_service`, `tests/test_security_audit.py::test_a_watched_run_talks_only_to_loopback_starts_only_its_program_and_never_sends_the_token`*
+
 It makes three kinds of connection, and no others: to its own control server, to the service address your `scrimmage.toml` names for a web service, and to GitHub when you run `scrimmage prices update`, which downloads one public file of model prices.
+
+*Checked by: `tests/test_security_claims.py::test_the_only_connections_are_to_the_control_server_and_the_service`, `tests/test_security_claims.py::test_only_the_prices_update_command_calls_the_one_fetch`*
+
 That command sends a GET request, so GitHub sees your IP address and the `User-Agent` of Python's urllib, and nothing about your agent, your tests or your data.
 If `HTTPS_PROXY` is set, the request goes to that proxy, which sees the connection, and not straight to GitHub.
+
+*Checked by: `tests/test_prices_update.py::test_the_fetch_goes_through_the_proxy_the_environment_names`, `tests/test_security_claims.py::test_only_the_prices_update_command_calls_the_one_fetch`*
+
 No test run makes that connection, and nothing else in Scrimmage does.
+
+*Checked by: `tests/test_security_claims.py::test_only_the_prices_update_command_calls_the_one_fetch`, `tests/test_security_claims.py::test_loading_the_command_and_a_test_runs_modules_never_loads_the_fetch`*
+
+The control server listens on `127.0.0.1`, or, for a service in a container or a cluster, on the `control` address you set, over TLS.
+
+*Checked by: `tests/test_security_claims.py::test_the_control_server_listens_on_loopback_only`, `tests/test_control_tls.py::test_control_beyond_loopback_without_control_tls_is_exit_2`*
+
 The fetch is over HTTPS to the repository's `main` and checks the server's certificate.
-It follows no redirect to another host or to plain HTTP, and it stops after 15 seconds or 1 MB.
+It follows no redirect to another host or to plain HTTP.
+
+*Checked by: `tests/test_prices_update.py::test_only_an_https_address_is_fetched`, `tests/test_prices_update.py::test_a_server_error_exits_3_and_a_certificate_we_do_not_trust_exits_3`, `tests/test_prices_update.py::test_a_redirect_is_refused_before_a_request_goes_to_the_other_place`*
+
+It stops after 15 seconds or 1 MB (1,000,000 bytes).
+
+*Checked by: `tests/test_prices_update.py::test_the_deadline_covers_the_whole_fetch_not_each_read`, `tests/test_prices_update.py::test_a_file_of_exactly_1_mb_is_read_and_one_byte_more_is_refused`*
+
 It is the only place Scrimmage reads from the network, and its module is loaded by no other command.
+
+*Checked by: `tests/test_security_claims.py::test_the_only_connections_are_to_the_control_server_and_the_service`, `tests/test_security_claims.py::test_loading_the_command_and_a_test_runs_modules_never_loads_the_fetch`*
+
 The only processes it starts are the runs of your agent, the test copy of a service that `start` names, and, in a service, Python's own resource tracker, once, in the process that serves the app or supervises its workers, before any request.
 The Scrimmage MCP server, a command of its own, also starts the `scrimmage` command each of its tool calls runs; see [Driving Scrimmage from a coding agent](mcp-server.md).
 
-*Checked by: `tests/test_security_audit.py::test_a_watched_run_talks_only_to_loopback_starts_only_its_program_and_never_sends_the_token`, `tests/test_security_claims.py::test_the_only_connections_are_to_the_control_server_and_the_service`, `tests/test_security_claims.py::test_only_the_prices_update_command_calls_the_one_fetch`, `tests/test_security_claims.py::test_loading_the_command_and_a_test_runs_modules_never_loads_the_fetch`, `tests/test_prices_update.py::test_a_redirect_is_refused_before_a_request_goes_to_the_other_place`, `tests/test_prices_update.py::test_the_fetch_goes_through_the_proxy_the_environment_names`*
+*Checked by: `tests/test_security_claims.py::test_the_only_processes_scrimmage_starts_are_its_runs`, `tests/test_security_audit.py::test_a_watched_run_talks_only_to_loopback_starts_only_its_program_and_never_sends_the_token`*
 
 Scrimmage's start-up inside the agent is checked by a source scan, not watched.
 It runs before any watcher in that process could be installed, so the scan checks that no product module but the runner, its start of a service's test copy, `scrimmage-run` and the Scrimmage MCP server, a command of its own, starts a process, and that only the SDK's client opens a connection.
@@ -36,7 +63,7 @@ The `mcp` extra brings in the mcp library and its HTTP client, httpx2.
 
 *Checked by: `tests/test_stdlib_only.py::test_imports_only_the_standard_library`*
 
-Your agent's own calls, such as model calls to your provider, go where your agent sends them, as they would without Scrimmage, or nowhere when a test mocks, faults or refuses them.
+Your agent's own calls, such as model calls to your provider, go where your agent sends them, or nowhere when a test mocks, faults or refuses a [gated](concepts.md#gate) call.
 
 *Checked by: `tests/test_security_claims.py::test_no_fault_but_the_carried_ones_sends_a_request`, `tests/test_mcp.py::test_the_server_never_sees_a_mocked_or_faulted_call`*
 
@@ -45,6 +72,10 @@ Your agent's own calls, such as model calls to your provider, go where your agen
 The runner makes a new random value for each `scrimmage test`, 256 bits long, called the run token.
 It passes the run token to the agent's processes in the `SCRIMMAGE_TOKEN` environment variable.
 Each request to the control server, and each reply, is signed with HMAC-SHA256.
+
+*Checked by: `tests/test_security_audit.py::test_a_watched_run_talks_only_to_loopback_starts_only_its_program_and_never_sends_the_token`, `tests/test_protocol.py::test_a_request_signed_with_another_token_is_refused`, `tests/test_protocol.py::test_a_reply_not_signed_with_the_token_is_refused`*
+
+<!-- context -->
 HMAC-SHA256 is a standard way to prove that a message came from someone who holds a shared secret; AWS signs its API requests with it, and Stripe its webhooks.
 
 - The run token itself is never sent.
@@ -64,6 +95,7 @@ HMAC-SHA256 is a standard way to prove that a message came from someone who hold
 
   *Checked by: `tests/test_protocol.py::test_a_reply_made_for_another_request_is_refused`*
 
+<!-- context -->
 What the signing protects against is limited.
 Any process that runs as the same user can read the run token, for example from `/proc/<pid>/environ` on Linux.
 So can any code inside the agent under test, which needs it so that its child processes can join the run.
@@ -74,6 +106,8 @@ Do not use records as audit evidence.
 ## TLS on the control channel
 
 A control server that listens beyond loopback carries plans and record lines, which can hold customer data, so it never does so in clear.
+
+*Checked by: `tests/test_control_tls.py::test_control_beyond_loopback_without_control_tls_is_exit_2`, `tests/test_control_tls.py::test_every_control_request_kind_goes_through_the_tls_connection`*
 
 - A `control` address that is not loopback with no `control_tls` is refused when the file is read, exit 2.
   `control_tls` without `control` is refused too, and so is an address that listens on every interface or is a name.
@@ -109,9 +143,12 @@ A control server that listens beyond loopback carries plans and record lines, wh
 
 - That check includes the time.
   A header the token made is good for 60 seconds, so one captured earlier and sent again, with a declared 14 MB body, is refused with `401 clock` before any of the body is read.
-  The server reads at most 8 KiB ahead of the headers on every Python version.
 
   *Checked by: `tests/test_service_versions.py::test_a_signed_header_older_than_60_s_is_refused_before_any_body_is_read`*
+
+- Before it answers such a request, the server takes at most 8 KiB (8,192 bytes) off the socket, the headers included, on every Python version.
+
+  *Checked by: `tests/test_service_versions.py::test_the_server_takes_at_most_8_kib_off_the_socket_before_it_answers`*
 
 - The service pings the control server before it answers a probe.
   The ping is signed like every request and its reply is signed for it, and it stores nothing.
@@ -133,6 +170,7 @@ A control server that listens beyond loopback carries plans and record lines, wh
 
   *Checked by: `tests/test_control_tls.py::test_a_full_s7a_run_works_over_tls_on_loopback`*
 
+<!-- context -->
 TLS protects what crosses the control channel against a reader on the network.
 It adds nothing against someone who holds the token, and the HMAC stays on every request and reply.
 The runner's requests to the service stay `http://`, and what that exposes is on [A service in Docker Compose](docker.md#a-service-in-a-container).
@@ -141,18 +179,28 @@ The runner's requests to the service stay `http://`, and what that exposes is on
 
 When Scrimmage [starts the service](services.md#let-scrimmage-start-the-service) with `start`, the token is one the runner makes for that test.
 It is in a mode `600` file in a mode `700` folder the runner made, never in an environment variable, and the folder is deleted when the test ends.
+
+*Checked by: `tests/test_managed_start.py::test_the_token_file_is_private_and_gone_after`*
+
+<!-- context -->
 A runner killed with SIGKILL cannot delete it; the folder then stays in the temporary folder, and its token opens nothing, as the control server it signs for has gone with that runner.
+
 The copy's environment holds none of the runner's own `SCRIMMAGE_` variables, only the settings it needs.
 On this path the control server listens on `127.0.0.1` only, over `http://`.
 
-*Checked by: `tests/test_managed_start.py::test_the_token_file_is_private_and_gone_after`, `tests/test_managed_start.py::test_the_child_gets_the_settings_and_no_other_scrimmage_variable`*
+*Checked by: `tests/test_managed_start.py::test_the_child_gets_the_settings_and_no_other_scrimmage_variable`, `tests/test_security_claims.py::test_the_control_server_listens_on_loopback_only`*
 
+<!-- context -->
 When you [start the service yourself](services.md#attach-to-a-service-you-started), it runs before and after the test, so the token is yours, not one the runner makes.
 Keep it as you keep a production secret.
+
 The service and the runner read it from the file `SCRIMMAGE_TOKEN_FILE` names, which must be a plain file you own, with mode `0600`, and hold 32 characters or more.
+
+*Checked by: `tests/test_service.py::test_the_token_file_must_be_0600_and_owned`, `tests/test_service.py::test_a_token_of_32_characters_is_taken_by_the_runner_and_the_service_and_31_is_not`, `tests/test_service.py::test_the_token_and_control_url_come_from_the_runners_environment`*
+
 A service with `SCRIMMAGE_TOKEN` in its environment stops, so no process environment holds the token.
 
-*Checked by: `tests/test_service.py::test_the_token_file_must_be_0600_and_owned`, `tests/test_service.py::test_scrimmage_token_in_a_service_environment_stops_naming_the_file`, `tests/test_service.py::test_the_token_and_control_url_come_from_the_runners_environment`*
+*Checked by: `tests/test_service.py::test_scrimmage_token_in_a_service_environment_stops_naming_the_file`*
 
 In a container the service must run as the file's owner, or it stops and names the file's user id and its own.
 
@@ -161,10 +209,12 @@ In a container the service must run as the file's owner, or it stops and names t
 In a Kubernetes pod the token and the control key are files of a Secret volume, which the kubelet writes as root with the pod's `fsGroup` as group, mode `440`, on a read-only mount.
 Scrimmage reads such a file only through the kubelet's own links, and only when root owns it, its group is the process's, no bit is set for others and the mount is read-only; it checks all of that on the open file.
 Any one of the process's groups counts, so a group from the pod's `supplementalGroups` passes too.
-Every container in the pod shares the group, so every container in the pod can read the token; the pod is the boundary, as it is for any Secret.
-No other pod sees the volume.
 
 *Checked by: `tests/test_secret_file.py::test_a_kubernetes_secret_file_is_accepted`, `tests/test_secret_file.py::test_a_link_out_of_the_folder_is_refused`, `tests/test_secret_file.py::test_a_secret_file_others_can_read_is_refused`, `tests/test_secret_file.py::test_all_three_readers_use_the_rule`*
+
+<!-- context -->
+Every container in the pod shares the group, so every container in the pod can read the token; the pod is the boundary, as it is for any Secret.
+No other pod sees the volume.
 
 Each process that serves the app removes the file's path from its own environment, so a program it starts never learns where the token is.
 The token stays in that process's memory for the service's life, where any code in the process can read it.
@@ -183,10 +233,15 @@ So a genuine header replayed, or forwarded by a proxy to another service, gets `
 
 The claiming process's last batch names the plan its run state used, as a digest.
 The digest is HMAC-SHA256 keyed by the service token, over the plan without its `elapsed_s` and `scrub`, so a record on a volume does not let a reader test a guess at a mock's value.
-A run whose digest differs from the runner's own is an infrastructure error, and a claimed run's last batch with no digest is refused, so that run is an infrastructure error too.
-The service token is the one in the service's token file, which lasts across tests, so the token file must never sit on the records volume: whoever reads both can test guesses at the plan.
 
-*Checked by: `tests/test_plan_digest.py::test_the_stored_digest_does_not_reveal_a_scrubbed_value`, `tests/test_plan_digest.py::test_a_run_whose_state_changed_its_plan_is_an_infrastructure_error`, `tests/test_plan_digest.py::test_a_claimed_runs_last_batch_with_no_digest_is_refused`*
+*Checked by: `tests/test_plan_digest.py::test_the_stored_digest_does_not_reveal_a_scrubbed_value`*
+
+A run whose digest differs from the runner's own is an infrastructure error, and a claimed run's last batch with no digest is refused, so that run is an infrastructure error too.
+
+*Checked by: `tests/test_plan_digest.py::test_a_run_whose_state_changed_its_plan_is_an_infrastructure_error`, `tests/test_plan_digest.py::test_a_claimed_runs_last_batch_with_no_digest_is_refused`*
+
+<!-- context -->
+The service token is the one in the service's token file, which lasts across tests, so the token file must never sit on the records volume: whoever reads both can test guesses at the plan.
 
 Every `x-scrimmage-` header is removed before your app sees the request, so the app cannot pass the header on.
 The MAC covers the run's name, not the body, so the gate never holds a request's body.
@@ -211,22 +266,36 @@ Each value the file reads with `${NAME}`, of 8 characters or more, is removed fr
 | Someone on the path who replays a genuine probe to another worker within 60 seconds | that worker's startup report | disclosed below |
 | Someone who captured a genuine probe whose time was outside the 60 second window and replays it | a signed reply that says only that the clocks differ, once to each worker per 120 seconds | disclosed below |
 
+*Checked by: `tests/test_service_gate.py::test_a_header_with_a_wrong_mac_gets_503_with_no_control_request`, `tests/test_service_gate.py::test_a_second_claim_of_a_run_gets_503_claimed`, `tests/test_service_gate.py::test_the_run_header_never_reaches_the_app`, `tests/test_check_service.py::test_a_replayed_stale_probe_is_answered_as_documented`*
+
+<!-- context -->
 Each worker keeps its own record of the nonces it has seen, so a probe captured on the loopback path can be replayed once to each other worker within 60 seconds, and gets that worker's startup report.
 The report holds nothing secret, so this version does not share nonces across workers.
 
 A probe whose signature and body are good but whose time is more than 60 seconds off the service's clock gets a signed `409` that holds no time.
 Only a holder of the token can make such a probe, so a stranger gets nothing.
 Someone who captured one genuine probe, such as a container with `CAP_NET_RAW` on the bridge, can replay it and learn only that Scrimmage is in the service.
+
+*Checked by: `tests/test_check_service.py::test_a_probe_outside_the_window_gets_a_signed_clock_reply_with_no_time_and_exit_3_naming_ntp`, `tests/test_check_service.py::test_a_replayed_stale_probe_is_answered_as_documented`*
+
 Each worker keeps its own nonces and forgets one after 120 seconds, so a replay to another worker, or to the same worker after 120 seconds, gets the signed reply again.
 A replay to the same worker within 120 seconds finds its nonce used and reaches the app as a plain request.
 
-*Checked by: `tests/test_check_service.py::test_a_replayed_stale_probe_is_answered_as_documented`, `tests/test_check_service.py::test_a_probe_outside_the_window_gets_a_signed_clock_reply_with_no_time_and_exit_3_naming_ntp`*
+*Checked by: `tests/test_check_service.py::test_a_replayed_stale_probe_is_answered_as_documented`*
 
 ## The control channel in a Kubernetes cluster
 
+<!-- context -->
 In a cluster the runner runs as a Job and the agent as a Deployment, set up as [In Kubernetes](kubernetes.md#in-kubernetes) shows.
+
 The shipped network policies deny all traffic in the namespace, then allow four paths: the agent's pods to the runner on port 7700, the runner to the agent on port 8000, the agent to its model host, and every pod to cluster DNS.
+
+*Checked by: `tests/test_k8s_security.py::test_only_the_agents_pods_reach_the_control_port`, `tests/test_k8s_security.py::test_the_runner_reaches_only_the_agent_and_dns`, `tests/test_k8s_security.py::test_the_agents_pods_connect_only_to_the_control_service_and_the_model`*
+
+<!-- context -->
 The tests run Calico, which enforces them; a network plugin that does not enforce NetworkPolicy ignores them.
+
+<!-- context -->
 The Kubernetes tests cited below run on a kind cluster in CI on every pull request that changes them or their fixtures, after every merge to main, and every week.
 A pull request that changes only product code is checked by the run after it merges.
 
@@ -249,7 +318,10 @@ A pull request that changes only product code is checked by the run after it mer
 - The namespace enforces the Pod Security `restricted` standard, and every pod the manifests make meets it.
   Each runs as uid 10001, never as root, with no privilege escalation, every Linux capability dropped, the default seccomp profile and a read-only root file system.
   A pod that breaks the standard is refused when it is made, even with no Deployment around it.
-  Dropping every capability drops `CAP_NET_RAW`, so no pod can read other pods' traffic off the network.
+
+  *Checked by: `tests/test_k8s_security.py::test_every_pod_passes_the_restricted_standard`*
+
+- Dropping every capability drops `CAP_NET_RAW`, so no pod can read other pods' traffic off the network.
 
   *Checked by: `tests/test_k8s_security.py::test_every_pod_passes_the_restricted_standard`*
 
@@ -262,6 +334,7 @@ A pull request that changes only product code is checked by the run after it mer
 
   *Checked by: `tests/test_k8s_security.py::test_the_agents_pods_connect_only_to_the_control_service_and_the_model`*
 
+<!-- context -->
 With the policies, the agent's pods and the processes on the node itself can reach port 7700; Calico lets a node reach its own pods, which the kubelet's probes need.
 Without them, every pod and every node in the cluster can.
 
@@ -276,11 +349,15 @@ Without them, every pod and every node in the cluster can.
 | A runner pod that is taken over | call the Kubernetes API | nothing: no token is mounted, and its egress reaches only DNS and the agent |
 | A process in the agent's pods | reach any other address | the egress policy drops it. A process can still put data in the names it looks up, which cluster DNS passes on; see [Limits](limits/agents.md#in-a-kubernetes-cluster) |
 
+*Checked by: `tests/test_k8s_security.py::test_only_the_agents_pods_reach_the_control_port`, `tests/test_k8s_security.py::test_the_runner_reaches_only_the_agent_and_dns`, `tests/test_k8s_security.py::test_the_runners_service_account_can_do_nothing`, `tests/test_k8s_security.py::test_the_agents_pods_connect_only_to_the_control_service_and_the_model`*
+
+<!-- context -->
 The runner's requests to the agent stay `http://`, so request bodies, the `headers` from the file and every answer cross the pod network in clear.
 On one node that path is inside the node; between nodes Calico carries it unencrypted unless its WireGuard encryption is on.
 
 ### With cert-manager
 
+<!-- context -->
 [With cert-manager](kubernetes.md#with-cert-manager), the option for a team that already runs it, the authority keeps its key in `scrimmage-pki` and an Issuer there signs every request it gets.
 
 - The control authority carries a critical name constraint that permits `scrimmage`, `svc` and `cluster.local`, and the names under them, and excludes every IP address.
@@ -292,6 +369,9 @@ On one node that path is inside the node; between nodes Calico carries it unencr
 |---|---|---|
 | Anyone who can create a cert-manager `Certificate` or `CertificateRequest` in `scrimmage-pki`, the namespace of the authority and its Issuer | have the authority sign a certificate for `scrimmage` | a certificate the agent accepts, so they can answer as the runner, though with no token they sign no plan. The agent refuses one for a name outside the authority's constraint or for an IP address. cert-manager approves every request by default, so this is a real path. cert-manager's approver-policy project is the production hardening; the tests do not run it |
 
+*Checked by: `tests/test_k8s_cluster.py::test_the_authority_signs_only_names_under_its_constraints`, `tests/test_k8s_cluster.py::test_cert_manager_issues_a_certificate_the_sdk_accepts`*
+
+<!-- context -->
 The authority's key lives only in `scrimmage-pki`, and no test namespace holds an Issuer, so rights in a test's namespace are not rights to sign.
 
 ## The plan is data
@@ -300,30 +380,53 @@ For each run, the runner sends the code inside your agent a plan: which calls to
 The plan is data only.
 It holds no code.
 
+*Checked by: `tests/test_schemas.py::test_the_sdk_rejects_a_bad_plan`*
+
 Three settings name Python objects: a mock's `type` and `returns_from`, and a fault's `raises`.
 Scrimmage imports such a name only if it is under one of your agent's own top-level packages, the ones that `function` and `tools` name.
+
+*Checked by: `tests/test_bootstrap.py::test_a_type_outside_the_allowed_prefixes_is_refused_before_import`, `tests/test_returns_from.py::test_a_factory_outside_the_allowed_imports_is_never_imported`, `tests/test_tool_gate.py::test_a_type_outside_the_allowed_prefixes_is_refused_before_import`*
+
 The check runs when the file loads, at the start of each process, and again before the import.
 So a plan that names anything else stops the program before your agent runs.
+
+*Checked by: `tests/test_bootstrap.py::test_a_returns_from_outside_the_allowed_prefixes_stops_the_program_before_the_agent_runs`, `tests/test_bootstrap.py::test_a_type_outside_the_allowed_prefixes_is_refused_before_import`*
 
 A `returns_from` function is your code, and it runs inside your agent's process at each mocked call.
 That is the trust a `type` already has: its class's own code runs when the value is built.
 The plan carries only the function's name.
+
+*Checked by: `tests/test_returns_from.py::test_a_factory_outside_the_allowed_imports_is_never_imported`, `tests/test_bootstrap.py::test_a_returns_from_outside_the_allowed_prefixes_stops_the_program_before_the_agent_runs`*
+
 Calls the function makes pass the gates like any other code in the run.
 If it raises, even `SystemExit`, the record names the function and the error's class, never the error's message, which can quote a value.
+
+*Checked by: `tests/test_returns_from.py::test_a_factory_that_raises_is_a_mistake_naming_it_and_not_its_message`*
+
 A mock that its class rejects is a mistake that can name a field, or a key from the mock's own table, and never a value.
 For a mock you wrote, that key is yours.
 For a recorded mock, the table's keys came from the real reply.
+
+*Checked by: `tests/test_mock_type.py::test_a_value_the_class_rejects_is_in_no_report_record_or_log`*
+
 That holds for an Enum too: the mistake names the class and its members, not the value given.
+
+*Checked by: `tests/test_mock_type.py::test_an_enum_value_that_is_no_member_is_in_no_report_record_or_log`*
+
 The reason that a reply cannot be saved as a mock names a dict entry of the reply by position, never by its key.
 A position is written in braces, such as `returns{2}{0}`, so it is not taken for a list index like `returns[2]`.
 The top level of a call's arguments is named, as those keys are your tool's own parameter names.
+
+*Checked by: `tests/test_capture.py::test_an_unsavable_reason_names_a_real_dict_key_by_position_never_by_name`, `tests/test_capture.py::test_an_argument_is_named_at_the_top_and_by_position_below_it`*
+
+<!-- context -->
 Besides that mistake, three places in a recording can still name a key from a real reply.
 `capture.differ` says where a rebuilt mock differs from the reply, and its text can reach the terminal.
 The reason for a JSON text inside a reply that holds a secret names the secret-shaped key, such as `password`.
+
+<!-- context -->
 The record line's `result.preview` holds the reply as it was, under pattern redaction only, as "Records hold your data as it was" says below.
 None of them names a value.
-
-*Checked by: `tests/test_bootstrap.py::test_a_type_outside_the_allowed_prefixes_is_refused_before_import`, `tests/test_bootstrap.py::test_a_returns_from_outside_the_allowed_prefixes_stops_the_program_before_the_agent_runs`, `tests/test_tool_gate.py::test_a_type_outside_the_allowed_prefixes_is_refused_before_import`, `tests/test_schemas.py::test_the_sdk_rejects_a_bad_plan`, `tests/test_returns_from.py::test_a_factory_outside_the_allowed_imports_is_never_imported`, `tests/test_returns_from.py::test_a_factory_that_raises_is_a_mistake_naming_it_and_not_its_message`, `tests/test_mock_type.py::test_a_value_the_class_rejects_is_in_no_report_record_or_log`, `tests/test_mock_type.py::test_an_enum_value_that_is_no_member_is_in_no_report_record_or_log`, `tests/test_capture.py::test_an_unsavable_reason_names_a_real_dict_key_by_position_never_by_name`, `tests/test_capture.py::test_an_argument_is_named_at_the_top_and_by_position_below_it`*
 
 ## A fault sends nothing
 
@@ -335,6 +438,8 @@ Every other fault is built by the gate, and nothing is sent: no request reaches 
 ## Records
 
 Every gated call is written to a record in `scrimmage-runs/`, next to your `scrimmage.toml`.
+
+*Checked by: `tests/test_runner.py::test_every_record_file_is_owner_only`, `tests/test_security_claims.py::test_the_record_root_is_owner_only_even_if_it_was_open`*
 
 - The record folders are readable only by you: `scrimmage-runs/` and every folder in it have mode `0700`, and every file mode `0600`.
   Scrimmage writes a `.gitignore` there, so records are not committed by accident.
@@ -364,78 +469,138 @@ Every gated call is written to a record in `scrimmage-runs/`, next to your `scri
   *Checked by: `tests/test_security_claims.py::test_each_listed_secret_shape_is_removed`, `tests/test_redact.py::test_a_jwt_is_removed_after_any_separator`, `tests/test_redact.py::test_the_old_module_kept_each_new_secret_and_the_new_one_removes_it`, `tests/test_redact.py::test_a_marker_is_removed_with_what_sticks_to_it`, `tests/test_record.py::test_a_json_reply_holding_a_form_field_in_a_string_is_written_as_valid_json`, `tests/test_redact.py::test_what_starts_inside_a_bearer_token_is_read_again`, `tests/test_redact.py::test_a_bearer_token_shields_no_secret_glued_after_it`*
 
   A form field with an empty value, prose such as "reset your password at", a URL path that holds the word `token`, and <a id="exempt-names"></a>these names are left as written: the paging names (`next_page_token`, `page_token`), anything after `is_`, `has_`, `top_`, `max_`, `min_`, `num_` or `n_`, the tokenizer names (`eos_token`, `bos_token`, `pad_token`, `unk_token`, `sep_token`, `cls_token`) and a name glued to a word, such as `mytoken`.
+
+  *Checked by: `tests/test_security_claims.py::test_names_that_are_not_credentials_are_kept`, `tests/test_redact.py::test_prose_empty_values_and_paths_are_kept`*
+
   `None`, `True` and `False` alone as a value, and a bare name as an argument of a call that has a name, such as `f(token=tok)`, are code and are left as written.
   A value kept this way ends where a field name or a key shape begins in it, and the rest is read again by every rule: in `next_page_token=ab,password=x` the paging token stays and the password is removed, and in `f(token=ghp_...)` the GitHub token is removed.
+
+  *Checked by: `tests/test_redact.py::test_only_none_true_false_and_a_bare_argument_of_a_named_call_are_code`, `tests/test_redact.py::test_a_kept_value_ends_where_a_field_or_a_key_shape_begins_in_it`, `tests/test_redact.py::test_a_name_after_a_bare_comma_in_a_named_call_is_not_code`, `tests/test_redact.py::test_no_kept_value_shields_a_secret_after_an_escape_and_any_glue`*
+
   For a text that is JSON as a whole, a field name at the end of a string cannot run into the next string: the JSON object, array or string is read first and each string in it is cleaned on its own, so the result still parses, with the same keys and list lengths, and only a change is written back.
   In JSON a name and its value are two strings, so `Authorization` with a Basic value is judged as a pair.
   One rule does this for JSON text and for Python values, so a mock and a tool value are cleaned the same way.
+
+  *Checked by: `tests/test_redact.py::test_redacted_json_parses_with_the_same_structure_and_no_seeded_secret`, `tests/test_redact.py::test_json_with_a_field_name_at_the_end_of_a_string_keeps_its_strings_apart`, `tests/test_redact.py::test_a_name_and_value_that_are_two_strings_in_json_are_judged_together`, `tests/test_redact.py::test_the_same_pair_judgement_holds_for_python_values_and_json_text`*
+
   It reads a header map (the value may be a list, and an object beside the Basic value in that list is cleaned as usual), and an object with a label (`name`, `key`, `header` or `field`) set to Authorization and a `value` or `values` beside it, in any letter case, so .NET's `{"Key": ..., "Value": ...}` is read.
   It also reads a name followed by a value in any list, as in `["Host", "x", "Authorization", "Basic ..."]`, with the value one list deeper if need be, and a name with a trailing colon.
   The name may end in `authorization` after `_` or `-`, as in `HTTP_AUTHORIZATION` and `X-Forwarded-Authorization`.
+
+  *Checked by: `tests/test_redact.py::test_a_basic_header_is_removed_from_python_values_and_from_json_text`, `tests/test_redact.py::test_an_object_in_a_header_list_is_cleaned_and_keeps_its_numbers`, `tests/test_redact.py::test_objects_beside_a_basic_value_and_pascal_case_labels_on_both_paths`, `tests/test_record.py::test_a_basic_header_in_a_web_reply_or_a_tool_value_is_not_written`*
+
   Rule names in messages: `openai-key`, `aws-access-key`, `google-api-key`, `github-token`, `slack-token`, `bearer-token`, `basic-credential`, `form-field`, `header-text`, `url`, `jwt`, `json`, `secret`.
   A refusal that says a change touches text a rule removes names one of these.
+
+  *Checked by: `tests/test_redact.py::test_the_rule_names_on_the_security_page_are_the_ones_in_messages`*
+
   Which rule runs where: the patterns above run on all recorded text.
   The key-name rule, which replaces a string under a key such as `"password"`, runs for mocks (web JSON replies, tool values and MCP values) and for miss evidence, and it reports what it removed.
   The side folder of blobs and the `.log` previews pass through the patterns only, so a JSON key such as `"password": "x"` stays there word for word.
+
+  *Checked by: `tests/test_redact.py::test_a_json_key_named_password_is_left_to_the_recording_layer`, `tests/test_record.py::test_a_basic_header_in_a_web_reply_or_a_tool_value_is_not_written`*
+
   A `\u` escape is decoded before the check, so `p\u0061ssword=x` in JSON is found.
   In text that is not valid JSON a raw `\uXXXX` escape is a break before a field name, as a space is, so `psql\u0020password=x` loses the password; an escape inside a name there is not read as a letter, as [How redaction cuts a value](#how-redaction-cuts-a-value) says.
   A URL-encoded comma, `&`, `;`, space or `|` (`%2C`, `%26`, `%3B`, `%20`, `%7C`) is a break too; an encoded letter, as in `%70assword=x`, is not.
+
+  *Checked by: `tests/test_redact.py::test_an_escaped_letter_inside_a_name_is_read_only_once_the_json_is_read`, `tests/test_redact.py::test_a_name_begins_after_a_raw_unicode_escape`, `tests/test_redact.py::test_a_name_begins_after_a_url_encoded_separator`, `tests/test_redact.py::test_no_secret_hides_behind_an_escaped_or_encoded_separator`*
+
   If writing it back fails, the whole text is replaced by a JSON string `"[secret removed]"` and never left broken.
 
-  *Checked by: `tests/test_redact.py::test_redacted_json_parses_with_the_same_structure_and_no_seeded_secret`, `tests/test_redact.py::test_a_text_that_parsed_as_json_still_parses_if_writing_it_back_fails`, `tests/test_redact.py::test_json_with_a_field_name_at_the_end_of_a_string_keeps_its_strings_apart`, `tests/test_security_claims.py::test_names_that_are_not_credentials_are_kept`, `tests/test_redact.py::test_prose_empty_values_and_paths_are_kept`, `tests/test_redact.py::test_a_name_and_value_that_are_two_strings_in_json_are_judged_together`, `tests/test_redact.py::test_numbers_spacing_and_unicode_are_written_back_as_they_were`, `tests/test_redact.py::test_a_basic_header_is_removed_from_python_values_and_from_json_text`, `tests/test_redact.py::test_the_same_pair_judgement_holds_for_python_values_and_json_text`, `tests/test_redact.py::test_a_json_key_named_password_is_left_to_the_recording_layer`, `tests/test_redact.py::test_an_object_in_a_header_list_is_cleaned_and_keeps_its_numbers`, `tests/test_redact.py::test_objects_beside_a_basic_value_and_pascal_case_labels_on_both_paths`, `tests/test_record.py::test_a_basic_header_in_a_web_reply_or_a_tool_value_is_not_written`, `tests/test_redact.py::test_only_none_true_false_and_a_bare_argument_of_a_named_call_are_code`, `tests/test_redact.py::test_a_kept_value_ends_where_a_field_or_a_key_shape_begins_in_it`, `tests/test_redact.py::test_no_kept_value_shields_a_secret_after_an_escape_and_any_glue`, `tests/test_redact.py::test_no_secret_hides_behind_an_escaped_or_encoded_separator`, `tests/test_redact.py::test_a_name_begins_after_a_raw_unicode_escape`, `tests/test_redact.py::test_a_name_begins_after_a_url_encoded_separator`, `tests/test_redact.py::test_a_name_after_a_bare_comma_in_a_named_call_is_not_code`*
+  *Checked by: `tests/test_redact.py::test_a_text_that_parsed_as_json_still_parses_if_writing_it_back_fails`*
 
 - In any URL that is recorded, the query, the fragment and a user name or password are replaced with `[removed]`.
 
   *Checked by: `tests/test_redact.py::test_a_url_keeps_its_place_but_not_its_query_or_credentials`*
 
+<!-- context -->
 These are pattern matches, a heuristic: they remove secrets of a known shape only.
 See the limits below.
 
 Records hold your data as it was.
 Tool results, model requests and replies in `scrimmage-runs/<time>/blobs/` keep customer and personal data word for word, apart from the secret shapes above.
+
+*Checked by: `tests/test_redact.py::test_prose_empty_values_and_paths_are_kept`, `tests/test_redact.py::test_a_json_key_named_password_is_left_to_the_recording_layer`*
+
+<!-- context -->
 Scrimmage never deletes records.
 Delete old ones yourself, and keep them where you would keep that data.
 
 ### How redaction cuts a value
 
+<!-- context -->
 The rules below say where a form field, a name or a JSON text is cut, and what is read as code.
 They are the detail behind the limit "A form field is cut at the first space, quote or `&`" on the [Limits](limits/judging.md#records-and-secrets) page.
 
 `password=hunter2` and a quoted `password='two words'` are removed, but an unquoted `password=two words` leaves ` words`, and `password: hunter2` with a colon is not matched.
 Any `NAME_` prefix is matched, as in `DB_PASSWORD=`, so a harmless field that ends in one of these words and is not on the exempt list, such as `my_token=5`, is removed too; a call that holds one cannot be written as a mock. The exempt names are [listed above](#exempt-names).
+
+*Checked by: `tests/test_redact.py::test_a_lookalike_letter_never_matches_a_lowercase_pattern_the_pre_check_misses`, `tests/test_redact.py::test_the_new_secrets_leave_what_the_other_passes_remove_as_it_was`*
+
 `None`, `True` and `False` alone as a value are taken for code and kept, and so is a bare name as an argument of a call that has a name, as in `f(password=changeme)`, right after the parenthesis or after `, `.
 After a bare comma it is not read as code, so `f(token=tok,secret=sec)` loses `secret=sec)`: a removal is the safe side.
 A parenthesis with no name before it, as in `set it (PASSWORD=hunter2) then`, is not a call.
+
+*Checked by: `tests/test_redact.py::test_only_none_true_false_and_a_bare_argument_of_a_named_call_are_code`, `tests/test_redact.py::test_a_name_after_a_bare_comma_in_a_named_call_is_not_code`, `tests/test_redact.py::test_numbers_spacing_and_unicode_are_written_back_as_they_were`*
+
 `user=admin, password=changeme, host=db` outside a call, and `password=Summer.Time`, are removed.
 Other names glued to an ASCII letter or digit are kept: `PGPASSWORD`, `PGPASS`, `MYSQL_PWD`, `authtoken` and `accesstoken` are removed by name, but `mytoken=5`, `dbpassword=x` and similar are not.
 A raw quote after a field name that sits inside a quote, as in a JSON fragment cut out of its string, does not open a value.
+
+*Checked by: `tests/test_redact.py::test_a_lookalike_letter_never_matches_a_lowercase_pattern_the_pre_check_misses`, `tests/test_redact.py::test_the_new_secrets_leave_what_the_other_passes_remove_as_it_was`, `tests/test_redact.py::test_a_quote_in_a_string_read_out_of_json_is_in_the_value`*
+
+<!-- context -->
 `Authorization=Basic%20...`, a double-encoded `password%253D`, and a multipart body with `name="password"` on one line and the value on another are not cleaned.
 JSON inside other text, as in `Result: {...}`, or across NDJSON lines, is not read as JSON: it goes through the patterns, which cut at a quote, and the result can come out broken. Only a text that is JSON as a whole is kept valid.
+
 A JSON text that is redacted is written back with the input's spacing where it can be told, but pretty-printed JSON comes back on one line, and a `\u` escape style follows whether the input held any `\u`, so a text may be written with different escapes. Numbers are kept as written.
 Two keys that redact to the same text are kept apart by a suffix, in JSON text and in recorded mocks and tool values: the second becomes `[secret removed] 2`.
+
+*Checked by: `tests/test_redact.py::test_numbers_spacing_and_unicode_are_written_back_as_they_were`, `tests/test_redact.py::test_two_names_that_redact_alike_are_numbered_on_both_paths`*
+
 A backslash followed by `n` or `r` ends a form value, since it is a line break in escaped text; any other backslash, as in `PGPASSWORD=p\$ss` or `password=hun\ter2`, is part of the value.
 An escaped quote with more of the value after it is part of the value, as in `password=abc\"2zz`; one before a space, a comma, a colon, a bracket or the end closes an escaped string and ends the value.
 In a string read out of a JSON text, and in a Python string, such as what a tool takes or returns or the agent's answer, a `\n` or `\r` with more of the value after it is a backslash and a letter, as in the path `password=C:\new2zz`, and is part of the value.
+
+*Checked by: `tests/test_redact.py::test_a_backslash_n_or_r_ends_a_value_and_other_backslashes_are_in_it`, `tests/test_redact.py::test_an_escaped_quote_with_more_of_the_value_after_it_is_in_the_value`, `tests/test_redact.py::test_a_backslash_n_in_a_string_read_out_of_json_is_in_the_value`*
+
 There a raw quote with more of the value after it is part of the value too, unless the field name sits inside a quote, which the quote then closes.
 A text that is one whole JSON string literal, as in `"password=C:\newhunt1"`, is read as JSON, so a `\n` in it is a line break and ends a value there: `ewhunt1` after it is kept.
 This holds for a Python string of that shape too.
+
+*Checked by: `tests/test_redact.py::test_a_quote_in_a_string_read_out_of_json_is_in_the_value`, `tests/test_redact.py::test_a_whole_json_string_literal_is_read_as_json`, `tests/test_redact.py::test_a_backslash_n_or_r_ends_a_value_and_other_backslashes_are_in_it`*
+
 The same text outside JSON, where `\n` cannot be told from an escaped line break, still ends the value at `\n`: `password=C:\new2zz` as plain text keeps `\new2zz`.
 The paging and tokenizer prefixes (`next_`, `page_`, `sync_`, `cursor_`, `eos_`, `pad_` and the rest) are kept only before `token`: `SYNC_PASSWORD=` and `next_secret=` are removed.
 A kept value, such as a paging token, ends where a field name or a key shape begins in it, and the rest is read again: `next_page_token=ab,password=x` keeps `next_page_token=ab,` and removes the password.
+
+*Checked by: `tests/test_redact.py::test_a_lookalike_letter_never_matches_a_lowercase_pattern_the_pre_check_misses`, `tests/test_redact.py::test_a_kept_value_ends_where_a_field_or_a_key_shape_begins_in_it`, `tests/test_redact.py::test_a_field_name_begins_in_a_kept_value_as_it_does_anywhere_else`*
+
 A field name begins there as it does anywhere else, after any character that is not an ASCII letter or digit, `_` or a backslash, so `next_page_token=a/token=b` loses `token=b`, and `next_page_token=a_token=b` is read as the field `a_token=b`, which is removed.
 A name also begins after a `\n`, `\r`, `\t` or `\uXXXX` escape, and after a URL-encoded comma, `&`, `;`, space or `|` (`%2C`, `%26`, `%3B`, `%20`, `%7C`, in either case), so `next_page_token=ab%2Cpassword=x` loses the password.
 An encoded letter, as in `%70assword=x`, is not read as a letter of a name: RFC 3986 says a letter is never percent-encoded, so no encoder writes one.
+
+*Checked by: `tests/test_redact.py::test_a_field_name_begins_in_a_kept_value_as_it_does_anywhere_else`, `tests/test_redact.py::test_a_name_begins_after_a_url_encoded_separator`, `tests/test_redact.py::test_a_name_begins_after_a_raw_unicode_escape`, `tests/test_redact.py::test_the_new_secrets_leave_what_the_other_passes_remove_as_it_was`*
+
 A key shape such as `sk-`, `AKIA` or `ghp_` is removed anywhere in a kept value, even glued to a letter.
 In text that is not valid JSON, such as a log that cut a JSON body off, a raw `\uXXXX` escape is a break before a name, whatever it holds: `psql\u0020password=x` and `a=1\u0026token=x` lose the value.
 An escape inside a name, as in `p\u0061ssword=x`, is not read as a name there, since no JSON writer escapes an ASCII letter; in a text that is JSON as a whole the escape is undone first, and the name is found.
-An edit to a string that holds a removed secret inside a JSON text is refused as a whole, even beside the secret; the other strings of that JSON text stay open.
-Redaction is a heuristic on known shapes.
 
-*Checked by: `tests/test_redact.py::test_the_old_module_kept_each_new_secret_and_the_new_one_removes_it`, `tests/test_redact.py::test_prose_empty_values_and_paths_are_kept`, `tests/test_redact.py::test_a_kept_value_ends_where_a_field_or_a_key_shape_begins_in_it`*
+*Checked by: `tests/test_redact.py::test_every_key_shape_starts_where_a_kept_value_is_cut`, `tests/test_redact.py::test_a_name_begins_after_a_raw_unicode_escape`, `tests/test_redact.py::test_an_escaped_letter_inside_a_name_is_read_only_once_the_json_is_read`*
+
+An edit to a string that holds a removed secret inside a JSON text is refused as a whole, even beside the secret; the other strings of that JSON text stay open.
+
+*Checked by: `tests/test_changes.py::test_a_replace_that_touches_a_secret_in_a_json_text_inside_data_is_refused`*
+
+<!-- context -->
+Redaction is a heuristic on known shapes.
 
 ## Real spending has a cap, and the cap is soft
 
 Model calls run for real, so a test has a budget, $5 unless you change `max_cost_usd`.
+
+*Checked by: `tests/test_cli_json.py::test_max_cost_usd_flag_is_the_cap_the_report_and_record_name`, `tests/test_budget.py::test_a_budget_that_cannot_cover_a_call_stops_the_test`*
 
 - Each model call holds an estimate of its cost before it is sent.
   A call that does not fit in what is left is not sent.
@@ -446,13 +611,16 @@ Model calls run for real, so a test has a budget, $5 unless you change `max_cost
 
   *Checked by: `tests/test_http_gate.py::test_an_unreachable_control_server_refuses_the_call`*
 
+<!-- context -->
 The cap can still be passed:
 
+<!-- context -->
 - Calls that cost more than their hold, a reply past its output limit or an input with more tokens than the estimate, can together pass the cap by what they cost above it; see [A call can cost more than its hold](limits/budget.md#the-budget).
 - A provider that is neither OpenAI's nor Anthropic's format, listed under `real` as a web host, is not budgeted at all.
 - A run killed with SIGKILL can leave a hold that never settles.
   It counts as spent, so the cap errs low, not high.
 
+<!-- context -->
 See [The budget](budget.md).
 
 ## Staying out of production
