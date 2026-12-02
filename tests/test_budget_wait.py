@@ -664,7 +664,7 @@ def test_a_call_held_out_by_its_own_run_is_refused_naming_the_hold(
     numbers = line["budget"]
     assert isinstance(numbers, dict) and numbers["held"] == pytest.approx(0.003)
     assert numbers["holds"] == [{"run": "run-1", "label": LABEL, "usd": 0.003, "ended": False}]
-    assert numbers["limit"] == 0.004 and numbers["waited_s"] == 0.5
+    assert numbers["limit"] == 0.004 and numbers["waited_ms"] == 500
     assert budget.ledger.reserve(0.0, "run-x") is not None and not budget.ledger._line
 
 
@@ -1087,7 +1087,7 @@ def test_an_own_run_deadlock_ends_at_the_short_bound_though_another_run_holds_mo
         client().post(URL, json=BODY)
     assert clock.waited == pytest.approx(0.3, abs=0.001)  # the short bound, not most of a minute
     numbers = sink.lines[0]["budget"]
-    assert isinstance(numbers, dict) and numbers["own"] is True and numbers["waited_s"] == 0.3
+    assert isinstance(numbers, dict) and numbers["own"] is True and numbers["waited_ms"] == 300
 
 
 @pytest.mark.design("wait.ended_run_counts_as_spent")
@@ -1178,7 +1178,7 @@ def test_the_report_says_reached_only_when_money_spent_reached_the_limit() -> No
         "spent": 0.0001,
         "held": 0.0993,
         "limit": 0.1,
-        "waited_s": 0.0,
+        "waited_ms": 0.0,
         "own": False,
         "holds": [{"run": "run-7", "label": LABEL, "usd": 0.0331, "ended": False}],
     }
@@ -1189,7 +1189,7 @@ def test_the_report_says_reached_only_when_money_spent_reached_the_limit() -> No
     assert "reserve_output_tokens (4096)" in line and "was reached" not in line
     full = {**numbers, "spent": 0.1003}
     assert budget_line("budget", full, agent_).startswith("the budget of $0.1 was reached: $0.1003")
-    held = budget_line("budget_held", {**numbers, "waited_s": 30.0}, agent_)
+    held = budget_line("budget_held", {**numbers, "waited_ms": 30000.0}, agent_)
     assert "after a wait of 30s for calls in flight" in held
     assert reached(full) and not reached(numbers)
 
@@ -1323,7 +1323,7 @@ def test_a_call_that_paused_records_its_wait_even_if_the_last_answer_was_not_hel
         client().post(URL, json=BODY)
     assert clock.waited > 0
     numbers = sink.lines[0]["budget"]
-    assert isinstance(numbers, dict) and numbers["waited_s"] == round(clock.waited, 1) > 0
+    assert isinstance(numbers, dict) and numbers["waited_ms"] == round(clock.waited * 1000) > 0
 
 
 @pytest.mark.design("wait.report_advice_fits")

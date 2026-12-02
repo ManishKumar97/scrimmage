@@ -149,7 +149,7 @@ Each line says which call it was, which process made it, what Scrimmage did (rea
 A method's `self` or `cls` is never among the arguments.
 A call still going on when the run was stopped has a line whose error is `ScrimmageStopped`.
 A model call's line also holds the provider, the model, the status, the retry number, the token counts with the cached input tokens, and the cost; its full request and reply are kept once in a `blobs/` folder next to the record, named by their hash.
-A call refused for the budget also holds `budget`: what it could cost, what was spent and held, the limit, and how long it waited.
+A call refused for the budget also holds `budget`: what it could cost, what was spent and held, the limit, and how long it waited, in milliseconds as `waited_ms`.
 Each process that joined a run has one line saying what it is: its interpreter, its command line and its parent's process id.
 The last line is the run's summary: the answer, how the run ended, whether its fault fired, what the run cost, and how it was judged.
 

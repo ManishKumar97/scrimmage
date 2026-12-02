@@ -188,7 +188,7 @@ def budget() -> Case:
         "spent": 0.0009,
         "held": 0.0003,
         "limit": 0.001,
-        "waited_s": 30,
+        "waited_ms": 30000,
         "holds": [{"label": "model:openai", "run": "run-baseline-1", "usd": 0.0003}],
     }
     results = [
