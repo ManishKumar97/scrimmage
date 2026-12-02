@@ -21,9 +21,9 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, TextIO, cast
 
+from scrimmage import build, entry, prices, redact, shadow, versions
 from scrimmage import compare as comparing
 from scrimmage import config as settings
-from scrimmage import entry, prices, redact, shadow, versions
 from scrimmage import plan as planner
 from scrimmage import results as results_file
 from scrimmage.errors import ConfigError
@@ -74,7 +74,8 @@ class Stopped(BaseException):
 
 
 class PrintVersion(argparse.Action):
-    """--version: print `scrimmage <version>` and stop. The metadata is read only when asked."""
+    """--version: print `scrimmage <version> (commit <hash>, clean)` and stop. The metadata and
+    the build are read only when asked."""
 
     def __init__(self, option_strings: Sequence[str], dest: str, **kwargs: object) -> None:
         super().__init__(option_strings, dest, nargs=0, help="print the version and exit")
@@ -87,7 +88,7 @@ class PrintVersion(argparse.Action):
         option_string: str | None = None,
     ) -> None:
         del namespace, values, option_string  # the flag takes no value and sets nothing
-        sys.stdout.write(f"scrimmage {versions.installed()}\n")
+        sys.stdout.write(f"scrimmage {versions.installed()} {build.describe(build.current())}\n")
         parser.exit()
 
 

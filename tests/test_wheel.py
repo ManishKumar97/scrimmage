@@ -24,6 +24,8 @@ PACKAGE = ROOT / "packages" / "scrimmage"
 # The quickstart's conversation: the bot asks for the order, then the stock, then answers.
 QUICKSTART = ["acme_get_order", "acme_get_stock", "acme_answer|acme_admits"]
 EPOCH = "1767225600"
+# What --version shows after the version: the commit, then clean or dirty.
+COMMIT = r"\(commit [0-9a-f]{12}, (?:clean|dirty)\)"
 
 
 def clean_env() -> dict[str, str]:
@@ -93,14 +95,20 @@ def test_the_version_comes_from_the_wheel_not_from_the_code(tmp_path: Path) -> N
     (wheel,) = build(copy, tmp_path / "dist", "--wheel")
     python = venv(tmp_path / "env", "3.11")
     run("uv", "pip", "install", "--python", python, "--no-index", wheel, cwd=tmp_path)
-    assert run(python.parent / "scrimmage", "--version", cwd=tmp_path) == "scrimmage 0.1.0rc9\n"
+    assert run(python.parent / "scrimmage", "--version", cwd=tmp_path) == (
+        "scrimmage 0.1.0rc9 (commit unknown)\n"  # the copy has no git, so its stamp is null
+    )
 
 
+@pytest.mark.slow  # an editable checkout starts git to read its commit
 def test_version_prints_the_installed_version(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit) as stop:
         main(["--version"])
     assert stop.value.code == 0
-    assert capsys.readouterr().out == f"scrimmage {importlib.metadata.version('scrimmage')}\n"
+    shown = capsys.readouterr().out
+    version = re.escape(importlib.metadata.version("scrimmage"))
+    # An editable checkout: read from git when the command starts.
+    assert re.fullmatch(rf"scrimmage {version} {COMMIT}\n", shown), shown
 
 
 @pytest.mark.slow
@@ -176,7 +184,7 @@ def test_a_clean_venv_runs_the_quickstart_from_the_wheel(
     env = {**clean_env(), "OPENAI_BASE_URL": fake.base_url, "OPENAI_API_KEY": "test"}
     scrimmage = python.parent / "scrimmage"
     shown = run(scrimmage, "--version", cwd=project, env=env)
-    assert re.fullmatch(r"scrimmage 0\.1\.0\S*\n", shown), shown
+    assert re.fullmatch(rf"scrimmage 0\.1\.0\S* {COMMIT}\n", shown), shown
     run(scrimmage, "check", cwd=project, env=env)
     table = run(scrimmage, "test", cwd=project, env=env)
     passed = [line for line in table.splitlines() if line.rstrip().endswith("pass")]
@@ -225,9 +233,10 @@ def test_the_three_commands_of_a_clean_venv_find_their_code(
     python = venv(tmp_path / "env", "3.11")
     run("uv", "pip", "install", "--python", python, "--no-index", built["wheel"], cwd=tmp_path)
     scripts = python.parent
-    assert run(scripts / "scrimmage", "--version", cwd=tmp_path) == (
-        f"scrimmage {importlib.metadata.version('scrimmage')}\n"
-    )
+    shown = run(scripts / "scrimmage", "--version", cwd=tmp_path)
+    assert re.fullmatch(
+        rf"scrimmage {re.escape(importlib.metadata.version('scrimmage'))} {COMMIT}\n", shown
+    ), shown
     # scrimmage-run takes a command to run, so --version is a command that does not exist, and
     # the message is its own. scrimmage-mcp without its extra says what to install. Neither
     # says "No module named", so each entry point found its module.
