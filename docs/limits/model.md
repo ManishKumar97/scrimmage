@@ -41,8 +41,11 @@ Limits of the faults on a model call, of the providers Scrimmage reads, and of t
   A LangChain tool that returns a `ToolMessage`, or a `Command` with exactly one `ToolMessage` in its update's `messages`, takes the change on the message's text.
   A message whose content is a list of blocks, and a `Command` of any other shape, is not changed, and the line says why.
   The `Command` is found under the `messages` key, the default of LangGraph's `ToolNode`; a graph with another key is not changed.
-  The changed message keeps the real call's `status`.
-  On Anthropic, `langchain_anthropic` sends `is_error` from that status, so error text put on a successful call reaches the model as a success.
+  Unless the fault sets `as_error = true`, the changed message keeps the real call's `status`.
+  On Anthropic, `langchain_anthropic` sends `is_error` from that status, so error text put on a successful call without `as_error` reaches the model as a success.
+  `as_error = true` sets the status to `error` on a message a tool returns, and on an MCP result sets `isError`.
+  It cannot be set on an OpenAI Agents SDK function tool, a plain function, a LangChain tool that returns text, or a model or web call: the row stops as a mistake and the text is not changed.
+  On OpenAI's Chat Completions and Responses APIs no error flag exists on a tool result, and `langchain_openai` drops the status, so `as_error` changes nothing the model receives there.
   See [Changing a result](../changing-results.md#what-each-kind-of-call-can-take).
 
 - **An MCP result with several text items.** `append` goes on the last one, and an agent that reads only `content[0].text` never sees it.
