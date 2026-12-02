@@ -11,7 +11,7 @@ import pytest
 
 from conftest import ACME, FIXED_BUILD, Project, Result
 from fakes.openai_server import FakeOpenAI
-from scrimmage import cli, results
+from scrimmage import build, cli, results
 from test_schemas import validator
 
 Fake = Callable[..., FakeOpenAI]
@@ -112,3 +112,54 @@ def test_a_document_from_before_the_field_fits_the_open_schema(project: Project)
 
 def _cli_schema() -> str:
     return resources.files("scrimmage").joinpath("schemas/cli.v1.json").read_text("utf-8")
+
+
+@pytest.mark.real_build
+def test_the_build_is_read_when_the_command_starts_and_every_line_keeps_it(
+    project: Project, fake_openai: Fake, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A commit or an edit made while the command runs is not the build that ran it: each read
+    after the first would name another commit here."""
+    reads: list[int] = []
+
+    def read(folder: Path) -> build.Build:
+        reads.append(1)
+        return {"commit": f"{len(reads):040x}", "dirty": False, "from": "checkout"}
+
+    at_the_start: list[int] = []
+    run_test = cli.run_test
+
+    def watching(*args: object) -> int:
+        at_the_start.append(len(reads))  # how many reads had happened when the test began
+        return run_test(*args)  # type: ignore[arg-type]
+
+    build._current.cache_clear()
+    monkeypatch.setattr(build, "read", read)
+    monkeypatch.setattr(cli, "run_test", watching)
+    monkeypatch.setenv("OPENAI_BASE_URL", fake_openai(ACME).base_url)
+    monkeypatch.setenv("OPENAI_API_KEY", "test")
+    project.capsys.readouterr()
+    try:
+        cli.main(["test", "--json", str(project.toml)])
+    finally:
+        build._current.cache_clear()
+    doc = json.loads(project.capsys.readouterr().out)
+    first = {"commit": f"{1:040x}", "dirty": False, "from": "checkout"}
+    assert doc["build"] == first
+    runs = sorted((project.root / "scrimmage-runs").glob("*/*.jsonl"))
+    summaries = [json.loads(f.read_text().splitlines()[-1])["summary"]["build"] for f in runs]
+    assert len(summaries) >= 2 and all(s == first for s in summaries)
+    (written,) = (project.root / "scrimmage-runs").glob(f"*/{results.RESULT_FILE}")
+    assert json.loads(written.read_text())["build"] == first
+    assert at_the_start == [1] and len(reads) == 1
+
+
+def test_a_real_summary_line_from_before_the_field_fits_the_schema() -> None:
+    """A line a runner wrote before `build` existed, from a real run of an outside agent: it
+    still validates, and the same line with a build does too."""
+    path = Path(__file__).parent / "fixtures" / "record_summary_before_build.jsonl"
+    line = json.loads(path.read_text())
+    assert "build" not in line["summary"]
+    validator("record").validate(line)
+    line["summary"]["build"] = {"commit": HEX, "dirty": False, "from": "stamp"}
+    validator("record").validate(line)

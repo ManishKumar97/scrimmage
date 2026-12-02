@@ -6,6 +6,7 @@ import os
 import stat
 import subprocess
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -73,11 +74,33 @@ def test_a_stamp_is_read_as_it_is_and_git_never_runs(
 ) -> None:
     """The wheel from PyPI, a wheel or sdist built locally, a pip install from git, and a source
     tree with no git all carry a stamp: the same row of the contract's table."""
-    folder = package(tmp_path / "root")
+    folder = tmp_path / "venv" / "site-packages" / "scrimmage"  # an installed wheel
+    folder.mkdir(parents=True)
     (folder / build.STAMP).write_text(json.dumps(stamp) + "\n")
     log = fake_git(tmp_path, monkeypatch, "echo run >&2; exit 1")
     assert build.read(folder) == {**stamp, "from": "stamp"}
     assert not log.exists()
+
+
+def test_an_unpacked_sdist_is_believed_and_git_never_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "scrimmage-0.1.0"
+    folder = package(root)
+    (root / "PKG-INFO").write_text("Metadata-Version: 2.4\n")
+    (folder / build.STAMP).write_text(json.dumps({"commit": HEAD, "dirty": False}) + "\n")
+    log = fake_git(tmp_path, monkeypatch, "exit 1")
+    assert build.read(folder) == {"commit": HEAD, "dirty": False, "from": "stamp"}
+    assert not log.exists()
+
+
+def test_a_stamp_file_in_a_checkout_is_ignored_and_git_is_read(tmp_path: Path) -> None:
+    """Anyone can put a file there; an untracked one must not print a made-up commit as clean."""
+    _, folder = repo(tmp_path)
+    (folder / build.STAMP).write_text(json.dumps({"commit": "f" * 40, "dirty": False}) + "\n")
+    found = build.read(folder)
+    assert found["commit"] == head(tmp_path) != "f" * 40
+    assert found["from"] == "checkout" and found["dirty"] is True  # the stray file is dirt
 
 
 @pytest.mark.parametrize(
@@ -118,7 +141,7 @@ def test_an_editable_checkout_is_read_at_the_commit_and_dirty_means_what_the_sdi
     assert build.read(folder)["dirty"] is True
 
 
-def test_the_git_it_runs_has_a_fixed_argument_list_no_hooks_and_no_inherited_repository(
+def test_the_git_it_runs_has_a_fixed_argument_list_and_no_inherited_repository(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root, folder = repo(tmp_path)
@@ -174,6 +197,25 @@ def test_a_copied_source_folder_has_no_build(tmp_path: Path) -> None:
     folder = tmp_path / "libs" / "scrimmage"
     folder.mkdir(parents=True)
     assert build.read(folder) == {"commit": None, "dirty": None, "from": "none"}
+
+
+def test_parallel_callers_run_the_read_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[int] = []
+
+    def read(folder: Path) -> build.Build:
+        calls.append(1)
+        time.sleep(0.2)  # long enough that every thread is waiting when the first one is in
+        return {"commit": HEAD, "dirty": False, "from": "checkout"}
+
+    build._current.cache_clear()
+    monkeypatch.setattr(build, "read", read)
+    try:
+        with ThreadPoolExecutor(16) as pool:
+            found = list(pool.map(lambda _: build.current(), range(16)))
+    finally:
+        build._current.cache_clear()
+    assert len(calls) == 1
+    assert all(f == found[0] for f in found)
 
 
 def test_current_is_read_once_and_is_a_copy(monkeypatch: pytest.MonkeyPatch) -> None:

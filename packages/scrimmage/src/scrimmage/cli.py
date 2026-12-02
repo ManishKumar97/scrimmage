@@ -198,6 +198,10 @@ def main(argv: list[str] | None = None, *, process: bool = False) -> int:
         allow_abbrev=False,
     )
     args = parser.parse_args(argv)
+    if args.command in STATUS:
+        # Read the build now, once: a commit or an edit made while the command runs is not the
+        # build that ran it.
+        build.current()
     if args.command == "cert":
         return cert_command(args)
     if args.command == "prices":

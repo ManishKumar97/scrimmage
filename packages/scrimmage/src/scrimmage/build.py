@@ -22,6 +22,7 @@ import json
 import os
 import re
 import subprocess
+import threading
 import time
 from pathlib import Path
 from typing import cast
@@ -81,11 +82,9 @@ def git(root: Path, deadline: float, *args: str) -> str | None:
     return done.stdout if done.returncode == 0 else None
 
 
-def checkout(folder: Path) -> Build | None:
-    """The commit of the checkout an editable install runs from, or None when it is not one."""
+def checkout(folder: Path) -> Build:
+    """The commit of the checkout an editable install runs from. Both None when git cannot say."""
     root = folder.parent.parent
-    if folder.parent.name != "src" or not (root / "pyproject.toml").is_file():
-        return None
     deadline = time.monotonic() + SECONDS
     # Only a repository that tracks this project's pyproject.toml may name its commit.
     tracked = git(root, deadline, "ls-files", "--error-unmatch", "pyproject.toml")
@@ -101,8 +100,19 @@ def checkout(folder: Path) -> Build | None:
 
 
 def read(folder: Path) -> Build:
-    """The build of the scrimmage package in folder."""
-    return stamped(folder) or checkout(folder) or unknown("none")
+    """The build of the scrimmage package in folder.
+
+    A stamp is believed where a build wrote it: in an installed wheel, which has no src/ layout,
+    and in an unpacked sdist, which has PKG-INFO beside its pyproject.toml. In a source tree a
+    stamp file is only a file someone put there, so git is asked instead."""
+    root = folder.parent.parent
+    in_a_source_tree = folder.parent.name == "src" and (root / "pyproject.toml").is_file()
+    if not in_a_source_tree or (root / "PKG-INFO").is_file():
+        return stamped(folder) or unknown("none")
+    return checkout(folder)
+
+
+_LOCK = threading.Lock()
 
 
 @functools.cache
@@ -112,8 +122,10 @@ def _current() -> Build:
 
 def current() -> Build:
     """The build of this process's scrimmage, read once and kept: a commit made while a command
-    runs does not change what the command reports."""
-    return dict(_current())
+    runs does not change what the command reports. One lock, so rows that finish together never
+    each run git."""
+    with _LOCK:
+        return dict(_current())
 
 
 def describe(build: Build) -> str:
