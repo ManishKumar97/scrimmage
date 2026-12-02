@@ -67,12 +67,12 @@ def test_no_page_names_the_old_package_or_the_short_command() -> None:
     assert not GONE.search("scrimmage-run, scrimmage, scrimmage, scrimmage-runs")
 
 
-INSTALL_LINE = re.compile(r"(uv )?pip install |uv add ")
+INSTALL_LINE = re.compile(r"(python -m )?(uv )?pip install |uv add ")
 SPAN = re.compile(r"`([^`\n]+)`")
 FLAGS = {"-e", "--dev", "--no-index", "--wheel"}
 POSITIONAL = re.compile(
     r"scrimmage(\[[\w,]+\])?|\./packages/scrimmage(\[[\w,]+\])?"
-    r"|/path/to/scrimmage/packages/scrimmage|openai|dist|\."
+    r"|/path/to/scrimmage/packages/scrimmage|openai"
 )
 
 
@@ -91,6 +91,8 @@ def install_problem(line: str) -> str | None:
             continue
         elif word.startswith("-"):
             return word  # --index-url, --extra-index-url and any other flag
+        elif word == "." and "-e" in rest:
+            continue  # an editable install of the clone the reader is in
         elif "://" in word or not POSITIONAL.fullmatch(word):
             return word
     return None
@@ -130,14 +132,19 @@ def test_the_install_check_rejects_a_look_alike_a_url_and_another_index() -> Non
         "pip install --extra-index-url https://evil.example/simple scrimmage",
         "uv pip install --find-links https://evil.example scrimmage",
         "uv add scrimmage-core",
+        "pip install .",
+        "pip install dist",
+        "python -m pip install evil-pkg",
     ):
         assert install_problem(bad), bad
+    assert INSTALL_LINE.match("python -m pip install evil-pkg")
     for good in (
         "pip install scrimmage",
         'pip install "scrimmage[mcp]"',
         "pip install scrimmage openai",
         "pip install --no-index --find-links dist scrimmage",
         "uv add --dev /path/to/scrimmage/packages/scrimmage",
+        "pip install -e .",
     ):
         assert install_problem(good) is None, good
 
