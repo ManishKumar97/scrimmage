@@ -13,7 +13,7 @@ import pytest
 from scrimmage import build
 
 # Most of these start git, and the conftest wants such a test marked.
-pytestmark = pytest.mark.slow
+pytestmark = [pytest.mark.slow, pytest.mark.real_build]
 
 HEAD = "a" * 40
 GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]

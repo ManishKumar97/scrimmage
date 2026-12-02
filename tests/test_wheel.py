@@ -101,6 +101,7 @@ def test_the_version_comes_from_the_wheel_not_from_the_code(tmp_path: Path) -> N
 
 
 @pytest.mark.slow  # an editable checkout starts git to read its commit
+@pytest.mark.real_build
 def test_version_prints_the_installed_version(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit) as stop:
         main(["--version"])

@@ -887,6 +887,41 @@
                   ]
                 }
               }
+            },
+            "build": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "commit",
+                "dirty",
+                "from"
+              ],
+              "description": "The build of Scrimmage that ran this test: its git commit, and whether the package source differed from it. Optional: a record from a release before this field has none, and a record cut short before its summary has none. null means unknown, never clean.",
+              "properties": {
+                "commit": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$",
+                  "description": "The git commit the package was built from, or null when it is not known."
+                },
+                "dirty": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ],
+                  "description": "True when the package source differed from the commit, false when it matched, null when not known."
+                },
+                "from": {
+                  "enum": [
+                    "stamp",
+                    "checkout",
+                    "none"
+                  ],
+                  "description": "How the commit was learned: stamp is a file written when the package was built, checkout is a git read of an editable install when the command started, none is neither."
+                }
+              }
             }
           }
         }

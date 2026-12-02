@@ -191,6 +191,7 @@ _.no_sender_thread_outlives_its_test  # tests/conftest.py: an autouse fixture, r
 _.every_record_line_matches_the_public_schema  # tests/conftest.py: autouse
 _.collected_between_tests  # tests/test_service_processes.py: an autouse fixture, run by pytest
 _.gated_sends_are_put_back  # tests/conftest.py: an autouse fixture, run by pytest
+_.the_build_is_a_fixed_stamp  # tests/conftest.py: an autouse fixture, run by pytest
 _.pytestmark  # tests/test_cli_json.py and test_check.py: pytest reads it from the module
 _.nothing_pending  # tests/test_cli_in_process.py and test_results.py: an autouse fixture
 _.tz  # tests/test_results.py: the argument datetime.now is called with, which a stand-in ignores

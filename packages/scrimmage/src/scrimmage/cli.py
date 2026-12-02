@@ -404,6 +404,7 @@ def document(
     doc: dict[str, object] = {
         "v": ENVELOPE_VERSION,
         "scrimmage": version,
+        "build": build.current(),
         "command": command,
         "exit": code,
         "status": STATUS[command][code],

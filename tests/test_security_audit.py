@@ -179,7 +179,19 @@ def test_a_watched_run_talks_only_to_loopback_starts_only_its_program_and_never_
     # Every process any of them starts, from any thread, at exit or through any library, is
     # one a clean run starts: the runner starts scrimmage-run, which becomes the agent's own
     # program, and Python's platform module runs `uname -p` for the openai library.
-    starts = {(e["event"], e["program"], *e["args"][1:4]) for e in events if "program" in e}
+    # The one more: an editable checkout, as this run is, has the runner read its commit with
+    # git. It comes from the runner's own process and build.py, never from an agent's.
+    (runner_pid,) = {e["pid"] for e in events if e["event"] == "start" and e["argv"][1] == "-c"}
+    gits = [e for e in events if e.get("program") == "git"]
+    assert gits, "an editable checkout reads its commit with git"
+    for e in gits:
+        assert e["pid"] == runner_pid and e["origin"].endswith("scrimmage/build.py"), e
+        assert e["args"][1:4] == ["-c", "core.fsmonitor=false", "--no-optional-locks"], e
+    starts = {
+        (e["event"], e["program"], *e["args"][1:4])
+        for e in events
+        if "program" in e and e["program"] != "git"
+    }
     ours = {
         ("subprocess.Popen", sys.executable, "-P", "-m", "scrimmage.run_command"),
         ("os.exec", sys.executable, "-P", "-m", "scrimmage.start"),
