@@ -1324,7 +1324,7 @@ def hold_lines(found: Findings) -> list[str]:
     """hold_output_tokens, when the probe saw the agent ask for more than LARGE_OUTPUT output
     tokens. Reading the code cannot tell: a framework or a model profile sets max_tokens, so
     only the request the probe stopped at says what the agent really sends."""
-    asked = (found.result.notice or {}).get("output_limit")
+    asked = (found.result.notice or {}).get("output_hold_tokens")
     if not isinstance(asked, int) or isinstance(asked, bool) or asked <= LARGE_OUTPUT:
         return []
     return [

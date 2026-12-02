@@ -49,11 +49,16 @@ FIX_HOLD = (
 )
 
 
-def too_big_text(usd: float, limit: float, reserve: int, asked: int = 0) -> str:
+def too_big_text(usd: float, limit: float, reserve: int, asked: int = 0, held_to: int = 0) -> str:
     """Said when one call's hold alone is above the whole limit: no call in flight is to blame,
     and waiting or closing a stream cannot help."""
     head = f"one call's hold, ${usd:.4f}, is above the whole budget, ${limit:g}, so it can never "
     raise_it = "give a higher --max-cost-usd (or [agent] max_cost_usd)"
+    if held_to:  # [agent] hold_output_tokens cut the output hold, which is still too big
+        return (
+            f"{head}fit; its output hold was cut to [agent] hold_output_tokens ({held_to}) "
+            f"tokens and is still too big: lower hold_output_tokens, or {raise_it}"
+        )
     if asked:  # the request set its own limit, so the reserve was not used
         return (
             f"{head}fit; the request's max_tokens ({asked}) sets its output hold: "
@@ -65,7 +70,9 @@ def too_big_text(usd: float, limit: float, reserve: int, asked: int = 0) -> str:
     )
 
 
-def too_little_text(usd: float, spent: float, limit: float, reserve: int, asked: int = 0) -> str:
+def too_little_text(
+    usd: float, spent: float, limit: float, reserve: int, asked: int = 0, held_to: int = 0
+) -> str:
     """Said when money already spent leaves less than one call's hold: no hold ending can make
     room, so closing a stream or running fewer calls at once cannot help."""
     head = (
@@ -74,6 +81,11 @@ def too_little_text(usd: float, spent: float, limit: float, reserve: int, asked:
         f"${usd:.4f}"
     )
     raise_it = "raise [agent] max_cost_usd"
+    if held_to:
+        return (
+            f"{head}; its output hold was cut to [agent] hold_output_tokens ({held_to}) tokens: "
+            f"{raise_it}, or lower hold_output_tokens"
+        )
     if asked:  # the request set its own limit, so the reserve was not used
         return f"{head}; {raise_it}, lower the request's max_tokens ({asked}), or {FIX_HOLD}"
     return (
@@ -90,6 +102,7 @@ class Held:
     label: str
     usd: float
     ended: bool = False  # its run ended while still holding, so it can never settle
+    under: bool = False  # held for fewer output tokens than it asked for: one at a time
 
 
 @dataclass(frozen=True)
@@ -119,6 +132,7 @@ class Shortfall:
     ticket: int | None = None  # the caller's place in line, to ask again with
     holds: tuple[Held, ...] = ()  # the holds in the way, largest first
     retry_s: float | None = None  # held: how long to wait before asking again
+    serial: bool = False  # held: an under-held call is in flight, and this one is under-held
 
 
 @dataclass
@@ -144,13 +158,22 @@ class Ledger:
         self._lock = threading.Lock()
 
     def reserve(
-        self, usd: float, run: str = "", label: str = "", ticket: int | None = None
+        self,
+        usd: float,
+        run: str = "",
+        label: str = "",
+        ticket: int | None = None,
+        under_held: bool = False,
     ) -> int | Shortfall:
         """A reservation number, or why the budget cannot cover the call now.
 
         Tickets are served first come first served: a call is granted when it fits along with
         every ticket ahead of it, so many calls that all fit are granted at once, and a large
         one at the head is not passed by small ones.
+
+        A call held for fewer output tokens than it asked for (under_held) can cost more than
+        its hold, so only one such call is in flight at a time: the next waits in line as for
+        a busy budget, and the overshoot is that of one call.
         """
         with self._lock:
             now = self._clock()
@@ -158,7 +181,7 @@ class Ledger:
                 del self._line[number]
             limit = self.limit_usd
             if limit is None:
-                return self._grant(usd, run, label, ticket)
+                return self._grant(usd, run, label, ticket, under_held)
             if self.spent + usd > limit:
                 self._line.pop(ticket or 0, None)
                 return self._short("spent", usd, limit)
@@ -166,20 +189,24 @@ class Ledger:
             if self.spent + left + usd > limit:
                 self._line.pop(ticket or 0, None)
                 return self._short("left", usd, limit)
+            others = [h for h in self._held.values() if under_held and h.under]
+            if any(h.run in self._closed for h in others):
+                self._line.pop(ticket or 0, None)
+                return self._short("left", usd, limit)  # that call never settles
             ahead, place = 0.0, 0
             for number, waiting in self._line.items():
                 if number == ticket:
                     break
                 ahead += waiting.usd
                 place += 1
-            if self.spent + self.reserved + ahead + usd <= limit:
-                return self._grant(usd, run, label, ticket)
+            if self.spent + self.reserved + ahead + usd <= limit and not others:
+                return self._grant(usd, run, label, ticket, under_held)
             if ticket is None or ticket not in self._line:
                 self._next += 1
                 ticket = self._next
             self._line[ticket] = _Ticket(usd, run, now)
             held = self._short("held", usd, limit, ticket)
-            return replace(held, retry_s=ask_again_s(place))
+            return replace(held, retry_s=ask_again_s(place), serial=bool(others))
 
     def release(self, ticket: int) -> None:
         """The caller stopped waiting."""
@@ -222,10 +249,12 @@ class Ledger:
         with self._lock:
             return [self._seen(h) for h in self._held.values() if h.run in self._closed]
 
-    def _grant(self, usd: float, run: str, label: str, ticket: int | None) -> int:
+    def _grant(
+        self, usd: float, run: str, label: str, ticket: int | None, under: bool = False
+    ) -> int:
         self._line.pop(ticket or 0, None)
         self._next += 1
-        self._held[self._next] = Held(run, label, usd)
+        self._held[self._next] = Held(run, label, usd, under=under)
         self.reserved += usd
         return self._next
 
@@ -234,4 +263,4 @@ class Ledger:
         return Shortfall(why, usd, self.spent, self.reserved, limit, ticket, holds)
 
     def _seen(self, hold: Held) -> Held:
-        return Held(hold.run, hold.label, hold.usd, hold.run in self._closed)
+        return Held(hold.run, hold.label, hold.usd, hold.run in self._closed, hold.under)

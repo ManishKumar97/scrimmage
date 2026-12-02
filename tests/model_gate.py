@@ -61,11 +61,16 @@ class Budget:
         self.reserved: list[float] = []  # the dollars of each reservation asked for
 
     def reserve(
-        self, run: str, usd: float, label: str = "", ticket: int | None = None
+        self,
+        run: str,
+        usd: float,
+        label: str = "",
+        ticket: int | None = None,
+        under_held: bool = False,
     ) -> int | Shortfall:
         self.events.append("reserve")
         self.reserved.append(usd)
-        return self.ledger.reserve(usd, run, label, ticket)
+        return self.ledger.reserve(usd, run, label, ticket, under_held)
 
     def release(self, ticket: int) -> None:
         self.ledger.release(ticket)

@@ -67,10 +67,15 @@ class Budget:
         self.delay = delay
 
     def reserve(
-        self, run: str, usd: float, label: str = "", ticket: int | None = None
+        self,
+        run: str,
+        usd: float,
+        label: str = "",
+        ticket: int | None = None,
+        under_held: bool = False,
     ) -> int | Shortfall:
         time.sleep(self.delay)
-        return self.ledger.reserve(usd, run, label, ticket)
+        return self.ledger.reserve(usd, run, label, ticket, under_held)
 
     def release(self, ticket: int) -> None:
         self.ledger.release(ticket)
@@ -216,10 +221,15 @@ def test_an_async_call_does_not_block_the_loop_while_it_reserves(gated: None) ->
         the loop's thread, the ticker could not run, and the wait would reach its ceiling."""
 
         def reserve(
-            self, run: str, usd: float, label: str = "", ticket: int | None = None
+            self,
+            run: str,
+            usd: float,
+            label: str = "",
+            ticket: int | None = None,
+            under_held: bool = False,
         ) -> int | Shortfall:
             waited.append(ticked.wait(30))
-            return super().reserve(run, usd, label, ticket)
+            return super().reserve(run, usd, label, ticket, under_held)
 
     install(make_plan(budget=100.0), Waits(limit=100.0))
 
@@ -255,11 +265,16 @@ def test_a_task_cancelled_while_it_reserves_gives_the_reservation_back(gated: No
 
     class Held(Budget):
         def reserve(
-            self, run: str, usd: float, label: str = "", ticket: int | None = None
+            self,
+            run: str,
+            usd: float,
+            label: str = "",
+            ticket: int | None = None,
+            under_held: bool = False,
         ) -> int | Shortfall:
             entered.set()
             release.wait(60)
-            return super().reserve(run, usd, label, ticket)
+            return super().reserve(run, usd, label, ticket, under_held)
 
     sink, _ = install(make_plan(budget=100.0), Held(limit=100.0))
 
@@ -339,11 +354,16 @@ def test_tasks_cancelled_before_a_thread_took_them_keep_their_lines(gated: None)
 
     class Held(Budget):
         def reserve(
-            self, run: str, usd: float, label: str = "", ticket: int | None = None
+            self,
+            run: str,
+            usd: float,
+            label: str = "",
+            ticket: int | None = None,
+            under_held: bool = False,
         ) -> int | Shortfall:
             entered.set()
             release.wait(60)
-            return super().reserve(run, usd, label, ticket)
+            return super().reserve(run, usd, label, ticket, under_held)
 
     sink, _ = install(make_plan(budget=100.0), Held(limit=100.0))
 

@@ -615,7 +615,12 @@ def test_a_status_with_no_standard_name_still_has_a_body(lib: Any) -> None:
 def test_a_web_request_reserves_nothing_from_the_budget(lib: Any, web: Web) -> None:
     class Nothing:
         def reserve(
-            self, run: str, usd: float, label: str = "", ticket: int | None = None
+            self,
+            run: str,
+            usd: float,
+            label: str = "",
+            ticket: int | None = None,
+            under_held: bool = False,
         ) -> int | None:
             raise AssertionError(f"reserved {usd} for {run}")
 

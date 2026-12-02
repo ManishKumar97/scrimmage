@@ -255,6 +255,7 @@ class ControlServer:
             run, usd = str(request["run"]), number(request, "usd")
             label = str(request.get("label", ""))
             ticket = None if request.get("ticket") is None else int(str(request["ticket"]))
+            under_held = request.get("under_held") is True
         except (ValueError, KeyError):
             return 400, {"error": "bad_request"}
         if not usd >= 0:  # NaN too
@@ -272,7 +273,7 @@ class ControlServer:
             state = self.runs.get(run)
             if state is None or not state.open:
                 return 409, {"error": "run_closed"}
-            reservation = self.ledger.reserve(usd, run, label, ticket)
+            reservation = self.ledger.reserve(usd, run, label, ticket, under_held)
         if isinstance(reservation, Shortfall):
             return 200, {"ok": False, **dataclasses.asdict(reservation)}
         return 200, {"ok": True, "reservation": reservation}

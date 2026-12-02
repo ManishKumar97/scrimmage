@@ -267,7 +267,7 @@ def probed(limit: int | None) -> dict[str, object]:
     request = {"host": "api.anthropic.com", "method": "POST", "path": "/v1/messages"}
     notice: dict[str, object] = {"tools": [], "model_request": {**request, "provider": "anthropic"}}
     if limit is not None:
-        notice["output_limit"] = limit
+        notice["output_hold_tokens"] = limit
     return notice
 
 

@@ -382,6 +382,14 @@
             "max_tokens": {
               "type": "integer",
               "description": "The output limit the refused request set, which the hold used; absent when it set none."
+            },
+            "hold_output_tokens": {
+              "type": "integer",
+              "description": "The [agent] hold_output_tokens that cut this call's output hold; absent when it did not."
+            },
+            "serial": {
+              "type": "boolean",
+              "description": "True when the call waited because another call held under hold_output_tokens was in flight."
             }
           }
         },
@@ -403,6 +411,11 @@
           "type": "number",
           "minimum": 0,
           "description": "What this call was held at before it was sent, set only when it cost more: cost_usd is then above it."
+        },
+        "output_held": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The output tokens [agent] hold_output_tokens held this call for, when its request could bill more. The request is unchanged, and a longer reply costs more than its hold."
         },
         "output_limited": {
           "type": "integer",
@@ -1084,10 +1097,10 @@
         "stopped_at": {
           "type": "string"
         },
-        "output_limit": {
+        "output_hold_tokens": {
           "type": "integer",
           "minimum": 0,
-          "description": "The output tokens the stopped request asked for, as it sent them; 0 when it set no limit."
+          "description": "The most output tokens the stopped request could bill, all choices counted; 0 when it set no limit."
         },
         "why": {
           "enum": [

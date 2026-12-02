@@ -375,11 +375,13 @@ def test_the_gate_pauses_as_long_as_the_runners_hint_says(
     real = budget.reserve
     calls: list[int] = []
 
-    def five_asks(run: str, usd: float, label: str = "", ticket: int | None = None) -> object:
+    def five_asks(
+        run: str, usd: float, label: str = "", ticket: int | None = None, *rest: bool
+    ) -> object:
         calls.append(1)
         if len(calls) > 5:
             raise ControlError("enough")  # ends the call: the pauses are what is measured
-        return real(run, usd, label, ticket)
+        return real(run, usd, label, ticket, *rest)
 
     budget.reserve = five_asks  # type: ignore[method-assign, assignment]
     with pytest.raises(ScrimmageRefused):
@@ -691,9 +693,11 @@ def test_a_wait_asks_again_every_step_with_one_ticket(
     asked: list[int | None] = []
     real = budget.reserve
 
-    def watch(run: str, usd: float, label: str = "", ticket: int | None = None) -> object:
+    def watch(
+        run: str, usd: float, label: str = "", ticket: int | None = None, *rest: bool
+    ) -> object:
         asked.append(ticket)
-        return real(run, usd, label, ticket)
+        return real(run, usd, label, ticket, *rest)
 
     budget.reserve = watch  # type: ignore[method-assign, assignment]
     with pytest.raises(ScrimmageRefused, match=r"waited [01]s"):
@@ -783,9 +787,11 @@ def test_a_task_cancelled_while_it_waits_stops_and_gives_up_its_ticket(gated: No
     asks: list[int | None] = []
     real = budget.reserve
 
-    def watch(run: str, usd: float, label: str = "", ticket: int | None = None) -> object:
+    def watch(
+        run: str, usd: float, label: str = "", ticket: int | None = None, *rest: bool
+    ) -> object:
         asks.append(ticket)
-        return real(run, usd, label, ticket)
+        return real(run, usd, label, ticket, *rest)
 
     budget.reserve = watch  # type: ignore[method-assign, assignment]
     at_cancel: list[int] = []

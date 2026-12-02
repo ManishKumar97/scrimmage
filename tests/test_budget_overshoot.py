@@ -664,3 +664,168 @@ def test_a_call_that_states_no_limit_is_held_at_the_setting_when_that_is_lower(
     with httpx2.Client(transport=stack.transport) as http:
         http.post(url, json=body)
     assert stack.holds[0] < (10 * 2.00 + 64 * 8.00) / 1e6  # the reserve of 64 is cut to 10
+
+
+# Calls held for fewer tokens than they ask for run one at a time.
+
+
+def test_the_ledger_grants_one_under_held_call_at_a_time() -> None:
+    from scrimmage.budget import Shortfall
+
+    ledger = Ledger(10.0)
+    first = ledger.reserve(0.25, "run-1", "a", None, True)
+    assert isinstance(first, int)
+    second = ledger.reserve(0.25, "run-1", "b", None, True)
+    assert isinstance(second, Shortfall) and second.why == "held" and second.serial
+    assert second.ticket is not None
+    plain = ledger.reserve(0.25, "run-1", "c", None, False)  # a call that is not under-held
+    assert isinstance(plain, int)
+    ledger.settle(first, 0.1)
+    third = ledger.reserve(0.25, "run-1", "b", second.ticket, True)
+    assert isinstance(third, int)  # its turn, with its ticket
+    again = ledger.reserve(0.25, "run-1", "d", None, True)
+    assert isinstance(again, Shortfall) and again.serial
+
+
+def test_an_under_held_call_never_settles_when_its_run_ended_so_the_next_is_refused() -> None:
+    from scrimmage.budget import Shortfall
+
+    ledger = Ledger(10.0)
+    assert isinstance(ledger.reserve(0.25, "run-1", "a", None, True), int)
+    ledger.close_run("run-1")
+    short = ledger.reserve(0.25, "run-2", "b", None, True)
+    assert isinstance(short, Shortfall) and short.why == "left"
+
+
+class Flight:
+    """A fake provider that counts the calls it is serving at once."""
+
+    def __init__(self, reply: dict[str, Any], seconds: float) -> None:
+        self.reply, self.seconds = reply, seconds
+        self.now = self.peak = 0
+        self.starts: list[float] = []
+        self.ends: list[float] = []
+
+    async def handler(self, request: httpx2.Request) -> httpx2.Response:
+        loop = asyncio.get_running_loop()
+        self.starts.append(loop.time())
+        self.now += 1
+        self.peak = max(self.peak, self.now)
+        await asyncio.sleep(self.seconds)
+        self.now -= 1
+        self.ends.append(loop.time())
+        return httpx2.Response(200, json=self.reply)
+
+
+def fly(stack: Stack, flight: Flight, body: dict[str, Any], count: int) -> list[object]:
+    async def main() -> list[object]:
+        async with httpx2.AsyncClient(transport=httpx2.MockTransport(flight.handler)) as http:
+            return await asyncio.gather(
+                *(http.post(ANTHROPIC.url, json=body) for _ in range(count)),
+                return_exceptions=True,
+            )
+
+    return asyncio.run(main())
+
+
+def test_ten_calls_at_once_spend_at_most_the_cap_and_one_calls_overshoot(
+    stack_for: Callable[..., Stack],
+) -> None:
+    cap = 2.0
+    stack = stack_for(sonnet_shape(128000), limit=cap, hold_output_tokens=CEILING)
+    flight = Flight(reply_of(128000), 0.2)
+    done = fly(stack, flight, SONNET, 10)
+    assert flight.peak == 1  # one under-held call in flight, the rest waited or were refused
+    one_overshoot = (128000 - CEILING) * 15.00 / 1e6  # the most one call passes its hold by
+    assert stack.ledger.spent <= cap + one_overshoot
+    assert any(isinstance(r, httpx2.Response) for r in done)
+    assert all(isinstance(r, httpx2.Response | ScrimmageRefused) for r in done)
+
+
+def test_a_second_under_held_call_waits_until_the_first_settles(
+    stack_for: Callable[..., Stack],
+) -> None:
+    stack = stack_for(sonnet_shape(5), limit=CAP, hold_output_tokens=CEILING)
+    flight = Flight(reply_of(5), 0.4)
+    done = fly(stack, flight, SONNET, 2)
+    assert all(isinstance(r, httpx2.Response) for r in done)
+    assert flight.peak == 1
+    assert flight.starts[1] >= flight.ends[0] - 0.01
+
+
+def test_calls_within_the_setting_still_run_at_once(stack_for: Callable[..., Stack]) -> None:
+    body = {**SONNET, "max_tokens": 8000}
+    stack = stack_for(
+        Shape(ANTHROPIC.url, body, reply_of(5), ANTHROPIC.label),
+        limit=CAP,
+        hold_output_tokens=CEILING,
+    )
+    flight = Flight(reply_of(5), 0.3)
+    done = fly(stack, flight, body, 3)
+    assert all(isinstance(r, httpx2.Response) for r in done)
+    assert flight.peak == 3
+    assert "output_held" not in model_lines(stack)[0]
+
+
+def test_an_under_held_call_is_marked_on_its_line(stack_for: Callable[..., Stack]) -> None:
+    stack = stack_for(sonnet_shape(), limit=CAP, hold_output_tokens=CEILING)
+    with httpx2.Client(transport=stack.transport) as http:
+        http.post(ANTHROPIC.url, json=SONNET)
+    assert model_lines(stack)[0]["output_held"] == CEILING
+
+
+def test_the_refusal_says_the_hold_came_from_the_setting(
+    stack_for: Callable[..., Stack],
+) -> None:
+    stack = stack_for(sonnet_shape(), limit=0.05, hold_output_tokens=CEILING)  # hold is $0.25
+    said = refusal_of(stack)
+    assert "[agent] hold_output_tokens (16384)" in said
+    assert "sets its output hold" not in said and "$0.05" in said
+
+
+def test_the_too_little_refusal_says_the_hold_came_from_the_setting() -> None:
+    from scrimmage.budget import too_little_text
+
+    said = too_little_text(0.2458, 0.4, 0.5, 4096, 128000, CEILING)
+    assert "[agent] hold_output_tokens (16384)" in said and "lower the request's" not in said
+    assert "was cut to" not in too_little_text(0.2458, 0.4, 0.5, 4096, 128000)
+
+
+def test_the_budget_line_of_a_refused_under_held_call_names_the_setting() -> None:
+    from scrimmage.runner import budget_line
+    from test_budget_wait import config_agent
+
+    numbers: dict[str, object] = {
+        "usd": 0.2458,
+        "spent": 0.0,
+        "held": 0.0,
+        "limit": 0.05,
+        "max_tokens": 128000,
+        "hold_output_tokens": CEILING,
+    }
+    assert "[agent] hold_output_tokens (16384)" in budget_line(
+        "budget", numbers, config_agent(parallel=1)
+    )
+    waiting = {**numbers, "limit": 5.0, "serial": True}
+    assert "run one at a time" in budget_line("budget_held", waiting, config_agent(parallel=2))
+
+
+def test_the_report_counts_held_calls_and_the_overshoot_warning_names_the_setting() -> None:
+    import dataclasses
+
+    case = CASES["budget_reached"]()
+    agent = dataclasses.replace(case.config.agent, hold_output_tokens=CEILING)
+    case.config = dataclasses.replace(case.config, agent=agent)
+    case.results[0].output_held = 3
+    case.results[0].over_hold = [Overshoot("run-a", "model:anthropic", 4, 0.25, 1.9)]
+    case.runner = FakeRunner(stopped_by="budget")
+    found = build_report(case.config, case.results, FOLDER, case.runner)  # type: ignore[arg-type]
+    said = [text for kind, text in found.every_message if kind == WARNINGS]
+    assert (
+        "3 model calls were held for 16384 output tokens by [agent] hold_output_tokens; "
+        "a longer reply costs more than its hold and can pass the limit"
+    ) in said
+    assert any("[agent] hold_output_tokens (16384) holds calls for fewer" in t for t in said)
+    assert report_json(found)["output_held_calls"] == 3
+    plain = found_with([])
+    assert "output_held_calls" not in report_json(plain)

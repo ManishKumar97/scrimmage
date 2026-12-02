@@ -7385,7 +7385,7 @@
 "probe with tools": {
   "blobs": ["0d5f705c3c8280a0c809e1d3f1785f923aa1416055bae2afe23fb4a70453b0ca"],
   "lines": [
-    {"library": "scrimmage", "message": "the probe stopped at POST /v1/chat/completions", "model_request": {"method": "POST", "path": "/v1/chat/completions", "provider": "openai"}, "notice": "probe", "output_limit": 0, "passed": 0, "proc": {}, "row": "row", "run": "run-1", "seq": 1, "stopped_at": "model:openai POST /v1/chat/completions", "test": "t", "tools": [{"adapter": false, "name": "get_order", "paths": []}], "v": 1},
+    {"library": "scrimmage", "message": "the probe stopped at POST /v1/chat/completions", "model_request": {"method": "POST", "path": "/v1/chat/completions", "provider": "openai"}, "notice": "probe", "output_hold_tokens": 0, "passed": 0, "proc": {}, "row": "row", "run": "run-1", "seq": 1, "stopped_at": "model:openai POST /v1/chat/completions", "test": "t", "tools": [{"adapter": false, "name": "get_order", "paths": []}], "v": 1},
     {"action": "refused", "args": {"bytes": 193, "preview": "{\"model\": \"gpt-4o-mini\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}], \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"get_order\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}]}", "sha256": "0d5f705c3c8280a0c809e1d3f1785f923aa1416055bae2afe23fb4a70453b0ca"}, "call": "model:openai", "error": "ScrimmageRefused: model:openai POST /v1/chat/completions: scrimmage init --probe stops at the first model request that offers tools, which is refused before it is sent", "kind": "model", "method": "POST", "model": "gpt-4o-mini", "path": "/v1/chat/completions", "proc": {}, "provider": "openai", "reason": "probe", "result": null, "retry": 0, "row": "row", "run": "run-1", "seq": 2, "stream": false, "test": "t", "v": 1}
   ],
   "replies": [
@@ -7399,7 +7399,7 @@
 "probe responses": {
   "blobs": ["5c016ff9d4ba89851c90ded37862a2f04a8dcf317cefff43e44f7fb38c5d1aa6"],
   "lines": [
-    {"library": "scrimmage", "message": "the probe stopped at POST /v1/responses", "model_request": {"method": "POST", "path": "/v1/responses", "provider": "openai"}, "notice": "probe", "output_limit": 0, "passed": 0, "proc": {}, "row": "row", "run": "run-1", "seq": 1, "stopped_at": "model:openai POST /v1/responses", "test": "t", "tools": [{"adapter": false, "name": "get_order", "paths": []}], "v": 1},
+    {"library": "scrimmage", "message": "the probe stopped at POST /v1/responses", "model_request": {"method": "POST", "path": "/v1/responses", "provider": "openai"}, "notice": "probe", "output_hold_tokens": 0, "passed": 0, "proc": {}, "row": "row", "run": "run-1", "seq": 1, "stopped_at": "model:openai POST /v1/responses", "test": "t", "tools": [{"adapter": false, "name": "get_order", "paths": []}], "v": 1},
     {"action": "refused", "args": {"bytes": 93, "preview": "{\"model\": \"gpt-4o-mini\", \"input\": \"hi\", \"tools\": [{\"type\": \"function\", \"name\": \"get_order\"}]}", "sha256": "5c016ff9d4ba89851c90ded37862a2f04a8dcf317cefff43e44f7fb38c5d1aa6"}, "call": "model:openai", "error": "ScrimmageRefused: model:openai POST /v1/responses: scrimmage init --probe stops at the first model request that offers tools, which is refused before it is sent", "kind": "model", "method": "POST", "model": "gpt-4o-mini", "path": "/v1/responses", "proc": {}, "provider": "openai", "reason": "probe", "result": null, "retry": 0, "row": "row", "run": "run-1", "seq": 2, "stream": false, "test": "t", "v": 1}
   ],
   "replies": [
@@ -11131,7 +11131,7 @@
 "anthropic probe with tools": {
   "blobs": ["0059d5a3db2b7dcdce28fa471d9292d21050393aaec27291b87fbd09a2034311"],
   "lines": [
-    {"library": "scrimmage", "message": "the probe stopped at POST /v1/messages", "model_request": {"method": "POST", "path": "/v1/messages", "provider": "anthropic"}, "notice": "probe", "output_limit": 100, "passed": 0, "proc": {}, "row": "row", "run": "run-1", "seq": 1, "stopped_at": "model:anthropic POST /v1/messages", "test": "t", "tools": [{"adapter": false, "name": "get_order", "paths": []}], "v": 1},
+    {"library": "scrimmage", "message": "the probe stopped at POST /v1/messages", "model_request": {"method": "POST", "path": "/v1/messages", "provider": "anthropic"}, "notice": "probe", "output_hold_tokens": 100, "passed": 0, "proc": {}, "row": "row", "run": "run-1", "seq": 1, "stopped_at": "model:anthropic POST /v1/messages", "test": "t", "tools": [{"adapter": false, "name": "get_order", "paths": []}], "v": 1},
     {"action": "refused", "args": {"bytes": 182, "preview": "{\"model\": \"claude-replay\", \"max_tokens\": 100, \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}], \"tools\": [{\"name\": \"get_order\", \"input_schema\": {\"type\": \"object\", \"properties\": {}}}]}", "sha256": "0059d5a3db2b7dcdce28fa471d9292d21050393aaec27291b87fbd09a2034311"}, "call": "model:anthropic", "error": "ScrimmageRefused: model:anthropic POST /v1/messages: scrimmage init --probe stops at the first model request that offers tools, which is refused before it is sent", "kind": "model", "method": "POST", "model": "claude-replay", "path": "/v1/messages", "proc": {}, "provider": "anthropic", "reason": "probe", "result": null, "retry": 0, "row": "row", "run": "run-1", "seq": 2, "stream": false, "test": "t", "v": 1}
   ],
   "replies": [

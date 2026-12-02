@@ -94,6 +94,7 @@ The table's last line says what the test spent, and a `test mistake:` line says 
 | a call waited for calls in flight and still could not fit | the same, with the holds named, such as `(model:openai in run-3f2a $0.0331)`, and `after a wait of 30s for calls in flight` |
 | one call's hold alone is above the whole limit, and the request set no `max_tokens` | `a model call could not be reserved: one call's hold, $0.0589, is above the whole budget, $0.05, so it can never fit; set max_tokens on the request, lower [agent] reserve_output_tokens (4096), set [agent] max_reply_tokens (limits every reply, keeps the cap hard) or [agent] hold_output_tokens (holds less, lets a longer reply pass the cap), or give a higher --max-cost-usd (or [agent] max_cost_usd)` |
 | the same, when the request set its own `max_tokens`, as every Anthropic request does | `a model call could not be reserved: one call's hold, $0.0589, is above the whole budget, $0.05, so it can never fit; the request's max_tokens (100) sets its output hold: lower max_tokens, set [agent] max_reply_tokens (limits every reply, keeps the cap hard) or [agent] hold_output_tokens (holds less, lets a longer reply pass the cap), or give a higher --max-cost-usd (or [agent] max_cost_usd)` |
+| the same, when `[agent] hold_output_tokens` cut the output hold | `a model call could not be reserved: one call's hold, $0.2458, is above the whole budget, $0.05, so it can never fit; its output hold was cut to [agent] hold_output_tokens (16384) tokens and is still too big: lower hold_output_tokens, or give a higher --max-cost-usd (or [agent] max_cost_usd)` |
 
 A run killed while one of its calls holds money, such as one that ignored SIGTERM, leaves that hold in place, as the call may have been sent.
 It counts as spent from then on: a call it keeps out is refused at once, and the refusal names it as `left by run-3f2a, which ended while still holding`.
@@ -180,9 +181,19 @@ The setting is off unless you set it, and the budget is exact as before.
 
 A call that writes more than its hold is counted at its real cost, once the reply arrives, and named in the report and in `over_hold` in `--json`.
 The next call is then checked against what was really spent.
-The worst case is calls in flight at the same time that each write their whole limit: parallel calls x (max_tokens - hold_output_tokens) x the output price.
-With `parallel = 4`, `max_tokens` 128000, a hold of 16384 and `claude-sonnet-4-6` at $15 per million output tokens, that is 4 x 111616 x $15 / 1,000,000, about $6.70 above the cap.
-Set `parallel = 1` to cut that to about $1.67, or use `max_reply_tokens` to make it zero.
+A call whose request asks for more output tokens than the setting is held for less than it can bill.
+Such calls run one at a time: while one is in flight, the next waits in line, as for a busy budget, and goes when the first settles.
+Calls whose request asks for no more than `hold_output_tokens` are held in full and run at once, as before.
+So the worst case is one call's overshoot: (the output tokens it can bill - `hold_output_tokens`) x the output price.
+For `claude-sonnet-4-6` at $15 per million output tokens, `max_tokens` 128000 and a hold of 16384, that is 111,616 x $15 / 1,000,000, about $1.67 above the cap.
+The next call is then checked against what was really spent, so the test stops.
+A Chat Completions call that asks for `n` choices can bill `n` times its limit, and the overshoot is counted on that total.
+The setting caps the request's own limit.
+An Anthropic request with fallbacks can run one attempt for each entry, and an entry that names no `max_tokens` can bill the request's limit, so multiply the overshoot by the number of attempts.
+An entry that names a larger `max_tokens` is held at its own.
+Thinking tokens count toward the reply, so an agent that thinks a lot passes its hold more often.
+Use `max_reply_tokens` to make the overshoot zero.
+The report counts the calls held this way, and `--json` has the count as `output_held_calls`.
 `scrimmage init --probe` writes `hold_output_tokens = 16384` when the probe sees a request for more than 16384 output tokens.
 It cannot tell from the code alone, as a framework or a model profile sets `max_tokens`, so without `--probe` it writes nothing.
 

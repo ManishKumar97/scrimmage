@@ -133,7 +133,12 @@ MCP_TRANSPORT: ContextVar[tuple[object, ...] | None] = carried(
 
 class Reserver(Protocol):
     def reserve(
-        self, run: str, usd: float, label: str = "", ticket: int | None = None
+        self,
+        run: str,
+        usd: float,
+        label: str = "",
+        ticket: int | None = None,
+        under_held: bool = False,
     ) -> int | Shortfall: ...
 
     def release(self, ticket: int) -> None: ...
@@ -631,7 +636,7 @@ def stop_probe(
     }
     if fields is not None:  # init writes hold_output_tokens when this is large
         provider = provider_for(run, step)
-        extra["output_limit"] = provider.output_cap(fields, str(url.path), 0)
+        extra["output_hold_tokens"] = provider.output_cap(fields, str(url.path), 0)
     if why in ("streamed", "limit"):
         extra["why"] = why  # a request that offers no tools, and why the probe stopped at it
     if fields is None:
@@ -1199,6 +1204,7 @@ class Hold(NamedTuple):
 
     usd: float
     asked: int
+    held_to: int = 0  # [agent] hold_output_tokens, when it cut this call's output hold
 
 
 def hold_for(ctx: Bound, step: Step, request: Any, extra: dict[str, object]) -> Hold | None:
@@ -1221,9 +1227,14 @@ def hold_for(ctx: Bound, step: Step, request: Any, extra: dict[str, object]) -> 
         fields or NO_FIELDS, str(request.url.path), plan.reserve_output_tokens
     )
     asked = provider.output_cap(fields or NO_FIELDS, str(request.url.path), 0)
-    if plan.hold_output_tokens is not None:  # the hold only; the request is not touched
-        output = min(output, plan.hold_output_tokens)
-    return Hold(worst(ctx, provider, request, len(body) // CHAR_PER_TOKEN, output, rates), asked)
+    held_to = 0
+    if plan.hold_output_tokens is not None and output > plan.hold_output_tokens:
+        # The hold only; the request is not touched. Such a call can cost more than its hold,
+        # so the ledger lets one of them be in flight at a time.
+        held_to = output = plan.hold_output_tokens
+        extra["output_held"] = held_to
+    usd = worst(ctx, provider, request, len(body) // CHAR_PER_TOKEN, output, rates)
+    return Hold(usd, asked, held_to)
 
 
 def limit_output(
@@ -1292,7 +1303,7 @@ def ask(
     """Ask the runner once: a reservation, a pause before asking again, or a refusal."""
     plan = ctx.run.plan
     try:
-        answer = ctx.client.reserve(plan.run, hold.usd, step.call.label, ticket)
+        answer = ctx.client.reserve(plan.run, hold.usd, step.call.label, ticket, hold.held_to > 0)
     except ControlError as exc:
         ctx.run.refuse(step, "control_unreachable")
         refuse(ctx.run, step, f"the budget could not be checked, so the call is refused: {exc}")
@@ -1314,6 +1325,8 @@ def ask(
         "waited_ms": round(waited * 1000),
         "own": own,
         **({"max_tokens": hold.asked} if hold.asked else {}),
+        **({"hold_output_tokens": hold.held_to} if hold.held_to else {}),
+        **({"serial": True} if answer.serial else {}),
         "holds": [
             {"run": h.run, "label": h.label, "usd": round(h.usd, 8), "ended": h.ended}
             for h in answer.holds[:SHOWN_HOLDS]
@@ -1321,7 +1334,7 @@ def ask(
     }
     reason = "budget_held" if answer.why == "held" else "budget"
     ctx.run.refuse(step, reason)
-    refuse(ctx.run, step, shortfall_text(answer, waited, plan, own, hold.asked))
+    refuse(ctx.run, step, shortfall_text(answer, waited, plan, own, hold.asked, hold.held_to))
 
 
 def next_ask_s(hint: float | None) -> float:
@@ -1345,13 +1358,15 @@ def waits_on_itself(short: Shortfall, run: str) -> bool:
     return own > 0 and short.spent + left + own + short.usd > short.limit
 
 
-def shortfall_text(short: Shortfall, waited: float, plan: Plan, own: bool, asked: int = 0) -> str:
+def shortfall_text(
+    short: Shortfall, waited: float, plan: Plan, own: bool, asked: int = 0, held_to: int = 0
+) -> str:
     """What the call could cost, what is spent and who holds the rest, and what to change."""
     if short.usd > short.limit:
-        return too_big_text(short.usd, short.limit, plan.reserve_output_tokens, asked)
+        return too_big_text(short.usd, short.limit, plan.reserve_output_tokens, asked, held_to)
     if short.spent + short.usd > short.limit:
         return too_little_text(
-            short.usd, short.spent, short.limit, plan.reserve_output_tokens, asked
+            short.usd, short.spent, short.limit, plan.reserve_output_tokens, asked, held_to
         )
     text = (
         f"it could cost up to ${short.usd:.4f}; ${short.spent:.4f} is spent and "
@@ -1368,6 +1383,12 @@ def shortfall_text(short: Shortfall, waited: float, plan: Plan, own: bool, asked
             f"{text}. A run that ended while still holding can never give its hold back, so "
             "waiting cannot help: it was killed during a call. Raise [agent] max_cost_usd, or "
             "find why that run was killed in its log"
+        )
+    if short.serial:
+        return (
+            f"{text}. Calls held for fewer output tokens than they ask for, under [agent] "
+            "hold_output_tokens, run one at a time, as one can cost more than its hold; "
+            "another was still running. Lower [agent] parallel, or use [agent] max_reply_tokens"
         )
     if own:
         return (
