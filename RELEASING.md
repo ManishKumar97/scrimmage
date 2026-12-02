@@ -44,7 +44,7 @@ Run these in order.
    If they have not run on it, start each by hand with `workflow_dispatch` from the Actions page, and wait for it.
 3. Run the real-model check of the example pages once, with `OPENAI_API_KEY` set:
    `SCRIMMAGE_REAL=1 uv run pytest -n 0 -s tests/test_docs_examples_real.py`.
-   It calls real models and costs about 4 cents.
+   It calls real models and costs about 3 cents.
    It spends, so it needs the release owner's OK first.
    `tests/README.md` has the details.
 

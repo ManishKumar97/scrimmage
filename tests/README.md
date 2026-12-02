@@ -50,7 +50,7 @@ SCRIMMAGE_REAL=1 uv run pytest -n 0 -s tests/test_docs_examples_real.py
 
 `-s` shows what each run answered, which is what to read when a rule fails.
 Pages use `gpt-4o-mini`, except `one-model.md`, whose baseline row also calls `gpt-4.1`.
-The last full run, 14 pages, cost $0.0368, on 03bbcdc.
+The last full run, 14 pages, cost $0.0307, on 5bc2ce0.
 Each page prints `REAL SPEND`, and the total prints at the end.
 Every `scrimmage test` the check runs gets `--max-cost-usd 0.05`, so the runner refuses spend over that cap.
 Run it with `-n 0`: the check fails under xdist.
@@ -143,7 +143,7 @@ The reason text counts for nothing, so a new skip in CI needs a mark, and a step
 
 ## Coverage
 
-CI measures branch coverage on Python 3.12 and later, in every process a test starts, and 3.11 runs every test with no tracer.
+CI measures line and branch coverage together on Python 3.12 and later, in every process a test starts, and 3.11 runs every test with no tracer.
 On 3.11, `sys.settrace` raises `RuntimeError` in a thread that starts while another thread is in a Python audit hook ([gh-98257](https://github.com/python/cpython/issues/98257), fixed in 3.12).
 Coverage calls it as each thread starts, and the suite and the SDK each have such a hook, so a thread now and then died before its first line.
 A coverage run on 3.11 stops at once and says so.
