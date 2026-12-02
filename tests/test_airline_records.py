@@ -17,7 +17,7 @@ from typing import Any
 
 import pytest
 
-from scrimmage import config, findings, judge, runner
+from scrimmage import config, findings, judge, run_findings
 from scrimmage import plan as planner
 from test_schemas import validator
 
@@ -62,7 +62,7 @@ def lines_of(task: str, row: str) -> list[dict[str, Any]]:
 
 def check(
     task: str, row: str, *, writes: tuple[str, ...] = WRITES, marked: bool = True
-) -> runner.WriteCheck:
+) -> run_findings.WriteCheck:
     """What the runner's own check says about a rebuilt record."""
     agent = config.Agent(
         function="trial_agent:answer",
@@ -79,10 +79,10 @@ def check(
     lines = lines_of(task, row)
     if not marked:
         lines = [{k: v for k, v in line.items() if k != "evaluator"} for line in lines]
-    return runner.check_writes(chosen, agent, lines, True, "")
+    return run_findings.check_writes(chosen, agent, lines, True, "")
 
 
-def wrote(found: runner.WriteCheck) -> int | None:
+def wrote(found: run_findings.WriteCheck) -> int | None:
     assert found.checked and found.skipped is None
     return None if found.found is None else len(found.found.writes)
 

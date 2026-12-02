@@ -14,7 +14,7 @@ import pytest
 
 from conftest import Project, Result
 from fakes.openai_server import FakeOpenAI
-from scrimmage import findings, runner
+from scrimmage import findings, run_findings
 from scrimmage.outcomes import ROW_FAILED
 
 Fake = Callable[..., FakeOpenAI]
@@ -176,7 +176,7 @@ def test_a_call_is_new_only_when_a_baseline_run_was_judged_and_read_whole() -> N
     mine = [Stand("run-f", frozenset({"tool:a", "tool:b"}))]
 
     def new(baseline: list[Stand]) -> list[tuple[str, findings.Finding]]:
-        return runner.new_call_findings(cast(Any, mine), cast(Any, baseline))
+        return run_findings.new_call_findings(cast(Any, mine), cast(Any, baseline))
 
     judged = [Stand("run-b", frozenset({"tool:a"}))]
     ((run_id, found),) = new(judged)
@@ -268,14 +268,20 @@ def test_a_record_that_is_not_whole_is_not_read_for_findings() -> None:
     stand = Stand()
     lines = lines_of("tool:refund_order", "tool:get_order", "tool:get_order", "tool:get_order")
     row = cast(Any, Stand())
-    found, called, why = runner.find_in_run(row, cast(Any, stand), lines, True, "", None)
+    found, called, why = run_findings.find_in_run(row, cast(Any, stand), lines, True, "", None)
     assert [f.kind for f in found] == [findings.WRITE_WITHOUT_READ, findings.REPEATED_CALL]
     assert called == {"tool:refund_order", "tool:get_order"} and why is None
     # The same lines, with a dropped line behind them: no finding, no calls, and the reason.
-    found, called, why = runner.find_in_run(row, cast(Any, stand), lines, False, "dropped", None)
+    found, called, why = run_findings.find_in_run(
+        row, cast(Any, stand), lines, False, "dropped", None
+    )
     assert (found, called, why) == ([], None, "dropped")
     # A run that was left out is not read either, and says nothing.
-    assert runner.find_in_run(row, cast(Any, stand), lines, True, "", "stopped") == ([], None, None)
+    assert run_findings.find_in_run(row, cast(Any, stand), lines, True, "", "stopped") == (
+        [],
+        None,
+        None,
+    )
 
 
 @pytest.mark.design("findings_report.skipped_baseline")
@@ -289,11 +295,11 @@ def test_a_baseline_run_that_was_skipped_does_not_feed_new_calls() -> None:
     mine = [Run("run-f", frozenset({"tool:a", "tool:b"}))]
     skipped = Run("run-c", frozenset({"tool:b"}), "its record is not whole")
     good = Run("run-b", frozenset({"tool:a"}))
-    assert [f.calls for _, f in runner.new_call_findings(cast(Any, mine), cast(Any, [good]))] == [
-        ("tool:b",)
-    ]
-    assert runner.new_call_findings(cast(Any, mine), cast(Any, [good, skipped])) == []
-    assert runner.new_call_findings(cast(Any, mine), cast(Any, [skipped])) == []
+    assert [
+        f.calls for _, f in run_findings.new_call_findings(cast(Any, mine), cast(Any, [good]))
+    ] == [("tool:b",)]
+    assert run_findings.new_call_findings(cast(Any, mine), cast(Any, [good, skipped])) == []
+    assert run_findings.new_call_findings(cast(Any, mine), cast(Any, [skipped])) == []
 
 
 @pytest.mark.design("findings_report.retry_loop_once")
@@ -302,10 +308,10 @@ def test_one_retry_loop_is_told_once_not_as_a_repeat_too() -> None:
     fault.fault = type("F", (), {"call": "tool:get_order", "do": "timeout", "when": "always"})()
     row = cast(Any, fault)
     lines = lines_of(*["tool:get_order"] * 4, fault="timeout")
-    found, _, _ = runner.find_in_run(row, cast(Any, Stand(None, None)), lines, True, "", None)
+    found, _, _ = run_findings.find_in_run(row, cast(Any, Stand(None, None)), lines, True, "", None)
     assert [f.kind for f in found] == [findings.RETRY_PAST_SCHEDULE]
     # On a baseline the same four calls are a repeat, as nothing else names them.
-    base, _, _ = runner.find_in_run(
+    base, _, _ = run_findings.find_in_run(
         cast(Any, Stand(None, None)), cast(Any, Stand(None, None)), lines, True, "", None
     )
     assert [f.kind for f in base] == [findings.REPEATED_CALL]
