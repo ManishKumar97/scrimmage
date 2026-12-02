@@ -151,7 +151,9 @@ A call still going on when the run was stopped has a line whose error is `Scrimm
 A model call's line also holds the provider, the model, the status, the retry number, the token counts with the cached input tokens, and the cost; its full request and reply are kept once in a `blobs/` folder next to the record, named by their hash.
 A call refused for the budget also holds `budget`: what it could cost, what was spent and held, the limit, and how long it waited, in milliseconds as `waited_ms`.
 Each process that joined a run has one line saying what it is: its interpreter, its command line and its parent's process id.
-The last line is the run's summary: the answer, how the run ended, whether its fault fired, what the run cost, and how it was judged.
+The last line is the run's summary: the answer, how the run ended, whether its fault fired, what the run cost, how it was judged, and the build of Scrimmage that ran it.
+The build is the git commit, whether the package source differed from it, and how the commit was learned; [JSON output](json-output.md#the-build) says what each value means.
+A record cut short before its summary has no build, and a record from a release before this field has none.
 
 | How a run ended | Meaning |
 |---|---|

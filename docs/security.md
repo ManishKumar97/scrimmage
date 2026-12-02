@@ -43,15 +43,21 @@ It is the only place Scrimmage reads from the network, and its module is loaded 
 
 *Checked by: `tests/test_security_claims.py::test_the_only_connections_are_to_the_control_server_and_the_service`, `tests/test_security_claims.py::test_loading_the_command_and_a_test_runs_modules_never_loads_the_fetch`*
 
-The only processes it starts are the runs of your agent, the test copy of a service that `start` names, and, in a service, Python's own resource tracker, once, in the process that serves the app or supervises its workers, before any request.
+The only processes it starts are the runs of your agent, the `git` described below, the test copy of a service that `start` names, and, in a service, Python's own resource tracker, once, in the process that serves the app or supervises its workers, before any request.
 The Scrimmage MCP server, a command of its own, also starts the `scrimmage` command each of its tool calls runs; see [Driving Scrimmage from a coding agent](mcp-server.md).
 
 *Checked by: `tests/test_security_claims.py::test_the_only_processes_scrimmage_starts_are_its_runs`, `tests/test_security_audit.py::test_a_watched_run_talks_only_to_loopback_starts_only_its_program_and_never_sends_the_token`*
 
-Scrimmage's start-up inside the agent is checked by a source scan, not watched.
-It runs before any watcher in that process could be installed, so the scan checks that no product module but the runner, its start of a service's test copy, `scrimmage-run` and the Scrimmage MCP server, a command of its own, starts a process, and that only the SDK's client opens a connection.
+The runner starts `git` only when Scrimmage runs from an editable checkout of its own source, to read the commit it runs from.
+That `git` has a fixed argument list, no shell and none of your `GIT_` variables, and is cut off after 5 seconds.
+It applies the checkout's own configured git filters, which are as trusted as the source you installed from.
 
-*Checked by: `tests/test_security_claims.py::test_the_only_processes_scrimmage_starts_are_its_runs`, `tests/test_security_claims.py::test_the_only_connections_are_to_the_control_server_and_the_service`*
+*Checked by: `tests/test_build.py::test_the_git_it_runs_has_a_fixed_argument_list_and_no_inherited_repository`, `tests/test_build.py::test_a_git_that_hangs_is_cut_at_the_deadline`, `tests/test_security_audit.py::test_a_watched_run_talks_only_to_loopback_starts_only_its_program_and_never_sends_the_token`*
+
+Scrimmage's start-up inside the agent is checked by a source scan, not watched.
+It runs before any watcher in that process could be installed, so the scan checks that no product module but the runner, its start of a service's test copy, `scrimmage-run`, the Scrimmage MCP server, a command of its own, and the one call that reads the commit, starts a process, and that only the SDK's client opens a connection.
+
+*Checked by: `tests/test_security_claims.py::test_the_only_processes_scrimmage_starts_are_its_runs`, `tests/test_security_claims.py::test_the_only_connections_are_to_the_control_server_and_the_service`, `tests/test_build.py::test_the_git_it_runs_has_a_fixed_argument_list_and_no_inherited_repository`*
 
 The runner and the code inside your agent talk over one local connection, to a control server that listens on `127.0.0.1` only, on a port chosen for each test.
 A [service in a container](docker.md#a-service-in-a-container) or in a [Kubernetes cluster](kubernetes.md) is the exception: there `control` names the address the runner listens on, and the channel runs over TLS.
