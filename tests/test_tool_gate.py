@@ -415,6 +415,19 @@ def test_a_raises_that_is_no_exception_class_says_so(lines: Lines, raises: str) 
         tool_gate.gate(get_text, "get_text")("1")
 
 
+@pytest.mark.design("refused.message")
+def test_a_refused_tool_names_the_call_and_the_two_fixes(lines: Lines) -> None:
+    install(lines)
+    with pytest.raises(ScrimmageRefused) as caught:
+        tool_gate.gate(get_stock, "get_stock")("A")
+    said = str(caught.value)
+    assert said.startswith("tool:get_stock is neither mocked by this test nor listed under")
+    assert (
+        'Mock it in the test, or add "tool:get_stock" to real if it is safe to run for real.'
+        in said
+    )
+
+
 @pytest.mark.design("refused.poisons_run")
 def test_the_first_refusal_makes_every_later_call_fail(lines: Lines) -> None:
     install(lines, real=["tool:get_text"])
