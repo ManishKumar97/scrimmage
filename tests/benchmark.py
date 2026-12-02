@@ -63,40 +63,40 @@ FIRST_LINE = "import time; print(time.time_ns())"
 
 
 # The enforced ceilings: what a change may never cost, in the unit the name says.
-# They are wide, so a busy machine does not reach them: 9.1x to 9.3x the 2026-12-01 quiet cost for a
-# tool call, 16.8x for sync HTTP, 16.2x async, 20.6x MCP, 12.1x for a sync model call, 10.8x async,
-# 12.5x and 12.1x for Anthropic sync and async, and 6.0x to 8.8x for the CLI. Only the tool ceiling
+# They are wide, so a busy machine does not reach them: 9.1x to 9.3x the 2026-12-02 quiet cost for a
+# tool call, 16.5x for sync HTTP, 15.4x async, 19.5x MCP, 10.5x for a sync model call, 9.0x async,
+# 10.5x and 9.5x for Anthropic sync and async, and 5.7x to 8.5x for the CLI. Only the tool ceiling
 # catches one added round trip to the runner: HTTP needs about 5.6 ms added (7.0 ms async) and a
-# model call about 18.3 ms (20.9 ms async). ROUND_TRIPS catches those.
+# model call about 18.1 ms (20.4 ms async). ROUND_TRIPS catches those.
 # "Seen under load" is the worst of 3 attempts with 16 busy loops on the 4 CPUs.
 CALL_BUDGETS_US = {
-    "tool_sync": 500.0,  # 54 µs quiet (2026-12-01, load not re-measured)
-    "tool_async": 500.0,  # 55 µs quiet (2026-12-01, load not re-measured)
+    "tool_sync": 500.0,  # 54 µs quiet (2026-12-02)
+    "tool_async": 500.0,  # 55 µs quiet (2026-12-02)
     # A miss costs about 100 to 150 µs a call: the mock search, the nearest mock and the
     # evidence. The ceiling is wide, as the others are, so it catches only a large slowdown.
-    "tool_miss": 1500.0,  # 149 µs quiet (2026-12-01)
-    "http_sync": 6000.0,  # 358 µs quiet, 2.4 ms seen under load
+    "tool_miss": 1500.0,  # 151 µs quiet (2026-12-02)
+    "http_sync": 6000.0,  # 364 µs quiet, 2.4 ms seen under load
     # Raised from 7000: 3574 µs was seen under 16 busy loops, and 7000 was 1.96x that, under
     # the 2x rule. 7500 is 2.10x.
-    "http_async": 7500.0,  # 464 µs quiet, 3.6 ms seen under load
-    "model_sync": 20000.0,  # 1.65 ms quiet with the budget on, 5.9 ms seen under load
+    "http_async": 7500.0,  # 488 µs quiet, 3.6 ms seen under load
+    "model_sync": 20000.0,  # 1.90 ms quiet with the budget on, 5.9 ms seen under load
     # Raised from 20000: 11.4 ms was seen under load, and 20000 was 1.75x that. 23000 is 2.02x.
-    "model_async": 23000.0,  # 2.13 ms quiet, 11.4 ms seen under load
-    # Kept at the OpenAI rows' ceilings: 12.5x and 12.1x the quiet cost of 2026-12-01, as the
-    # OpenAI rows are 12.1x and 10.8x. Not measured under load.
-    "claude_sync": 20000.0,  # 1.60 ms quiet with the budget on
-    "claude_async": 23000.0,  # 1.89 ms quiet
-    "mcp_async": 6000.0,  # 291 µs quiet, 4.3 ms seen under load
+    "model_async": 23000.0,  # 2.57 ms quiet, 11.4 ms seen under load
+    # Kept at the OpenAI rows' ceilings: 10.5x and 9.5x the quiet cost of 2026-12-02, as the
+    # OpenAI rows are 10.5x and 9.0x. Not measured under load.
+    "claude_sync": 20000.0,  # 1.91 ms quiet with the budget on
+    "claude_async": 23000.0,  # 2.43 ms quiet
+    "mcp_async": 6000.0,  # 308 µs quiet, 4.3 ms seen under load
 }
 PROCESS_BUDGETS_MS = {
     # Kept at 800: twice the 487 ms seen under load is 973, so it is not lowered.
-    "startup, first line": 800.0,  # 114.6 ms quiet (2026-12-01), 487 ms seen under load
-    "startup, whole process": 1150.0,  # 132.9 ms quiet (2026-12-01), 558 ms seen under load
-    "scrimmage check": 520.0,  # 86.3 ms quiet (2026-12-01), 253 ms seen under load
-    "scrimmage --help": 600.0,  # 68.2 ms quiet (2026-12-01), 289 ms seen under load
-    "import scrimmage.cli": 500.0,  # 63.2 ms quiet (2026-12-01), 232 ms seen under load
+    "startup, first line": 800.0,  # 118.6 ms quiet (2026-12-02), 487 ms seen under load
+    "startup, whole process": 1150.0,  # 137.3 ms quiet (2026-12-02), 558 ms seen under load
+    "scrimmage check": 520.0,  # 92.0 ms quiet (2026-12-02), 253 ms seen under load
+    "scrimmage --help": 600.0,  # 70.9 ms quiet (2026-12-02), 289 ms seen under load
+    "import scrimmage.cli": 500.0,  # 65.0 ms quiet (2026-12-02), 232 ms seen under load
 }
-RUN_BUDGET_MS = {"run": 1450.0}  # 154.7 ms quiet (2026-12-01), 654 ms seen under load
+RUN_BUDGET_MS = {"run": 1450.0}  # 155.3 ms quiet (2026-12-02), 654 ms seen under load
 # Requests to the runner that one gated call waits on: a count, so no machine can change it.
 ROUND_TRIPS = {
     "tool_sync": 0.0,
