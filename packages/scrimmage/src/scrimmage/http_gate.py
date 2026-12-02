@@ -1218,6 +1218,8 @@ def hold_for(ctx: Bound, step: Step, request: Any, extra: dict[str, object]) -> 
         fields or NO_FIELDS, str(request.url.path), plan.reserve_output_tokens
     )
     asked = provider.output_cap(fields or NO_FIELDS, str(request.url.path), 0)
+    if plan.hold_output_tokens is not None:  # the hold only; the request is not touched
+        output = min(output, plan.hold_output_tokens)
     return Hold(worst(ctx, provider, request, len(body) // CHAR_PER_TOKEN, output, rates), asked)
 
 
@@ -1373,8 +1375,8 @@ def shortfall_text(short: Shortfall, waited: float, plan: Plan, own: bool, asked
     return (
         f"{text}. A call without max_tokens holds reserve_output_tokens "
         f"({plan.reserve_output_tokens}) at the output price: set max_tokens on the call or "
-        "lower [agent] reserve_output_tokens to hold less, lower [agent] parallel, or raise "
-        "[agent] max_cost_usd if this is expected"
+        "lower [agent] reserve_output_tokens or set [agent] hold_output_tokens to hold less, "
+        "lower [agent] parallel, or raise [agent] max_cost_usd if this is expected"
     )
 
 

@@ -46,6 +46,7 @@ AGENT_KEYS = {
     "model_hosts",
     "reserve_output_tokens",
     "max_reply_tokens",
+    "hold_output_tokens",
     "prices",
     "service_tier",
     "answer",
@@ -471,6 +472,8 @@ class Agent:
     reserve_output_tokens: int = DEFAULT_RESERVE_OUTPUT_TOKENS
     # Set: Scrimmage sets or lowers every call's output limit to this.
     max_reply_tokens: int | None = None
+    # Set: a call is held for at most this many output tokens; the request is unchanged.
+    hold_output_tokens: int | None = None
     prices: tuple[tuple[str, Rates], ...] = ()
     service_tier: str | None = None  # the tier a request that names none is held at
     answer: str | None = None  # where the answer is in what the agent returns
@@ -1204,6 +1207,9 @@ def read_agent(table: dict[str, object], reader: Reader | None = None) -> Agent:
         ),
         max_reply_tokens=whole(table, "max_reply_tokens", 1, where)
         if "max_reply_tokens" in table
+        else None,
+        hold_output_tokens=whole(table, "hold_output_tokens", 1, where)
+        if "hold_output_tokens" in table
         else None,
         prices=read_prices(table.get("prices", {}), f"{where}.prices"),
         service_tier=text(table, "service_tier", where) if "service_tier" in table else None,

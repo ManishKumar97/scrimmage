@@ -74,7 +74,7 @@ A stream the agent keeps open across a second call does that, and so does a stre
 Close a stream, or read it to its end, before the next call.
 A run that holds nothing is never said to wait on itself.
 When money already spent leaves less than one call's hold, whatever is held, the refusal says so with the spent money, what is left, the call's hold and the limit.
-The fix is to raise `max_cost_usd`, or to hold less per call: lower `max_tokens` on the call, or `[agent] reserve_output_tokens` when the call sets no `max_tokens`, or set `[agent] max_reply_tokens`.
+The fix is to raise `max_cost_usd`, or to hold less per call: lower `max_tokens` on the call, or `[agent] reserve_output_tokens` when the call sets no `max_tokens`, or set `[agent] max_reply_tokens` or `[agent] hold_output_tokens`.
 
 The refusal says what the call could cost, what was spent, which calls held the rest, with their run, their label and what each held, and how long it waited, in seconds in the text and as `waited_ms`, milliseconds, in the record.
 When spent money cannot cover a call, the call is refused at once.
@@ -89,11 +89,11 @@ The table's last line says what the test spent, and a `test mistake:` line says 
 | What stopped the test | The line |
 |---|---|
 | money spent reached the limit | `the budget of $0.1 was reached: $0.1003 was spent, so the test stopped` |
-| a call could not fit because money spent leaves less than one call's hold | `a model call could not be reserved: what is left of the budget is less than one call's hold: $3.2431 is spent of $4, so $0.7569 is left, and this call's hold is $0.7760; raise [agent] max_cost_usd, set max_tokens on the call, lower [agent] reserve_output_tokens (4096), or set [agent] max_reply_tokens, so the test stopped` |
+| a call could not fit because money spent leaves less than one call's hold | `a model call could not be reserved: what is left of the budget is less than one call's hold: $3.2431 is spent of $4, so $0.7569 is left, and this call's hold is $0.7760; raise [agent] max_cost_usd, set max_tokens on the call, lower [agent] reserve_output_tokens (4096), or set [agent] max_reply_tokens (limits every reply, keeps the cap hard) or [agent] hold_output_tokens (holds less, lets a longer reply pass the cap), so the test stopped` |
 | a call would fit on spent money, but calls in flight hold the rest | `a model call could not be reserved: it could cost up to $0.0331, $0.0500 was spent and $0.0800 was held by calls in flight, of a budget of $0.1, so the test stopped; ...` |
 | a call waited for calls in flight and still could not fit | the same, with the holds named, such as `(model:openai in run-3f2a $0.0331)`, and `after a wait of 30s for calls in flight` |
-| one call's hold alone is above the whole limit, and the request set no `max_tokens` | `a model call could not be reserved: one call's hold, $0.0589, is above the whole budget, $0.05, so it can never fit; set max_tokens on the request, lower [agent] reserve_output_tokens (4096), or give a higher --max-cost-usd (or [agent] max_cost_usd)` |
-| the same, when the request set its own `max_tokens`, as every Anthropic request does | `a model call could not be reserved: one call's hold, $0.0589, is above the whole budget, $0.05, so it can never fit; the request's max_tokens (100) sets its output hold: lower max_tokens or give a higher --max-cost-usd (or [agent] max_cost_usd)` |
+| one call's hold alone is above the whole limit, and the request set no `max_tokens` | `a model call could not be reserved: one call's hold, $0.0589, is above the whole budget, $0.05, so it can never fit; set max_tokens on the request, lower [agent] reserve_output_tokens (4096), set [agent] max_reply_tokens (limits every reply, keeps the cap hard) or [agent] hold_output_tokens (holds less, lets a longer reply pass the cap), or give a higher --max-cost-usd (or [agent] max_cost_usd)` |
+| the same, when the request set its own `max_tokens`, as every Anthropic request does | `a model call could not be reserved: one call's hold, $0.0589, is above the whole budget, $0.05, so it can never fit; the request's max_tokens (100) sets its output hold: lower max_tokens, set [agent] max_reply_tokens (limits every reply, keeps the cap hard) or [agent] hold_output_tokens (holds less, lets a longer reply pass the cap), or give a higher --max-cost-usd (or [agent] max_cost_usd)` |
 
 A run killed while one of its calls holds money, such as one that ignored SIGTERM, leaves that hold in place, as the call may have been sent.
 It counts as spent from then on: a call it keeps out is refused at once, and the refusal names it as `left by run-3f2a, which ended while still holding`.
@@ -159,6 +159,29 @@ What to do in each case:
 | sets a huge limit | set `max_reply_tokens` to what it really writes, or lower the limit in the agent |
 | sets a sensible limit | nothing; the hold is already close to the cost |
 
-To hold less, set `max_tokens` on the call, set `max_reply_tokens`, lower `reserve_output_tokens`, or lower `parallel`.
+To hold less, set `max_tokens` on the call, set `max_reply_tokens` or `hold_output_tokens`, lower `reserve_output_tokens`, or lower `parallel`.
+
+## Holding less without changing the request
+
+`max_reply_tokens` changes the request and keeps the cap hard: the provider stops every reply at the limit, so no call can cost more than its hold.
+`hold_output_tokens` changes only the hold and makes the cap soft: the request goes out as the agent wrote it, and a reply longer than the hold can pass `max_cost_usd`.
+Use `max_reply_tokens` when the agent's replies are short enough to cut at a limit you choose.
+Use `hold_output_tokens` when you must test the agent exactly as it ships, such as one that asks for 128000 output tokens and writes a few thousand.
+
+```toml
+[agent]
+max_cost_usd = 0.50
+hold_output_tokens = 16384
+```
+
+A call is then held for at most 16384 output tokens, whatever it asks for, so a $0.50 cap can start a `claude-sonnet-4-6` call that asks for 128000 (the hold falls from about $1.93 to about $0.26).
+With `max_reply_tokens` also set, the request is lowered first and the smaller number holds.
+The setting is off unless you set it, and the budget is exact as before.
+
+A call that writes more than its hold is counted at its real cost, once the reply arrives, and named in the report and in `over_hold` in `--json`.
+The next call is then checked against what was really spent.
+The worst case is calls in flight at the same time that each write their whole limit: parallel calls x (max_tokens - hold_output_tokens) x the output price.
+With `parallel = 4`, `max_tokens` 128000, a hold of 16384 and `claude-sonnet-4-6` at $15 per million output tokens, that is 4 x 111616 x $15 / 1,000,000, about $6.70 above the cap.
+Set `parallel = 1` to cut that to about $1.67, or use `max_reply_tokens` to make it zero.
 
 Example: [A budget that stops a looping agent](examples/budget.md) reaches its cap and shows a model with no price refused.

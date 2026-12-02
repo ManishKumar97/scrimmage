@@ -1242,7 +1242,8 @@ def test_a_hold_above_the_limit_names_max_tokens_when_the_request_set_it() -> No
             "one call's hold, $0.0589, is above the whole budget, $0.05, so it can never fit"
             in text
         )
-        assert "the request's max_tokens (100) sets its output hold: lower max_tokens or " in text
+        assert "the request's max_tokens (100) sets its output hold: lower max_tokens, " in text
+        assert "[agent] max_reply_tokens" in text and "[agent] hold_output_tokens" in text
         assert "--max-cost-usd" in text and "reserve_output_tokens" not in text
     no_limit = shortfall_text(short, 0.0, plan, False, 0)
     assert "reserve_output_tokens (4096)" in no_limit and "max_tokens (" not in no_limit

@@ -41,6 +41,14 @@ def ask_again_s(ahead: int) -> float:
     return min(ASK_MAX_S, ASK_FIRST_S + ASK_STEP_S * ahead)
 
 
+# The two settings that hold a call for less: one limits the reply, so the cap stays hard;
+# the other only holds less, so a longer reply can pass the cap.
+FIX_HOLD = (
+    "set [agent] max_reply_tokens (limits every reply, keeps the cap hard) or "
+    "[agent] hold_output_tokens (holds less, lets a longer reply pass the cap)"
+)
+
+
 def too_big_text(usd: float, limit: float, reserve: int, asked: int = 0) -> str:
     """Said when one call's hold alone is above the whole limit: no call in flight is to blame,
     and waiting or closing a stream cannot help."""
@@ -49,11 +57,11 @@ def too_big_text(usd: float, limit: float, reserve: int, asked: int = 0) -> str:
     if asked:  # the request set its own limit, so the reserve was not used
         return (
             f"{head}fit; the request's max_tokens ({asked}) sets its output hold: "
-            f"lower max_tokens or {raise_it}"
+            f"lower max_tokens, {FIX_HOLD}, or {raise_it}"
         )
     return (
         f"{head}fit; set max_tokens on the request, lower [agent] reserve_output_tokens "
-        f"({reserve}), or {raise_it}"
+        f"({reserve}), {FIX_HOLD}, or {raise_it}"
     )
 
 
@@ -67,13 +75,10 @@ def too_little_text(usd: float, spent: float, limit: float, reserve: int, asked:
     )
     raise_it = "raise [agent] max_cost_usd"
     if asked:  # the request set its own limit, so the reserve was not used
-        return (
-            f"{head}; {raise_it}, lower the request's max_tokens ({asked}), or set "
-            "[agent] max_reply_tokens"
-        )
+        return f"{head}; {raise_it}, lower the request's max_tokens ({asked}), or {FIX_HOLD}"
     return (
         f"{head}; {raise_it}, set max_tokens on the call, lower [agent] reserve_output_tokens "
-        f"({reserve}), or set [agent] max_reply_tokens"
+        f"({reserve}), or {FIX_HOLD}"
     )
 
 

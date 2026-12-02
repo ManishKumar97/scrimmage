@@ -70,8 +70,15 @@ class Stack:
     """The real ledger, control server and client, the sender thread never started: the next
     reserve carries the last call's settle, as in a program that makes one call at a time."""
 
-    def __init__(self, tmp_path: Path, shape: Shape, output: int | None = None) -> None:
-        self.ledger = Ledger(LIMIT)
+    def __init__(
+        self,
+        tmp_path: Path,
+        shape: Shape,
+        output: int | None = None,
+        limit: float = LIMIT,
+        **plan: Any,
+    ) -> None:
+        self.ledger = Ledger(limit)
         self.holds: list[float] = []
         reserve = self.ledger.reserve
 
@@ -90,7 +97,7 @@ class Stack:
         put = self.sender.put
         self.sender.put = lambda line, **k: (self.lines.append(line), put(line, **k))[1]  # type: ignore[method-assign]
         run = state.RunState(
-            make_plan(budget=LIMIT, reserve_output_tokens=64, max_reply_tokens=output),
+            make_plan(budget=limit, reserve_output_tokens=64, max_reply_tokens=output, **plan),
             self.sender,
             [],
         )
@@ -115,8 +122,8 @@ class Stack:
 def stack_for(tmp_path: Path) -> Iterator[Callable[..., Stack]]:
     made: list[Stack] = []
 
-    def build(shape: Shape, output: int | None = None) -> Stack:
-        made.append(Stack(tmp_path, shape, output))
+    def build(shape: Shape, output: int | None = None, **plan: Any) -> Stack:
+        made.append(Stack(tmp_path, shape, output, **plan))
         return made[-1]
 
     yield build
@@ -575,3 +582,85 @@ def test_a_body_that_names_a_key_twice_is_sent_as_it_is() -> None:
     assert provider_openai.limit_output(
         twice.replace(b'"a": 2', b'"b": 2'), "/v1/chat/completions", 50
     )
+
+
+# [agent] hold_output_tokens holds a call for fewer output tokens and leaves its request alone.
+CAP = 0.50
+CEILING = 16384
+SONNET = {**HUGE, "model": "claude-sonnet-4-6"}  # what Deep Agents sends
+LONG_REPLY = 20000  # more than CEILING, so the call costs more than its hold
+
+
+def reply_of(output: int) -> dict[str, Any]:
+    return {"content": [], "usage": {"input_tokens": 10, "output_tokens": output}}
+
+
+def sonnet_shape(output: int = 5) -> Shape:
+    return Shape(ANTHROPIC.url, SONNET, reply_of(output), ANTHROPIC.label)
+
+
+def refusal_of(stack: Stack) -> str:
+    with httpx2.Client(transport=stack.transport) as http, pytest.raises(ScrimmageRefused) as no:
+        http.post(ANTHROPIC.url, json=SONNET)
+    assert stack.sent == []
+    return str(no.value)
+
+
+def test_without_the_setting_a_small_cap_refuses_the_call_as_before(
+    stack_for: Callable[..., Stack],
+) -> None:
+    said = refusal_of(stack_for(sonnet_shape(), limit=CAP))
+    assert "one call's hold, $1.9" in said and "above the whole budget, $0.5" in said
+    assert "the request's max_tokens (128000) sets its output hold" in said
+
+
+def test_the_refusal_names_both_settings(stack_for: Callable[..., Stack]) -> None:
+    said = refusal_of(stack_for(sonnet_shape(), limit=CAP))
+    assert "[agent] max_reply_tokens" in said and "[agent] hold_output_tokens" in said
+
+
+def test_with_the_setting_a_small_cap_starts_the_call_and_the_request_is_unchanged(
+    stack_for: Callable[..., Stack],
+) -> None:
+    stack = stack_for(sonnet_shape(), limit=CAP, hold_output_tokens=CEILING)
+    with httpx2.Client(transport=stack.transport) as http:
+        assert http.post(ANTHROPIC.url, json=SONNET).status_code == 200
+    assert body_of(stack.sent[0]) == SONNET  # the provider sees max_tokens 128000
+    hold = (10 * 3.00 + CEILING * 15.00) / 1e6  # claude-sonnet-4-6, input at the estimate
+    assert stack.holds[0] == pytest.approx(hold, rel=0.1) and 0.24 < stack.holds[0] < CAP
+
+
+def test_a_reply_longer_than_the_hold_is_named_and_the_next_call_is_refused(
+    stack_for: Callable[..., Stack],
+) -> None:
+    stack = stack_for(sonnet_shape(LONG_REPLY), limit=CAP, hold_output_tokens=CEILING)
+    with httpx2.Client(transport=stack.transport) as http:
+        http.post(ANTHROPIC.url, json=SONNET)
+        with pytest.raises(ScrimmageRefused):
+            http.post(ANTHROPIC.url, json=SONNET)
+    (over,) = over_holds(model_lines(stack)[:1])
+    assert over.usd > over.held and over.usd == pytest.approx(LONG_REPLY * 15.00 / 1e6, rel=0.01)
+
+
+def test_a_limit_below_the_setting_is_held_as_asked(stack_for: Callable[..., Stack]) -> None:
+    body = {**SONNET, "max_tokens": 8000}
+    stack = stack_for(
+        Shape(ANTHROPIC.url, body, reply_of(5), ANTHROPIC.label),
+        limit=CAP,
+        hold_output_tokens=CEILING,
+    )
+    with httpx2.Client(transport=stack.transport) as http:
+        http.post(ANTHROPIC.url, json=body)
+    assert stack.holds[0] == pytest.approx(8000 * 15.00 / 1e6, rel=0.05)
+
+
+def test_a_call_that_states_no_limit_is_held_at_the_setting_when_that_is_lower(
+    stack_for: Callable[..., Stack],
+) -> None:
+    body = {"model": "gpt-4.1", "messages": [{"role": "user", "content": "hi"}]}
+    url = "https://api.openai.com/v1/chat/completions"
+    answer = {"choices": [], "usage": {"prompt_tokens": 10, "completion_tokens": 5}}
+    stack = stack_for(Shape(url, body, answer, "model:openai"), limit=CAP, hold_output_tokens=10)
+    with httpx2.Client(transport=stack.transport) as http:
+        http.post(url, json=body)
+    assert stack.holds[0] < (10 * 2.00 + 64 * 8.00) / 1e6  # the reserve of 64 is cut to 10

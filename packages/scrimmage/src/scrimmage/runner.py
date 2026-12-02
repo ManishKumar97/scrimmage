@@ -2716,8 +2716,8 @@ def budget_line(reason: str, numbers: dict[str, object], agent: Agent) -> str:
         f"budget of ${limit:g}{wait}, so the test stopped"
     )
     hold_less = (
-        f"set max_tokens on the call or lower [agent] reserve_output_tokens "
-        f"({agent.reserve_output_tokens}) to hold less"
+        f"set max_tokens on the call, lower [agent] reserve_output_tokens "
+        f"({agent.reserve_output_tokens}) or set [agent] hold_output_tokens to hold less"
     )
     if any(h.get("ended") for h in holds):
         return f"{text}; a run killed during a call left its hold, which never comes back: " + (

@@ -94,6 +94,12 @@ The default general-purpose sub-agent uses the main agent's model, so give a sub
 Then name that model, as in [Failing one model](model-faults.md#failing-one-model): `call = "model"` with `model = "gpt-4.1"` counts only the calls to that model.
 Two agents on the same model still share that count.
 
+On `claude-sonnet-4-6` a deep agent asks for 128000 output tokens on every call, so one call holds about $1.93 and a cap of $0.50 cannot start it.
+Two settings fix that, and each takes one line under `[agent]`.
+`max_reply_tokens = 4096` lowers the request's output limit, so the cap stays hard and a longer reply is cut off.
+`hold_output_tokens = 16384` holds each call for less and sends the request as the agent wrote it, so the agent is tested as it ships and a reply longer than the hold can pass the cap.
+Use the first when a cut-off reply is acceptable, and the second when it is not; see [Holding less without changing the request](budget.md#holding-less-without-changing-the-request).
+
 ## An OpenAI Agents SDK agent
 
 An agent built on the OpenAI Agents SDK needs no `tools` list either.
