@@ -27,18 +27,9 @@ If your agent uses another `mcp` version, install the extra in its own environme
 If your agent uses `cryptography`, that install can raise its version.
 Only `mcp` is pinned to one minor.
 
-## From a clone
+## From PyPI
 
-Scrimmage is not released yet, so install it from the repository.
-The name `scrimmage` on PyPI holds only an empty placeholder, version 0.0.0.
-The package in the repository is version 0.1.0.
-pip and uv skip a pre-release when a final one is found, so a plain `pip install scrimmage` takes the placeholder.
-Install from the folder, or from a wheel with `--no-index`, as below.
-
-```bash
-git clone https://github.com/ManishKumar97/scrimmage
-cd scrimmage
-```
+The current release is version 0.1.0.
 
 ### With pip
 
@@ -47,7 +38,7 @@ pip is Python's standard package installer.
 ```bash
 python -m venv .venv
 . .venv/bin/activate
-pip install ./packages/scrimmage
+pip install scrimmage
 ```
 
 ### With uv
@@ -57,15 +48,29 @@ uv is a fast Python package and project manager from Astral, used in place of pi
 ```bash
 uv venv
 . .venv/bin/activate
-uv pip install ./packages/scrimmage
+uv pip install scrimmage
 ```
 
 To use a Python version other than uv's default, add it to the first command, such as `uv venv -p 3.11`.
 
-In a project uv manages, a later `uv sync` removes Scrimmage from the environment unless it is a dependency of the project.
-From your own project's folder, run `uv add --dev /path/to/scrimmage/packages/scrimmage`, and `uv sync` keeps it.
-That writes a path source into your `pyproject.toml` and `uv.lock`, so CI and your teammates need the clone at the same path.
+In a project uv manages, add it to the project with `uv add --dev scrimmage`.
+A later `uv sync` removes a package that is not a dependency of the project, so a plain `uv pip install` does not survive it.
 To keep Scrimmage out of the project's files instead, run `uv sync --inexact`, which leaves extra packages alone.
+
+To install an extra, put its name in brackets, such as `pip install "scrimmage[mcp]"`.
+
+## From a clone
+
+To run the code on the main branch, or to change it, install from the repository.
+
+```bash
+git clone https://github.com/ManishKumar97/scrimmage
+cd scrimmage
+pip install ./packages/scrimmage
+```
+
+With uv, the last line is `uv pip install ./packages/scrimmage`.
+From your own project's folder, `uv add --dev /path/to/scrimmage/packages/scrimmage` writes a path source into your `pyproject.toml` and `uv.lock`, so CI and your teammates need the clone at the same path.
 
 ### As wheel files
 

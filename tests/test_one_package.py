@@ -47,7 +47,7 @@ def test_the_install_page_names_one_package_and_no_scrim() -> None:
         for line in body.splitlines()
         if re.match(r"(uv )?pip install ", line)
     ]
-    assert len(installs) == 3, installs  # pip, uv, and a wheel with uv
+    assert len(installs) == 4, installs  # pip and uv from PyPI, pip from a clone, a wheel with uv
     for words in installs:
         named = [w for w in words[words.index("install") + 1 :] if not w.startswith("-")]
         if "--find-links" in words:
@@ -67,9 +67,9 @@ def test_no_page_names_the_old_package_or_the_short_command() -> None:
     assert not GONE.search("scrimmage-run, scrimmage, scrimmage, scrimmage-runs")
 
 
-def test_no_docs_command_installs_scrimmage_from_the_index() -> None:
-    # PyPI holds a 0.0.0 placeholder named scrimmage, and pip prefers it to our dev release.
-    # So a command installs Scrimmage from a path, or from a wheel folder with --no-index.
+def test_every_docs_install_command_names_scrimmage_or_a_path() -> None:
+    # PyPI holds the release named scrimmage, so a command installs that name, a path,
+    # or a wheel folder with --no-index, and never a look-alike.
     installs = [
         (str(page.relative_to(DOCS)), shlex.split(line))
         for page in doc_pages(DOCS)
@@ -80,13 +80,15 @@ def test_no_docs_command_installs_scrimmage_from_the_index() -> None:
         if re.match(r"(uv )?pip install ", line)
     ]
     assert len(installs) >= 5, installs
-    from_index = [
+    odd = [
         (page, words)
         for page, words in installs
-        if "--no-index" not in words
-        and any(re.match(r"scrimmage(\[[\w,]*\])?($|[<>=!~ ])", w) for w in words[2:])
+        if not any(
+            re.fullmatch(r"scrimmage(\[[\w,]*\])?|\./packages/scrimmage|\S*/scrimmage", w)
+            for w in words[2:]
+        )
     ]
-    assert from_index == []
+    assert odd == []
 
 
 def test_the_package_ships_the_repo_license_under_apache_2() -> None:
