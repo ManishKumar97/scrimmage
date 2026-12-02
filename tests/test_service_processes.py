@@ -1441,9 +1441,18 @@ def test_a_listed_entry_never_lets_a_send_to_another_process_through(
 
 
 @pytest.mark.design("service.never_listed")
+def fork_and_reap() -> int:
+    """Fork; a child that gets through, only when the gate is broken, exits at once."""
+    pid = os.fork()
+    if pid == 0:
+        os._exit(0)
+    os.waitpid(pid, 0)
+    return pid
+
+
 def test_a_listed_fork_entry_never_lets_a_fork_through(service: state.ProcessState) -> None:
     run = a_run(service, real=("process:fork",))
-    assert "no run of a service may reach another process" in refused(run, os.fork)
+    assert "no run of a service may reach another process" in refused(run, fork_and_reap)
 
 
 @pytest.mark.design("service.feeder_items")
