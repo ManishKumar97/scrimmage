@@ -39,9 +39,9 @@ Two checks stop such a test as a mistake.
 2. In a run, when a real model reply asks for a listed tool, and a later model request carries that call back with its answer while no call to the tool reached the gate, the run stops: "the model asked for refund_order, a tool under [agent] tools, and the agent sent the model an answer to that call, though no call to refund_order reached the gate".
    This finds the tool wherever it was held, on an object or in a partial too, but only after the call: if the agent ran the tool, it ran for real, mocked or not.
    It stops the whole test, as the budget does: no other run, row or test starts, and runs already going are stopped.
-   A real tool call running in one of them is cut off where it is, so its side effect may be partial.
+   A real tool call running in one of them is cut off where it is, so its side effect may be partial (a function or script run; a service finishes the call it is making).
    So the tool runs for real once in each run that reached it before the stop: once with `parallel = 1`, and in at most N runs with `parallel = N`.
-   `parallel` defaults to 4 for a function agent and to 1 for a service, so with the default a first run of a function agent can reach the tool up to 4 times.
+   `parallel` defaults to 4 for a function or script agent and to 1 for a service, so with the default up to 4 runs of a function or script agent can each reach the tool.
    A reply that calls it several times runs each call before the answer goes back.
 
 Both hold for every listed tool, mocked, refused or under `real`.

@@ -18,7 +18,7 @@ The control server listens on `127.0.0.1`, or, for a service in a container or a
 Your agent's own calls, such as model calls to your provider, go where your agent sends them, or nowhere when a test mocks, faults or refuses them.
 A listed tool your code also keeps in a module-level dict, list, tuple or set, or one level inside one, stops the test before the agent runs.
 One kept on an object or wrapped, such as in a `functools.partial` or a tool object, stops the whole test when the model asked for it and the call did not reach the gate.
-By then it has run for real once in each run that reached it: once with `parallel = 1`, in at most N runs with `parallel = N`, and once for each call when a reply calls it several times; see [Safety](docs/safety.md#a-tool-the-gate-cannot-reach), and the [limits](docs/limits.md#will-scrimmage-work-for-your-agent) for what neither finds.
+By then it has run for real once in each run that reached it: once with `parallel = 1`, in at most N runs with `parallel = N` (4 by default for a function or script agent), and once for each call when a reply calls it several times; see [Safety](docs/safety.md#a-tool-the-gate-cannot-reach), and the [limits](docs/limits.md#will-scrimmage-work-for-your-agent) for what neither finds.
 Each of these statements is checked by a test; see [Security](docs/security.md).
 
 ## Install

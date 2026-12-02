@@ -22,7 +22,8 @@ These changes affect a setup written for 0.1.0rc1 or rc2, or against main before
   Call the tool through its module instead (#246).
 - A listed tool that the model asked for, whose answer went back to the model with no call at the gate, now stops the whole test, with the reason `skipped_gate`, `stopped_by` `skipped_gate` in `--json`, and exit 2.
   This catches a tool held on an object, in a `functools.partial` or in a tool object, which the import-time check cannot see.
-  The call has already run by then, once in each run that reached it: once with `parallel = 1`, and at most N times with `parallel = N`.
+  The call has already run by then: once in each run that reached it before the stop, and once for each call when a reply asks for it several times; `parallel` defaults to 4 for a function or script agent and 1 for a service, so with the default up to 4 runs can each reach it.
+  A real call in a function or script run stopped in flight is cut off where it is (#246).
   A test that used to pass can now stop here (#246).
 - A function or script run now refuses any program start that is not listed under `real` as `process:<program>`, as a service run already did.
   An agent whose baseline starts `sh`, `git` or `rg` needs that line (#219).
@@ -77,7 +78,7 @@ New and wider faults:
 - The report is true on retries, on the Responses API and on reads: a retry with the same arguments clears a failed read, a read named under `reads` is no longer counted as a real write, and injected text is looked for in Responses input items (#231, #236).
 - `[agent] evaluator = "pkg.mod:function"` marks a benchmark scorer that runs in your agent's process, so no check reads its calls as the agent's.
   It is refused together with `service`, which has no process of the agent's to wrap (#221).
-- A failed read is cleared by a same-arguments retry at once, and by a later success of the same label with other arguments once a model call came between, so a successful read of another object also clears it (#245).
+- A failed read is cleared by a same-arguments retry at once, and by a later success of the same label with other arguments once a model call came between, so a successful read of another object also clears it (#236; documented in #245).
 - A hidden control character inside a word can no longer hide that word from `forbid` (#206).
 - The judging page shows how to guard an `expect` word against its negation (#213).
 
@@ -113,7 +114,7 @@ New and wider faults:
 - New record fields: `held_usd` and `reservation` tie a late settle to its call, `output_limited` names a call whose output limit Scrimmage set (#228), `evaluator` marks a scorer's lines (#221), `fault_skipped` marks a call a fault skipped (#239), `not_billed` marks a call settled at $0 (#230), and `unpriced_tier` marks a reply on a tier its model's row does not price, settled at the dearest listed rates (#177).
 - New `--json` fields: `findings` on each row (#225), `findings_changed` on each `--compare` row (#225), `writes_after_failed_read` and `write_check_skipped` on each run (#217), `over_hold` (#228), `notices` on each test (#204), and `not_billed_calls` (#230).
 - New refusal reasons in the record: `program_start` (#219), `unmetered_tool`, with `stopped_by` `unmetered_tool` (#186), `output_limit` (#228), and `held` and `skipped_gate`, with `stopped_by` `skipped_gate` (#246).
-- `record.v1` stays closed: fields are only added, and a record is validated against the schema of the Scrimmage version that wrote it (#245).
+- From 0.1.0 on, `record.v1` stays closed: fields are only added, and a record is validated against the schema of the Scrimmage version that wrote it (#245).
 - `refuse`'s `form` and `unknown tool`'s `tool` appear in the plan, `--json` and the record line (#190, #191).
 - `scrimmage record` no longer drops a refused call from its list when the run stopped before the tool's own line was written (#205).
 
