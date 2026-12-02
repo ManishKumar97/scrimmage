@@ -32,12 +32,14 @@ import sysconfig
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from functools import cache
+from types import ModuleType
 from typing import Any, cast
 
 PLAIN = (dict, list, tuple, set, frozenset)
 
 # The base types' own methods, so a subclass's code never runs while a container is read.
 DICT_ITEMS = cast(Callable[[Any], Iterable[tuple[object, object]]], dict[object, object].items)
+DICT_VALUES = cast(Callable[[Any], Iterable[object]], dict[object, object].values)
 LIST_COPY = cast(Callable[[Any], list[object]], list[object].copy)
 TUPLE_ITER = cast(Callable[[Any], Iterator[object]], tuple[object, ...].__iter__)
 SET_COPY = cast(Callable[[Any], set[object]], set[object].copy)
@@ -96,7 +98,20 @@ def library_folders() -> tuple[str, ...]:
     return tuple(sorted(os.path.join(f, "") for f in spellings))
 
 
-def agents(module: str, value: object, packages: set[str]) -> bool:
+def namespace_of(module: object) -> dict[str, object] | None:
+    """A module's namespace, read with no attribute lookup on the module: a lazy module, made
+    by importlib.util.LazyLoader, would run its code on one, and its error would reach the
+    agent's import. Anything in sys.modules that is not a module has none here."""
+    if not isinstance(module, ModuleType):
+        return None
+    try:
+        namespace: object = object.__getattribute__(module, "__dict__")
+    except AttributeError:  # a module type with no namespace, such as cffi's compiled Lib
+        return None
+    return cast(dict[str, object], namespace) if type(namespace) is dict else None
+
+
+def agents(module: str, namespace: dict[str, object], packages: set[str]) -> bool:
     """Whether a loaded module is the agent's own: under one of its packages, or from a file
     outside the standard library and the installed packages. Scrimmage is never the agent."""
     top = module.partition(".")[0]
@@ -104,10 +119,29 @@ def agents(module: str, value: object, packages: set[str]) -> bool:
         return False
     if top in packages:
         return True
-    file = getattr(value, "__file__", None)
+    file = namespace.get("__file__")
     if not isinstance(file, str):
         return False
     return not file.startswith(library_folders())
+
+
+def items_of(container: object) -> list[object]:
+    """A plain container's items, as entries reads them, with no label: the fast path."""
+    kind = type(container)
+    if issubclass(kind, dict):
+        return list(DICT_VALUES(container))
+    if issubclass(kind, list):
+        return LIST_COPY(container)
+    if issubclass(kind, tuple):
+        return list(TUPLE_ITER(container))
+    if issubclass(kind, set):
+        return list(SET_COPY(container))
+    return list(FROZENSET_COPY(container))
+
+
+def place_of(container: object, item: object) -> str:
+    """Where an item sits in a plain container, as entries names it."""
+    return next((place for place, found in entries(container) if found is item), "")
 
 
 def held(functions: Sequence[object], packages: set[str]) -> list[Held]:
@@ -117,28 +151,32 @@ def held(functions: Sequence[object], packages: set[str]) -> list[Held]:
     wanted = {id(f) for f in functions}
     if not wanted:
         return []
-    loaded = [(n, m) for n, m in list(sys.modules.items()) if agents(n, m, packages)]
-    namespaces = {id(getattr(m, "__dict__", None)) for _, m in list(sys.modules.items())}
+    every = [(n, namespace_of(m)) for n, m in list(sys.modules.items())]
+    namespaces = {id(space) for _, space in every if space is not None}
+    loaded = [(n, s) for n, s in every if s is not None and agents(n, s, packages)]
     found: list[Held] = []
     seen: set[str] = set()
 
-    def keep(item: object, where: str, name: str) -> None:
-        if where not in seen:
-            seen.add(where)
-            found.append(Held(item, where, name))
+    def keep(container: object, where: str, name: str) -> None:
+        """Each place in this container that holds a wanted function."""
+        for place, item in entries(container):
+            if id(item) in wanted and (at := f"{where}{place}") not in seen:
+                seen.add(at)
+                found.append(Held(item, at, name))
 
-    for module, value in loaded:
-        namespace: object = getattr(value, "__dict__", None)
-        if type(namespace) is not dict:
-            continue
-        for name, outer in list(cast(dict[str, object], namespace).items()):
+    # Ids are compared first, in bulk, and a label is built only for a container that holds
+    # a wanted function: a module may hold a dict of a million entries.
+    for module, namespace in loaded:
+        for name, outer in list(namespace.items()):
             if not plain(outer) or id(outer) in namespaces:  # such as __builtins__
                 continue
-            for place, item in entries(outer):
-                if id(item) in wanted:
-                    keep(item, f"{module}.{name}{place}", name)
-                elif plain(item) and id(item) not in namespaces:
-                    for inner, deep in entries(item):
-                        if id(deep) in wanted:
-                            keep(deep, f"{module}.{name}{place}{inner}", name)
+            items = items_of(outer)
+            if not wanted.isdisjoint(map(id, items)):
+                keep(outer, f"{module}.{name}", name)
+            if not any(issubclass(kind, PLAIN) for kind in set(map(type, items))):
+                continue
+            for item in items:
+                inside = plain(item) and id(item) not in namespaces
+                if inside and not wanted.isdisjoint(map(id, items_of(item))):
+                    keep(item, f"{module}.{name}{place_of(outer, item)}", name)
     return found

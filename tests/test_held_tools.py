@@ -647,3 +647,32 @@ def test_every_tool_a_reply_calls_is_read_on_both_openai_apis_and_anthropic() ->
     assert openai.called_tools(Reply(chat)) == ["a", "b"]
     assert openai.called_tools(Reply(responses)) == ["c"]
     assert anthropic.called_tools(Reply(blocks)) == ["d"]
+
+
+@pytest.mark.design("tools.held_no_false_positive")
+def test_a_lazy_module_is_never_loaded_by_the_scan(
+    lines: Lines, load: Load, tmp_path: Path
+) -> None:
+    """A module made with importlib.util.LazyLoader runs its code on its first attribute
+    lookup. The scan reads every namespace with none, so the lazy module stays unloaded."""
+    import importlib.util
+
+    marker = tmp_path / "lazy-ran"
+    (tmp_path / "held_lazy.py").write_text(
+        f"from pathlib import Path\nPath({str(marker)!r}).write_text('ran')\n"
+        "raise ImportError('an optional dependency is missing')\n"
+    )
+    spec = importlib.util.find_spec("held_lazy")
+    assert spec is not None and spec.loader is not None
+    loader = importlib.util.LazyLoader(spec.loader)
+    spec.loader = loader
+    lazy = importlib.util.module_from_spec(spec)
+    sys.modules["held_lazy"] = lazy
+    try:
+        loader.exec_module(lazy)
+        install(lines, real=["tool:*"])
+        module = load(FUNCTION + "TOOLS = []\n", ["refund_order"])
+        assert tool_gate.is_gate(module.refund_order)
+        assert not marker.exists()
+    finally:
+        sys.modules.pop("held_lazy", None)
