@@ -152,7 +152,7 @@ expect   = [["3"]]
 | The call | What `as_error` does | Otherwise |
 |---|---|---|
 | A LangChain tool that returns a `ToolMessage`, or a `Command` holding exactly one | the message gets the text and `status="error"`; every other field is kept | |
-| An MCP tool | the result gets the text and `isError: true` | |
+| An MCP tool | the result gets the text and `isError: true`; whether the model sees the flag depends on the agent's framework, see below | |
 | A LangChain tool that returns text or a pair | nothing: LangChain makes its message after the gate, with status success | a mistake at once |
 | An OpenAI Agents SDK function tool | nothing: its output has no error flag, in the SDK or on the wire | a mistake at once |
 | A plain Python function | nothing: a return value has no status | a mistake at once |
@@ -170,6 +170,7 @@ For a web reply use `do = "status 503"` or another error status.
 What the model receives depends on the provider.
 On Anthropic, `langchain_anthropic` sends the status as `is_error` on the `tool_result` block.
 On OpenAI's Chat Completions and Responses APIs a tool result has no error field, and `langchain_openai` drops the status, so the model receives the same text with or without `as_error`.
+On an MCP tool the flag is on the result; the official MCP client hands it to the agent's code, and the OpenAI Agents SDK uses it only to prefer content over structured content, so the model receives the same text.
 An agent that reads the status itself, in its own code or in a framework that does, still sees the difference.
 
 The line records it.
@@ -194,7 +195,7 @@ A LangChain tool declared to return a `ToolMessage`, or a `Command` whose update
 The text goes into the message's content, and the message keeps its `tool_call_id`, `name`, `status` and every other field, unless the fault sets `as_error`; see [Sending the text as an error](#sending-the-text-as-an-error).
 A `Command` keeps its other fields and its other messages.
 When the content is a list of blocks, or the `Command` has no message, two messages, or an update that is not a dict, the change has no place and the mistake above stands.
-A mock of such a tool is plain text, and takes the change as text.
+A mock of such a tool is plain text, and takes the change as text; but `as_error` on a mocked call is a test mistake, because a mock has no message to mark.
 A mistake names the fix, for example: "tool:get_stock is declared to return Stock, not text, so append has no place to add text; fault the web request the tool makes, or return text".
 
 A call that gave the change no place still uses up its place in `when = "first N"`.

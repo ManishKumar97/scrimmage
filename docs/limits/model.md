@@ -46,6 +46,7 @@ Limits of the faults on a model call, of the providers Scrimmage reads, and of t
   `as_error = true` sets the status to `error` on a message a tool returns, and on an MCP result sets `isError`.
   It cannot be set on an OpenAI Agents SDK function tool, a plain function, a LangChain tool that returns text, or a model or web call: the row stops as a mistake and the text is not changed.
   On OpenAI's Chat Completions and Responses APIs no error flag exists on a tool result, and `langchain_openai` drops the status, so `as_error` changes nothing the model receives there.
+  On an MCP tool the flag is on the result; the official MCP client hands it to the agent's code, and the OpenAI Agents SDK uses it only to prefer content over structured content, so the model receives the same text.
   See [Changing a result](../changing-results.md#what-each-kind-of-call-can-take).
 
 - **An MCP result with several text items.** `append` goes on the last one, and an agent that reads only `content[0].text` never sees it.
