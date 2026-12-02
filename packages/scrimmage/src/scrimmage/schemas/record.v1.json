@@ -341,6 +341,7 @@
               "exclusiveMinimum": 0
             },
             "waited_s": {
+              "description": "Seconds from the first ask to the refusal, 0 when the call did not pause.",
               "type": "number",
               "minimum": 0
             },
@@ -373,6 +374,7 @@
               }
             },
             "own": {
+              "description": "True when this run's own holds, with money spent, would keep the call out even if every other run settled.",
               "type": "boolean"
             },
             "max_tokens": {
