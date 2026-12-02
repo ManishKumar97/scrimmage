@@ -75,19 +75,20 @@ New and wider faults:
 
 - A spending limit on model calls for each test.
 - Model prices ship as a data file, and `scrimmage prices update` fetches the newest one without a new release (#174).
-- A gateway's stated cost settles the call: OpenRouter's `usage.cost` and LiteLLM's `x-litellm-response-cost` (#174).
+- A gateway's stated cost (OpenRouter's `usage.cost`, LiteLLM's `x-litellm-response-cost`) can raise a call's settled cost, never lower it: the call settles at the larger of that cost and its tokens at your prices (#174).
 - `[agent] service_tier` sets the tier a request that names none is held at, and `scrimmage check --json` gives `service_tier` and `price_sources` (#174).
-- Prices support long-context rates and service tiers, and the OpenAI table is current as of 30 November (#177, #229).
+- Prices support long-context rates and service tiers, and the OpenAI table is dated 2026-12-01 (#177, #229).
 - Anthropic prices ship for 18 Claude models, so a Claude agent runs on the default budget without prices of its own (#196).
 - An Anthropic web search is settled at $0.01 each, from the price file's fees or a model row's `web_search_request` (#186, #196).
-- Anthropic code execution is refused with the reason `unmetered_tool`, because its cost cannot be counted, unless the request also offers web search or web fetch, with which it is free (#186).
+- Anthropic code execution is refused with the reason `unmetered_tool`, because its cost cannot be counted, unless the request also offers web search or web fetch of the 20260209 version or later, with which it is free (#186).
 - Each provider has its own price section, and a dated model name such as `claude-haiku-4-5-20251001` uses its family's price (#183).
 - A call the provider refused before the model ran is settled at $0 and counted as not billed, instead of an estimate (#230).
-  This holds only on OpenAI's or Anthropic's own host, for a reply with no usage block and a status that shows nothing was billed: 401, 403, 404, 413, 422, 429, or a 400 whose error is a coded invalid request not about the output.
-  A gateway's errors, a 400 with no code, a 408 and a 5xx stay estimates; see [the budget](budget.md).
+  This holds only on OpenAI's or Anthropic's own host, for a reply with no usage block and a status that shows nothing was billed: 401, 403, 404, 413, 422, 429, or a 400 whose error is an `invalid_request_error` not about the output (from OpenAI, one that carries an error `code`).
+  A gateway's errors, an OpenAI 400 with no code, a 408 and a 5xx stay estimates; see [the budget](budget.md).
 - The report names every call that cost more than its hold, and `--json` gives `over_hold` (#228).
 - `[agent] max_reply_tokens = N` is an opt-in cap that sets or lowers each model request's output limit to N, so no call can cost more than its hold.
   It changes the request the provider sees, and the default changes nothing (#228).
+  When it would lower an Anthropic request's limit to or under its thinking budget, the call is refused before it is sent, with the reason `output_limit` (#228).
 - When one call's hold is above the whole budget, the error says so and names the setting that made the hold (#223).
 - When money already spent leaves less than one call's hold, the refusal says so, with the spent amount, what is left, the call's hold and the limit.
   It names the setting that made the hold, instead of blaming the run's own held calls.
@@ -99,9 +100,9 @@ New and wider faults:
 
 - Each call goes into a record on your machine, and `scrimmage show` reads it.
 - `record.v1` `ms` is a number with microsecond precision (#217).
-- New record fields: `held_usd` and `reservation` tie a late settle to its call, `output_limited` names a call whose output limit Scrimmage set (#228), `evaluator` marks a scorer's lines (#221), `fault_skipped` marks a call a fault skipped (#239), and `not_billed` marks a call settled at $0 (#230).
+- New record fields: `held_usd` and `reservation` tie a late settle to its call, `output_limited` names a call whose output limit Scrimmage set (#228), `evaluator` marks a scorer's lines (#221), `fault_skipped` marks a call a fault skipped (#239), `not_billed` marks a call settled at $0 (#230), and `unpriced_tier` marks a reply on a tier its model's row does not price, settled at the dearest listed rates (#177).
 - New `--json` fields: `findings` on each row (#225), `findings_changed` on each `--compare` row (#225), `writes_after_failed_read` and `write_check_skipped` on each run (#217), `over_hold` (#228), `notices` on each test (#204), and `not_billed_calls` (#230).
-- New refusal reasons in the record: `program_start` (#219) and `unmetered_tool`, with `stopped_by` `unmetered_tool` (#186).
+- New refusal reasons in the record: `program_start` (#219), `unmetered_tool`, with `stopped_by` `unmetered_tool` (#186), and `output_limit` (#228).
 - `refuse`'s `form` and `unknown tool`'s `tool` appear in the plan, `--json` and the record line (#190, #191).
 - `scrimmage record` no longer drops a refused call from its list when the run stopped before the tool's own line was written (#205).
 
