@@ -36,7 +36,7 @@ Two checks stop such a test as a mistake.
 
 1. As the module loads, Scrimmage reads the containers your own modules hold at module level: a dict, list, tuple, set or frozenset, as a global or one level down.
    One that holds the function stops the test before the agent runs and before any call, and names the place, such as `acme.registry.REGISTRY['refund_order']`.
-2. In a run, when a real model reply asks for a listed tool, and that conversation then sends its next model request with no call to the tool having reached the gate, the run stops: "the model asked for refund_order, a tool under [agent] tools, and the agent sent its next model request with no call to refund_order reaching the gate".
+2. In a run, when a real model reply asks for a listed tool, and a later model request carries that call back with its answer while no call to the tool reached the gate, the run stops: "the model asked for refund_order, a tool under [agent] tools, and the agent sent the model an answer to that call, though no call to refund_order reached the gate".
    This finds the tool wherever it was held, on an object or in a partial too, but only after the call: if the agent ran the tool, it ran for real, mocked or not.
 
 Both hold for every listed tool, mocked, refused or under `real`.

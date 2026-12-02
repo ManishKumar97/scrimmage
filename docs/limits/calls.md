@@ -81,12 +81,13 @@ Limits of the tools Scrimmage gates, of MCP tools, and of web requests and recor
   A framework that keeps the function on its own tool object, as LangChain, the Agents SDK and MCP servers do, is not reported, because its adapter gates the call.
   A second check, in the run, catches most of the rest after the fact: see the next entry.
 
-- **A listed tool the model asked for, found after the call.** When a real model reply asks for a listed tool and that conversation sends its next model request with no call to the tool having reached the gate, the run stops as a mistake that names the tool; see [Safety](../safety.md#a-tool-the-gate-cannot-reach).
+- **A listed tool the model asked for, found after the call.** When a real model reply asks for a listed tool, and a later model request carries that tool call back with its answer, while no call to the tool reached the gate in between, the run stops as a mistake that names the tool; see [Safety](../safety.md#a-tool-the-gate-cannot-reach).
   It finds a tool held on an object, in a `functools.partial` or anywhere else, but the call it finds has already run: a mocked or refused tool ran for real once.
-  It does not look at a streamed reply, a reply Scrimmage built or changed, such as a mock or a reply fault, a tool run in another process than the one that sent the model request, or a reply with no model request after it.
+  A reply whose tool call the agent never answers, such as when it asks the model again without it, is not a finding.
+  It does not look at a streamed reply, a reply Scrimmage built or changed, such as a mock or a reply fault, a tool run in another process than the one that sent the model request, or a call whose answer never goes back to the model.
   So a listed tool the agent calls with no model reply asking for it, or on its last turn, still runs past the gate unseen.
-  It can stop a run where nothing skipped the gate: an agent that turns the call down itself, such as one that checks the arguments and answers the model with an error, or one that runs only the first of several calls.
-  To tell the two apart, open the run with `scrimmage show`: the model's reply asks for the tool, and the refused `tool:<name>` line follows with no call to it in between; if your code did not call the function there, it is this case, and the question needs a model reply your agent acts on.
+  It can stop a run where nothing skipped the gate: an agent that answers the call without running the tool, such as one that checks the arguments and sends the model an error.
+  To tell the two apart, open the run with `scrimmage show`: the model's reply asks for the tool, and the refused `tool:<name>` line follows with no call to it in between; if your code did not call the function there, it is this case.
 
 - **Methods stored as the class is made.** A class whose metaclass, decorator or class body stores its methods in a table, and calls them from the table, keeps the original functions, so the gate cannot reach them.
   A table at the top of the module, such as `TABLE = {"get": Toolkit.get}`, is found and stops the test, as a registry of functions does; a table inside the class is not found.

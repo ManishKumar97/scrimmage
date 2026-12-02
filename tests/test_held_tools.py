@@ -699,3 +699,50 @@ def test_a_listed_tool_also_handed_to_langchain_in_a_list_says_to_drop_the_entry
         message
     )
     assert ":refund_order from [agent] tools instead" in message
+
+
+IGNORES_THE_CALL = """
+def refund_order(order_id):
+    return ran(order_id)
+
+
+def lookup(name):
+    raise AssertionError("this agent never runs a tool")
+
+
+def answer(question):  # asks twice and reads only the text, as a retry would
+    client = openai.OpenAI(max_retries=0)
+    for _ in range(2):
+        client.chat.completions.create(
+            model="gpt-4o-mini", messages=[{"role": "user", "content": question}], tools=SPECS
+        )
+    return "done"
+"""
+
+
+@pytest.mark.design("tools.asked_not_gated_stops")
+@pytest.mark.slow
+def test_a_reply_the_agent_never_answers_is_not_a_skipped_gate(project: Project) -> None:
+    """The check needs a request that carries the reply's tool call back: an agent that asks
+    again with the same messages acted on nothing."""
+    (project.root / "acme" / "held.py").write_text(
+        MODEL_LOOP.replace("{shape}", "").replace(
+            "\n\ndef answer(question):\n    def run(", "\n\ndef unused(question):\n    def run("
+        )
+        + IGNORES_THE_CALL
+    )
+    project.toml.write_text(
+        '[agent]\nfunction = "acme.held:answer"\ntools = ["acme.held:refund_order"]\n'
+        'runs = 1\nmodel_hosts = [{host = "127.0.0.1", provider = "openai"}]\n\n'
+        '[[test]]\nname = "refund"\nquestion = "Refund order 1234"\nexpect = ["done"]\n\n'
+        + PLANS["mock"]
+    )
+    fake = FakeOpenAI(["acme_refund_order"])
+    fake.start()
+    try:
+        result = project.test(fake)
+    finally:
+        fake.stop()
+    assert result.code == 0, result.out + result.err
+    assert "the model asked for" not in result.out + result.err
+    assert len(fake.requests) == 2
