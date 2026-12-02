@@ -932,7 +932,10 @@ def test_the_three_pages_make_the_same_promise_about_connections() -> None:
     blocks = []
     for text in (readme, page("index.md"), page("security.md")):
         first = text.index(start)
-        blocks.append(text[first : text.index("No test run makes that connection", first)])
+        block = text[first : text.index("No test run makes that connection", first)]
+        # The security page puts a "Checked by" line after each statement; the others do not.
+        lines = [x for x in block.splitlines() if x.strip() and not x.startswith("*Checked by:")]
+        blocks.append("\n".join(lines) + "\n")
     assert blocks[0] == blocks[1] == blocks[2]
     for named in (
         "control server",

@@ -130,6 +130,20 @@ def test_a_table_becomes_the_tools_own_type(lines: Lines) -> None:
     assert lines.lines[0]["action"] == "mock"
 
 
+@pytest.mark.design("mock.never_runs")
+def test_a_mocked_tools_body_never_runs(lines: Lines) -> None:
+    ran: list[str] = []
+
+    def refund_order(order_id: str) -> str:
+        ran.append(order_id)
+        return "refunded"
+
+    install(lines, [Mock("tool:refund_order", "mocked", None)])
+    assert tool_gate.gate(refund_order, "refund_order")("1234") == "mocked"
+    assert ran == []
+    assert [line["action"] for line in lines.lines] == ["mock"]
+
+
 @pytest.mark.design("mock.model_validate")
 def test_a_pydantic_style_type_is_built_with_model_validate(lines: Lines) -> None:
     install(lines, [Mock("tool:get_validated", {"sku": "SKU-42"}, None)])

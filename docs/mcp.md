@@ -103,7 +103,8 @@ So a tool a server answers but does not list cannot be mocked or recorded: list 
 
 ## What is refused
 
-Every MCP tool call is refused unless a test mocks it or `real` lists it.
+Every gated MCP tool call is refused unless a test mocks it or `real` lists it.
+A custom JSON-RPC client over stdio is not seen; see [Limits](limits/calls.md#mcp-tools).
 Nothing can tell a read tool from a write tool, so there is no read rule here.
 A server can mark a tool as read-only, and the refusal says so, but that mark is only a hint, so it is never trusted.
 

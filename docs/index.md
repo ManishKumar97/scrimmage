@@ -17,13 +17,18 @@ For each call your agent makes through a [gate](concepts.md#gate), a test decide
 
 Scrimmage does not detect writes.
 It decides by the kind of call.
-A [gated](concepts.md#gate) call that can write, such as a refund tool listed under `tools`, an MCP tool call, or an httpx request that is not a `GET` or `HEAD`, never runs for real unless the test mocks it or lists it under `real`.
+Every [gated](concepts.md#gate) call goes into a record on your machine, so you can see what the agent was given and what it did next.
+
+## What a test can run
+
+A gated tool call, MCP tool call or web write other than a `GET` or `HEAD` runs for real only if the test lists it under `real`; a call the test mocks does not run at all.
+A web `GET` or `HEAD` runs for real, even when the service changes data on it, so mock a `GET` that writes.
+In a service, a write made outside any request runs only if `background_real` lists it.
 A listed tool your code also keeps in a module-level dict, list, tuple or set, or one level inside one, stops the test before the agent runs.
 One kept on an object or wrapped, such as in a `functools.partial` or a tool object, stops the whole test when the model asked for it and the call did not reach the gate.
-By then it has run for real once in each run that reached it: once with `parallel = 1`, in at most N runs with `parallel = N` (4 by default for a function or script agent), and once for each call when a reply calls it several times; see [Safety](safety.md#a-tool-the-gate-cannot-reach), and the [limits](limits.md#will-scrimmage-work-for-your-agent) for what neither finds.
-A web `GET` or `HEAD` runs for real, even when the service changes data on it, so mock a `GET` that writes.
-Every gated call goes into a record on your machine, so you can see what the agent was given and what it did next.
-[Safety](safety.md) lists what is gated, and [Limits](limits.md) lists what is not.
+By then it has run for real once in each run that reached it: once with `parallel = 1`, in at most N runs with `parallel = N` (4 by default for a function or script agent), and once for each call when a reply calls it several times.
+See [Safety](safety.md) for what is gated, and [Limits](limits/calls.md) for what is not.
+Each statement above is on [Safety](safety.md) or [Security](security.md), which names its test.
 
 ## Your data stays on your machine
 
@@ -33,8 +38,8 @@ It makes three kinds of connection, and no others: to its own control server, to
 That command sends a GET request, so GitHub sees your IP address and the `User-Agent` of Python's urllib, and nothing about your agent, your tests or your data.
 If `HTTPS_PROXY` is set, the request goes to that proxy, which sees the connection, and not straight to GitHub.
 No test run makes that connection, and nothing else in Scrimmage does.
-Where the control server listens, and what your agent's own calls do, are on [Security](security.md#your-data-stays-on-your-machine).
-Each of these statements is checked by a test; see [Security](security.md).
+The control server listens on `127.0.0.1`, or, for a service in a container or a cluster, on the `control` address you set, over TLS.
+Each statement above is on [Safety](safety.md) or [Security](security.md), which names its test.
 
 ## Install
 
@@ -152,7 +157,7 @@ These descriptions come from each project's own public pages, as of November 202
 Scrimmage reproduces this practice for a Python agent's own calls.
 What it adds is in how it applies it:
 it gates the agent's own Python tools by import path, inside the process, with no proxy;
-it refuses a gated tool call, MCP tool call or web write unless the test lists it;
+it refuses a gated tool call, a gated MCP tool call or a gated web write through httpx or httpx2 unless the test lists it (what is not gated is on [Limits](limits/calls.md));
 and it judges each answer with rules you write, over repeated runs.
 
 ## Next

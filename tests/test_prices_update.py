@@ -280,6 +280,29 @@ def test_a_broken_reply_exits_3_with_a_message_and_writes_nothing(
     assert nothing_written(folder)
 
 
+def a_file_of(size: int) -> Callable[[ssl.SSLSocket], None]:
+    body = b"a" * size
+    return says(b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n" % size + body)
+
+
+@pytest.mark.design("prices.update_hardened")
+def test_a_file_of_exactly_1_mb_is_read_and_one_byte_more_is_refused(
+    raw: Callable[..., Raw], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The cap is 1,000,000 bytes: not 999,999 and not 1,000,001."""
+    raw(a_file_of(1_000_000))
+    assert len(prices_update.fetch(prices_update.URL)) == 1_000_000
+
+    folder = project(tmp_path)
+    raw(a_file_of(1_000_001))
+    with pytest.raises(prices_update.FetchError, match="larger than 1000000 bytes"):
+        prices_update.fetch(prices_update.URL)
+    assert cli.main(["prices", "update", str(folder / "scrimmage.toml")]) == 3
+    err = capsys.readouterr().err
+    assert "larger than 1000000 bytes" in err and "nothing was written" in err
+    assert nothing_written(folder)
+
+
 @pytest.mark.design("prices.update_hardened")
 def test_a_file_nested_too_deeply_exits_2_with_a_message(
     raw: Callable[..., Raw], tmp_path: Path, capsys: pytest.CaptureFixture[str]

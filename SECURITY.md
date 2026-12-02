@@ -12,7 +12,7 @@ Please include what you found, how to reproduce it, and the version or commit yo
 ## How a report is handled
 
 - **Response:** a first reply within 5 working days, and an assessment within 15 working days.
-- **Supported versions:** Scrimmage has no release yet.
+- **Supported versions:** 0.1.0 is the first release.
   Until 1.0, only the latest release, and the `main` branch, get security fixes.
 - **Disclosure:** a fix is released before details are published.
   Details are published 90 days after the report, or when the fix is released if that is sooner, unless the reporter and the maintainer agree on another date.

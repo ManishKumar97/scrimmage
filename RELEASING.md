@@ -46,7 +46,7 @@ Run these in order.
    It no longer runs on each push to main, so a run from the weekly schedule may be days old.
 4. Run the real-model check of the example pages once, with `OPENAI_API_KEY` set:
    `SCRIMMAGE_REAL=1 uv run pytest -n 0 -s tests/test_docs_examples_real.py`.
-   It calls real models and costs about 4 cents.
+   It calls real models and costs about 3 cents.
    It spends, so it needs the release owner's OK first.
    `tests/README.md` has the details.
 

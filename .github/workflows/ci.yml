@@ -163,7 +163,7 @@ jobs:
     uses: ./.github/workflows/newest.yml
 
   coverage:
-    name: Branch coverage across the matrix
+    name: Line and branch coverage across the matrix
     needs: tests
     runs-on: ubuntu-latest
     steps:

@@ -21,7 +21,7 @@ import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 import jsonschema
 import pytest
@@ -29,7 +29,7 @@ import pytest
 import scrimmage
 from conftest import EXAMPLE, RECORD_SCHEMA
 from ports import free_port
-from scrimmage import protocol
+from scrimmage import bootstrap, protocol, service_client
 from scrimmage.config import Mock, ModelHost
 from scrimmage.control import ControlServer
 from scrimmage.plan import Plan
@@ -1214,6 +1214,38 @@ def test_the_token_and_control_url_come_from_the_runners_environment(bench: Benc
         assert code == 3 and "cannot be bound" in out
     finally:
         holder.close()
+
+
+@pytest.mark.design("service.runner_environment")
+def test_a_token_of_32_characters_is_taken_by_the_runner_and_the_service_and_31_is_not(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The minimum is 32 characters, in both checks: the runner's and the service's."""
+
+    def stop(message: str) -> NoReturn:
+        raise SystemExit(message)
+
+    monkeypatch.setattr(bootstrap, "service_stop", stop)
+    path = tmp_path / "token"
+    monkeypatch.setenv("SCRIMMAGE_TOKEN_FILE", str(path))
+
+    def write(token: str) -> None:
+        path.write_text(token + "\n")  # a trailing newline is not part of the token
+        path.chmod(0o600)
+
+    good = secrets.token_hex(16)
+    assert len(good) == 32
+    write(good)
+    assert service_client.runner_token() == good
+    assert bootstrap.read_token_file(str(path)) == good
+
+    short = good[:31]
+    write(short)
+    with pytest.raises(service_client.Setup, match="under 32 characters") as setup:
+        service_client.runner_token()
+    assert setup.value.code == 2
+    with pytest.raises(SystemExit, match="under 32 characters"):
+        bootstrap.read_token_file(str(path))
 
 
 @pytest.mark.design("service.run_timeout")
