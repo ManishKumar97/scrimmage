@@ -144,6 +144,13 @@ KEY_SHAPES = (
     r"(?i)\banthropic-organization-id\b",
     r"(?i)\bx-api-key\b\s*[:=]\s*\S{8,}",
     r"AKIA[0-9A-Z]{16}",
+    r"[\w.+-]+@[\w-]+\.[\w.]+",
+    r"\b(?:\d{1,3}\.){3}\d{1,3}\b",
+    r"(?i)\b(x-)?request-id\b",
+    r"\breq_[A-Za-z0-9]{10,}",
+    r"(?i)openai-project",
+    r"\bproj_[A-Za-z0-9]{8,}",
+    r"\borg-[A-Za-z0-9]{10,}",
 )
 # A home folder of any user (a model's own "/home/user/..." example is allowed), a scratch
 # folder of a coding session, and the old product name, which stands in for the name of the
@@ -218,9 +225,6 @@ def test_a_cited_run_has_the_blobs_of_its_model_calls_and_no_other_run_has_any()
                         if str(line.get("call")).startswith("model:"):
                             assert value["sha256"] in blobs, (run, line["seq"], side)
         assert blobs <= named, folder.name
-        for path in folder.glob("run-*.jsonl"):
-            if path.stem not in cited:
-                assert path.stem not in {b for b in blobs}
 
 
 def test_results_is_small() -> None:
@@ -284,6 +288,18 @@ def test_the_export_changes_only_paths_and_the_host_and_copies_cited_blobs(tmp_p
     again = tmp_path / "again" / name
     export.export(dest, again, paths)
     assert (again / f"{cited}.jsonl").read_text() == (dest / f"{cited}.jsonl").read_text()
+
+
+@pytest.mark.parametrize("left", ["/home/alice/x.py", "/Users/bob/x", "/tmp/session-42/x"])
+def test_the_export_stops_on_a_path_no_mapping_covered(tmp_path: Path, left: str) -> None:
+    name = next(iter(export.CITED))
+    source = tmp_path / name
+    source.mkdir()
+    (source / "result.json").write_text(json.dumps({"a": left}))
+    with pytest.raises(SystemExit):
+        export.export(source, tmp_path / "out", [("/lab", "<lab>")])
+    (source / "result.json").write_text(json.dumps({"a": "/home/user/cleanup.txt"}))
+    export.export(source, tmp_path / "ok", [("/lab", "<lab>")])
 
 
 def test_the_export_stops_when_a_named_path_is_left_in_a_file(tmp_path: Path) -> None:
@@ -484,6 +500,15 @@ def test_the_build_notes_the_pages_call_wrong_are_in_result_json() -> None:
     assert sum("real writes ran" in n for n in notes) == 4
     da = [n["message"] for n in json.loads((DA_REPLACE / "result.json").read_text())["notes"]]
     assert da == ["add-note fault 1: 5 real writes ran (write_file 5 times); see the record"]
+    first = [n["message"] for n in json.loads((DA_FULL / "result.json").read_text())["notes"]]
+    counted = [n for n in first if "real writes ran" in n]
+    assert len(counted) == 3
+    assert all("read_file 5 times" in n for n in counted)
+    assert (
+        "edit-config fault 3: 10 real writes ran (edit_file 5 times, read_file 5 times)"
+        in counted[0]
+    )
+    assert "10 real writes ran (edit_file 5 times, read_file 5 times)" in page(DA_PAGE)
 
 
 # ---- what the pages quote --------------------------------------------------------------------
@@ -617,8 +642,6 @@ def test_no_page_or_published_text_file_holds_private_planning_text() -> None:
         text = path.read_text()
         for shape in DENY:
             for match in re.finditer(shape, text):
-                if path.name == "test_real_runs.py":
-                    continue
                 bad.append(f"{path.relative_to(ROOT)}: {match.group(0)!r}")
     assert bad == []
 

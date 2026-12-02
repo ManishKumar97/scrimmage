@@ -338,7 +338,7 @@ A rerun will not match these runs: the model answers differ from run to run, and
 - The `replace` text is an error string put in place of a result.
   It is not the demo's own wording for a failed lookup.
 - This page is a record of what we ran, not a report to the demo's maintainers.
-- Two small earlier runs, a pilot and a smoke run, are not published.
+- Six small earlier runs are not published: two baselines, a cost measure, a pilot and two smoke runs, at $0.1664 in all.
   They only tested our config.
 
 ## Files

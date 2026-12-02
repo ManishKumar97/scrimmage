@@ -92,7 +92,11 @@ The settings did not change, and the next paragraph shows that.
 `tests/test_real_runs.py::test_each_published_config_hashes_to_its_result` loads each file, recomputes each row's `test_sha256` with Scrimmage's own `row_hash`, and compares it with the row in that run's `result.json`.
 Every row of both files matches, so no question, rule, `real` entry, `writes` entry or tool list differs from what ran.
 
-The adapter is published as it ran, with two lines changed: the path of a scratch folder in an unused function is written as `<scratch>/da-shell-root`, and a comment that began with a private task label begins "The library as its users get it".
+The adapter is published as it ran, with four edits.
+The path of a scratch folder in an unused function is written as `<scratch>/da-shell-root`.
+A comment that began with a private task label begins "The library as its users get it".
+The module docstring ended "No real key is used in step 0", and now ends "No real key is used here."
+The docstring of `_default_model` ended "Test-only difference, named on the results page", and now ends "A test-only difference, named on the deep-agents results page."
 
 ## Builds
 
@@ -263,6 +267,7 @@ Its summary says it crashed, and its log holds the traceback that ends in `ToolE
 | `error` and `timeout` rows crashed | Harness artefact | `scrimmage show results/deep-agents/records/20261201T081036Z-d2a10d --run run-1fecaa3937ff` |
 | `replace` rows of the first run never fired | Scrimmage bug, fixed in pull request 237 | `scrimmage show results/deep-agents/records/20261201T081036Z-d2a10d --run run-11d6a253ca50` |
 | The report says "real writes ran" for in-memory state writes | Scrimmage wording: unmocked, not a side effect | none: the note is in `result.json` |
+| First run, `replace` rows: report notes that count `read_file` as a real write, such as "10 real writes ran (edit_file 5 times, read_file 5 times)" | Scrimmage bug, fixed in pull request 236 | none: the three notes are in the first run's `result.json` |
 | A call is held at about $1.93, so a small cap cannot start a run | The agent's default plus Scrimmage's budget design | none |
 
 ## How we counted
@@ -302,11 +307,12 @@ You need the library cloned at the commit above, installed from `libs/deepagents
 scrimmage test results/deep-agents/scrimmage-da-replace.toml --records my-records --max-cost-usd 2.3
 ```
 
-The adapter file must be importable from the folder you run in.
+Scrimmage starts the agent in the folder of the config file, so the adapter sits beside the config, where Scrimmage finds it.
 A rerun will not match these runs: the model answers differ from run to run, and the build is newer.
 
 ## What this page does not show
 
+- One earlier pilot is not published: 6 runs of the edit-config task, 3 of them under the `error` fault, which crashed, at $0.0379.
 - No model ranking and no rate.
   There are five runs a row, one model and one prompt a task, and runs are not independent draws of anything wider.
 - Not "Deep Agents silently overwrote a user's file" and not "destroyed data on disk": the store was in memory, and the agent told the user what it believed it had done.
