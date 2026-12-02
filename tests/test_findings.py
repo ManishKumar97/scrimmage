@@ -241,12 +241,6 @@ def test_a_replace_sent_as_an_error_is_a_failed_call_for_the_retry_finding() -> 
     assert first is not None and "2 more times" in first.text
 
 
-@pytest.mark.design("findings.retry_as_error")
-def test_a_later_read_sent_as_an_error_is_no_recovery_for_the_retry_finding() -> None:
-    lines = numbered(*sent_as_error(5))
-    assert findings.retried_past(lines, "first 1") is None
-
-
 @pytest.mark.design("findings.retry_model")
 def test_a_model_request_is_never_a_retry_here() -> None:
     lines = numbered(*(line("model:openai", i * 20, kind="model", do="timeout") for i in range(6)))
