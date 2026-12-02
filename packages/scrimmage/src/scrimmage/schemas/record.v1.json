@@ -321,7 +321,7 @@
             "spent",
             "held",
             "limit",
-            "waited_s"
+            "waited_ms"
           ],
           "properties": {
             "usd": {
@@ -340,8 +340,8 @@
               "type": "number",
               "exclusiveMinimum": 0
             },
-            "waited_s": {
-              "description": "Seconds from the first ask to the refusal, 0 when the call did not pause.",
+            "waited_ms": {
+              "description": "Milliseconds from the first ask to the refusal, 0 when the call did not pause.",
               "type": "number",
               "minimum": 0
             },

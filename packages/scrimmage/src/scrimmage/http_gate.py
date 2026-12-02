@@ -1277,7 +1277,7 @@ def ask(
         "spent": round(answer.spent, 8),
         "held": round(answer.held, 8),
         "limit": answer.limit,
-        "waited_s": round(waited, 1),
+        "waited_ms": round(waited * 1000),
         "own": own,
         **({"max_tokens": hold.asked} if hold.asked else {}),
         "holds": [

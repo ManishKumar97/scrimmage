@@ -2860,7 +2860,7 @@ def budget_line(reason: str, numbers: dict[str, object], agent: Agent) -> str:
     """Why the budget stopped the test, with the fix that fits. "Reached" only when money
     spent reached the limit: a call can be refused while most of the budget is only held."""
     usd, spent, held, limit, waited = (
-        float(str(numbers.get(key, 0))) for key in ("usd", "spent", "held", "limit", "waited_s")
+        float(str(numbers.get(key, 0))) for key in ("usd", "spent", "held", "limit", "waited_ms")
     )
     if spent >= limit:
         return f"the budget of ${limit:g} was reached: ${spent:.4f} was spent, so the test stopped"
@@ -2878,7 +2878,11 @@ def budget_line(reason: str, numbers: dict[str, object], agent: Agent) -> str:
             int(float(str(numbers.get("max_tokens", 0)))),
         )
         return f"a model call could not be reserved: {little}, so the test stopped"
-    wait = f", after a wait of {waited:.0f}s for calls in flight" if reason == "budget_held" else ""
+    wait = (
+        f", after a wait of {waited / 1000:.0f}s for calls in flight"
+        if reason == "budget_held"
+        else ""
+    )
     holds = [planner.obj(h) for h in cast(list[object], numbers.get("holds") or [])]
     who = ", ".join(
         f"{h.get('label')} in {h.get('run')} ${planner.number(h, 'usd'):.4f}"
