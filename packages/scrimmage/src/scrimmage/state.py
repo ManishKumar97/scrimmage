@@ -23,6 +23,7 @@ import sys
 import threading
 import time
 import weakref
+from collections import Counter
 from collections.abc import Callable, Generator, Iterable, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -517,7 +518,7 @@ class RunState:
         # since, and the reply's tool call ids. A later request that carries one of those ids
         # back acted on the reply, so a tool still listed here was called past the gate. The
         # newest MAX_ASKED replies are kept.
-        self.asked_tools: list[tuple[set[str], Given]] = []
+        self.asked_tools: list[tuple[Counter[str], Given]] = []
         self.end_program: Callable[[], None] = lambda: None  # set where a run has a sender
         # The web gate's replies not read to their end, and the model paths it ran as web
         # requests, each noted once: both belong to this run, never to the process.
@@ -641,9 +642,12 @@ class RunState:
         skipped = False
         with self._lock:
             if call.kind == "tool":
+                # One gate call answers one ask: the oldest still open for this name.
                 for asked, _ in self.asked_tools:
-                    asked.discard(call.name)
-                self.asked_tools = [entry for entry in self.asked_tools if entry[0]]
+                    if asked[call.name] > 0:
+                        asked[call.name] -= 1
+                        break
+                self.asked_tools = [e for e in self.asked_tools if any(e[0].values())]
             if self.refused is not None:
                 decision = engine.Decision("refused", reason="poisoned")
             elif plan.unavailable is not None:
@@ -989,7 +993,7 @@ class RunState:
     def model_asked(self, names: Sequence[str], gave: Given) -> None:
         """A real reply asked for these tools, with these tool call ids. Only listed tools are
         kept, as only their gate writes the line that answers for the call."""
-        listed = {n for n in names if n in self.listed}
+        listed = Counter(n for n in names if n in self.listed)  # a name asked twice counts twice
         if listed and gave.ids:
             with self._lock:
                 self.asked_tools = [*self.asked_tools, (listed, gave)][-MAX_ASKED:]
@@ -1000,7 +1004,7 @@ class RunState:
         with self._lock:
             found = [entry for entry in self.asked_tools if carried(entry[1])]
             self.asked_tools = [entry for entry in self.asked_tools if entry not in found]
-        return sorted({name for names, _ in found for name in names})
+        return sorted({name for names, _ in found for name, left in names.items() if left > 0})
 
     def remember_offered(self, label: str, conversation: str, names: Sequence[str]) -> None:
         """Keep the tool names a model request of this conversation to this label offers. Bounded:

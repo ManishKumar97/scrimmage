@@ -824,3 +824,56 @@ def test_a_skipped_gate_shows_as_stopped_by_in_the_json(
     doc = json.loads(capsys.readouterr().out)
     assert code == 2 and doc["stopped_by"] == "skipped_gate"
     assert any("skipped its gate, so the test stopped" in m["message"] for m in doc["mistakes"])
+
+
+ONE_GATED_ONE_HELD = """
+import sys
+
+
+class Registry:
+    def __init__(self):
+        self.tools = {}
+
+
+def refund_order(order_id):
+    return ran(order_id)
+
+
+REGISTRY = Registry()
+REGISTRY.tools["refund_order"] = refund_order
+CALLS = []
+
+
+def lookup(name):
+    # The first call goes through the module and meets the gate; the second does not.
+    CALLS.append(name)
+    if len(CALLS) == 1:
+        return getattr(sys.modules[__name__], name)
+    return REGISTRY.tools[name]
+"""
+
+
+@pytest.mark.design("tools.asked_not_gated_stops")
+@pytest.mark.slow
+def test_a_reply_that_asks_twice_needs_two_calls_at_the_gate(project: Project) -> None:
+    """One gate call answers one ask: a reply asking for refund_order twice, with one call
+    gated and the other run from a held object, still stops."""
+    (project.root / "acme" / "held.py").write_text(
+        MODEL_LOOP.replace("{shape}", ONE_GATED_ONE_HELD)
+    )
+    project.toml.write_text(
+        '[agent]\nfunction = "acme.held:answer"\ntools = ["acme.held:refund_order"]\n'
+        'runs = 1\nmodel_hosts = [{host = "127.0.0.1", provider = "openai"}]\n\n'
+        '[[test]]\nname = "refund"\nquestion = "Refund order 1234"\nexpect = ["shipped"]\n\n'
+        + PLANS["mock"]
+    )
+    fake = FakeOpenAI(["acme_refund_twice", "acme_answer"])
+    fake.start()
+    try:
+        result = project.test(fake)
+    finally:
+        fake.stop()
+    assert result.code == 2, result.out + result.err
+    assert ran(project)
+    tools = [(x["action"], x.get("reason")) for x in result.records()[0] if x.get("kind") == "tool"]
+    assert tools == [("mock", None), ("refused", "skipped_gate")]

@@ -84,6 +84,8 @@ Limits of the tools Scrimmage gates, of MCP tools, and of web requests and recor
 - **A listed tool the model asked for, found after the call.** When a real model reply asks for a listed tool, and a later model request carries that tool call back with its answer, while no call to the tool reached the gate in between, the run stops as a mistake that names the tool; see [Safety](../safety.md#a-tool-the-gate-cannot-reach).
   It finds a tool held on an object, in a `functools.partial` or anywhere else, but the call it finds has already run: a mocked or refused tool ran for real once.
   A reply whose tool call the agent never answers, such as when it asks the model again without it, is not a finding.
+  Each call a reply asks for needs its own call at the gate, so a reply that asks for a tool twice needs two.
+  A gate call answers the oldest open ask for that tool in the run, so when two conversations ask for the same tool at once, a gated call in one can answer the other's ask; the count stays exact, so a call past the gate is still found, but the stop can come when the other conversation answers.
   It does not look at a streamed reply, a reply Scrimmage built or changed, such as a mock or a reply fault, a tool run in another process than the one that sent the model request, or a call whose answer never goes back to the model.
   So a listed tool the agent calls with no model reply asking for it, or on its last turn, still runs past the gate unseen.
   It can stop a run where nothing skipped the gate: an agent that answers the call without running the tool, such as one that checks the arguments and sends the model an error.
