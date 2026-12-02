@@ -1792,9 +1792,10 @@ def unused_mocks(
                 )
             else:
                 notes.append(
-                    f"no run in test {test.name!r} called {name}, so its mock was not used. "
-                    "The label is correct. Remove the mock, or ask a question that needs the "
-                    "tool."
+                    f"no call to {name} reached the gate in any run of test {test.name!r}, so "
+                    f"its mock was not used. If the agent called {name}, that call skipped the "
+                    "gate; see Tools reached by import path on the limits page. Remove the "
+                    "mock, or ask a question that needs the tool."
                 )
     return notes, mistakes, recorded
 

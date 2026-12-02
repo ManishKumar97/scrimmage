@@ -379,9 +379,11 @@ def test_a_mock_no_run_used_is_a_note(project: Project, fake_openai: Fake) -> No
     result = project.test(fake_openai(["acme_get_order", "acme_answer"]))
     assert result.code == 0, result.out + result.err
     assert (
-        "note: no run in test 'order-status' called get_stock, so its mock was not used. "
-        "The label is correct. Remove the mock, or ask a question that needs the tool.\n"
-    ) in result.out
+        "note: no call to get_stock reached the gate in any run of test 'order-status', so its "
+        "mock was not used. If the agent called get_stock, that call skipped the gate; see Tools "
+        "reached by import path on the limits page. Remove the mock, or ask a question that "
+        "needs the tool."
+    ) in " ".join(result.out.split())
 
 
 @pytest.mark.design("labels.no_report_is_a_mistake")
