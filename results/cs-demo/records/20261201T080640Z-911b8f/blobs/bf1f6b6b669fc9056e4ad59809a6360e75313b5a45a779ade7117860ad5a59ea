@@ -1,0 +1,183 @@
+{
+  "access_programs": null,
+  "background": false,
+  "billing": {
+    "payer": "developer"
+  },
+  "completed_at": 1796112438,
+  "created_at": 1796112437,
+  "error": null,
+  "frequency_penalty": 0.0,
+  "id": "resp_0db33e2423f1e401006b0e80352ff087d1930cef76adf3827c",
+  "image": {
+    "context_compression": "disabled"
+  },
+  "incomplete_details": null,
+  "input_transformations": [],
+  "instructions": "# System context\nYou are part of a multi-agent system called the Agents SDK, designed to make agent coordination and execution easy. Agents uses two primary abstraction: **Agents** and **Handoffs**. An agent encompasses instructions and tools and can hand off a conversation to another agent when appropriate. Handoffs are achieved by calling a handoff function, generally named `transfer_to_<agent_name>`. Transfers between agents are handled seamlessly in the background; do not mention or draw attention to these transfers in your conversation with the user.\n You are a helpful triaging agent. Route the customer to the best agent: Flight Information for status/alternates, Booking and Cancellation for booking changes, Seat and Special Services for seating needs, FAQ for policy questions, and Refunds and Compensation for disruption support.First, if the message mentions Paris/New York/Austin and context is missing, call get_trip_details to populate flight/confirmation.If the request is clear, hand off immediately and let the specialist complete multi-step work without asking the user to confirm after each tool call.Never emit more than one handoff per message: do your prep (at most one tool call) and then hand off once.",
+  "max_output_tokens": null,
+  "max_tool_calls": null,
+  "model": "gpt-5.2-2025-12-11",
+  "moderation": null,
+  "object": "response",
+  "output": [
+    {
+      "arguments": "{\"message\":\"I am on the Paris to New York to Austin trip. Please move me to seat 18A and confirm the seat.\"}",
+      "call_id": "call_c743bb3b151c4c09adce57d60e99245b",
+      "id": "fc_0db33e2423f1e401006b0e8035cf4887d18869ed3c3c5473f8",
+      "name": "get_trip_details",
+      "status": "completed",
+      "type": "function_call"
+    }
+  ],
+  "parallel_tool_calls": true,
+  "presence_penalty": 0.0,
+  "previous_response_id": null,
+  "prompt_cache_key": "agents-sdk:run:e64ade2b2ce04212bfbdfe03509366f7",
+  "prompt_cache_retention": "24h",
+  "reasoning": {
+    "context": "current_turn",
+    "effort": "none",
+    "mode": "standard",
+    "summary": null
+  },
+  "safety_identifier": null,
+  "service_tier": "default",
+  "status": "completed",
+  "store": true,
+  "temperature": 1.0,
+  "text": {
+    "format": {
+      "type": "text"
+    },
+    "verbosity": "low"
+  },
+  "tool_choice": "auto",
+  "tool_usage": {
+    "image_gen": {
+      "input_tokens": 0,
+      "input_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 0
+      },
+      "output_tokens": 0,
+      "output_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 0
+      },
+      "total_tokens": 0
+    },
+    "web_search": {
+      "num_requests": 0
+    }
+  },
+  "tools": [
+    {
+      "description": "Infer the disrupted Paris->New York->Austin trip from user text and hydrate context.",
+      "name": "get_trip_details",
+      "output_schema": null,
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "title": "get_trip_details_args",
+        "type": "object"
+      },
+      "strict": true,
+      "type": "function"
+    },
+    {
+      "description": "Handoff to the Flight Information Agent agent to handle the request. Provides flight status, connection impact, and alternate options.",
+      "name": "transfer_to_flight_information_agent",
+      "output_schema": null,
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "strict": true,
+      "type": "function"
+    },
+    {
+      "description": "Handoff to the Booking and Cancellation Agent agent to handle the request. Handles new bookings, rebookings after delays, and cancellations.",
+      "name": "transfer_to_booking_and_cancellation_agent",
+      "output_schema": null,
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "strict": true,
+      "type": "function"
+    },
+    {
+      "description": "Handoff to the Seat and Special Services Agent agent to handle the request. Updates seats and handles medical or special service seating.",
+      "name": "transfer_to_seat_and_special_services_agent",
+      "output_schema": null,
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "strict": true,
+      "type": "function"
+    },
+    {
+      "description": "Handoff to the FAQ Agent agent to handle the request. Answers common questions about policies, baggage, seats, and compensation.",
+      "name": "transfer_to_faq_agent",
+      "output_schema": null,
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "strict": true,
+      "type": "function"
+    },
+    {
+      "description": "Handoff to the Refunds and Compensation Agent agent to handle the request. Opens compensation cases and issues hotel/meal support after delays.",
+      "name": "transfer_to_refunds_and_compensation_agent",
+      "output_schema": null,
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "strict": true,
+      "type": "function"
+    }
+  ],
+  "top_logprobs": 0,
+  "top_p": 0.98,
+  "truncation": "disabled",
+  "usage": {
+    "input_tokens": 523,
+    "input_tokens_details": {
+      "cache_write_tokens": 0,
+      "cache_write_tokens_details": {
+        "ttl_12h_tokens": 0,
+        "ttl_30m_tokens": 0
+      },
+      "cached_tokens": 0
+    },
+    "output_tokens": 43,
+    "output_tokens_details": {
+      "reasoning_tokens": 0
+    },
+    "total_tokens": 566
+  },
+  "user": null,
+  "metadata": {}
+}

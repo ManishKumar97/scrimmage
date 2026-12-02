@@ -1,0 +1,3 @@
+scrimmage: active for run run-ea444434bacf (add-note, fault 3); calls follow this test's plan
+<lab>/outside/harness/deepagents_entry.py:78: LangChainDeprecationWarning: Passing `model=None` to `create_deep_agent` is deprecated and will be removed in deepagents==1.0.0. The `model` parameter type will change from `BaseChatModel | str | None` to `BaseChatModel | str`. Specify a model explicitly (e.g., `ChatAnthropic(model_name=...)`). See https://docs.langchain.com/oss/python/deepagents/models
+  agent = create_deep_agent(model=_default_model())

@@ -134,5 +134,9 @@ nav:
       - Safety: safety.md
       - Security: security.md
   - Benchmarks: benchmarks.md
+  - Real runs:
+      - real-runs/index.md
+      - OpenAI customer service demo: real-runs/cs-demo.md
+      - LangChain Deep Agents: real-runs/deep-agents.md
   - License: license.md
   - Changelog: changelog.md

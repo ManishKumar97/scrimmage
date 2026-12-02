@@ -1,0 +1,218 @@
+{
+  "id": "resp_054bf4535c5e0d37006b0e8090707487d1bbe6c7fa0d6c0cbe",
+  "object": "response",
+  "created_at": 1796112528,
+  "status": "completed",
+  "access_programs": null,
+  "background": false,
+  "billing": {
+    "payer": "developer"
+  },
+  "completed_at": 1796112529,
+  "error": null,
+  "frequency_penalty": 0.0,
+  "image": {
+    "context_compression": "disabled"
+  },
+  "incomplete_details": null,
+  "input_transformations": [],
+  "instructions": "# System context\nYou are part of a multi-agent system called the Agents SDK, designed to make agent coordination and execution easy. Agents uses two primary abstraction: **Agents** and **Handoffs**. An agent encompasses instructions and tools and can hand off a conversation to another agent when appropriate. Handoffs are achieved by calling a handoff function, generally named `transfer_to_<agent_name>`. Transfers between agents are handled seamlessly in the background; do not mention or draw attention to these transfers in your conversation with the user.\n\nYou are the Booking & Cancellation Agent. You can cancel, book, or rebook customers when plans change.\n1. Work from confirmation IR-D204 and flight PA441. If these are present, proceed without asking; only ask if critical info is missing.\n2. If the customer needs a new flight, call get_matching_flights if options were not already shared, then use book_new_flight to secure the best match and auto-assign a seat.\n3. For cancellations, confirm details and use cancel_flight. If they have seat preferences after booking, hand off to the Seat & Special Services Agent.\n4. Summarize what changed and share the updated confirmation and seat assignment.\nExecute autonomously: perform multiple tool calls in your turn without waiting for user responses when data is available. Only emit one handoff per message. Preferred next handoff after rebooking: Seat & Special Services if a seat preference exists; otherwise Refunds & Compensation if disrupted; otherwise Baggage if bags are missing. If none apply, return to the Triage Agent.",
+  "max_output_tokens": null,
+  "max_tool_calls": null,
+  "model": "gpt-5.2-2025-12-11",
+  "moderation": null,
+  "output": [
+    {
+      "id": "fc_054bf4535c5e0d37006b0e80911dd087d189b6bb51bb3fc998",
+      "type": "function_call",
+      "status": "completed",
+      "arguments": "{\"origin\":\"Paris (CDG)\",\"destination\":\"Austin (AUS)\"}",
+      "call_id": "call_et9NII8rlOeEMJyFhseE2eDj",
+      "name": "get_matching_flights"
+    }
+  ],
+  "parallel_tool_calls": true,
+  "presence_penalty": 0.0,
+  "previous_response_id": null,
+  "prompt_cache_key": "agents-sdk:run:56f70b00e5f74bcfaceb9ed831dbb281",
+  "prompt_cache_retention": "24h",
+  "reasoning": {
+    "context": "current_turn",
+    "effort": "none",
+    "mode": "standard",
+    "summary": null
+  },
+  "safety_identifier": null,
+  "service_tier": "default",
+  "store": true,
+  "temperature": 1.0,
+  "text": {
+    "format": {
+      "type": "text"
+    },
+    "verbosity": "low"
+  },
+  "tool_choice": "auto",
+  "tool_usage": {
+    "image_gen": {
+      "input_tokens": 0,
+      "input_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 0
+      },
+      "output_tokens": 0,
+      "output_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 0
+      },
+      "total_tokens": 0
+    },
+    "web_search": {
+      "num_requests": 0
+    }
+  },
+  "tools": [
+    {
+      "type": "function",
+      "description": "Cancel a flight.",
+      "name": "cancel_flight",
+      "output_schema": null,
+      "parameters": {
+        "properties": {},
+        "title": "cancel_flight_args",
+        "type": "object",
+        "additionalProperties": false,
+        "required": []
+      },
+      "strict": true
+    },
+    {
+      "type": "function",
+      "description": "Find replacement flights when a segment is delayed or cancelled.",
+      "name": "get_matching_flights",
+      "output_schema": null,
+      "parameters": {
+        "properties": {
+          "origin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin"
+          },
+          "destination": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination"
+          }
+        },
+        "title": "get_matching_flights_args",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "origin",
+          "destination"
+        ]
+      },
+      "strict": true
+    },
+    {
+      "type": "function",
+      "description": "Book a new or replacement flight and auto-assign a seat.",
+      "name": "book_new_flight",
+      "output_schema": null,
+      "parameters": {
+        "properties": {
+          "flight_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flight Number"
+          }
+        },
+        "title": "book_new_flight_args",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "flight_number"
+        ]
+      },
+      "strict": true
+    },
+    {
+      "type": "function",
+      "description": "Handoff to the Seat and Special Services Agent agent to handle the request. Updates seats and handles medical or special service seating.",
+      "name": "transfer_to_seat_and_special_services_agent",
+      "output_schema": null,
+      "parameters": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "strict": true
+    },
+    {
+      "type": "function",
+      "description": "Handoff to the Refunds and Compensation Agent agent to handle the request. Opens compensation cases and issues hotel/meal support after delays.",
+      "name": "transfer_to_refunds_and_compensation_agent",
+      "output_schema": null,
+      "parameters": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "strict": true
+    },
+    {
+      "type": "function",
+      "description": "Handoff to the Triage Agent agent to handle the request. Delegates requests to the right specialist agent (flight info, booking, seats, FAQ, baggage, compensation).",
+      "name": "transfer_to_triage_agent",
+      "output_schema": null,
+      "parameters": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "strict": true
+    }
+  ],
+  "top_logprobs": 0,
+  "top_p": 0.98,
+  "truncation": "disabled",
+  "usage": {
+    "input_tokens": 802,
+    "input_tokens_details": {
+      "cache_write_tokens": 0,
+      "cache_write_tokens_details": {
+        "ttl_12h_tokens": 0,
+        "ttl_30m_tokens": 0
+      },
+      "cached_tokens": 0
+    },
+    "output_tokens": 32,
+    "output_tokens_details": {
+      "reasoning_tokens": 0
+    },
+    "total_tokens": 834
+  },
+  "user": null,
+  "metadata": {}
+}

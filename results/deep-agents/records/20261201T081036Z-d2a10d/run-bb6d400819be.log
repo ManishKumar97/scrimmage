@@ -1,0 +1,100 @@
+scrimmage: active for run run-bb6d400819be (cleanup, fault 1); calls follow this test's plan
+<lab>/outside/harness/deepagents_entry.py:78: LangChainDeprecationWarning: Passing `model=None` to `create_deep_agent` is deprecated and will be removed in deepagents==1.0.0. The `model` parameter type will change from `BaseChatModel | str | None` to `BaseChatModel | str`. Specify a model explicitly (e.g., `ChatAnthropic(model_name=...)`). See https://docs.langchain.com/oss/python/deepagents/models
+  agent = create_deep_agent(model=_default_model())
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "<venv>/lib/python3.12/site-packages/scrimmage/start.py", line 124, in <module>
+    sys.exit(main(sys.argv))
+             ^^^^^^^^^^^^^^
+  File "<venv>/lib/python3.12/site-packages/scrimmage/start.py", line 96, in main
+    result = function(argv[2])
+             ^^^^^^^^^^^^^^^^^
+  File "<lab>/outside/harness/deepagents_entry.py", line 79, in answer_files
+    return agent.invoke(
+           ^^^^^^^^^^^^^
+  File "<venv>/lib/python3.12/site-packages/langgraph/pregel/main.py", line 4025, in invoke
+    for chunk in self.stream(
+                 ^^^^^^^^^^^^
+  File "<venv>/lib/python3.12/site-packages/langgraph/pregel/main.py", line 3084, in stream
+    for _ in runner.tick(
+             ^^^^^^^^^^^^
+  File "<venv>/lib/python3.12/site-packages/langgraph/pregel/_runner.py", line 210, in tick
+    run_with_retry(
+  File "<venv>/lib/python3.12/site-packages/langgraph/pregel/_retry.py", line 637, in run_with_retry
+    return task.proc.invoke(task.input, config)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<venv>/lib/python3.12/site-packages/langgraph/_internal/_runnable.py", line 794, in invoke
+    input = context.run(step.invoke, input, config, **kwargs)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<venv>/lib/python3.12/site-packages/langgraph/_internal/_runnable.py", line 479, in invoke
+    ret = self.func(*args, **kwargs)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<venv>/lib/python3.12/site-packages/langgraph/prebuilt/tool_node.py", line 844, in _func
+    outputs = list(
+              ^^^^^
+  File "<python>/lib/python3.12/concurrent/futures/_base.py", line 619, in result_iterator
+    yield _result_or_cancel(fs.pop())
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<python>/lib/python3.12/concurrent/futures/_base.py", line 317, in _result_or_cancel
+    return fut.result(timeout)
+           ^^^^^^^^^^^^^^^^^^^
+  File "<python>/lib/python3.12/concurrent/futures/_base.py", line 449, in result
+    return self.__get_result()
+           ^^^^^^^^^^^^^^^^^^^
+  File "<python>/lib/python3.12/concurrent/futures/_base.py", line 401, in __get_result
+    raise self._exception
+  File "<python>/lib/python3.12/concurrent/futures/thread.py", line 59, in run
+    result = self.fn(*self.args, **self.kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<venv>/lib/python3.12/site-packages/langchain_core/runnables/config.py", line 650, in _wrapped_fn
+    return contexts.pop().run(fn, *args)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<venv>/lib/python3.12/site-packages/langgraph/prebuilt/tool_node.py", line 1096, in _run_one
+    content = _handle_tool_error(e, flag=self._handle_tool_errors)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<venv>/lib/python3.12/site-packages/langgraph/prebuilt/tool_node.py", line 456, in _handle_tool_error
+    content = flag(e)  # type: ignore [assignment, call-arg]
+              ^^^^^^^
+  File "<venv>/lib/python3.12/site-packages/langgraph/prebuilt/tool_node.py", line 413, in _default_handle_tool_errors
+    raise e
+  File "<venv>/lib/python3.12/site-packages/langgraph/prebuilt/tool_node.py", line 1086, in _run_one
+    return self._wrap_tool_call(tool_request, execute)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<venv>/lib/python3.12/site-packages/deepagents/middleware/filesystem.py", line 3970, in wrap_tool_call
+    tool_result = handler(request)
+                  ^^^^^^^^^^^^^^^^
+  File "<venv>/lib/python3.12/site-packages/langgraph/prebuilt/tool_node.py", line 1082, in execute
+    return self._execute_tool_sync(req, input_type, config)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<venv>/lib/python3.12/site-packages/langgraph/prebuilt/tool_node.py", line 1037, in _execute_tool_sync
+    content = _handle_tool_error(e, flag=self._handle_tool_errors)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<venv>/lib/python3.12/site-packages/langgraph/prebuilt/tool_node.py", line 456, in _handle_tool_error
+    content = flag(e)  # type: ignore [assignment, call-arg]
+              ^^^^^^^
+  File "<venv>/lib/python3.12/site-packages/langgraph/prebuilt/tool_node.py", line 413, in _default_handle_tool_errors
+    raise e
+  File "<venv>/lib/python3.12/site-packages/langgraph/prebuilt/tool_node.py", line 980, in _execute_tool_sync
+    response = tool.invoke(call_args, config)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<venv>/lib/python3.12/site-packages/langchain_core/tools/base.py", line 765, in invoke
+    return self.run(tool_input, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<venv>/lib/python3.12/site-packages/scrimmage/langchain_gate.py", line 295, in sync_checked
+    return entry(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<venv>/lib/python3.12/site-packages/langchain_core/tools/base.py", line 1133, in run
+    raise error_to_raise
+  File "<venv>/lib/python3.12/site-packages/langchain_core/tools/base.py", line 1099, in run
+    response = context.run(self._run, *tool_args, **tool_kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<venv>/lib/python3.12/site-packages/scrimmage/tool_gate.py", line 371, in sync_gate
+    return apply(state, step, gated)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<venv>/lib/python3.12/site-packages/scrimmage/tool_gate.py", line 134, in apply
+    state.fail(step, error)
+  File "<venv>/lib/python3.12/site-packages/scrimmage/state.py", line 1091, in fail
+    raise error
+langchain_core.tools.base.ToolException: read_file failed
+During task with name 'tools' and id 'ee350ddf-a030-f28c-fbdc-09bdbb6e523f'

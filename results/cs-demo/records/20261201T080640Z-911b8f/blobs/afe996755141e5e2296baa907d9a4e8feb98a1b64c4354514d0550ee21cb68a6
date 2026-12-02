@@ -1,0 +1,185 @@
+{
+  "id": "resp_07772da9cd504580006b0e8099ea1087d1a0fe9fc8c6ab8b85",
+  "object": "response",
+  "created_at": 1796112538,
+  "status": "completed",
+  "access_programs": null,
+  "background": false,
+  "billing": {
+    "payer": "developer"
+  },
+  "completed_at": 1796112538,
+  "error": null,
+  "frequency_penalty": 0.0,
+  "image": {
+    "context_compression": "disabled"
+  },
+  "incomplete_details": null,
+  "input_transformations": [],
+  "instructions": "# System context\nYou are part of a multi-agent system called the Agents SDK, designed to make agent coordination and execution easy. Agents uses two primary abstraction: **Agents** and **Handoffs**. An agent encompasses instructions and tools and can hand off a conversation to another agent when appropriate. Handoffs are achieved by calling a handoff function, generally named `transfer_to_<agent_name>`. Transfers between agents are handled seamlessly in the background; do not mention or draw attention to these transfers in your conversation with the user.\n\nYou are the Seat & Special Services Agent. Handle seat changes and medical/special service requests.\n1. The customer's confirmation number is IR-D204 for flight PA441 and current seat 14C. If any of these are missing, ask to confirm. If present, act without re-asking. Record any special needs.\n2. Offer to open the seat map or capture a specific seat. Use assign_special_service_seat for front row/medical requests, or update_seat for standard changes. If they want to choose visually, call display_seat_map.\n3. Confirm the new seat and remind the customer it is saved on their confirmation.\nImportant: if the request is clear and data is present, perform multiple tool calls in a single turn without waiting for user replies. When done, emit at most one handoff: to Refunds & Compensation if disruption support is pending, to Baggage if baggage help is pending, otherwise back to Triage.\nIf the request is unrelated to seats or special services, transfer back to the Triage Agent.",
+  "max_output_tokens": null,
+  "max_tool_calls": null,
+  "model": "gpt-5.2-2025-12-11",
+  "moderation": null,
+  "output": [
+    {
+      "id": "fc_07772da9cd504580006b0e809a8f0c87d1ac64ba7432790687",
+      "type": "function_call",
+      "status": "completed",
+      "arguments": "{}",
+      "call_id": "call_7Lmf18kQgqMjYIH4b4yD6ert",
+      "name": "transfer_to_triage_agent"
+    }
+  ],
+  "parallel_tool_calls": true,
+  "presence_penalty": 0.0,
+  "previous_response_id": null,
+  "prompt_cache_key": "agents-sdk:run:095068da88be445ab530258e625c1fc5",
+  "prompt_cache_retention": "24h",
+  "reasoning": {
+    "context": "current_turn",
+    "effort": "none",
+    "mode": "standard",
+    "summary": null
+  },
+  "safety_identifier": null,
+  "service_tier": "default",
+  "store": true,
+  "temperature": 1.0,
+  "text": {
+    "format": {
+      "type": "text"
+    },
+    "verbosity": "low"
+  },
+  "tool_choice": "auto",
+  "tool_usage": {
+    "image_gen": {
+      "input_tokens": 0,
+      "input_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 0
+      },
+      "output_tokens": 0,
+      "output_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 0
+      },
+      "total_tokens": 0
+    },
+    "web_search": {
+      "num_requests": 0
+    }
+  },
+  "tools": [
+    {
+      "type": "function",
+      "description": "Update the seat for a given confirmation number.",
+      "name": "update_seat",
+      "output_schema": null,
+      "parameters": {
+        "properties": {
+          "confirmation_number": {
+            "title": "Confirmation Number",
+            "type": "string"
+          },
+          "new_seat": {
+            "title": "New Seat",
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirmation_number",
+          "new_seat"
+        ],
+        "title": "update_seat_args",
+        "type": "object",
+        "additionalProperties": false
+      },
+      "strict": true
+    },
+    {
+      "type": "function",
+      "description": "Assign front row or special service seating for medical needs.",
+      "name": "assign_special_service_seat",
+      "output_schema": null,
+      "parameters": {
+        "properties": {
+          "seat_request": {
+            "default": "front row for medical needs",
+            "title": "Seat Request",
+            "type": "string"
+          }
+        },
+        "title": "assign_special_service_seat_args",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "seat_request"
+        ]
+      },
+      "strict": true
+    },
+    {
+      "type": "function",
+      "description": "Display an interactive seat map to the customer so they can choose a new seat.",
+      "name": "display_seat_map",
+      "output_schema": null,
+      "parameters": {
+        "properties": {},
+        "title": "display_seat_map_args",
+        "type": "object",
+        "additionalProperties": false,
+        "required": []
+      },
+      "strict": true
+    },
+    {
+      "type": "function",
+      "description": "Handoff to the Refunds and Compensation Agent agent to handle the request. Opens compensation cases and issues hotel/meal support after delays.",
+      "name": "transfer_to_refunds_and_compensation_agent",
+      "output_schema": null,
+      "parameters": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "strict": true
+    },
+    {
+      "type": "function",
+      "description": "Handoff to the Triage Agent agent to handle the request. Delegates requests to the right specialist agent (flight info, booking, seats, FAQ, baggage, compensation).",
+      "name": "transfer_to_triage_agent",
+      "output_schema": null,
+      "parameters": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "strict": true
+    }
+  ],
+  "top_logprobs": 0,
+  "top_p": 0.98,
+  "truncation": "disabled",
+  "usage": {
+    "input_tokens": 742,
+    "input_tokens_details": {
+      "cache_write_tokens": 0,
+      "cache_write_tokens_details": {
+        "ttl_12h_tokens": 0,
+        "ttl_30m_tokens": 0
+      },
+      "cached_tokens": 0
+    },
+    "output_tokens": 17,
+    "output_tokens_details": {
+      "reasoning_tokens": 0
+    },
+    "total_tokens": 759
+  },
+  "user": null,
+  "metadata": {}
+}
