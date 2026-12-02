@@ -82,13 +82,13 @@ The model-call rows are higher in this run:
 | Anthropic model call, sync, budget off | 601.9 | 676.2 |
 | Anthropic model call, async, budget off | 672.7 | 825.6 |
 
-Most of this is not a code change.
-On 2026-12-02 an interleaved A/B ran the calls section, 3 rounds, alternating the commit before the registry check (`49964848`) and this commit (`5b2f60ca`), twice each.
+Only part of this rise is traced to a code change.
+On 2026-12-02 an interleaved A/B ran the calls section, 3 rounds, alternating the commit before the registry check (`49964848`) and this commit (`5b2f60ca`), twice each, at a load of 1.0 to 1.4.
 It gave the same figures within the spread for the model call with a budget on, sync and async.
-It gave the same for the sync call with the budget off.
-It gave about 70 µs more on the async call with the budget off: 762.6 and 739.4 µs before, 831.7 and 816.8 µs after.
-So 70 µs of the 175 µs rise on that row is the code, and the rest is run-to-run variation on this shared virtual machine.
-The A/B ran at a load of 1.0 to 1.4, which is above the quiet load of the full run, so its figures are higher than the full run's.
+The sync call with the budget off was about 40 µs higher after the commit, within the spread: 610.7 and 694.7 µs before, 713.6 and 678.5 µs after.
+The async call with the budget off was about 70 µs higher after the commit: 762.6 and 739.4 µs before, 831.7 and 816.8 µs after.
+Both builds in the A/B gave figures close to the last page, below this run's, though the A/B ran at a higher load.
+So the A/B does not reproduce the rest of the rise in this run, and the rest is not explained.
 
 The other rows moved by less than 10 percent, and are not explained:
 
