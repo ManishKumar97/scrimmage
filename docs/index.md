@@ -39,18 +39,14 @@ Each of these statements is checked by a test; see [Security](security.md).
 ## Install
 
 Python 3.11 to 3.14 are tested; see the [install page](install.md).
-It is not released on PyPI yet, so you install it from a clone of the repository.
-A plain `pip install scrimmage` takes an empty placeholder, so do not use it.
 
 ```bash
-git clone https://github.com/ManishKumar97/scrimmage
-cd scrimmage
 python -m venv .venv
 . .venv/bin/activate
-pip install ./packages/scrimmage
+pip install scrimmage
 ```
 
-[Install](install.md) has uv, a wheel and the extras.
+[Install](install.md) has uv, a clone, a wheel and the extras.
 Then follow the [5-minute quickstart](quickstart.md): a failing row, then a fix.
 
 [Install](install.md){ .md-button .md-button--primary }
@@ -65,7 +61,7 @@ To test an agent, you write two things:
 
 The agent calls a real model, so you need an OpenAI or an Anthropic API key.
 For an agent on Anthropic's library, see [An agent that uses the anthropic library](model-faults.md#an-agent-that-uses-the-anthropic-library) and the [worked example](examples/anthropic-agent.md).
-Scrimmage is not on PyPI yet, so you install it from a clone of the repository; see [Install](install.md).
+Install it with `pip install scrimmage`; see [Install](install.md).
 
 The bot has two tools, one that reads and one that writes:
 

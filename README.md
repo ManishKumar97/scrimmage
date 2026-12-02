@@ -23,19 +23,16 @@ Each of these statements is checked by a test; see [Security](docs/security.md).
 
 ## Install
 
-Scrimmage is not released on PyPI yet, so install it from a clone.
 Python 3.11 to 3.14 are tested; see the [install page](docs/install.md).
 
 ```bash
-git clone https://github.com/ManishKumar97/scrimmage
-cd scrimmage
 python -m venv .venv
 . .venv/bin/activate
-pip install ./packages/scrimmage
+pip install scrimmage
 ```
 
 Then follow the [quickstart](docs/quickstart.md).
-[Installing Scrimmage](docs/install.md) has uv, a wheel and the extras.
+[Installing Scrimmage](docs/install.md) has uv, a clone, a wheel and the extras.
 
 ## Docs
 

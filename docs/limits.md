@@ -2,7 +2,7 @@
 
 ## Will Scrimmage work for your agent?
 
-Seven limits decide this.
+Six limits decide this.
 Check them first.
 Every other limit is on one of the pages listed below, by area.
 
@@ -27,8 +27,6 @@ Every other limit is on one of the pages listed below, by area.
   Test a route that returns one reply; see [Each run](services.md#each-run).
 - **Rules match text, not meaning.** `expect` finds text, so "shipped" passes inside "has not shipped".
   Write a `forbid` for the wrong answer too; see [How text is compared](judging.md#how-text-is-compared).
-- **Install from git.** Scrimmage is not on PyPI yet; the name there holds an empty placeholder.
-  Install it from a clone; see [From a clone](install.md#from-a-clone).
 
 If none of these applies, the area pages below are detail for your use case.
 

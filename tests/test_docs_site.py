@@ -125,8 +125,8 @@ def test_the_quickstart_installs_as_the_install_page_says() -> None:
         if lang == "bash"
         for line in body.splitlines()
     ]
-    assert "pip install ./packages/scrimmage" in install
-    assert "pip install ./packages/scrimmage openai" in quick
+    assert "pip install scrimmage" in install
+    assert "pip install scrimmage openai" in quick
     for line in ("python -m venv .venv", ". .venv/bin/activate"):
         assert line in install and line in quick
 
