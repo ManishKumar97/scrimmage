@@ -23,7 +23,7 @@ These changes affect a setup written for 0.1.0rc1 or rc2, or against main before
 - A listed tool that the model asked for, whose answer went back to the model with no call at the gate, now stops the whole test, with the reason `skipped_gate`, `stopped_by` `skipped_gate` in `--json`, and exit 2.
   This catches a tool held on an object, in a `functools.partial` or in a tool object, which the import-time check cannot see.
   The call has already run by then: once in each run that reached it before the stop, and once for each call when a reply asks for it several times; `parallel` defaults to 4 for a function or script agent and 1 for a service, so with the default up to 4 runs can each reach it.
-  A real call in a function or script run stopped in flight is cut off where it is (#246).
+  A real call in a function or script run stopped in flight is cut off where it is.
   A test that used to pass can now stop here (#246).
 - A function or script run now refuses any program start that is not listed under `real` as `process:<program>`, as a service run already did.
   An agent whose baseline starts `sh`, `git` or `rg` needs that line (#219).

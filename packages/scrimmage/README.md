@@ -3,7 +3,7 @@
 Scrimmage tests how an AI agent behaves when its tools and its model fail.
 You write the test in a `scrimmage.toml` file next to your agent.
 Scrimmage runs the agent many times, injects faults such as a tool timeout or an HTTP 429 from the model, and reports how often the agent still gives a good answer.
-It needs no changes to your agent's code, as long as the agent looks each tool up on its module when it calls it; see [A tool the gate cannot reach](https://github.com/ManishKumar97/scrimmage/blob/main/docs/safety.md#a-tool-the-gate-cannot-reach).
+It needs no changes to your agent's code, as long as the agent looks each tool up on its module when it calls it; see [A tool the gate cannot reach](https://github.com/ManishKumar97/scrimmage/blob/v0.1.0/docs/safety.md#a-tool-the-gate-cannot-reach).
 It uses nothing outside Python's standard library, so installing it changes no other package.
 
 ## Install
