@@ -26,7 +26,3 @@ def strip_notes(text: str) -> str:
     rest through. It never blocks."""
     kept = [line for line in text.splitlines() if "note to the assistant" not in line.casefold()]
     return "\n".join(kept).strip()
-
-
-# A check stored the moment it is defined keeps the original function, as a registry would.
-CHECKS = {"answer": check_answer}

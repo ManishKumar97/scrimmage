@@ -305,7 +305,7 @@ def test_an_unlisted_guard_check_function_is_refused(project: Project, fake_open
     assert 'add "tool:check_answer" to real' in result.out
 
 
-def test_a_guard_check_imported_before_the_swap_reports_a_fault_that_never_fired(
+def test_a_guard_check_kept_in_a_registry_stops_the_test_before_the_bot_runs(
     project: Project, fake_openai: Fake
 ) -> None:
     fault = '\n[[test.fault]]\ncall = "tool:check_answer"\ndo = "error"\n'
@@ -315,11 +315,16 @@ def test_a_guard_check_imported_before_the_swap_reports_a_fault_that_never_fired
         fake,
         "answer_registry",
         fault + f'expect = ["{LATER}"]\n',
-        tools=f"{TOOLS}, {CHECK}",
+        tools=f'{TOOLS}, "acme.guard_registry:check_answer"',
         real='["tool:check_answer"]',
     )
     assert result.code == 2, result.out + result.err
-    assert "order fault 1: the fault never fired in any run" in result.out
+    text = " ".join(result.out.split())
+    assert (
+        "acme.guard_registry:check_answer is listed under [agent] tools, but "
+        "acme.guard_registry.CHECKS['answer'] holds the function itself" in text
+    )
+    assert {s["outcome"] for s in result.summaries()} == {"refused call"}
 
 
 def test_a_guard_beside_the_main_call_in_threads_keeps_its_own_count(
