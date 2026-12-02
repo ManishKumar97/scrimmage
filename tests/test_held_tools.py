@@ -281,6 +281,7 @@ def test_each_plain_container_that_holds_the_function_stops_the_import(
     assert f".{place} holds" in str(caught.value)
     (line,) = lines.lines
     assert (line["call"], line["action"]) == ("tool:refund_order", "refused")
+    assert line["reason"] == "held"
     assert "refund_order(...)" in str(line["mistake"])
 
 
@@ -614,6 +615,7 @@ def test_a_tool_the_model_asked_for_that_skipped_the_gate_stops_the_test(
     assert "See Safety, A tool the gate cannot reach" in text
     (line,) = [x for x in result.records()[0] if x.get("call") == "tool:refund_order"]
     assert line["action"] == "refused" and line["by_config"] is True
+    assert line["reason"] == "skipped_gate"
     assert "the model asked for refund_order" in str(line["mistake"])
 
 
@@ -746,3 +748,79 @@ def test_a_reply_the_agent_never_answers_is_not_a_skipped_gate(project: Project)
     assert result.code == 0, result.out + result.err
     assert "the model asked for" not in result.out + result.err
     assert len(fake.requests) == 2
+
+
+@pytest.mark.design("tools.asked_not_gated_stops_the_test")
+@pytest.mark.slow
+@pytest.mark.parametrize("parallel", [1, 4])
+def test_a_skipped_gate_stops_the_whole_test_so_the_tool_runs_at_most_once_per_started_run(
+    project: Project, parallel: int
+) -> None:
+    """Two tests of five runs each. The first finding stops the test: no run starts after it,
+    and those already going are stopped, so the real tool ran once in each run that had
+    started, and with one run at a time, once."""
+    (project.root / "acme" / "held.py").write_text(
+        MODEL_LOOP.replace("{shape}", ASKED["object_registry"]).replace(
+            ".write_text(order_id)", '.open("a").write(order_id + "\\n")'
+        )
+    )
+    test = '[[test]]\nname = "{}"\nquestion = "Refund order 1234"\nexpect = ["shipped"]\n\n'
+    project.toml.write_text(
+        '[agent]\nfunction = "acme.held:answer"\ntools = ["acme.held:refund_order"]\n'
+        f"runs = 5\nparallel = {parallel}\n"
+        'model_hosts = [{host = "127.0.0.1", provider = "openai"}]\n\n'
+        + test.format("refund")
+        + test.format("second")
+    )
+    fake = FakeOpenAI(["acme_refund_order", "acme_answer"])
+    fake.start()
+    try:
+        result = project.test(fake)
+    finally:
+        fake.stop()
+    assert result.code == 2, result.out + result.err
+    marker = project.root / "acme" / "refund-ran"
+    executions = len(marker.read_text().split())
+    started = len(result.records())
+    assert 1 <= executions <= started <= parallel
+    if parallel == 1:
+        assert executions == started == 1
+    text = " ".join(result.out.split())
+    assert (
+        "a call to a listed tool skipped its gate, so the test stopped before any other run "
+        "started; rows without runs have no result"
+    ) in text
+    assert "the model asked for refund_order" in text
+    print(f"parallel={parallel}: {executions} real executions in {started} started runs")
+
+
+@pytest.mark.design("tools.asked_not_gated_stops_the_test")
+@pytest.mark.slow
+def test_a_skipped_gate_shows_as_stopped_by_in_the_json(
+    project: Project, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import json
+
+    from scrimmage.cli import main
+
+    (project.root / "acme" / "held.py").write_text(
+        MODEL_LOOP.replace("{shape}", ASKED["partial_in_a_dict"])
+    )
+    project.toml.write_text(
+        '[agent]\nfunction = "acme.held:answer"\ntools = ["acme.held:refund_order"]\n'
+        "runs = 3\nparallel = 1\n"
+        'model_hosts = [{host = "127.0.0.1", provider = "openai"}]\n\n'
+        '[[test]]\nname = "refund"\nquestion = "Refund order 1234"\nexpect = ["shipped"]\n'
+    )
+    fake = FakeOpenAI(["acme_refund_order", "acme_answer"])
+    fake.start()
+    try:
+        project.monkeypatch.setenv("OPENAI_BASE_URL", fake.base_url)
+        project.monkeypatch.setenv("OPENAI_API_KEY", "test")
+        capsys.readouterr()
+        code = main(["test", "--json", str(project.toml)])
+    finally:
+        fake.stop()
+    doc = json.loads(capsys.readouterr().out)
+    assert code == 2 and doc["stopped_by"] == "skipped_gate"
+    assert any("skipped its gate, so the test stopped" in m["message"] for m in doc["mistakes"])

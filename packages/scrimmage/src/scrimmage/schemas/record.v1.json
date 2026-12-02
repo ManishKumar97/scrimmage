@@ -242,6 +242,8 @@
             "redirect_off_host",
             "unsupported_loop",
             "ambiguous_label",
+            "skipped_gate",
+            "held",
             "blind_child",
             "service_child",
             "program_start",

@@ -695,8 +695,9 @@ def check_asked(run: RunState, step: Step, fields: Fields, path: str) -> None:
     if not missed:
         return
     # The tool's own line holds the mistake and poisons the run, as a tool no gate can reach
-    # does: the setup caused it, so it ends the row. This request is then refused.
-    run.cannot_gate(missed[0], SKIPPED_GATE.format(tool=missed[0]))
+    # does. Its reason, skipped_gate, stops the whole test: every later run could run the
+    # real tool again. This request is then refused.
+    run.cannot_gate(missed[0], SKIPPED_GATE.format(tool=missed[0]), cause="skipped")
     run.refuse(step, "poisoned")
     refuse(run, step, "")
 

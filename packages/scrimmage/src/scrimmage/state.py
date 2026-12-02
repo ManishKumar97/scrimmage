@@ -875,15 +875,18 @@ class RunState:
         if first:
             self.announce()
 
-    def cannot_gate(self, name: str, message: str) -> None:
+    def cannot_gate(self, name: str, message: str, cause: str = "") -> None:
         """A tool no gate can reach: a mistake that ends the run.
 
         The real function must never run ungated, so the run is poisoned and the line is
         kept even on a full queue.
         """
+        # held: a container holds the listed tool's function, found as its module loaded.
+        # skipped: the run saw a call to it answered with no call at its gate.
+        reason = "held" if cause == "held" else "skipped_gate" if cause == "skipped" else "unlisted"
         step = Step(
             engine.Call("tool", f"tool:{name}", name),
-            engine.Decision("refused", reason="unlisted"),
+            engine.Decision("refused", reason=reason),
             {},
             now_iso(),
             time.monotonic(),

@@ -99,6 +99,7 @@ STOP_TEST = (
     "unseen_tool",
     "structure",
     "ambiguous_label",
+    "skipped_gate",  # a listed tool ran past its gate: a later run would run it for real again
 )
 UNKNOWN_LABEL = "unknown_label"  # a label named no tool the agent's first run reported
 STOPPED_BY = (*STOP_TEST, UNKNOWN_LABEL)  # every reason that can stop the whole test
@@ -2378,6 +2379,11 @@ def build_report(
             else f"the budget of ${config.agent.max_cost_usd:g} stopped the test"
         )
         mistakes.append(f"{line}; rows without runs have no result")
+    if stopped_by == "skipped_gate":
+        mistakes.append(
+            "a call to a listed tool skipped its gate, so the test stopped before any other "
+            "run started; rows without runs have no result"
+        )
     leaked = runner.ledger.leaked() if runner is not None else []
     budget_on = config.agent.max_cost_usd is not None
     for test in config.tests:

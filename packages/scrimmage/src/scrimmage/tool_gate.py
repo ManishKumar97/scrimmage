@@ -430,7 +430,7 @@ class Ungated(Exception):
     """In a service with no run: the tool is left as it is, and the process is broken."""
 
 
-def cannot_gate(name: str, message: str) -> NoReturn:
+def cannot_gate(name: str, message: str, cause: str = "") -> NoReturn:
     """A listed tool no gate can reach. Under a run the run is refused and the import
     fails. A service that imports it with no run stops before it listens; once listening,
     it is marked broken, so no run request is served and plain requests are untouched."""
@@ -440,7 +440,7 @@ def cannot_gate(name: str, message: str) -> NoReturn:
         process.structure("scrimmage", message, process.stop)
         raise Ungated(message)
     if run is not None:
-        run.cannot_gate(name, message)
+        run.cannot_gate(name, message, cause)
     raise ListedToolMissing(message)
 
 
@@ -604,6 +604,7 @@ def stop_held(module: ModuleType, swapped: Sequence[Swapped]) -> None:
                 f"{'holds' if len(mine) == 1 else 'hold'} {what}, so a call made through "
                 f"{'it' if len(mine) == 1 else 'them'} would skip the gate and run the real "
                 f"tool; {fix}",
+                cause="held",
             )
         except Ungated:
             continue
