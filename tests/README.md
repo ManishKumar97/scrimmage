@@ -91,7 +91,9 @@ The tests are marked `kind` and `slow`, and they are left out of every run unles
 With it set, a missing `kind`, `kubectl`, `helm` or `docker` makes them fail, not skip.
 The merge gate runs them for a branch only when `uv run python tools/kind_needed.py origin/main` exits 0, which it does for a change under `tests/k8s/`, to a kind test file, under `images/runner/` or to `docs/kubernetes.md`.
 They also run once on main at the end of each slice of work, whatever the script says.
-A change to product code alone does not run kind; the weekly kind run covers it, and `RELEASING.md` has a run by hand before each tag.
+A change to the service modules the cluster runs (`cert.py`, `control.py`, `managed.py`, `service_check.py`, `service_client.py` and `tls.py`) runs kind on its pull request.
+A change to other product code alone does not; the weekly kind run covers it, and `RELEASING.md` has a run by hand before each tag.
+So main can fail kind for up to a week between releases, and the next pull request that runs kind meets that failure first.
 A session takes about four minutes to make its cluster.
 Run one file at a time, in one process:
 

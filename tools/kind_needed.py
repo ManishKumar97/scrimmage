@@ -31,6 +31,12 @@ FILES = (
     "docs/kubernetes.md",
     "tests/compose/harness.py",
     "tests/conftest.py",
+    "packages/scrimmage/src/scrimmage/cert.py",
+    "packages/scrimmage/src/scrimmage/control.py",
+    "packages/scrimmage/src/scrimmage/managed.py",
+    "packages/scrimmage/src/scrimmage/service_check.py",
+    "packages/scrimmage/src/scrimmage/service_client.py",
+    "packages/scrimmage/src/scrimmage/tls.py",
 )
 
 

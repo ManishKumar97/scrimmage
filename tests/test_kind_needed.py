@@ -158,4 +158,7 @@ def test_the_kind_workflow_runs_weekly_by_hand_and_on_pull_requests_not_on_push(
     assert set(on) == {"schedule", "workflow_dispatch", "pull_request"}
     assert len(on["schedule"]) == 1
     assert len(on["schedule"][0]["cron"].split()) == 5
-    assert on["schedule"][0]["cron"].split()[2:4] == ["*", "*"]  # one weekday, weekly
+    minute, hour, day, month, weekday = on["schedule"][0]["cron"].split()
+    assert minute.isdigit() and hour.isdigit()  # once, at a fixed time
+    assert (day, month) == ("*", "*")
+    assert weekday.isdigit() and 0 <= int(weekday) <= 7  # one weekday, so weekly
