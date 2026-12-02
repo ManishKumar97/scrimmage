@@ -32,7 +32,7 @@ from contextvars import ContextVar
 from types import ModuleType
 from typing import TYPE_CHECKING, Any, NamedTuple, NoReturn, Protocol, cast
 
-from scrimmage import changes, credentials, delay, hooks, threads
+from scrimmage import changes, credentials, delay, hooks, linked_values, threads
 from scrimmage import probe as probing
 from scrimmage.budget import ASK_MAX_S, OVER_EPS, Held, Shortfall, too_big_text, too_little_text
 from scrimmage.changes import Changed, Unchangeable
@@ -478,6 +478,8 @@ def prepare(
         extra["stream"] = model is not None and model.streams(fields)
     step = run.decide(call, {})
     step.extra = extra
+    if call.kind != "model" and run.plan.writes:  # the path only: the body is not kept whole
+        step.ids = linked_values.of_path(str(extra["path"]))
     if call.kind == "model" and not call.marked and counts_requests(run.plan, call):
         extra["mistake"] = UNMARKED
     if not ctx.faults and step.decision.action in ("fault", "mock"):

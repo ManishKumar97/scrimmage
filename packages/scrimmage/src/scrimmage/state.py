@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, NamedTuple, NoReturn, Protocol, TypeVar, cast
 
-from scrimmage import capture, config, labels
+from scrimmage import capture, config, labels, linked_values
 from scrimmage import decide as engine
 from scrimmage.changes import Changed
 from scrimmage.decide import missed
@@ -183,6 +183,18 @@ def now_iso() -> str:
     return datetime.now(UTC).isoformat(timespec="microseconds").replace("+00:00", "Z")
 
 
+def content_text(value: object, *, clean: bool = True, scrub: Sequence[str] = ()) -> str:
+    """The text a recorded value is hashed and previewed as, with secrets removed first."""
+    try:
+        text = value if isinstance(value, str) else json.dumps(value, default=shown, sort_keys=True)
+    except Exception as exc:  # a value that holds itself, nests too deep, or will not sort
+        text = f"<a {type(value).__name__} Scrimmage could not write as JSON: {type(exc).__name__}>"
+    if clean:  # a Python string has no escapes left in it; JSON text is read as JSON
+        text = redacted(text, decoded=isinstance(value, str), scrub=scrub)[0]
+    # A lone surrogate, such as an undecodable byte in a file name, has no UTF-8 form.
+    return text.encode("utf-8", "backslashreplace").decode()
+
+
 def content(value: object, *, clean: bool = True, scrub: Sequence[str] = ()) -> dict[str, object]:
     """Hash, size and preview of a recorded value, with secrets removed first.
 
@@ -191,20 +203,21 @@ def content(value: object, *, clean: bool = True, scrub: Sequence[str] = ()) -> 
     recorded, as far as it can be. clean=False keeps the text as it is: the injected text of
     a fault, which the team wrote and the line must show as written.
     """
-    try:
-        text = value if isinstance(value, str) else json.dumps(value, default=shown, sort_keys=True)
-    except Exception as exc:  # a value that holds itself, nests too deep, or will not sort
-        text = f"<a {type(value).__name__} Scrimmage could not write as JSON: {type(exc).__name__}>"
-    if clean:  # a Python string has no escapes left in it; JSON text is read as JSON
-        text = redacted(text, decoded=isinstance(value, str), scrub=scrub)[0]
-    # A lone surrogate, such as an undecodable byte in a file name, has no UTF-8 form.
-    text = text.encode("utf-8", "backslashreplace").decode()
+    text = content_text(value, clean=clean, scrub=scrub)
     data = text.encode()
     return {
         "sha256": hashlib.sha256(data).hexdigest(),
         "bytes": len(data),
         "preview": text[:PREVIEW],
     }
+
+
+def argument_ids(value: object, scrub: Sequence[str] = ()) -> list[dict[str, object]]:
+    """The comparable values of a call's whole arguments, after secrets are removed, as hashes.
+    A string is not JSON, so it has none."""
+    if isinstance(value, str):
+        return []
+    return linked_values.of_text(content_text(value, scrub=scrub))
 
 
 def shown(value: object) -> str:
@@ -239,6 +252,9 @@ class Step:
     carries_reply_fault: bool = False
     # A fault names this call, and it was made inside [agent] evaluator, so the fault skipped it.
     fault_skipped: bool = False
+    # The comparable values of the call's arguments, as hashes: what ties a later write to a
+    # failed read. Kept only when the team listed writes, as nothing else reads them.
+    ids: list[dict[str, object]] = field(default_factory=list[dict[str, object]])
 
 
 def this_process() -> dict[str, object]:
@@ -704,7 +720,14 @@ class RunState:
         return dataclasses.replace(call, args=capture.converted(arguments))
 
     def begin(self, name: str, args: dict[str, object]) -> Step:
-        return self.decide(self.with_args(engine.Call("tool", f"tool:{name}", name), args), args)
+        step = self.decide(self.with_args(engine.Call("tool", f"tool:{name}", name), args), args)
+        self.note_ids(step, args)
+        return step
+
+    def note_ids(self, step: Step, arguments: object) -> None:
+        """Keep the comparable values of a call's whole arguments on its step, at the call."""
+        if self.plan.writes:
+            step.ids = argument_ids(arguments, self.secrets)
 
     def recorded(self, find: Callable[[], dict[str, object]]) -> dict[str, object]:
         """A recorded field for a line. Recording only observes the call, so no failure in
@@ -1175,6 +1198,8 @@ class RunState:
             if fault.as_error:
                 fired["as_error"] = True
             line["fault"] = fired
+        if step.ids:
+            line["ids"] = step.ids
         if scoring():
             line["evaluator"] = True
             if step.fault_skipped:
