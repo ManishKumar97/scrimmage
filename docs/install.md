@@ -2,6 +2,7 @@
 
 Scrimmage runs on Python 3.11, 3.12, 3.13 and 3.14.
 The test suite runs on all four versions, on Linux.
+A newer Python installs, because the package sets no upper bound, but it is untested.
 It is tested on Linux only. macOS is expected to work, but it is not in CI.
 
 Install it in your **test environment only**, never in a production image.
