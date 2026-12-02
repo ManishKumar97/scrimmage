@@ -127,6 +127,8 @@ def test_the_quickstart_installs_as_the_install_page_says() -> None:
     ]
     assert "pip install scrimmage" in install
     assert "pip install scrimmage openai" in quick
+    # The example in the clone must match the release the user installs.
+    assert "git clone --branch v0.1.0 https://github.com/ManishKumar97/scrimmage" in quick
     for line in ("python -m venv .venv", ". .venv/bin/activate"):
         assert line in install and line in quick
 

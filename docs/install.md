@@ -30,8 +30,6 @@ Only `mcp` is pinned to one minor.
 
 ## From PyPI
 
-The current release is version 0.1.0.
-
 ### With pip
 
 pip is Python's standard package installer.
