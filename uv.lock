@@ -4074,7 +4074,7 @@ wheels = [
 
 [[package]]
 name = "scrimmage"
-version = "0.1.0rc3"
+version = "0.1.0"
 source = { editable = "packages/scrimmage" }
 
 [package.optional-dependencies]
