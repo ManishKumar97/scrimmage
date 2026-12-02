@@ -1655,3 +1655,18 @@ def test_a_request_to_the_mcp_transports_own_endpoint_is_left_to_the_mcp_gate(
     assert sink.lines == []
     with pytest.raises(ScrimmageRefused):
         httpx2.Client(transport=counted()[1]).post(url, json={})
+
+
+def test_a_call_with_no_hold_of_its_own_does_not_wait_on_itself() -> None:
+    # spent 3.2431 and a hold of 0.7760 do not fit in 4, and the run holds nothing
+    short = Shortfall("spent", 0.776, 3.2431, 0.0, 4.0)
+    assert http_gate.waits_on_itself(short, "r") is False
+
+
+def test_a_refusal_with_too_little_left_names_the_numbers_and_the_fix() -> None:
+    short = Shortfall("spent", 0.776, 3.2431, 0.0, 4.0)
+    text = http_gate.shortfall_text(short, 0.0, timed_plan(60.0), own=False)
+    assert "less than one call's hold" in text
+    assert "$3.2431 is spent of $4" in text and "$0.7569 is left" in text
+    assert "hold is $0.7760" in text and "max_cost_usd" in text and "max_reply_tokens" in text
+    assert "own calls" not in text and "waiting on itself" not in text

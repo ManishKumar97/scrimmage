@@ -1290,3 +1290,22 @@ def test_the_report_takes_its_numbers_from_the_run_that_stopped_the_test() -> No
         {"action": "refused", "reason": "budget_held", "budget": {"spent": 0.5}},
     ]
     assert budget_refusal(lines) == lines[1]  # its first budget refusal, not its first refusal
+
+
+@pytest.mark.design("wait.report_advice_fits")
+def test_the_report_names_too_little_left_when_the_run_holds_nothing() -> None:
+    from scrimmage.runner import budget_line
+
+    numbers: dict[str, object] = {
+        "usd": 0.776,
+        "spent": 3.2431,
+        "held": 0.0,
+        "limit": 4,
+        "own": False,
+        "holds": [],
+    }
+    line = budget_line("budget", numbers, config_agent(parallel=1))
+    assert "less than one call's hold" in line and "$0.7569 is left" in line
+    assert "$3.2431 is spent of $4" in line and "hold is $0.7760" in line
+    assert "max_cost_usd" in line and "max_reply_tokens" in line
+    assert "close a stream" not in line and "own calls" not in line

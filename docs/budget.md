@@ -72,6 +72,9 @@ A slow start-up before the SDK loads, such as `uv run` on a cold cache or a setu
 A run waits on itself when a hold cannot end until the waiting call returns.
 A stream the agent keeps open across a second call does that, and so does a stream it stopped reading without closing: each keeps its hold until it is closed, or the run ends.
 Close a stream, or read it to its end, before the next call.
+A run that holds nothing is never said to wait on itself.
+When nothing is held and what is left of the budget is less than one call's hold, the refusal says so with the spent money, what is left, the call's hold and the limit.
+The fix is to raise `max_cost_usd`, or to hold less per call: lower `max_tokens` on the call, or set `[agent] max_reply_tokens`.
 
 The refusal says what the call could cost, what was spent, which calls held the rest, with their run, their label and what each held, and how long it waited.
 When spent money cannot cover a call, the call is refused at once.
