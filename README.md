@@ -21,7 +21,7 @@ Each of these statements is checked by a test; see [Security](docs/security.md).
 ## Install
 
 Scrimmage is not released on PyPI yet, so install it from a clone.
-It needs Python 3.11 or later.
+Python 3.11 to 3.14 are tested; see the [install page](docs/install.md).
 
 ```bash
 git clone https://github.com/ManishKumar97/scrimmage
