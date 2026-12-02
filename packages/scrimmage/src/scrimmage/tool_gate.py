@@ -114,6 +114,18 @@ class Gated:
     declares: Callable[[object], object] | None = None
     # Added to a refusal of this call: what else the caller must know to fix the test.
     fix: str = ""
+    # For as_error: the part of a result that holds the text, and how to put back new text with
+    # the error mark set, or None when this value has no place for the mark. A tool whose
+    # framework has no such mark leaves it None.
+    error_content: Callable[[object], tuple[object, Callable[[object], object]] | None] | None = (
+        None
+    )
+    # Why as_error cannot be set on this call, after its label: said when error_content is
+    # None or finds no place for the mark.
+    no_error: str = (
+        "is a plain function; its return has no error status. Remove as_error, or use "
+        'do = "error" with raises'
+    )
 
 
 Describe = Callable[[tuple[Any, ...], dict[str, Any]], Gated | None]
@@ -268,18 +280,29 @@ def carried_end(
     if slow_seconds(fault.do) is not None:
         state.finish(step, result=value)
         return value
-    part, put = gated.content(value)
-    # The declared return type speaks only when the part is the whole value: a tool's text
-    # inside a message or a pair is already a place for the change.
     declared = None
-    if part is value:
-        declared = (gated.declares or gated_declared(gated))(value)
+    if fault.as_error:
+        # Text and error mark change together or not at all: a value with no place for the
+        # mark goes back as it is, and the row stops, whatever the text would have done.
+        found = None if gated.error_content is None else gated.error_content(value)
+        if found is None:
+            why = f"{step.call.label} {gated.no_error}"
+            state.unchanged(step, why)
+            state.finish(step, result=value, mistake=why)
+            return value
+        part, put = found
+    else:
+        part, put = gated.content(value)
+        # The declared return type speaks only when the part is the whole value: a tool's text
+        # inside a message or a pair is already a place for the change.
+        if part is value:
+            declared = (gated.declares or gated_declared(gated))(value)
     done = changes.change(part, fault, declared)
     if isinstance(done, changes.Unchangeable):
         state.unchanged(step, done.why)
         state.finish(step, result=value, mistake=done.message(fault, step.call.label))
         return value
-    state.changed(step, done)
+    state.changed(step, done, as_error=fault.as_error)
     state.finish(step, result=value)
     return put(done.value)
 

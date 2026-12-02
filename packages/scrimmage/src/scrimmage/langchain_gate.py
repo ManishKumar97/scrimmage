@@ -509,6 +509,28 @@ def message_content(value: object) -> tuple[object, Callable[[object], object]]:
     return message.content, lambda new: put(message.model_copy(update={"content": new}))
 
 
+def message_error(value: object) -> tuple[object, Callable[[object], object]] | None:
+    """For as_error: the text of the one ToolMessage a tool returns, or a Command carries, and
+    how to put new text back with status "error". Every other field is kept. None for any other
+    return, and for content that is not text, since LangChain gives those a status of its own."""
+    found = tool_message_in(value)
+    if found is None:
+        return None
+    message, put = found
+    if type(message.content) is not str:
+        return None
+    return message.content, lambda new: put(
+        message.model_copy(update={"content": new, "status": "error"})
+    )
+
+
+NO_ERROR = (
+    "returns text or a pair, not a ToolMessage, and LangChain makes its message with status "
+    "success after the gate. as_error needs a tool that returns a ToolMessage, or a Command "
+    'holding one. Remove as_error, or use do = "error" to make the call raise'
+)
+
+
 def makes_message(declared: object) -> bool:
     """Whether every type a declared return allows is a ToolMessage or a Command."""
     kinds = tuple(
@@ -571,6 +593,8 @@ def gate(method: Callable[..., Any], failure: type[Exception]) -> Callable[..., 
             NO_EMPTY_PAIR if paired else None,
             None if paired else empties,
             None if paired else functools.partial(message_declared, function),
+            error_content=message_error,
+            no_error=NO_ERROR,
         )
 
     return tool_gate.gate_with(method, describe)

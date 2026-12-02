@@ -31,6 +31,8 @@ dev = [
     "langgraph>=1.2",
     "langchain-core>=1.7",
     "langchain-openai>=1.7",
+    # tests/test_tool_error_status.py feeds a changed ToolMessage to its message conversion.
+    "langchain-anthropic>=1.7",
     "openai-agents>=0.26",
     # tests/test_langgraph_toolnode.py builds the agent as deepagents does, with create_agent.
     "langchain>=1.5",
