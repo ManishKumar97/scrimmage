@@ -9,6 +9,7 @@ from pathlib import Path
 from types import ModuleType
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).parents[1]
 SCRIPT = ROOT / "tools" / "kind_needed.py"
@@ -63,13 +64,14 @@ def test_a_product_only_change_does_not_need_kind() -> None:
 def test_a_change_to_a_file_the_kind_tests_read_needs_kind() -> None:
     paths = [
         "tests/compose/harness.py",
+        "tests/conftest.py",
         "tests/example/acme/service.py",
         "tests/fakes/openai_server.py",
         "tests/fixtures/openai/chat.json",
         "tests/compose/check_junit.py",
         "tests/test_docs.py",
     ]
-    assert kind_needed.needed(paths) == paths[:4]
+    assert kind_needed.needed(paths) == paths[:5]
 
 
 def test_every_kind_test_file_is_under_a_trigger(tmp_path: Path) -> None:
@@ -130,3 +132,30 @@ def test_the_script_reads_the_branch_diff_and_exits_by_it(tmp_path: Path) -> Non
     unknown = run(repo, "no-such-base")
     assert unknown.returncode == 2 and unknown.stdout == ""
     assert "no-such-base" in unknown.stderr
+
+
+def workflow_paths_from_kind_needed() -> set[str]:
+    """The pull request path filter that matches kind_needed: a folder prefix becomes a glob
+    over the folder, a name prefix a glob over its Python files, plus the two files that
+    change the gate itself."""
+    globs = {p + "**" if p.endswith("/") else p + "*.py" for p in kind_needed.PREFIXES}
+    return globs | set(kind_needed.FILES) | {".github/workflows/kind.yml", "tools/kind_needed.py"}
+
+
+def kind_workflow() -> dict[object, object]:
+    return yaml.safe_load((ROOT / ".github" / "workflows" / "kind.yml").read_text())
+
+
+def test_the_kind_workflow_path_filter_matches_kind_needed() -> None:
+    on = kind_workflow()[True]  # YAML 1.1 reads the key `on` as True
+    assert isinstance(on, dict)
+    assert set(on["pull_request"]["paths"]) == workflow_paths_from_kind_needed()
+
+
+def test_the_kind_workflow_runs_weekly_by_hand_and_on_pull_requests_not_on_push() -> None:
+    on = kind_workflow()[True]
+    assert isinstance(on, dict)
+    assert set(on) == {"schedule", "workflow_dispatch", "pull_request"}
+    assert len(on["schedule"]) == 1
+    assert len(on["schedule"][0]["cron"].split()) == 5
+    assert on["schedule"][0]["cron"].split()[2:4] == ["*", "*"]  # one weekday, weekly
