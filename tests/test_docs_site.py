@@ -112,6 +112,41 @@ CONTEXT_BLOCKS = {
         "The cap can still be passed:",
         "See The budget.",
     ],
+    "safety.md": [
+        "A test runs your agent many times. A tool that changes data,",
+        "The calls it does not gate are on Limits.",
+        "This page has the rules each gate applies, call by call. Whe",
+        "Your code, or a framework, might swallow that error and carr",
+        "A real tool call running in one of them is cut off where it ",
+        "The fix is the same: call the tool through its module when t",
+        "What neither check finds is on Limits.",
+        "What else a model request carries is checked as follows:",
+        "Other HTTP libraries are not gated.",
+        "A raw socket, pycurl or grpc is not reported at all. See Lim",
+        "Some of the requests that pass can still do harm. `resources",
+        "If a stray one would do real harm, point the test at a serve",
+        "A call made before the second server was listed or called go",
+        "A start made from outside Python, such as `env -i python x` ",
+        "The exceptions are all in Limits and Limits.",
+        "A web request or an MCP call from a program on another Pytho",
+        "These are refused under a run too, with no entry that lists ",
+        "Their contents at pickling time are not checked: an item a r",
+        "Any other way to reach another process is not gated, such as",
+        "List a program only if every way the agent can call it is sa",
+        "Which faults send nothing, and the tests that check it, are ",
+        "See The budget.",
+        "They stop accidents, not a coding agent with a shell; see Dr",
+        "Otherwise a typo such as `refund_ordr` would leave the real ",
+        "It runs inside your program, so it cannot stop code written ",
+        "If one stray call to a tool would do real harm, make that to",
+        "The probe has no tool list yet, so a plain tool function you",
+        "A program your code starts before that request, or after a p",
+        "What switches the SDK on, and the tests that check it, are o",
+        "`function` names code that runs, so treat `scrimmage.toml` l",
+        "What they keep, what is removed from them, and what is not, ",
+        "`scrimmage record` writes replies from your real systems int",
+        "See Recording replies.",
+    ],
 }
 
 
@@ -227,6 +262,10 @@ def section(text: str, heading: str) -> str:
 
 def test_every_security_statement_has_its_own_citation_and_at_most_three_sentences() -> None:
     assert citation_problems("security.md", guarantees("security.md")) == []
+
+
+def test_every_safety_statement_has_its_own_citation_and_at_most_three_sentences() -> None:
+    assert citation_problems("safety.md", (DOCS / "safety.md").read_text()) == []
 
 
 @pytest.mark.parametrize("name", sorted(CONTEXT_BLOCKS))
