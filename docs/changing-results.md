@@ -170,7 +170,7 @@ For a web reply use `do = "status 503"` or another error status.
 What the model receives depends on the provider.
 On Anthropic, `langchain_anthropic` sends the status as `is_error` on the `tool_result` block.
 On OpenAI's Chat Completions and Responses APIs a tool result has no error field, and `langchain_openai` drops the status, so the model receives the same text with or without `as_error`.
-On an MCP tool the flag is on the result; the official MCP client hands it to the agent's code, and the OpenAI Agents SDK uses it only to prefer content over structured content, so the model receives the same text.
+On an MCP tool the flag is on the result; the official MCP client hands it to the agent's code, and the OpenAI Agents SDK uses it to prefer content over structured content and passes it to a `custom_data_extractor` if the agent sets one, so the model receives the same text.
 An agent that reads the status itself, in its own code or in a framework that does, still sees the difference.
 
 The line records it.
