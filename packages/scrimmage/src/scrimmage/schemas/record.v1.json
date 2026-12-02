@@ -842,6 +842,20 @@
                   "heuristic": {
                     "const": true
                   },
+                  "rule": {
+                    "enum": [
+                      "data",
+                      "time"
+                    ],
+                    "description": "On a write after a failed read: data when the write and the failed read share a value, time when one side had nothing comparable."
+                  },
+                  "matched_keys": {
+                    "type": "array",
+                    "description": "On a write after a failed read: the names of the arguments that matched, never a value. Empty for time.",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
                   "calls": {
                     "type": "array",
                     "items": {

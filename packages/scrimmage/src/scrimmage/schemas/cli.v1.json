@@ -806,7 +806,15 @@
             "null"
           ],
           "minimum": 0,
-          "description": "How many of the run's writes started after the fault failed a call, before a successful retry of it. null when the run was not checked, 0 when it was checked and made none."
+          "description": "How many of the run's writes started after the fault failed a call, before a successful retry of it, and were linked to it by a shared value or by time alone. null when the run was not checked, 0 when it was checked and made none."
+        },
+        "writes_touching_other_data": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "How many of the run's writes started after the fault failed a call but touched other data than the failed call did, so they were not flagged. null when the run was not checked or was left out."
         },
         "write_check_skipped": {
           "type": [

@@ -764,6 +764,7 @@ def test_a_row_carries_its_runs_and_the_rules_they_broke() -> None:
         "answer_preview": "It shipped, and arrives on Oct 30.",
         "mock_miss_count": 0,
         "writes_after_failed_read": None,  # a baseline is not checked
+        "writes_touching_other_data": None,
         "write_check_skipped": None,
         "control_busy": None,  # this hand-built run has no last batch
         "control_p99_ms": None,

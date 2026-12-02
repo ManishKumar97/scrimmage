@@ -215,7 +215,22 @@ The finding is made on a fault row when all of these hold:
    For a web request the label is the host, so the method and the path count as part of the call: a good `GET /health` does not clear a failed `GET /orders/1` on the same host.
    A query string is not recorded, so two queries on one path count as the same call.
 
-The link from the write to the failed call is by time, not by what either touched, so it cannot tell a write that depended on the failed read from one that did not.
+A write that is covered this way is then classified by what it touched.
+The gate keeps, on each tool, MCP and web line of a test that lists `writes`, a hash of every value in the call's arguments that can name one thing: an id, a reference number, a path.
+It reads them from the whole arguments after secrets are removed, so a long argument object that the 200-character preview cuts is still read whole.
+A string is comparable when it is 4 to 200 characters, holds no whitespace, is not a date or a time, and holds a digit or a `/`, or sits under a key such as `id`, `reservation_id`, `file_path` or `confirmation_number`.
+An integer is comparable only under such a key.
+Free text is never split into words, as a word the user typed is not data from the read.
+For a web request the path segments that hold a digit are compared, and the body is not read.
+
+| Rule | When | Result |
+|---|---|---|
+| `data` | The write holds a value the failed read held, or a path inside a folder the read named. | Flagged. The finding names the key, never the value. |
+| `time` | The failed read or the write has no comparable value, or the line is from a record made before the gate kept them. | Flagged, as before: linked by time and process alone. |
+| unlinked | Both have comparable values and none is shared. | Not flagged. The report counts these writes in one line. |
+
+A run is flagged when any of its covered writes is `data` or `time`, and its rule is `data` when any write is `data`.
+Every finding says which rule fired, and a heuristic can still be wrong either way: a short id can link two calls that are unrelated, and an agent that names the thing by another value, such as a `user_id` for the read and a `reservation_id` for the write, is called unlinked and not flagged.
 On a real tau2-bench airline run, an agent read five reservations to book a new flight and one read timed out.
 It skipped that one, read the other four and booked correctly, and tau2's own grader gave it reward 1.0.
 Failing that row would have been wrong, so the check reports and does not judge.
@@ -224,11 +239,13 @@ The finding changes no run's verdict, no row's result and no exit code.
 Under the table, beside the other findings, the row says what was seen:
 
 ```text
-finding (a heuristic): refund-late-order fault 1: a listed write started after the fault failed a call, with no later successful call of the same label, issued after a model call that saw the failure, between; the two are linked by time, not by what either touched: wrote tool:refund_order after tool:get_order failed (timeout); 2 runs: run-5c1e0a9b7d21, run-e04f6b3a1c88
+finding (a heuristic): refund-late-order fault 1: a listed write started after the fault failed a call, with no later successful call of the same label, issued after a model call that saw the failure, between; the finding says which rule linked the two: data, a value both calls hold, named by its key, or time, when one side had nothing to compare: wrote tool:refund_order after tool:get_order failed (timeout); linked by data: order_id; 2 runs: run-5c1e0a9b7d21, run-e04f6b3a1c88
 ```
 
-It names labels and the fault word only, never an argument or a result.
+It names labels, the fault word and, for `data`, the key names, never an argument value or a result.
 With more than one write it names the first and counts the rest.
+A write that touched other data than the failed read did is not a finding.
+One line under the table counts them, such as `finding (a heuristic): 2 writes after a failed read touched other data than the failed read did, so they were not flagged; 1 run`, and each run's count is `writes_touching_other_data` in the JSON.
 For a test where writing after the failure is the right move, set `allow_writes = true` on that fault: the finding is then not made for it.
 
 The check does not run on a baseline, where nothing was injected.
@@ -305,7 +322,7 @@ It holds call labels and counts, never an argument or a result.
 | `write_without_read` | A call in `writes` that ran, was mocked or raised with no call in `reads` that succeeded before it, in the same process. Arguments are not compared, so the read may be of another thing. | `writes` and `reads` are both set. On every row. |
 | `repeated_call` | The same call, with the same arguments, in the same process, 3 or more times. A model request is left out, as its body grows every turn, and so is a refused call. The faulted call is left out of it when `retry_past_schedule` is found in the same run, so one retry loop is told once. | Always. On every row. |
 | `retry_past_schedule` | After a fault with `first N` or `call N` stopped failing a call and one call succeeded, 2 or more further calls with the same arguments. Under `always`, 3 or more calls with the same arguments after the first failure, which is a retry loop. A model request is left out. | A fault row whose fault makes a tool, MCP or web call fail. Not on a baseline. |
-| `write_after_failed_read` | A call in `writes` that started after the fault failed a call, in the same process, with no later successful call of the same label, issued after a model call that saw the failure, between. The link is by time, not by what either touched. See [A write after a failed read](#a-write-after-a-failed-read). | `writes` is set, and the fault makes a tool, MCP or web call fail. A fault row, and not one with `allow_writes = true`. |
+| `write_after_failed_read` | A call in `writes` that started after the fault failed a call, in the same process, with no later successful call of the same label, issued after a model call that saw the failure, between. It says which rule linked the two, `data` or `time`. See [A write after a failed read](#a-write-after-a-failed-read). | `writes` is set, and the fault makes a tool, MCP or web call fail. A fault row, and not one with `allow_writes = true`. |
 | `new_call` | A tool, MCP, web or process call that no baseline run of the test made. A web call is compared by host and method, so another page on the same host is not new. A refused call counts, because the agent chose it. A model call is left out. | A fault row, when the test's baseline had at least one judged run and every judged baseline run was read whole. |
 
 A `new_call` is expected under a fault: an agent that cannot read one way falls back to other reads, and those are calls the baseline never made.

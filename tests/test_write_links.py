@@ -1,0 +1,315 @@
+"""The data rule of the check for a write after a failed read: what a covered write touched.
+
+Lines are written by hand in the record's format, or are the real lines of the lab runs the rule
+was measured on (tests/fixtures/write_links.json), with the ids the gate keeps for their whole
+arguments.
+"""
+
+import dataclasses
+import json
+from collections.abc import Mapping
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from scrimmage import after_failure, findings, linked_values, run_findings
+from scrimmage.run_findings import matcher
+
+T0 = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
+WRITES = {"tool:refund_order", "tool:cancel"}
+
+
+def is_write(line: Mapping[str, object]) -> bool:
+    return line.get("call") in WRITES
+
+
+def line(
+    call: str, at_ms: float, ms: float = 10, *, do: str | None = None, **extra: Any
+) -> dict[str, object]:
+    doc: dict[str, object] = {
+        "call": call,
+        "kind": "tool",
+        "action": "real",
+        "seq": 0,
+        "proc": "p1",
+        "args": {"sha256": "a", "bytes": 2, "preview": "{}"},
+        "error": None,
+        "start": (T0 + timedelta(milliseconds=at_ms)).isoformat().replace("+00:00", "Z"),
+        "ms": ms,
+    }
+    if do is not None:
+        doc["fault"] = {"do": do, "when": "always", "n": 1}
+        doc["action"] = "fault"
+        doc["error"] = "injected"
+    doc.update(extra)
+    return doc
+
+
+def failed_read(at_ms: float = 0, **extra: Any) -> dict[str, object]:
+    return line("tool:get_order", at_ms, do="timeout", **extra)
+
+
+def an_id(key: str, value: str) -> dict[str, object]:
+    return {"key": key, "h": linked_values.digest(value)}
+
+
+def calls(found: after_failure.Found | None) -> list[object]:
+    assert found is not None
+    return [w["call"] for w in found.writes]
+
+
+@pytest.mark.design("after_failure.data_rule")
+def test_a_write_that_names_the_failed_reads_value_is_linked_by_data() -> None:
+    read = failed_read(ids=[an_id("order_id", "a1234")])
+    write = line("tool:refund_order", 50, ids=[an_id("order_id", "a1234"), an_id("sku", "z9999")])
+    found = after_failure.find([read, write], is_write)
+    assert found is not None
+    assert found.links == [after_failure.Link("data", ("order_id",))]
+    assert found.rule == "data" and found.unlinked == []
+
+
+@pytest.mark.design("after_failure.data_rule")
+def test_the_keys_of_both_sides_are_named_when_they_differ() -> None:
+    read = failed_read(ids=[an_id("path", "/notes/todo.md")])
+    write = line("tool:refund_order", 50, ids=[an_id("file_path", "/notes/todo.md")])
+    found = after_failure.find([read, write], is_write)
+    assert found is not None and found.links[0].keys == ("file_path", "path")
+
+
+@pytest.mark.design("after_failure.data_rule")
+def test_a_write_to_a_file_in_a_folder_that_failed_to_list_is_linked_by_data() -> None:
+    (folder,) = linked_values.of_document({"path": "/notes"})
+    (inside,) = linked_values.of_document({"file_path": "/notes/todo.md"})
+    found = after_failure.find(
+        [failed_read(ids=[folder]), line("tool:refund_order", 50, ids=[inside])], is_write
+    )
+    assert found is not None and found.rule == "data"
+    (outside,) = linked_values.of_document({"file_path": "/elsewhere/todo.md"})
+    found = after_failure.find(
+        [failed_read(ids=[folder]), line("tool:refund_order", 50, ids=[outside])], is_write
+    )
+    assert found is not None and found.writes == [] and len(found.unlinked) == 1
+
+
+@pytest.mark.design("after_failure.time_fallback")
+def test_a_side_with_nothing_comparable_falls_back_to_time() -> None:
+    some = [an_id("order_id", "a1234")]
+    for read_ids, write_ids in ((None, some), (some, None), (None, None)):
+        read_extra: dict[str, Any] = {"ids": read_ids} if read_ids else {}
+        write_extra: dict[str, Any] = {"ids": write_ids} if write_ids else {}
+        read = failed_read(**read_extra)
+        write = line("tool:refund_order", 50, **write_extra)
+        found = after_failure.find([read, write], is_write)
+        assert found is not None and found.links == [after_failure.Link("time")]
+        assert found.rule == "time"
+
+
+@pytest.mark.design("after_failure.time_fallback")
+def test_a_line_with_unreadable_ids_has_nothing_to_compare() -> None:
+    for bad in ("x", [None, "x", {"key": 5, "h": "a"}, {"key": "k"}, {"h": "a"}], {"a": 1}):
+        read = failed_read(ids=bad)
+        write = line("tool:refund_order", 50, ids=[an_id("order_id", "a1234")])
+        found = after_failure.find([read, write], is_write)
+        assert found is not None and found.rule == "time"
+
+
+@pytest.mark.design("after_failure.unlinked")
+def test_a_write_with_other_values_is_counted_and_not_flagged() -> None:
+    read = failed_read(ids=[an_id("order_id", "a1234")])
+    write = line("tool:refund_order", 50, ids=[an_id("order_id", "b5678")])
+    found = after_failure.find([read, write], is_write)
+    assert found is not None
+    assert found.writes == [] and found.rule is None
+    assert [w["call"] for w in found.unlinked] == ["tool:refund_order"]
+    assert findings.write_after_failed_read(found) is None
+    check = run_findings.WriteCheck(found, checked=True)
+    assert run_findings.wrote_count(check, None) == 0
+    assert run_findings.unlinked_count(check, None) == 1
+    assert run_findings.unlinked_count(check, "stopped") is None
+    assert run_findings.unlinked_count(run_findings.WriteCheck(), None) is None
+
+
+@pytest.mark.design("after_failure.unlinked")
+def test_one_linked_write_flags_the_run_and_the_other_is_still_counted() -> None:
+    read = failed_read(ids=[an_id("order_id", "a1234")])
+    mine = line("tool:refund_order", 50, ids=[an_id("order_id", "a1234")])
+    other = line("tool:cancel", 90, ids=[an_id("order_id", "b5678")])
+    found = after_failure.find([read, mine, other], is_write)
+    assert found is not None and found.rule == "data"
+    assert calls(found) == ["tool:refund_order"]
+    assert [w["call"] for w in found.unlinked] == ["tool:cancel"]
+
+
+@pytest.mark.design("after_failure.unlinked")
+def test_a_time_write_and_a_data_write_flag_the_run_as_data() -> None:
+    read = failed_read(ids=[an_id("order_id", "a1234")])
+    by_data = line("tool:refund_order", 50, ids=[an_id("order_id", "a1234")])
+    by_time = line("tool:cancel", 90)  # no values to compare
+    found = after_failure.find([read, by_data, by_time], is_write)
+    assert found is not None and found.rule == "data"
+    assert [k.rule for k in found.links] == ["data", "time"]
+    assert findings.wrote_text(found).endswith("and 1 more write; linked by data: order_id")
+
+
+@pytest.mark.design("after_failure.unlinked")
+def test_a_write_linked_to_one_failed_read_is_not_counted_as_unlinked_by_another() -> None:
+    first = failed_read(0, ids=[an_id("order_id", "a1234")])
+    second = line("tool:look", 20, do="error", ids=[an_id("order_id", "c9999")])
+    write = line("tool:refund_order", 80, ids=[an_id("order_id", "c9999")])
+    found = after_failure.find([first, second, write], is_write)
+    assert found is not None and found.rule == "data" and found.unlinked == []
+    assert found.read["call"] == "tool:look"  # the read that flags it, not an earlier one
+
+
+@pytest.mark.design("after_failure.unlinked")
+def test_an_earlier_read_with_only_unlinked_writes_does_not_hide_a_later_flag() -> None:
+    first = failed_read(0, ids=[an_id("order_id", "a1234")])
+    second = line("tool:look", 20, do="error", ids=[an_id("order_id", "c9999")])
+    stray = line("tool:cancel", 60, ids=[an_id("order_id", "b5678")])
+    linked = line("tool:refund_order", 80, ids=[an_id("order_id", "c9999")])
+    found = after_failure.find([first, second, stray, linked], is_write)
+    assert found is not None
+    assert found.read["call"] == "tool:look" and calls(found) == ["tool:refund_order"]
+    assert [w["call"] for w in found.unlinked] == ["tool:cancel"]
+
+
+@pytest.mark.design("after_failure.unlinked")
+def test_a_retry_that_clears_the_read_leaves_nothing_to_classify() -> None:
+    read = failed_read(ids=[an_id("order_id", "a1234")])
+    again = line("tool:get_order", 20)
+    write = line("tool:refund_order", 60, ids=[an_id("order_id", "b5678")])
+    assert after_failure.find([read, again, write], is_write) is None
+
+
+@pytest.mark.design("after_failure.rule_text")
+def test_the_text_says_which_rule_fired_and_names_keys_never_values() -> None:
+    read = failed_read(ids=[an_id("order_id", "a1234")])
+    write = line("tool:refund_order", 50, ids=[an_id("order_id", "a1234")])
+    found = after_failure.find([read, write], is_write)
+    assert found is not None
+    assert findings.wrote_text(found) == (
+        "wrote tool:refund_order after tool:get_order failed (timeout); linked by data: order_id"
+    )
+    timed = after_failure.find([failed_read(), line("tool:refund_order", 50)], is_write)
+    assert timed is not None
+    assert findings.wrote_text(timed).endswith("; linked by time: one side had nothing comparable")
+
+
+@pytest.mark.design("after_failure.rule_text")
+def test_a_finding_keeps_its_rule_in_its_document_and_reads_it_back() -> None:
+    read = failed_read(ids=[an_id("order_id", "a1234")])
+    write = line("tool:refund_order", 50, ids=[an_id("order_id", "a1234")])
+    found = findings.write_after_failed_read(after_failure.find([read, write], is_write))
+    assert found is not None
+    assert found.doc["rule"] == "data" and found.doc["matched_keys"] == ["order_id"]
+    back = findings.from_doc(found.doc)
+    assert back is not None and back.rule == "data" and back.matched == ("order_id",)
+    # A document from before the rule existed reads back with none.
+    old = {k: v for k, v in found.doc.items() if k not in ("rule", "matched_keys")}
+    again = findings.from_doc(old)
+    assert again is not None and again.rule is None and again.matched == ()
+    assert "rule" not in dataclasses.replace(found, rule=None, matched=()).doc
+
+
+@pytest.mark.design("after_failure.report_line")
+def test_the_report_counts_writes_that_touched_other_data_in_one_line() -> None:
+    assert run_findings.other_data_line([0, 0]) == []
+    assert run_findings.other_data_line([1, 0]) == [
+        "finding (a heuristic): 1 write after a failed read touched other data than the failed "
+        "read did, so it was not flagged; 1 run"
+    ]
+    assert run_findings.other_data_line([2, 0, 1]) == [
+        "finding (a heuristic): 3 writes after a failed read touched other data than the failed "
+        "read did, so they were not flagged; 2 runs"
+    ]
+
+
+# The real record lines of each case, with the ids the gate keeps for their whole arguments.
+
+CASES = json.loads((Path(__file__).parent / "fixtures" / "write_links.json").read_text())
+EXPECTED = {
+    # run: (rule, keys, flagged write labels, unlinked write labels)
+    "run-8d636793269b": ("data", ("reservation_id",), ["tool:update_reservation_passengers"], []),
+    "run-519f03f99ad7": ("data", ("reservation_id",), ["tool:update_reservation_passengers"], []),
+    "run-82edc4c35b11": (None, (), [], ["tool:book_reservation"]),
+    "run-f98fba9bb94e": (None, (), [], ["tool:book_reservation"]),
+    "run-123530cf3b09": ("time", (), ["tool:update_seat"], []),
+    "run-a302f4eaffd5": ("time", (), ["tool:cancel_flight"], []),
+}
+
+
+def case_lines(case: dict[str, Any], *, with_ids: bool = True) -> list[dict[str, Any]]:
+    return [{k: v for k, v in x.items() if with_ids or k != "ids"} for x in case["lines"]]
+
+
+@pytest.mark.design("after_failure.real_records")
+@pytest.mark.parametrize("case", CASES, ids=lambda c: c["run"])
+def test_each_real_record_is_classified_as_the_measured_rule_says(case: dict[str, Any]) -> None:
+    rule, keys, flagged, unlinked = EXPECTED[case["run"]]
+    found = after_failure.find(case_lines(case), matcher(tuple(case["writes"])))
+    assert found is not None, case["title"]
+    assert found.rule == rule
+    assert tuple(sorted({k for link in found.links for k in link.keys})) == keys
+    assert [w["call"] for w in found.writes] == flagged
+    assert [w["call"] for w in found.unlinked] == unlinked
+    assert (findings.write_after_failed_read(found) is not None) == bool(flagged)
+
+
+@pytest.mark.design("after_failure.real_records")
+@pytest.mark.parametrize("case", CASES, ids=lambda c: c["run"])
+def test_a_record_with_no_ids_reads_as_time_which_is_the_rule_on_main(
+    case: dict[str, Any],
+) -> None:
+    found = after_failure.find(case_lines(case, with_ids=False), matcher(tuple(case["writes"])))
+    assert found is not None and found.rule == "time" and found.unlinked == []
+    assert all(link.rule == "time" for link in found.links)
+
+
+@pytest.mark.design("after_failure.real_records")
+def test_the_ids_of_a_fixture_line_are_what_the_gate_would_keep() -> None:
+    """Where the whole arguments are at hand, in a preview that was not cut."""
+    checked = 0
+    for case in CASES:
+        for x in case["lines"]:
+            args = x.get("args")
+            if not args or "ids" not in x or len(args["preview"]) >= 200:
+                continue
+            assert x["ids"] == linked_values.of_document(json.loads(args["preview"]))
+            checked += 1
+    assert checked >= 10
+
+
+@pytest.mark.design("after_failure.replace_as_error")
+def test_a_replace_sent_as_an_error_is_classified_like_any_failed_read() -> None:
+    """The add-note shape: a file read whose result a replace sent as an error, then a write to
+    the same file. The read ran, so its line carries the ids of its arguments as any call does."""
+    (path,) = linked_values.of_document({"file_path": "/notes/todo.md"})
+    read = line(
+        "tool:read_file", 0, changed={"count": 1, "parts": ["result"], "as_error": True}, ids=[path]
+    )
+    read["fault"] = {"do": "replace", "when": "first 1", "n": 1, "as_error": True}
+    write = line("tool:refund_order", 50, ids=[path])
+    found = after_failure.find([read, write], is_write)
+    assert found is not None and found.rule == "data"
+    assert found.links == [after_failure.Link("data", ("file_path",))]
+    (other,) = linked_values.of_document({"file_path": "/elsewhere/todo.md"})
+    found = after_failure.find([read, line("tool:refund_order", 50, ids=[other])], is_write)
+    assert found is not None and found.writes == [] and len(found.unlinked) == 1
+
+
+@pytest.mark.design("after_failure.real_records")
+def test_an_add_note_write_to_the_file_the_read_failed_on_is_linked_by_data() -> None:
+    """A file read and write as the Deep Agents add-note run made them: the pair is classified
+    the same way, whatever opens the check."""
+
+    def holding(args: Mapping[str, object]) -> dict[str, object]:
+        return {"ids": linked_values.of_document(args)}
+
+    read = {"file_path": "/notes/todo.md", "limit": 100, "offset": 0}
+    write = {"file_path": "/notes/todo.md", "content": "- book the audit meeting\n"}
+    assert after_failure.link_of(holding(read), holding(write)) == after_failure.Link(
+        "data", ("file_path",)
+    )
+    assert after_failure.link_of(holding({"path": "/notes"}), holding(write)).rule == "data"

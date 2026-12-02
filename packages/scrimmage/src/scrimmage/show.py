@@ -486,6 +486,14 @@ def place(seq: object, proc: object) -> tuple[int, str] | None:
     return None
 
 
+def rule_mark(found: findings.Finding) -> str:
+    """For a write after a failed read: which rule linked it, and for data the key names."""
+    if found.rule is None:
+        return ""
+    keys = f" ({', '.join(found.matched)})" if found.matched else ""
+    return f", linked by {found.rule}{keys}"
+
+
 def mark_table(run: str, summary: Doc | None, row: Doc | None) -> Marks:
     """The marks a run's summary and its result row call for. A finding is a heuristic, so its
     mark says so."""
@@ -496,7 +504,7 @@ def mark_table(run: str, summary: Doc | None, row: Doc | None) -> Marks:
         if (f := findings.from_doc(item)) is not None:
             for seq, proc in f.evidence:
                 if at := place(seq, proc):
-                    by_line.setdefault(at, []).append(f"{MARKS[f.kind]}; a heuristic")
+                    by_line.setdefault(at, []).append(f"{MARKS[f.kind]}{rule_mark(f)}; a heuristic")
     rows = row.get("findings") if row is not None else None
     for item in cast("list[object]", rows) if isinstance(rows, list) else []:
         doc = cast(Doc, item) if isinstance(item, dict) else {}
