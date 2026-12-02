@@ -210,5 +210,5 @@ Run each command from the root of a clone, after `uv sync`.
 | The pages of this site | Every example and the quickstart run, and print what their pages show | `uv run pytest -n0 tests/test_docs_examples.py` |
 
 The suite also requires at least 95% coverage of the product code, lines and branches counted together, measured in every process a test starts, across Python 3.12 to 3.14.
-At 5bc2ce0 the combined figure was 95.13%, and the branch figure alone was 92.56%.
+At 5bc2ce0 (CI run 46863066130, 2 December 2026), lines and branches together were 95.13%, and branches alone 92.56%.
 Python 3.11 runs every test with no coverage tracer, as its `sys.settrace` can fail in a new thread while another thread is in an audit hook.
