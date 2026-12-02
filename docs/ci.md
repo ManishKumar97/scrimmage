@@ -11,7 +11,7 @@ So `scrimmage test` on a pull request runs that pull request's code, with every 
 
 A pull request can change `scrimmage.toml`, the agent, or any file the agent imports.
 Scrimmage does not sandbox the agent.
-Its checks stop the calls a test is meant to stop, as [Safety](safety.md) describes.
+Its checks stop the gated calls a test is meant to stop, as [Safety](safety.md) describes; what is not gated is on [Limits](limits/calls.md).
 They do not stop code that reads the job's environment and sends it out.
 
 ## Never in these places
@@ -123,8 +123,9 @@ Use that for a token the service needs, so the file holds the name and the secre
 
 ## Real and mocked tools in CI
 
-A tool call runs for real only if `[agent] real` lists it.
-Every other tool call must be mocked, or the run stops as "refused call".
+A gated tool call runs for real only if `[agent] real` lists it.
+Every other gated tool call must be mocked, or the run stops as "refused call".
+What is not gated is on [Limits](limits/calls.md#tools-and-frameworks).
 This holds in CI exactly as on your machine.
 
 So in CI:
