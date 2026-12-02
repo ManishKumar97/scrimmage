@@ -18,6 +18,7 @@ Every command's document starts with the same fields:
 {
   "v": 1,
   "scrimmage": "0.1.0",
+  "build": {"commit": "5bc2ce00c89d46bf3f7d7778d30c923093af52a7", "dirty": false, "from": "stamp"},
   "command": "test",
   "exit": 1,
   "status": "failed",
@@ -33,6 +34,7 @@ Every command's document starts with the same fields:
 |---|---|
 | `v` | The version of this format, 1. |
 | `scrimmage` | The installed Scrimmage version, so a document can be traced to the release that made it. `unknown` when Scrimmage runs with no package metadata, such as from a source tree. |
+| `build` | The build of Scrimmage that wrote the document: its git `commit`, whether the package source differed from it (`dirty`), and `from`, how the commit was learned. See below. A document from a release before this field has none. |
 | `command` | `test`, `check`, `record`, `init` or `show`. |
 | `exit` | The process's exit code. Always equal to it. |
 | `status` | A word for the exit code, per command; see below. |
@@ -41,6 +43,23 @@ Every command's document starts with the same fields:
 | `notes` | One item per line the text prints after `note:`. |
 | `warnings` | One item per line the text prints after `warning:`. With `real = ["tool:*"]` the first one says that every tool that is not mocked runs for real; the text prints it above the table. |
 | `infra` | One item per line the text prints after `infrastructure error:`, and the reason Scrimmage itself stopped, such as `stopped by SIGTERM`. A model call the provider failed by itself, such as a 400 or a 404, has an item here that names the run and carries the provider's own message, cut to 200 characters. So has a test whose fault rows did not run because every baseline run was such an error. When a run failed by itself, it points at the runs whose `outcome` is `infrastructure error`, in `run_details`. |
+
+### The build
+
+`build` names the exact build behind a document, because a version number can stand for many builds.
+It has three fields.
+
+| Field | Meaning |
+|---|---|
+| `commit` | The 40 hex digits of the git commit the package was built from, or 64 for a SHA-256 repository. `null` when it is not known. |
+| `dirty` | `true` when the package source differed from that commit, `false` when it matched, `null` when not known. Only the files the source distribution holds count: `src`, `pyproject.toml`, `README.md`, `LICENSE` and the build hook. A change to a test or a doc does not. |
+| `from` | How the commit was learned. `stamp`: a file written when the package was built, which a wheel, a source distribution and an install straight from a git URL carry. `checkout`: an editable install, read from git when the command started. `none`: neither, such as a copy of `src/` put on `PYTHONPATH`. |
+
+`null` means unknown, never clean.
+A source tree with no git history, such as a downloaded ZIP, builds with `commit` and `dirty` both `null`.
+The same object is in the `summary` of the last line of every run's record, and in `result.json`.
+For `show`, the envelope's `build` is that of the Scrimmage that ran `show`, not of the one that wrote the records it reads.
+
 
 Each item is an object with one field, `message`, the line's text: `{"message": "..."}`.
 It is an object so a later version can add a field to it, such as a code, without changing its type.
