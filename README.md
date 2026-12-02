@@ -47,6 +47,8 @@ Then follow the [quickstart](docs/quickstart.md).
 The docs start at [docs/index.md](docs/index.md): install, a quickstart, concepts and every setting.
 They are also a website, built with MkDocs: `uv run --group docs mkdocs build --strict` writes it to `site/`.
 
+Real runs, with every number recountable from files in this repository: <https://manishkumar97.github.io/scrimmage/real-runs/>
+
 To report a security problem, see [SECURITY.md](SECURITY.md).
 
 ## License
