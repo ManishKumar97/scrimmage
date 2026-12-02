@@ -1309,3 +1309,18 @@ def test_the_report_names_too_little_left_when_the_run_holds_nothing() -> None:
     assert "$3.2431 is spent of $4" in line and "hold is $0.7760" in line
     assert "max_cost_usd" in line and "max_reply_tokens" in line
     assert "close a stream" not in line and "own calls" not in line
+
+
+def test_a_call_that_paused_records_its_wait_even_if_the_last_answer_was_not_held(
+    gated: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    budget = Budget(limit=0.004)
+    budget.ledger.reserve(0.003, "run-other", LABEL)
+    sink, _ = install(make_plan(budget=0.004, time_limit_s=60.0), budget)
+    # the other run is killed during the wait: its hold stays, so the next answer is "left"
+    clock = Clock(monkeypatch, [(0.1, lambda: budget.ledger.close_run("run-other"))])
+    with pytest.raises(ScrimmageRefused):
+        client().post(URL, json=BODY)
+    assert clock.waited > 0
+    numbers = sink.lines[0]["budget"]
+    assert isinstance(numbers, dict) and numbers["waited_s"] == round(clock.waited, 1) > 0

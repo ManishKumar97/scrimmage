@@ -1272,7 +1272,6 @@ def ask(
         return Pause(min(next_ask_s(answer.retry_s), bound - waited), answer.ticket)
     if answer.ticket is not None:
         ctx.client.release(answer.ticket)
-    waited = waited if answer.why == "held" else 0.0
     extra["budget"] = {
         "usd": round(answer.usd, 8),
         "spent": round(answer.spent, 8),
