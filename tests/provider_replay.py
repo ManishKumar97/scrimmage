@@ -68,6 +68,7 @@ VOLATILE = {
     "start",
     "host",
     "slowed_ms",  # measured: how long a slowed call waited, which load stretches
+    "waited_s",  # measured: how long a refused call paused, which load stretches
 }
 MEASURED_KEYS = {"slowed_ms"}
 MEASURED: dict[str, list[int]] = {}  # the measured values settled() dropped, by key
