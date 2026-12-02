@@ -8,8 +8,8 @@ Exit 2 means git could not compare against the base, so the answer is unknown.
 
 A file needs kind when it is Kubernetes code, the page that shows its manifests, or a test
 file the kind tests read.
-A change to product code alone does not need kind; the kind run on main at the end of each
-slice covers it.
+A change to product code alone does not need kind; the weekly kind run covers it, and
+RELEASING.md has a run by hand before each tag.
 Standard library only, so it runs before any environment is installed.
 """
 
@@ -26,7 +26,18 @@ PREFIXES = (
     "tests/fakes/",
     "tests/fixtures/openai/",
 )
-FILES = ("tests/test_service_k8s.py", "docs/kubernetes.md", "tests/compose/harness.py")
+FILES = (
+    "tests/test_service_k8s.py",
+    "docs/kubernetes.md",
+    "tests/compose/harness.py",
+    "tests/conftest.py",
+    "packages/scrimmage/src/scrimmage/cert.py",
+    "packages/scrimmage/src/scrimmage/control.py",
+    "packages/scrimmage/src/scrimmage/managed.py",
+    "packages/scrimmage/src/scrimmage/service_check.py",
+    "packages/scrimmage/src/scrimmage/service_client.py",
+    "packages/scrimmage/src/scrimmage/tls.py",
+)
 
 
 def needed(paths: list[str]) -> list[str]:
