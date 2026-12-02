@@ -82,7 +82,9 @@ A Python with no SDK cannot claim. It runs as usual, unless `scrimmage-run` beca
 A child on the same Python joins the run, in three steps:
 
 1. At startup it swaps the tools named in `SCRIMMAGE_TOOLS`, because your code imports them before any plan could arrive. It fetches nothing and prints nothing.
-2. At its first gated call it fetches the plan. If it cannot, every gated call is refused. Unless `children` is set, it drops the plan's faults, because each process counts its own calls.
+2. At its first gated call it fetches the plan.
+   If it cannot, every gated call is refused.
+   Unless `children` is set, it drops the plan's faults, because each process counts its own calls.
 3. It has no background thread. It sends each record line as it makes it, with the number of lines so far, so the record has no gap however the process ends.
 
 A child's lines are sent with no lock over the network, because each send has its own connection and the store writes a line once.
