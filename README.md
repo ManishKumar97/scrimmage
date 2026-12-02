@@ -20,7 +20,9 @@ Each statement above is on [Safety](docs/safety.md) or [Security](docs/security.
 ## What a test can run
 
 Your agent's own calls, such as model calls to your provider, go where your agent sends them, or nowhere when a test mocks, faults or refuses a [gated](docs/concepts.md#gate) call.
-A gated call that can write runs for real only if the test lists it under `real`; a call the test mocks does not run at all.
+A gated tool call, MCP tool call or web write other than a `GET` or `HEAD` runs for real only if the test lists it under `real`; a call the test mocks does not run at all.
+A web `GET` or `HEAD` runs for real, even when the service changes data on it, so mock a `GET` that writes.
+In a service, a write made outside any request runs only if `background_real` lists it.
 A listed tool your code also keeps in a module-level dict, list, tuple or set, or one level inside one, stops the test before the agent runs.
 One kept on an object or wrapped, such as in a `functools.partial` or a tool object, stops the whole test when the model asked for it and the call did not reach the gate.
 By then it has run for real once in each run that reached it: once with `parallel = 1`, in at most N runs with `parallel = N` (4 by default for a function or script agent), and once for each call when a reply calls it several times.

@@ -12,9 +12,13 @@ Where your data goes, the control channel, records and how to report a problem a
 
 ## A gated tool is refused unless the test allows it
 
-A gated call that can write runs for real only if the test lists it under `real`; a call the test mocks does not run at all.
+A gated tool call, MCP tool call or web write other than a `GET` or `HEAD` runs for real only if the test lists it under `real`; a call the test mocks does not run at all.
 
-*Checked by: `tests/test_decide.py::test_a_mock_wins_over_real`, `tests/test_decide.py::test_a_listed_tool_runs_for_real`, `tests/test_decide.py::test_an_unlisted_unmocked_tool_is_refused`, `tests/test_langgraph.py::test_an_unlisted_write_tool_is_refused_and_never_runs`, `tests/test_mcp.py::test_an_unlisted_tool_is_refused_and_never_reaches_the_server`, `tests/test_web_requests.py::test_every_method_but_get_and_head_is_refused`*
+*Checked by: `tests/test_decide.py::test_a_mock_wins_over_real`, `tests/test_decide.py::test_a_listed_tool_runs_for_real`, `tests/test_decide.py::test_an_unlisted_unmocked_tool_is_refused`, `tests/test_langgraph.py::test_an_unlisted_write_tool_is_refused_and_never_runs`, `tests/test_mcp.py::test_an_unlisted_tool_is_refused_and_never_reaches_the_server`, `tests/test_web_requests.py::test_every_method_but_get_and_head_is_refused`, `tests/test_tool_gate.py::test_a_mocked_tools_body_never_runs`, `tests/test_mcp.py::test_the_server_never_sees_a_mocked_or_faulted_call`, `tests/test_web_requests.py::test_a_mocked_write_is_answered_and_never_sent`, `tests/test_http_gate.py::test_a_mocked_web_request_is_answered_by_the_mock_and_never_sent`*
+
+In a service, a write made outside any request runs only if `background_real` lists it.
+
+*Checked by: `tests/test_threadctx.py::test_an_outside_write_listed_under_background_real_passes_and_one_under_real_alone_does_not`, `tests/test_threadctx.py::test_background_real_lets_an_outside_call_through_and_never_a_call_inside_a_run`*
 
 A [gated](concepts.md#gate) tool call runs for real only if it is listed under `[agent] real`, in your program or in a child process that joined the run.
 Any tool can be mocked instead, write tools included, so a test can give `refund_order` a fixed reply and see what the agent does next.
@@ -93,7 +97,8 @@ A web `GET` or `HEAD` runs for real, even when the service changes data on it, s
 
 *Checked by: `tests/test_web_requests.py::test_get_and_head_run_for_real`, `tests/test_web_requests.py::test_every_method_but_get_and_head_is_refused`*
 
-Other HTTP libraries are not gated. Only your listed tools guard a write sent with one: a gated tool under `tools` that is neither mocked nor under `real` never runs when the agent calls it through its module, so the write inside it never happens.
+Other HTTP libraries are not gated.
+Only your listed tools guard a write sent with one: a gated tool under `tools` that is neither mocked nor under `real` never runs when the agent calls it through its module, so the write inside it never happens.
 A run that sends a request through http.client, requests, urllib3, urllib.request or aiohttp says so in the report, with the library, the host and the method.
 A write sent that way is not stopped.
 A raw socket, pycurl or grpc is not reported at all.
