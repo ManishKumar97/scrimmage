@@ -15,6 +15,7 @@ import os
 import re
 import secrets
 import shutil
+import socket
 import subprocess
 import sys
 import threading
@@ -600,6 +601,46 @@ def test_a_signed_header_older_than_60_s_is_refused_before_any_body_is_read(
         client = ControlClient(control_server.url, control_server.token)
         assert client.request("POST", "/v1/blobs", blob(5 * 1024 * 1024))[0] == 200
         assert taken[0] > 5 * 1024 * 1024
+    finally:
+        control_server.stop()
+
+
+@pytest.mark.design("service.tls_deadlines")
+def test_the_server_takes_at_most_8_kib_off_the_socket_before_it_answers(
+    control_server: ControlServer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The headers and what comes with them are 8,192 bytes, on every Python version.
+
+    Python 3.14 made the default buffer 128 KiB; the server sets its own so that a header
+    that is refused does not pull 128 KiB of the body in first.
+    """
+    taken = [0]
+    real = control._Reader.readinto
+
+    def counted(self: control._Reader, buffer: Any) -> int:
+        n = real(self, buffer)
+        taken[0] += n
+        return n
+
+    monkeypatch.setattr(control._Reader, "readinto", counted)
+    control_server.start()
+    host, port = control_server.server.server_address[:2]
+    try:
+        stale = protocol.request_headers(
+            control_server.token, "POST", "/v1/blobs", b"", time.time() - 120
+        )
+        lines = ["POST /v1/blobs HTTP/1.1", f"Content-Length: {14 * 1024 * 1024}"]
+        lines += [f"{name}: {value}" for name, value in stale.items()]
+        sent = "\r\n".join(lines).encode() + b"\r\n\r\n" + b"x" * 60_000  # all in one send
+        with socket.create_connection((str(host), int(port)), timeout=10) as client:
+            client.sendall(sent)
+            answer = b""
+            while b"\r\n\r\n" not in answer:
+                chunk = client.recv(4096)
+                assert chunk, answer
+                answer += chunk
+        assert b" 401 " in answer.split(b"\r\n")[0]
+        assert taken[0] == 8192, f"the server took {taken[0]} bytes off the socket"
     finally:
         control_server.stop()
 
