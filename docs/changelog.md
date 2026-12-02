@@ -17,11 +17,20 @@ What it does not do yet is on the [Limits](limits.md) page.
 
 These changes affect a setup written for 0.1.0rc1 or rc2, or against main before 2 December.
 
+- A listed tool that a module keeps in a container while it loads, such as a registry `REGISTRY["refund_order"] = fn` or a list `TOOLS = [refund_order]`, now stops the test before the agent runs, with the reason `held`.
+  Before, the agent could call the real function from the container, past the gate, and the row could still pass.
+  Call the tool through its module instead (#246).
+- A listed tool that the model asked for, whose answer went back to the model with no call at the gate, now stops the whole test, with the reason `skipped_gate`, `stopped_by` `skipped_gate` in `--json`, and exit 2.
+  This catches a tool held on an object, in a `functools.partial` or in a tool object, which the import-time check cannot see.
+  The call has already run by then, once in each run that reached it: once with `parallel = 1`, and at most N times with `parallel = N`.
+  A test that used to pass can now stop here (#246).
 - A function or script run now refuses any program start that is not listed under `real` as `process:<program>`, as a service run already did.
   An agent whose baseline starts `sh`, `git` or `rg` needs that line (#219).
 - A write after a failed read is a heuristic finding.
   It is reported and counted, and it never fails a row or changes the exit code.
   Set `allow_writes = true` on a fault row where writing after the failure is correct (#217, #231).
+- The record field `budget.waited_s` is now `budget.waited_ms`, in milliseconds like `ms` and `slowed_ms`.
+  A reader of a record made by a release candidate must read the new name; the report still prints the wait in seconds (#245).
 - In `record.v1`, `ms` is now a number, not an integer, because times are kept to the microsecond.
   A reader that expected an integer must accept a float (#217).
 - Calls the evaluator makes never get a fault.
@@ -68,6 +77,7 @@ New and wider faults:
 - The report is true on retries, on the Responses API and on reads: a retry with the same arguments clears a failed read, a read named under `reads` is no longer counted as a real write, and injected text is looked for in Responses input items (#231, #236).
 - `[agent] evaluator = "pkg.mod:function"` marks a benchmark scorer that runs in your agent's process, so no check reads its calls as the agent's.
   It is refused together with `service`, which has no process of the agent's to wrap (#221).
+- A failed read is cleared by a same-arguments retry at once, and by a later success of the same label with other arguments once a model call came between, so a successful read of another object also clears it (#245).
 - A hidden control character inside a word can no longer hide that word from `forbid` (#206).
 - The judging page shows how to guard an `expect` word against its negation (#213).
 
@@ -92,7 +102,7 @@ New and wider faults:
 - When one call's hold is above the whole budget, the error says so and names the setting that made the hold (#223).
 - When money already spent leaves less than one call's hold, the refusal says so, with the spent amount, what is left, the call's hold and the limit.
   It names the setting that made the hold, instead of blaming the run's own held calls.
-  A call that paused records the time it waited, and `record.v1` describes `budget.own` and `budget.waited_s` (#242).
+  A call that paused records the time it waited, and `record.v1` describes `budget.own` and `budget.waited_ms` (#242, #245).
 - A managed service's setup call is counted in the printed total and in `cost_usd` (#199).
 - A server-side fallback on Anthropic settles each attempt at the speed it ran (#188).
 
@@ -102,7 +112,8 @@ New and wider faults:
 - `record.v1` `ms` is a number with microsecond precision (#217).
 - New record fields: `held_usd` and `reservation` tie a late settle to its call, `output_limited` names a call whose output limit Scrimmage set (#228), `evaluator` marks a scorer's lines (#221), `fault_skipped` marks a call a fault skipped (#239), `not_billed` marks a call settled at $0 (#230), and `unpriced_tier` marks a reply on a tier its model's row does not price, settled at the dearest listed rates (#177).
 - New `--json` fields: `findings` on each row (#225), `findings_changed` on each `--compare` row (#225), `writes_after_failed_read` and `write_check_skipped` on each run (#217), `over_hold` (#228), `notices` on each test (#204), and `not_billed_calls` (#230).
-- New refusal reasons in the record: `program_start` (#219), `unmetered_tool`, with `stopped_by` `unmetered_tool` (#186), and `output_limit` (#228).
+- New refusal reasons in the record: `program_start` (#219), `unmetered_tool`, with `stopped_by` `unmetered_tool` (#186), `output_limit` (#228), and `held` and `skipped_gate`, with `stopped_by` `skipped_gate` (#246).
+- `record.v1` stays closed: fields are only added, and a record is validated against the schema of the Scrimmage version that wrote it (#245).
 - `refuse`'s `form` and `unknown tool`'s `tool` appear in the plan, `--json` and the record line (#190, #191).
 - `scrimmage record` no longer drops a refused call from its list when the run stopped before the tool's own line was written (#205).
 
@@ -127,6 +138,9 @@ New and wider faults:
 
 ### Docs
 
+- The limits pages say that the runner keeps every record line of a test in memory until the test ends: about 3 KB a line, 114 MB at 30,000 lines and 352 MB at 120,000 lines, as measured (#245).
+- The install page says Python 3.11 to 3.14 are tested, and a newer Python installs but is untested (#245).
+- The limits and safety pages say what a listed tool held in a container or on an object does, and what the checks cannot see (#246).
 - The README and docs front page say up front that data stays on your machine (#172).
 - The docs are correct for both OpenAI and Anthropic, and say plainly that a web `GET` or `HEAD` still runs for real (#197).
 - Every example page passes on a real model (#201).
