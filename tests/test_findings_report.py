@@ -5,6 +5,7 @@ printed and kept, and it never changes a row's result or the exit code.
 """
 
 import json
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, cast
@@ -219,10 +220,16 @@ def test_findings_carry_no_argument_value(project: Project, fake_openai: Fake) -
     # The argument is in the record's lines, so the test can see a leak.
     lines = [x for lines in result.records() for x in lines if x.get("call") == "tool:get_order"]
     assert any("1234" in json.dumps(x["args"]) for x in lines)
-    shown = json.dumps(row["findings"]) + "".join(
-        json.dumps(s["findings"]) for s in summaries(result, "baseline")
+    # Evidence holds line numbers and process ids, and runs holds random run ids: a pid such as
+    # 61234 or a run id may contain the order number by chance, so both are left out of the search.
+    summed = [f for s in summaries(result, "baseline") for f in s["findings"]]
+    found = list(row["findings"]) + summed
+    assert all(set(e) == {"seq", "proc"} for f in found for e in f.get("evidence", []))
+    shown = "".join(
+        json.dumps({k: v for k, v in f.items() if k not in ("evidence", "runs")}) for f in found
     )
-    shown += "\n".join(x for x in result.out.splitlines() if x.startswith(HEURISTIC))
+    heads = (x for x in result.out.splitlines() if x.startswith(HEURISTIC))
+    shown += "\n".join(re.sub(r"run-[0-9a-f]{12}", "run-id", x) for x in heads)
     assert "1234" not in shown
     assert "wrong" not in shown
 
