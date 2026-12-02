@@ -190,6 +190,17 @@ def test_a_clean_venv_runs_the_quickstart_from_the_wheel(
     table = run(scrimmage, "test", cwd=project, env=env)
     passed = [line for line in table.splitlines() if line.rstrip().endswith("pass")]
     assert len(passed) == 2, table
+    # Every record and the result name the build the wheel carries, with no git in play.
+    with zipfile.ZipFile(built["wheel"]) as archive:
+        stamp = json.loads(archive.read("scrimmage/_build.json"))
+    want = {**stamp, "from": "stamp"}
+    summaries = [
+        json.loads(file.read_text().splitlines()[-1])["summary"]
+        for file in project.glob("scrimmage-runs/*/*.jsonl")
+    ]
+    assert summaries and all(s["build"] == want for s in summaries)
+    (result,) = project.glob("scrimmage-runs/*/result.json")
+    assert json.loads(result.read_text())["build"] == want
 
 
 def quiet(*command: str | Path, cwd: Path) -> subprocess.CompletedProcess[str]:
