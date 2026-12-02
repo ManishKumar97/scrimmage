@@ -194,11 +194,12 @@ def test_the_text_names_labels_only_and_no_argument_value(
 ) -> None:
     result = run(project, fake_openai(WROTE_AFTER), toml())
     for summary in summaries(result, "fault 1"):
-        shown = json.dumps(summary["findings"])
-        assert "1234" not in shown
         (found,) = summary["findings"]
         assert set(found) == {"kind", "text", "heuristic", "calls", "evidence"}
         assert all(set(e) == {"seq", "proc"} for e in found["evidence"])
+        # Evidence holds only line numbers and process ids, and a pid such as 61234 may
+        # contain the order number by chance, so the value is looked for everywhere else.
+        assert "1234" not in json.dumps({k: v for k, v in found.items() if k != "evidence"})
 
 
 @pytest.mark.design("write_after_failed_read.left_out")
