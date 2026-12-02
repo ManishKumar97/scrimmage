@@ -12,7 +12,6 @@ FIT_LIMITS = [
     "httpx only.",
     "No streaming replies.",
     "Rules match text, not meaning.",
-    "Install from git.",
 ]
 
 ALL_TITLES = [
@@ -135,7 +134,6 @@ ALL_TITLES = [
     "Connection faults on a tool or an MCP tool.",
     "Each control request is a new connection.",
     "Guardrails.",
-    "Install from git.",
     "It reads one process and only the calls Scrimmage gates.",
     "LangChain and the Agents SDK only.",
     "LangChain versions.",
