@@ -100,11 +100,12 @@ def install_problem(line: str) -> str | None:
 
 def docs_install_commands() -> list[tuple[str, str]]:
     found = []
-    for page in doc_pages(DOCS):
+    readmes = [DOCS.parent / "README.md", DOCS.parent / "packages" / "scrimmage" / "README.md"]
+    for page in [*doc_pages(DOCS), *readmes]:
         if page.name == "changelog.md":
             continue
         text = page.read_text()
-        name = str(page.relative_to(DOCS))
+        name = str(page.relative_to(DOCS.parent))
         lines = [
             line
             for lang, _, body in FENCE.findall(text)
