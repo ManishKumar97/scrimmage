@@ -50,7 +50,7 @@ SCRIMMAGE_REAL=1 uv run pytest -n 0 -s tests/test_docs_examples_real.py
 
 `-s` shows what each run answered, which is what to read when a rule fails.
 Pages use `gpt-4o-mini`, except `one-model.md`, whose baseline row also calls `gpt-4.1`.
-The last full run, 10 pages, cost $0.0113.
+The last full run, 14 pages, cost $0.0368, on 03bbcdc.
 Each page prints `REAL SPEND`, and the total prints at the end.
 Every `scrimmage test` the check runs gets `--max-cost-usd 0.05`, so the runner refuses spend over that cap.
 Run it with `-n 0`: the check fails under xdist.
