@@ -63,8 +63,10 @@ class CustomBuildHook(BuildHookInterface):  # type: ignore[misc]
         if version == "editable":
             return
         root = Path(self.root)
-        # In an unpacked sdist the stamp is already in the tree, and git is never run.
-        if (root / "src" / "scrimmage" / STAMP).is_file():
+        # In an unpacked sdist (PKG-INFO sits beside pyproject.toml) the stamp is already in the
+        # tree, and git is never run. In a source tree a stamp file is only a file someone put
+        # there, so the stamp is made from git and replaces it.
+        if (root / "PKG-INFO").is_file() and (root / "src" / "scrimmage" / STAMP).is_file():
             return
         folder = Path(tempfile.mkdtemp(prefix="scrimmage-stamp-"))
         self.folder = folder

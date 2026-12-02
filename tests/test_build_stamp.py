@@ -192,3 +192,22 @@ def test_the_release_check_passes_a_real_clean_build_and_refuses_a_real_dirty_on
     dirty = tmp_path / "dirty"
     build(copy / "packages" / "scrimmage", dirty / "dist")
     assert "stamped" in run_stamp_step(dirty, monkeypatch, head)
+
+
+def test_a_stamp_file_someone_left_in_a_checkout_is_not_believed(
+    repo: Path, tmp_path: Path
+) -> None:
+    """Only an unpacked sdist has its stamp already: in a checkout the build asks git, says the
+    stray file is dirt, and ships one stamp, its own."""
+    copy = tmp_path / "copy"
+    shutil.copytree(repo, copy)
+    head = run(["git", "rev-parse", "HEAD"], copy).strip()
+    package = copy / "packages" / "scrimmage"
+    fake = {"commit": "f" * 40, "dirty": False}
+    (package / "src" / "scrimmage" / "_build.json").write_text(json.dumps(fake) + "\n")
+    sdist, wheel = build(package, tmp_path / "dist")
+    assert stamps(sdist, wheel) == ({"commit": head, "dirty": True},) * 2
+    with tarfile.open(sdist) as tar:
+        assert [n for n in tar.getnames() if n.endswith("_build.json")] == [
+            "scrimmage-0.1.0/src/scrimmage/_build.json"
+        ]
