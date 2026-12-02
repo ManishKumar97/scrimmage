@@ -163,6 +163,33 @@ PRIVATE_SHAPES = (
 )
 
 
+# One made-up example per shape, so a typo in a pattern cannot leave a shape that matches nothing.
+SHAPE_EXAMPLES = {
+    KEY_SHAPES[0]: "sk-" + "x" * 24,
+    KEY_SHAPES[1]: "Bearer " + "x" * 20,
+    KEY_SHAPES[2]: "OpenAI-Organization: example",
+    KEY_SHAPES[3]: "anthropic-organization-id: example",
+    KEY_SHAPES[4]: "x-api-key: " + "x" * 12,
+    KEY_SHAPES[5]: "AKIA" + "X" * 16,
+    KEY_SHAPES[6]: "someone@example.com",
+    KEY_SHAPES[7]: "10.1.2.3",
+    KEY_SHAPES[8]: "x-request-id: example",
+    KEY_SHAPES[9]: "req_" + "x" * 12,
+    KEY_SHAPES[10]: "openai-project: example",
+    KEY_SHAPES[11]: "proj_" + "x" * 10,
+    KEY_SHAPES[12]: "org-" + "x" * 12,
+    PRIVATE_SHAPES[0]: "/home/someone/records/",
+    PRIVATE_SHAPES[1]: "/Users/someone",
+    PRIVATE_SHAPES[2]: "/tmp/session-42/",
+    PRIVATE_SHAPES[3]: "connected from Faultline",
+}
+
+
+@pytest.mark.parametrize("shape", KEY_SHAPES + PRIVATE_SHAPES)
+def test_each_privacy_shape_matches_its_example(shape: str) -> None:
+    assert re.search(shape, SHAPE_EXAMPLES[shape]), shape
+
+
 def test_no_published_file_holds_a_lab_path_a_host_name_or_a_key() -> None:
     files = published_files() + sorted(PAGES.glob("*.md"))
     assert len(files) > 300
