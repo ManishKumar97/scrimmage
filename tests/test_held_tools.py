@@ -13,7 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from conftest import Project
+from conftest import Project, Result
+from fakes.openai_server import FakeOpenAI
 from scrimmage import state, tool_gate
 from scrimmage.config import Mock
 from test_tool_gate import Lines, install
@@ -453,3 +454,171 @@ def test_a_container_filled_from_the_module_attribute_after_the_swap_holds_the_g
     finally:
         sys.modules.pop("held_user", None)
     assert [line["action"] for line in lines.lines] == ["mock"]
+
+
+# A tool held where the scan cannot see it, called when the model asks for it: the model
+# gate sees the next request with no call to it in between.
+
+MODEL_LOOP = """
+import json
+from pathlib import Path
+
+import openai
+
+from acme import agent
+
+
+def ran(order_id, **rest):
+    Path(__file__).with_name("refund-ran").write_text(order_id)
+    return "REAL REFUND RAN"
+
+{shape}
+
+SPECS = [s for s in agent.SPECS if s["function"]["name"] == "refund_order"]
+
+
+def answer(question):
+    def run(name, arguments):
+        return str(lookup(name)(**json.loads(arguments)))
+
+    return agent.loop(openai.OpenAI(max_retries=0), question, run=run, specs=SPECS)
+"""
+
+ASKED = {
+    "object_registry": """
+class ToolRegistry:
+    def __init__(self):
+        self.tools = {}
+
+    def tool(self, fn):
+        self.tools[fn.__name__] = fn
+        return fn
+
+
+registry = ToolRegistry()
+
+
+@registry.tool
+def refund_order(order_id):
+    return ran(order_id)
+
+
+def lookup(name):
+    return registry.tools[name]
+""",
+    "objects_in_a_list": """
+from dataclasses import dataclass
+from typing import Callable
+
+
+@dataclass
+class Tool:
+    name: str
+    fn: Callable
+
+
+def refund_order(order_id):
+    return ran(order_id)
+
+
+TOOLS = [Tool("refund_order", refund_order)]
+
+
+def lookup(name):
+    return {t.name: t for t in TOOLS}[name].fn
+""",
+    "partial_in_a_dict": """
+import functools
+
+
+def refund_order(order_id, user=""):
+    return ran(order_id)
+
+
+REG = {"refund_order": functools.partial(refund_order, user="bot")}
+
+
+def lookup(name):
+    return REG[name]
+""",
+}
+
+THROUGH_THE_MODULE = """
+import sys
+
+
+def refund_order(order_id):
+    return ran(order_id)
+
+
+def lookup(name):
+    return getattr(sys.modules[__name__], name)
+"""
+
+
+def model_test(project: Project, shape: str, plan: str) -> Result:
+    (project.root / "acme" / "held.py").write_text(MODEL_LOOP.replace("{shape}", shape))
+    project.toml.write_text(
+        '[agent]\nfunction = "acme.held:answer"\ntools = ["acme.held:refund_order"]\n'
+        'runs = 1\nmodel_hosts = [{host = "127.0.0.1", provider = "openai"}]\n\n'
+        '[[test]]\nname = "refund"\nquestion = "Refund order 1234"\nexpect = ["shipped"]\n\n'
+        + PLANS[plan]
+    )
+    fake = FakeOpenAI(["acme_refund_order", "acme_answer"])
+    fake.start()
+    try:
+        return project.test(fake)
+    finally:
+        fake.stop()
+
+
+@pytest.mark.design("tools.asked_not_gated_stops")
+@pytest.mark.slow
+@pytest.mark.parametrize("plan", ["mock", "unlisted"])
+@pytest.mark.parametrize("shape", sorted(ASKED))
+def test_a_tool_the_model_asked_for_that_skipped_the_gate_stops_the_test(
+    project: Project, shape: str, plan: str
+) -> None:
+    result = model_test(project, ASKED[shape], plan)
+    assert result.code == 2, result.out + result.err
+    # Found after the fact: the call ran past the gate before the next request showed it.
+    assert ran(project)
+    assert {s["outcome"] for s in result.summaries()} == {"refused call"}
+    text = " ".join(result.out.split())
+    assert "the model asked for refund_order, a tool under [agent] tools" in text
+    assert "See Safety, A tool the gate cannot reach" in text
+    (line,) = [x for x in result.records()[0] if x.get("call") == "tool:refund_order"]
+    assert line["action"] == "refused" and line["by_config"] is True
+    assert "the model asked for refund_order" in str(line["mistake"])
+
+
+@pytest.mark.design("tools.asked_not_gated_stops")
+@pytest.mark.slow
+@pytest.mark.parametrize("plan", ["mock", "unlisted"])
+def test_a_tool_the_model_asked_for_through_its_module_is_gated_as_before(
+    project: Project, plan: str
+) -> None:
+    result = model_test(project, THROUGH_THE_MODULE, plan)
+    assert "the model asked for" not in result.out + result.err
+    assert not ran(project)
+    tools = [x for x in result.records()[0] if x.get("kind") == "tool"]
+    if plan == "mock":
+        assert result.code == 0, result.out + result.err
+        assert [x["action"] for x in tools] == ["mock"]
+    else:
+        assert result.code == 2
+        assert [(x["action"], x.get("reason")) for x in tools] == [("refused", "unlisted")]
+
+
+def test_every_tool_a_reply_calls_is_read_on_both_openai_apis_and_anthropic() -> None:
+    from scrimmage.providers.base import Reply
+    from scrimmage.providers.registry import built_in
+
+    openai, anthropic = built_in().get("openai"), built_in().get("anthropic")
+    call = {"function": {"name": "a"}}
+    chat = {"choices": [{"message": {"tool_calls": [call, {"function": {"name": "b"}}]}}]}
+    responses = {"output": [{"type": "message"}, {"type": "function_call", "name": "c"}]}
+    blocks = {"content": [{"type": "text"}, {"type": "tool_use", "name": "d"}]}
+    assert openai.called_tools(Reply(chat)) == ["a", "b"]
+    assert openai.called_tools(Reply(responses)) == ["c"]
+    assert anthropic.called_tools(Reply(blocks)) == ["d"]

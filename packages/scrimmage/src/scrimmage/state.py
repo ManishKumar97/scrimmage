@@ -512,6 +512,10 @@ class RunState:
         # The tool names each earlier model request of one conversation to a label offered, first
         # offered first, so unknown tool can call one the agent has since stopped offering.
         self.offered_tools: dict[tuple[str, str], dict[str, None]] = {}
+        # The listed tools the last real reply of each conversation asked for, until a gate sees
+        # a call to each: one still here when that conversation sends its next model request
+        # was called past the gate, or not at all. None is a conversation with no key.
+        self.asked_tools: dict[str | None, set[str]] = {}
         self.end_program: Callable[[], None] = lambda: None  # set where a run has a sender
         # The web gate's replies not read to their end, and the model paths it ran as web
         # requests, each noted once: both belong to this run, never to the process.
@@ -634,6 +638,9 @@ class RunState:
         plan = self.plan
         skipped = False
         with self._lock:
+            if call.kind == "tool":
+                for asked in self.asked_tools.values():
+                    asked.discard(call.name)
             if self.refused is not None:
                 decision = engine.Decision("refused", reason="poisoned")
             elif plan.unavailable is not None:
@@ -972,6 +979,19 @@ class RunState:
         if gave.ids or gave.prefixes:
             with self._lock:
                 self.reply_fault_markers.setdefault(label, []).append(gave)
+
+    def model_asked(self, conversation: str | None, names: Sequence[str]) -> None:
+        """A real reply in this conversation asked for these tools. Only listed tools are kept,
+        as only their gate writes the line that answers for the call. It replaces what an
+        earlier reply asked for."""
+        with self._lock:
+            self.asked_tools[conversation] = {n for n in names if n in self.listed}
+
+    def asked_not_gated(self, conversation: str | None) -> list[str]:
+        """The listed tools the last reply in this conversation asked for that no gate has seen
+        a call to since, now that the conversation sends its next model request."""
+        with self._lock:
+            return sorted(self.asked_tools.pop(conversation, set()))
 
     def remember_offered(self, label: str, conversation: str, names: Sequence[str]) -> None:
         """Keep the tool names a model request of this conversation to this label offers. Bounded:

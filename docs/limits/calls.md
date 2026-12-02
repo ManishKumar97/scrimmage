@@ -77,6 +77,14 @@ Limits of the tools Scrimmage gates, of MCP tools, and of web requests and recor
   These still keep the original function, are not found, and run with no gate, no mock and no refusal: a closure, an object's or a class's attribute, a default argument, a `functools.partial`, a dictionary key, a container two or more levels down, and a container in an installed package that is not the tool module's own, such as a library's registry.
   Each of them holds the function only if it was made while the tools module loaded; one made later, from the module attribute, holds the gate.
   A framework that keeps the function on its own tool object, as LangChain, the Agents SDK and MCP servers do, is not reported, because its adapter gates the call.
+  A second check, in the run, catches most of the rest after the fact: see the next entry.
+
+- **A listed tool the model asked for, found after the call.** When a real model reply asks for a listed tool and that conversation sends its next model request with no call to the tool having reached the gate, the run stops as a mistake that names the tool; see [Safety](../safety.md#a-tool-the-gate-cannot-reach).
+  It finds a tool held on an object, in a `functools.partial` or anywhere else, but the call it finds has already run: a mocked or refused tool ran for real once.
+  It does not look at a streamed reply, a reply Scrimmage built or changed, such as a mock or a reply fault, a tool run in another process than the one that sent the model request, or a reply with no model request after it.
+  So a listed tool the agent calls with no model reply asking for it, or on its last turn, still runs past the gate unseen.
+  It can stop a run where nothing skipped the gate: an agent that turns the call down itself, such as one that checks the arguments and answers the model with an error, or one that runs only the first of several calls.
+  To tell the two apart, open the run with `scrimmage show`: the model's reply asks for the tool, and the refused `tool:<name>` line follows with no call to it in between; if your code did not call the function there, it is this case, and the question needs a model reply your agent acts on.
 
 - **Methods stored as the class is made.** A class whose metaclass, decorator or class body stores its methods in a table, and calls them from the table, keeps the original functions, so the gate cannot reach them.
   A table at the top of the module, such as `TABLE = {"get": Toolkit.get}`, is found and stops the test, as a registry of functions does; a table inside the class is not found.

@@ -62,6 +62,7 @@ ALL_TITLES = [
     "A library that changes its tool functions",
     "A library that loses what mocks are built from.",
     "A listed tool kept on an object as its module loads.",
+    "A listed tool the model asked for, found after the call.",
     "A live session cookie under `session_id` is kept.",
     "A long plain request keeps the threads it started plain until it ends.",
     "A long prompt costed from an estimate.",

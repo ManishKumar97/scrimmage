@@ -739,6 +739,8 @@ def test_a_report_reads_what_the_model_said_and_called_through_the_provider(
     assert provider.called_tool(text) is None
     call = Reply(json.loads(case.call_reply.read_text()))
     assert provider.called_tool(call) == case.call_name
+    assert provider.called_tools(text) == []
+    assert provider.called_tools(call) == [case.call_name], "every tool a reply calls"
     arguments = provider.said(call, [case.arguments_part])
     assert isinstance(arguments, str)
     assert json.loads(arguments), "a call's arguments, as the model sent them"
@@ -755,6 +757,7 @@ def test_a_report_reads_a_reply_that_is_not_a_reply_as_nothing(provider: ModelPr
     ]
     for reply in junk:
         assert provider.called_tool(Reply(reply)) is None, reply
+        assert provider.called_tools(Reply(reply)) == [], reply
         assert provider.said(Reply(reply), []) is None, reply
         assert provider.said(Reply(reply), [case.text_part, case.arguments_part]) is None, reply
 

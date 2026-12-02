@@ -559,6 +559,20 @@ def called_tool(wire: Reply) -> str | None:
     return None
 
 
+def called_tools(wire: Reply) -> list[str]:
+    """The name of every tool a reply calls, in order: a chat completion's tool calls, or a
+    Responses reply's function_call items."""
+    reply = _obj(reply_value(wire))
+    names: list[object] = []
+    for choice in _list(reply.get("choices")):
+        for call in _list(_obj(_obj(choice).get("message")).get("tool_calls")):
+            names.append(_obj(_obj(call).get("function")).get("name"))
+    for item in _list(reply.get("output")):
+        if _obj(item).get("type") == "function_call":
+            names.append(_obj(item).get("name"))
+    return [name for name in names if isinstance(name, str)]
+
+
 def said(wire: Reply, parts: Sequence[object]) -> str | None:
     """The string at the first of these parts a change named, such as
     choices[0].message.content, or at the first choice's text if it named none: a message's

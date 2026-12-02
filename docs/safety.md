@@ -31,11 +31,18 @@ A mock with no `args` on a tool that writes answers every call and hides any dif
 ## A tool the gate cannot reach
 
 A tool under `tools` is gated by replacing its module attribute once its module has run.
-A registry, a list or another plain container your code filled while that module loaded still holds the real function, so a call from there would skip the gate.
-Scrimmage looks for such containers in your agent's own modules as the module loads, and if it finds one the test stops as a mistake, before the agent runs and before any call.
-The message names the place, such as `acme.registry.REGISTRY['refund_order']`, and the fix: call the tool through its module, such as `tools.refund_order(...)`.
-This holds for every listed tool, mocked, refused or under `real`, so a mock is never passed by silently through a registry.
-A function kept on an object, in a closure or as a dictionary key while the module loads is not found; see [Limits](limits/calls.md#tools-and-frameworks).
+Code that kept the real function somewhere else while that module loaded, such as in a registry, a list of tools, an object or a `functools.partial`, can call it past the gate.
+Two checks stop such a test as a mistake.
+
+1. As the module loads, Scrimmage reads the containers your own modules hold at module level: a dict, list, tuple, set or frozenset, as a global or one level down.
+   One that holds the function stops the test before the agent runs and before any call, and names the place, such as `acme.registry.REGISTRY['refund_order']`.
+2. In a run, when a real model reply asks for a listed tool, and that conversation then sends its next model request with no call to the tool having reached the gate, the run stops: "the model asked for refund_order, a tool under [agent] tools, and the agent sent its next model request with no call to refund_order reaching the gate".
+   This finds the tool wherever it was held, on an object or in a partial too, but only after the call: if the agent ran the tool, it ran for real, mocked or not.
+
+Both hold for every listed tool, mocked, refused or under `real`.
+Each ends the run as "refused call": the record has a refused `tool:refund_order` line, marked `by_config`, whose `mistake` is the message, the rest of the row does not run, and the exit code is 2.
+The fix is the same: call the tool through its module when the agent calls it, such as `tools.refund_order(...)` or `getattr(tools, name)(...)`, and keep names, not functions, in a registry.
+What neither check finds is on [Limits](limits/calls.md#tools-and-frameworks).
 
 ## What a model request may do
 
