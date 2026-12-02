@@ -509,16 +509,41 @@ def message_content(value: object) -> tuple[object, Callable[[object], object]]:
     return message.content, lambda new: put(message.model_copy(update={"content": new}))
 
 
-def message_error(value: object) -> tuple[object, Callable[[object], object]] | None:
+FIX = (
+    "as_error needs a ToolMessage with text. "
+    'Remove as_error, or use do = "error" to make the call raise'
+)
+
+
+def command_problem(value: object) -> str | None:
+    """Why a Command is not one holding exactly one ToolMessage, or None for any other value."""
+    command_type = loaded("langgraph.types", "Command")
+    tool_message = loaded("langchain_core.messages", "ToolMessage")
+    if command_type is None or tool_message is None or not isinstance(value, command_type):
+        return None
+    update = cast("object", cast("Any", value).update)
+    if not isinstance(update, dict):
+        return "returns a Command whose update is not a dict with a messages list"
+    held = cast("dict[str, object]", update).get("messages")
+    if not isinstance(held, list):
+        return "returns a Command whose update has no messages list"
+    count = sum(isinstance(m, tool_message) for m in cast("list[object]", held))
+    return f"returns a Command holding {count} ToolMessages, not exactly one"
+
+
+def message_error(value: object) -> tuple[object, Callable[[object], object]] | str | None:
     """For as_error: the text of the one ToolMessage a tool returns, or a Command carries, and
-    how to put new text back with status "error". Every other field is kept. None for any other
-    return, and for content that is not text, since LangChain gives those a status of its own."""
+    how to put new text back with status "error". Every other field is kept. A text, a pair or
+    any other return is None; a message or Command that cannot take it is the reason, as the
+    start of a sentence after the call's label."""
     found = tool_message_in(value)
     if found is None:
+        if (why := command_problem(value)) is not None:
+            return f"{why}; {FIX}"
         return None
     message, put = found
     if type(message.content) is not str:
-        return None
+        return f"returns a ToolMessage whose content is a list of blocks, not text; {FIX}"
     return message.content, lambda new: put(
         message.model_copy(update={"content": new, "status": "error"})
     )

@@ -490,3 +490,20 @@ def answer_message_statuses(question: str) -> dict[str, Any]:
     out = answer_message_tools(question)
     statuses = {m.name: m.status for m in out["messages"] if isinstance(m, ToolMessage)}
     return {"messages": [AIMessage(content=json.dumps(statuses, sort_keys=True))]}
+
+
+def answer_list_content(question: str) -> dict[str, Any]:
+    """A tool that returns a ToolMessage whose content is a list of blocks, not text."""
+
+    def check_inventory(sku: str, runtime: ToolRuntime) -> ToolMessage:
+        return ToolMessage(
+            content=[{"type": "text", "text": f"{sku}: 12 in stock"}],
+            name="check_inventory",
+            tool_call_id=runtime.tool_call_id,
+        )
+
+    tools: list[BaseTool] = [
+        StructuredTool.from_function(check_inventory, description="Check a product's stock.")
+    ]
+    model = ChatOpenAI(model="gpt-4o-mini", max_retries=0)
+    return create_agent(model, tools).invoke({"messages": [("user", question)]})  # type: ignore[no-any-return]

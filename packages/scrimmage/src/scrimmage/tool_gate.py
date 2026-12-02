@@ -92,6 +92,12 @@ def whole(value: object) -> tuple[object, Callable[[object], object]]:
     return value, lambda new: new
 
 
+MOCK_NO_ERROR = (
+    "is answered by a mock, whose value is text, and as_error needs a tool that returns a "
+    'ToolMessage. Remove as_error, or use do = "error" to make the call raise'
+)
+
+
 @dataclass(frozen=True)
 class Gated:
     """What a gate needs to know about one call."""
@@ -117,9 +123,10 @@ class Gated:
     # For as_error: the part of a result that holds the text, and how to put back new text with
     # the error mark set, or None when this value has no place for the mark. A tool whose
     # framework has no such mark leaves it None.
-    error_content: Callable[[object], tuple[object, Callable[[object], object]] | None] | None = (
-        None
-    )
+    # A string is the reason, after the call's label, when this value cannot take it.
+    error_content: (
+        Callable[[object], tuple[object, Callable[[object], object]] | str | None] | None
+    ) = None
     # Why as_error cannot be set on this call, after its label: said when error_content is
     # None or finds no place for the mark.
     no_error: str = (
@@ -285,8 +292,13 @@ def carried_end(
         # Text and error mark change together or not at all: a value with no place for the
         # mark goes back as it is, and the row stops, whatever the text would have done.
         found = None if gated.error_content is None else gated.error_content(value)
-        if found is None:
-            why = f"{step.call.label} {gated.no_error}"
+        if step.decision.under == "mock" and gated.error_content is not None:
+            found = None
+            reason = MOCK_NO_ERROR
+        else:
+            reason = found if isinstance(found, str) else gated.no_error
+        if found is None or isinstance(found, str):
+            why = f"{step.call.label} {reason}"
             state.unchanged(step, why)
             state.finish(step, result=value, mistake=why)
             return value

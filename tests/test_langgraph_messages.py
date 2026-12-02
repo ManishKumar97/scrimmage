@@ -20,7 +20,7 @@ with warnings.catch_warnings():
     from langchain_openai.chat_models.base import _convert_message_to_dict
     from langgraph.types import Command
 
-from conftest import Project
+from conftest import Project, Result
 from fakes.openai_server import FakeOpenAI
 from scrimmage import changes, config, langchain_gate, tool_gate
 from test_langgraph import STOCK_MOCK, graph, row, tool_lines
@@ -268,7 +268,7 @@ def test_the_error_status_goes_in_with_the_text_and_nothing_else_changes() -> No
     )
     for value in (message, Command(update={"messages": [message], "files": {"a": 1}}, goto="x")):
         found = langchain_gate.message_error(value)
-        assert found is not None and found[0] == "old"
+        assert isinstance(found, tuple) and found[0] == "old"
         changed: Any = found[1]("NEW")
         update = cast("dict[str, Any]", changed.update) if isinstance(changed, Command) else {}
         sent = update["messages"][0] if isinstance(changed, Command) else changed
@@ -279,25 +279,41 @@ def test_the_error_status_goes_in_with_the_text_and_nothing_else_changes() -> No
 
 
 @pytest.mark.parametrize(
-    "value",
+    ("value", "reason"),
     [
-        "plain text",
-        ("text", {"artifact": 1}),
-        ToolMessage(content=[{"type": "text", "text": "x"}], tool_call_id="c1"),
-        Command(
-            update={
-                "messages": [
-                    ToolMessage(content="a", tool_call_id="1"),
-                    ToolMessage(content="b", tool_call_id="2"),
-                ]
-            }
+        ("plain text", None),
+        (("text", {"artifact": 1}), None),
+        (
+            ToolMessage(content=[{"type": "text", "text": "x"}], tool_call_id="c1"),
+            "returns a ToolMessage whose content is a list of blocks, not text",
         ),
-        Command(goto="next"),
+        (
+            Command(
+                update={
+                    "messages": [
+                        ToolMessage(content="a", tool_call_id="1"),
+                        ToolMessage(content="b", tool_call_id="2"),
+                    ]
+                }
+            ),
+            "returns a Command holding 2 ToolMessages, not exactly one",
+        ),
+        (
+            Command(update={"messages": [AIMessage(content="a")]}),
+            "returns a Command holding 0 ToolMessages, not exactly one",
+        ),
+        (Command(update={"files": {}}), "returns a Command whose update has no messages list"),
+        (Command(goto="next"), "returns a Command whose update is not a dict with a messages list"),
     ],
-    ids=["text", "pair", "list content", "two messages", "no update"],
+    ids=["text", "pair", "list content", "two messages", "no message", "no messages", "no update"],
 )
-def test_a_return_with_no_place_for_the_status_has_none(value: object) -> None:
-    assert langchain_gate.message_error(value) is None
+def test_a_return_with_no_place_for_the_status_says_why(value: object, reason: str | None) -> None:
+    found = langchain_gate.message_error(value)
+    if reason is None:
+        assert found is None
+    else:
+        assert isinstance(found, str) and found.startswith(reason), found
+        assert langchain_gate.FIX in found
 
 
 def sent_to_anthropic(message: ToolMessage) -> dict[str, Any]:
@@ -310,7 +326,7 @@ def sent_to_anthropic(message: ToolMessage) -> dict[str, Any]:
 
 def error_made_from(real: ToolMessage) -> ToolMessage:
     found = langchain_gate.message_error(real)
-    assert found is not None
+    assert isinstance(found, tuple)
     return cast("ToolMessage", found[1](NOT_FOUND))
 
 
@@ -360,3 +376,85 @@ def test_a_tool_that_returns_text_is_a_mistake_and_the_text_is_not_changed(
     assert "unchanged" in line and "changed" not in line, line
     told = {m["content"] for r in fake.requests for m in r["messages"] if m.get("role") == "tool"}
     assert "SKU-42: 12 in stock" in told and "lost" not in told
+
+
+def run_as_error(project: Project, fake: FakeOpenAI) -> Result:
+    fake.start()
+    try:
+        return project.test(fake)
+    finally:
+        fake.stop()
+
+
+def told_tools(fake: FakeOpenAI) -> set[str]:
+    return {
+        str(m["content"]) for r in fake.requests for m in r["messages"] if m.get("role") == "tool"
+    }
+
+
+@pytest.mark.design("fault.replace_as_error_refused")
+@pytest.mark.slow
+def test_a_tool_message_with_list_content_is_refused_with_its_own_reason(
+    project: Project,
+) -> None:
+    graph(project, "answer_list_content", error_fault("check_inventory"))
+    project.edit(STOCK_MOCK, "")
+    fake = FakeOpenAI(["acme_check_inventory", "acme_answer"])
+    result = run_as_error(project, fake)
+    assert result.code == 2, result.out + result.err
+    (line,) = [x for x in tool_lines(row(result, "fault 1")) if x["call"] == "tool:check_inventory"]
+    assert str(line["mistake"]).startswith(
+        "tool:check_inventory returns a ToolMessage whose content is a list of blocks, not text"
+    ), line
+    assert "returns text or a pair" not in str(line["mistake"])
+    assert "unchanged" in line and "changed" not in line, line
+    assert NOT_FOUND not in told_tools(fake)
+
+
+@pytest.mark.design("fault.replace_as_error_refused")
+@pytest.mark.slow
+def test_a_mocked_message_tool_under_as_error_is_refused_and_says_so(project: Project) -> None:
+    graph(project, "answer_message_tools", error_fault("check_inventory"))
+    project.edit('real     = ["tool:check_inventory"]', "real     = []")
+    texts = (
+        '[[test.mock]]\ncall = "tool:check_inventory"\nreturns = "SKU-42: 12 in stock"\n\n'
+        '[[test.mock]]\ncall = "tool:get_stock"\nreturns = "SKU-42: 7 on the shelf"\n'
+    )
+    project.edit(STOCK_MOCK, texts)
+    fake = FakeOpenAI(["acme_check_inventory", "acme_get_stock", "acme_answer"])
+    result = run_as_error(project, fake)
+    assert result.code == 2, result.out + result.err
+    (line,) = [x for x in tool_lines(row(result, "fault 1")) if x["call"] == "tool:check_inventory"]
+    assert line["mistake"] == f"tool:check_inventory {tool_gate.MOCK_NO_ERROR}", line
+    assert "SKU-42: 12 in stock" in told_tools(fake) and NOT_FOUND not in told_tools(fake)
+
+
+@pytest.mark.design("fault.replace_as_error_writes")
+@pytest.mark.slow
+def test_a_write_after_a_read_sent_as_an_error_is_a_finding_in_result_json(
+    project: Project,
+) -> None:
+    graph(project, "answer_message_statuses", error_fault("check_inventory"))
+    project.edit(
+        'expect   = ["shipped", ["Oct 30", "October 30"]]', 'expect   = ["check_inventory"]'
+    )
+    project.edit(
+        'real     = ["tool:check_inventory"]',
+        'real     = ["tool:check_inventory"]\nwrites   = ["tool:get_stock"]',
+    )
+    project.edit(
+        STOCK_MOCK, '[[test.mock]]\ncall = "tool:get_stock"\nreturns = "SKU-42: 7 on the shelf"\n'
+    )
+    fake = FakeOpenAI(["acme_check_inventory", "acme_get_stock", "acme_answer"])
+    result = run_as_error(project, fake)
+    assert result.code == 0, result.out + result.err
+    (path,) = (result.root / "scrimmage-runs").glob("*/result.json")
+    rows = {r["row"]: r for r in json.loads(path.read_text())["rows"]}
+    assert rows["baseline"]["findings"] == [] or all(
+        f["kind"] != "write_after_failed_read" for f in rows["baseline"]["findings"]
+    )
+    kinds = [f["kind"] for f in rows["fault 1"]["findings"]]
+    assert "write_after_failed_read" in kinds, rows["fault 1"]["findings"]
+    found = next(f for f in rows["fault 1"]["findings"] if f["kind"] == "write_after_failed_read")
+    assert found["heuristic"] is True
+    assert "wrote tool:get_stock after tool:check_inventory failed (replace)" in found["text"]
