@@ -694,3 +694,24 @@ def test_a_call_the_baseline_never_made_is_marked_from_the_result_row(
     )
     elsewhere = shown(capsys, str(folder), "--run", other, "--json")
     assert [x["marks"] for x in timeline(elsewhere)] == [[], [], []]
+
+
+@pytest.mark.design("show.replace_as_error")
+@pytest.mark.parametrize(
+    ("changed", "said"),
+    [
+        ({"as_error": True}, "; replace gave the agent, sent as an error: Error: not found"),
+        ({}, "; replace gave the agent: Error: not found"),
+    ],
+)
+def test_show_says_when_a_replace_was_sent_as_an_error(changed: Doc, said: str) -> None:
+    line: Doc = {
+        "fault": {"do": "replace", "when": "first 1", "n": 1},
+        "changed": {
+            "text": {"preview": "Error: not found"},
+            "count": 1,
+            "parts": ["result"],
+            **changed,
+        },
+    }
+    assert show.injected(line) == said
