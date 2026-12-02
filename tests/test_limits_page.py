@@ -189,6 +189,7 @@ ALL_TITLES = [
     "The first Python with the SDK owns the run.",
     "The first in line waits for room.",
     "The mock type check reads the outer type and the first item.",
+    "The node's own processes reach port 7700.",
     "The old SSE transport for MCP.",
     "The plan holds `find` as written.",
     "The probe reaches one replica.",

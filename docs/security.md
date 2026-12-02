@@ -350,7 +350,7 @@ With the policies, the agent's pods can reach port 7700, and a pod with another 
 *Checked by: `tests/test_k8s_security.py::test_only_the_agents_pods_reach_the_control_port`*
 
 <!-- context -->
-Keep untrusted processes off the nodes that run these pods: the table below says what root on a node can do.
+Keep untrusted processes off the nodes that run these pods: the table below says what root on a node can do, and the processes on the node itself can reach port 7700, as [Limits](limits/agents.md#in-a-kubernetes-cluster) says.
 
 Without a policy, a pod's connection to another pod in the namespace goes through.
 

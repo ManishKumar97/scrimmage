@@ -47,7 +47,7 @@ Any tool can be mocked instead, write tools included, so a test can give `refund
 A refused call raises `ScrimmageRefused`, an error of Scrimmage's own.
 Its message names the call and the two fixes: mock it, or add it to `real` if it is safe.
 
-*Checked by: `tests/test_web_requests.py::test_every_method_but_get_and_head_is_refused`, `tests/test_process_gate.py::test_the_refusal_names_the_program_the_line_to_add_and_the_shell_limit`*
+*Checked by: `tests/test_tool_gate.py::test_a_refused_tool_names_the_call_and_the_two_fixes`, `tests/test_web_requests.py::test_every_method_but_get_and_head_is_refused`, `tests/test_process_gate.py::test_the_refusal_names_the_program_the_line_to_add_and_the_shell_limit`*
 
 <!-- context -->
 Your code, or a framework, might swallow that error and carry on, and the next tool could be another write.
@@ -80,7 +80,7 @@ One kept on an object or wrapped, such as in a `functools.partial` or a tool obj
 
 By then it has run for real once in each run that reached it: once with `parallel = 1`, in at most N runs with `parallel = N` (4 by default for a function or script agent), and once for each call when a reply calls it several times.
 
-*Checked by: `tests/test_held_tools.py::test_a_skipped_gate_stops_the_whole_test_so_the_tool_runs_at_most_once_per_started_run`, `tests/test_held_tools.py::test_a_reply_that_asks_twice_needs_two_calls_at_the_gate`, `tests/test_config.py::test_defaults`*
+*Checked by: `tests/test_held_tools.py::test_a_skipped_gate_stops_the_whole_test_so_the_tool_runs_at_most_once_per_started_run`, `tests/test_held_tools.py::test_a_reply_that_asks_twice_needs_two_calls_at_the_gate`, `tests/test_service_config.py::test_parallel_defaults_to_one_for_a_service_and_four_for_a_function_agent`*
 
 A tool under `tools` is gated by replacing its module attribute once its module has run.
 
@@ -112,7 +112,7 @@ Two checks stop such a test as a mistake.
    *Checked by: `tests/test_held_tools.py::test_a_skipped_gate_stops_the_whole_test_so_the_tool_runs_at_most_once_per_started_run`*
 
    <!-- context -->
-   A real tool call running in one of them is cut off where it is, so its side effect may be partial (a function or script run; a service finishes the call it is making).
+   A real tool call running in one of them is cut off where it is, so its side effect may be partial; how each kind of agent stops is on [Limits](limits/agents.md).
 
    So the tool runs for real once in each run that reached it before the stop: once with `parallel = 1`, and in at most N runs with `parallel = N`.
 
@@ -120,7 +120,7 @@ Two checks stop such a test as a mistake.
 
    `parallel` defaults to 4 for a function or script agent and to 1 for a service, so with the default up to 4 runs of a function or script agent can each reach the tool.
 
-   *Checked by: `tests/test_config.py::test_defaults`, `tests/test_service_config.py::test_service_with_children_record_or_probe_is_refused`*
+   *Checked by: `tests/test_service_config.py::test_parallel_defaults_to_one_for_a_service_and_four_for_a_function_agent`*
 
    A reply that calls it several times runs each call before the answer goes back.
 
@@ -132,11 +132,11 @@ Both hold for every listed tool, mocked, refused or under `real`.
 
 Each ends the run as "refused call": the record has a refused `tool:refund_order` line, marked `by_config`, whose `mistake` is the message, and the exit code is 2.
 
-*Checked by: `tests/test_held_tools.py::test_a_tool_a_container_still_holds_stops_the_test_before_it_runs`, `tests/test_held_tools.py::test_a_skipped_gate_shows_as_stopped_by_in_the_json`*
+*Checked by: `tests/test_held_tools.py::test_a_tool_a_container_still_holds_stops_the_test_before_it_runs`, `tests/test_held_tools.py::test_a_tool_the_model_asked_for_that_skipped_the_gate_stops_the_test`, `tests/test_held_tools.py::test_a_skipped_gate_shows_as_stopped_by_in_the_json`*
 
 Its reason is `held` for the first check, which ends the row, and `skipped_gate` for the second, which ends the whole test: `--json` shows `stopped_by` as `skipped_gate`, and the report says "a call to a listed tool skipped its gate, so the test stopped before any other run started; rows without runs have no result".
 
-*Checked by: `tests/test_held_tools.py::test_a_skipped_gate_shows_as_stopped_by_in_the_json`, `tests/test_held_tools.py::test_a_skipped_gate_stops_the_whole_test_so_the_tool_runs_at_most_once_per_started_run`*
+*Checked by: `tests/test_held_tools.py::test_each_plain_container_that_holds_the_function_stops_the_import`, `tests/test_held_tools.py::test_a_skipped_gate_shows_as_stopped_by_in_the_json`, `tests/test_held_tools.py::test_a_skipped_gate_stops_the_whole_test_so_the_tool_runs_at_most_once_per_started_run`*
 
 <!-- context -->
 The fix is the same: call the tool through its module when the agent calls it, such as `tools.refund_order(...)` or `getattr(tools, name)(...)`, and keep names, not functions, in a registry.
@@ -254,7 +254,7 @@ A refusal happens at the MCP gate, so over streamable HTTP the server never sees
 
 Requests that are not tool calls, such as `tools/list`, pass; a gated request Scrimmage does not know is refused. See [MCP tools](mcp.md).
 
-*Checked by: `tests/test_mcp.py::test_a_tool_the_server_lists_can_be_offered_to_the_model`, `tests/test_mcp.py::test_a_request_this_release_does_not_know_is_gated_not_passed`*
+*Checked by: `tests/test_mcp.py::test_the_server_is_listed_once_per_label_per_run`, `tests/test_mcp.py::test_a_tool_the_server_lists_can_be_offered_to_the_model`, `tests/test_mcp.py::test_a_request_this_release_does_not_know_is_gated_not_passed`*
 
 <!-- context -->
 Some of the requests that pass can still do harm.
@@ -299,7 +299,7 @@ Every other program start in a run is a gated start too, as it is in a service: 
 
 That covers `subprocess`, `os.system`, `os.popen`, `os.exec*`, `os.spawn*`, `os.posix_spawn`, `os.posix_spawnp`, `pty.spawn` and `asyncio`'s `create_subprocess_exec` and `create_subprocess_shell`, with `shell=True` or not.
 
-*Checked by: `tests/test_process_gate.py::test_os_popen_and_posix_spawnp_are_decided`, `tests/test_service_processes.py::test_asyncio_os_pty_and_exec_starts_in_a_run_are_refused`, `tests/test_service_processes.py::test_every_process_start_in_a_run_is_refused_unless_listed`*
+*Checked by: `tests/test_process_gate.py::test_a_shell_a_script_starts_is_refused_and_never_runs`, `tests/test_process_gate.py::test_os_popen_and_posix_spawnp_are_decided`, `tests/test_service_processes.py::test_asyncio_os_pty_and_exec_starts_in_a_run_are_refused`, `tests/test_service_processes.py::test_every_process_start_in_a_run_is_refused_unless_listed`*
 
 Only the start itself is decided: `process:sh` lets every shell command through, whatever the command, so list it only if every command the agent can run is safe.
 
@@ -361,8 +361,9 @@ The setup request finds such a start before any run and stops the test with exit
 
 *Checked by: `tests/test_service_processes.py::test_a_service_child_refusal_names_the_real_entry_in_the_error_setup_and_report`, `tests/test_service_processes.py::test_a_service_child_refusal_is_by_config_and_a_hidden_shell_out_is_a_setup_mistake`*
 
-<!-- context -->
 These are refused under a run too, with no entry that lists them:
+
+*Checked by: `tests/test_service_processes.py::test_a_listed_entry_never_lets_a_send_to_another_process_through`, `tests/test_service_processes.py::test_a_listed_fork_entry_never_lets_a_fork_through`*
 
 - a fork: `os.fork`, `os.forkpty`, and so `pty.spawn` and `os.spawnv`;
 
@@ -397,7 +398,7 @@ A send made while an item is pickled, such as one a reducer makes, is decided as
 
 An item put in a queue's buffer some other way is a gated send and is refused when the feeder reaches it, even after the run closed, and every run open at that moment is told.
 
-*Checked by: `tests/test_service_processes.py::test_an_item_a_run_left_in_a_queues_buffer_is_refused_after_the_run_closed`*
+*Checked by: `tests/test_service_processes.py::test_an_item_a_run_left_in_a_queues_buffer_is_refused_after_the_run_closed`, `tests/test_service_processes.py::test_every_run_open_when_a_feeder_refuses_an_item_gets_the_refusal`*
 
 <!-- context -->
 Any other way to reach another process is not gated, such as shared memory, a signal or a socket of your own. See [Limits](limits/agents.md#an-agent-inside-a-web-service).
@@ -467,7 +468,7 @@ A faulted model call holds nothing and costs nothing.
 A test has a budget, $5 unless you change it.
 When the runner cannot be reached to check it, the gated call is refused rather than sent.
 
-*Checked by: `tests/test_config.py::test_the_model_settings_and_their_defaults`, `tests/test_security_claims.py::test_the_numbers_on_the_security_page_are_the_codes`, `tests/test_http_gate.py::test_an_unreachable_control_server_refuses_the_call`*
+*Checked by: `tests/test_config.py::test_defaults`, `tests/test_config.py::test_the_model_settings_and_their_defaults`, `tests/test_security_claims.py::test_the_numbers_on_the_security_page_are_the_codes`, `tests/test_http_gate.py::test_an_unreachable_control_server_refuses_the_call`*
 
 <!-- context -->
 See [The budget](budget.md).

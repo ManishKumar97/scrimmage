@@ -129,7 +129,6 @@ CONTEXT_BLOCKS = {
         "A start made from outside Python, such as `env -i python x` ",
         "The exceptions are all in Limits and Limits.",
         "A web request or an MCP call from a program on another Pytho",
-        "These are refused under a run too, with no entry that lists ",
         "Their contents at pickling time are not checked: an item a r",
         "Any other way to reach another process is not gated, such as",
         "List a program only if every way the agent can call it is sa",

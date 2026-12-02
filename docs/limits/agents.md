@@ -283,6 +283,9 @@ Also read the control-path limits under An agent inside a web service.
 - **No encryption between nodes.** The runner's requests to the agent are `http://`, and Calico carries pod traffic between nodes unencrypted unless its WireGuard encryption is on.
   The tests do not turn it on.
 
+- **The node's own processes reach port 7700.** The network policy does not stop them, because Calico lets a node reach its own pods, which the kubelet's probes need.
+  A process on the node gets what any client without the token gets.
+
 - **The runner runs inside the cluster.** A runner outside it cannot serve the agent's pods: `kubectl port-forward` carries traffic one way only.
 
 - **Nothing between the runner and the agent.** A service mesh or an ingress in front of the agent is not tested; the runner calls the agent's Service directly.
