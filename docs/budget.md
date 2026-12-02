@@ -74,7 +74,7 @@ A stream the agent keeps open across a second call does that, and so does a stre
 Close a stream, or read it to its end, before the next call.
 A run that holds nothing is never said to wait on itself.
 When money already spent leaves less than one call's hold, whatever is held, the refusal says so with the spent money, what is left, the call's hold and the limit.
-The fix is to raise `max_cost_usd`, or to hold less per call: lower `max_tokens` on the call, or set `[agent] max_reply_tokens`.
+The fix is to raise `max_cost_usd`, or to hold less per call: lower `max_tokens` on the call, or `[agent] reserve_output_tokens` when the call sets no `max_tokens`, or set `[agent] max_reply_tokens`.
 
 The refusal says what the call could cost, what was spent, which calls held the rest, with their run, their label and what each held, and how long it waited.
 When spent money cannot cover a call, the call is refused at once.
