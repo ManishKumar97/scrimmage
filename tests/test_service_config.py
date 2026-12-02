@@ -556,3 +556,11 @@ def test_a_token_file_of_another_user_names_both_uids_and_the_user_setting(
     # The file's own user meets a permission error for another reason: it is not rewritten.
     monkeypatch.setattr(os, "getuid", lambda: owner)
     assert "owned by uid" not in bootstrap.other_owner(str(token), PermissionError(13, "no"))
+
+
+def test_parallel_defaults_to_one_for_a_service_and_four_for_a_function_agent(
+    tmp_path: Path,
+) -> None:
+    assert load_text(tmp_path, SERVICE + TEST).agent.parallel == 1
+    plain = load_text(tmp_path, '[agent]\nfunction = "acme.agent:answer"\n' + TEST)
+    assert plain.agent.parallel == 4

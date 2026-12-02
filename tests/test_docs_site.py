@@ -82,34 +82,71 @@ POINTERS = {
     "See Safety for what is gated, and Limits for what is not.",
 }
 
-# The blocks of the security page that say nothing a test could check: a definition, advice,
-# a pointer or a limit.
+# The blocks of each page that say nothing a test could check: a definition, advice,
+# a pointer or a disclosed limit.
 # Each is named by its first 60 characters, so a new marker is a change to this list.
-CONTEXT_BLOCKS = [
-    "HMAC-SHA256 is a standard way to prove that a message came f",
-    "What the signing protects against is limited. Any process th",
-    "It follows that records are not tamper-proof against the age",
-    "TLS protects what crosses the control channel against a read",
-    "A runner killed with SIGKILL cannot delete the folder, so it",
-    "When you start the service yourself, it runs before and afte",
-    "Every container in the pod shares the group, so every contai",
-    "The service token is the one in the service's token file, wh",
-    "In a cluster the runner runs as a Job and the agent as a Dep",
-    "The tests run Calico, which enforces them; a network plugin ",
-    "The Kubernetes tests cited below run on a kind cluster; the ",
-    "The processes on the node itself can reach port 7700 as well",
-    "The runner's requests to the agent stay `http://`, so reques",
-    "With cert-manager, the option for a team that already runs i",
-    "Keep the authority's key and its Issuer in `scrimmage-pki` a",
-    "Besides that mistake, three places in a recording can still ",
-    "These are pattern matches, a heuristic: they remove secrets ",
-    "Delete old records yourself, and keep them where you would k",
-    "The rules below say where a form field, a name or a JSON tex",
-    "`Authorization=Basic%20...`, a double-encoded `password%253D",
-    "Redaction is a heuristic on known shapes.",
-    "The cap can still be passed:",
-    "See The budget.",
-]
+CONTEXT_BLOCKS = {
+    "security.md": [
+        "HMAC-SHA256 is a standard way to prove that a message came f",
+        "What the signing protects against is limited. Any process th",
+        "It follows that records are not tamper-proof against the age",
+        "TLS protects what crosses the control channel against a read",
+        "What the runner's requests to the service expose is on A ser",
+        "SIGKILL gives a runner no chance to clean up, so after one, ",
+        "When you start the service yourself, it runs before and afte",
+        "Every container in the pod shares the group, so every contai",
+        "The service token is the one in the service's token file, wh",
+        "In a cluster the runner runs as a Job and the agent as a Dep",
+        "The tests run Calico, which enforces them; a network plugin ",
+        "The Kubernetes tests cited below run on a kind cluster; the ",
+        "Keep untrusted processes off the nodes that run these pods: ",
+        "The runner's requests to the agent stay `http://`, so reques",
+        "With cert-manager, the option for a team that already runs i",
+        "Keep the authority's key and its Issuer in `scrimmage-pki` a",
+        "Besides that mistake, a recording can still name a key from ",
+        "These are pattern matches, a heuristic: they remove secrets ",
+        "Delete old records yourself, and keep them where you would k",
+        "The rules below say where a form field, a name or a JSON tex",
+        "JSON inside other text, as in `Result: {...}`, or across NDJ",
+        "Redaction is a heuristic on known shapes.",
+        "The cap can still be passed:",
+        "See The budget.",
+    ],
+    "safety.md": [
+        "A test runs your agent many times. A tool that changes data,",
+        "The calls it does not gate are on Limits.",
+        "This page has the rules each gate applies, call by call. Whe",
+        "Your code, or a framework, might swallow that error and carr",
+        "A real tool call running in one of them is cut off where it ",
+        "The fix is the same: call the tool through its module when t",
+        "What neither check finds is on Limits.",
+        "What else a model request carries is checked as follows:",
+        "Other HTTP libraries are not gated.",
+        "A raw socket, pycurl or grpc is not reported at all. See Lim",
+        "Some of the requests that pass can still do harm. `resources",
+        "If a stray one would do real harm, point the test at a serve",
+        "A call made before the second server was listed or called go",
+        "A start made from outside Python, such as `env -i python x` ",
+        "The exceptions are all in Limits and Limits.",
+        "A web request or an MCP call from a program on another Pytho",
+        "Their contents at pickling time are not checked: an item a r",
+        "Any other way to reach another process is not gated, such as",
+        "List a program only if every way the agent can call it is sa",
+        "Which faults send nothing, and the tests that check it, are ",
+        "See The budget.",
+        "They stop accidents, not a coding agent with a shell; see Dr",
+        "Otherwise a typo such as `refund_ordr` would leave the real ",
+        "It runs inside your program, so it cannot stop code written ",
+        "If one stray call to a tool would do real harm, make that to",
+        "The probe has no tool list yet, so a plain tool function you",
+        "A program your code starts before that request, or after a p",
+        "What switches the SDK on, and the tests that check it, are o",
+        "`function` names code that runs, so treat `scrimmage.toml` l",
+        "What they keep, what is removed from them, and what is not, ",
+        "`scrimmage record` writes replies from your real systems int",
+        "See Recording replies.",
+    ],
+}
 
 
 class Block:
@@ -223,18 +260,20 @@ def section(text: str, heading: str) -> str:
 
 
 def test_every_security_statement_has_its_own_citation_and_at_most_three_sentences() -> None:
-    """Safety is held to this rule from the next change; until then it is only read, by the
-    test below, for the sentences the front pages repeat."""
     assert citation_problems("security.md", guarantees("security.md")) == []
 
 
-def test_the_context_blocks_of_the_security_page_are_the_ones_listed() -> None:
+def test_every_safety_statement_has_its_own_citation_and_at_most_three_sentences() -> None:
+    assert citation_problems("safety.md", (DOCS / "safety.md").read_text()) == []
+
+
+@pytest.mark.parametrize("name", sorted(CONTEXT_BLOCKS))
+def test_the_context_blocks_of_a_page_are_the_ones_listed(name: str) -> None:
     """A marker exempts a block from its citation, so each marked block is named here. Marking
     another block, or marking all of them, fails until the list says so too."""
-    marked = [
-        plain(block.text)[:60] for block in page_blocks(guarantees("security.md")) if block.context
-    ]
-    assert marked == CONTEXT_BLOCKS
+    text = guarantees(name) if name == "security.md" else (DOCS / name).read_text()
+    marked = [plain(block.text)[:60] for block in page_blocks(text) if block.context]
+    assert marked == CONTEXT_BLOCKS[name]
 
 
 def test_every_sentence_of_the_front_pages_safety_sections_is_a_cited_statement() -> None:

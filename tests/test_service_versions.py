@@ -554,7 +554,7 @@ def test_a_failed_probe_names_the_token_and_the_protocol_among_its_causes(bench:
 
 
 @pytest.mark.design("service.tls_deadlines")
-def test_a_signed_header_older_than_60_s_is_refused_before_any_body_is_read(
+def test_a_signed_header_older_than_60_s_is_refused_before_the_body_is_parsed(
     control_server: ControlServer, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     taken = [0]

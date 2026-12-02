@@ -91,11 +91,14 @@ def service() -> Iterator[state.ProcessState]:
 
 
 def a_run(
-    process: state.ProcessState, real: tuple[str, ...] = (), background: tuple[str, ...] = ()
+    process: state.ProcessState,
+    real: tuple[str, ...] = (),
+    background: tuple[str, ...] = (),
+    name: str = "run-0123456789ab",
 ) -> state.RunState:
     sink = Sink()
     plan = Plan(
-        "run-0123456789ab",
+        name,
         "t",
         "baseline",
         (),
@@ -1422,6 +1425,58 @@ def added_to_buffer(queue: Any, item: object, notify: bool) -> None:
         collections.deque.append(queue._buffer, item)
         if notify:
             queue._notempty.notify()
+
+
+@pytest.mark.design("service.never_listed")
+def test_a_listed_entry_never_lets_a_send_to_another_process_through(
+    service: state.ProcessState,
+) -> None:
+    run = a_run(service, real=("process:multiprocessing",))
+    mine, _end = multiprocessing.get_context("spawn").Pipe()
+    message = refused(run, lambda: mine.send("run's data"))
+    assert "no run of a service may reach another process" in message
+    context = multiprocessing.get_context("spawn")
+    child = context.Process(target=write, args=("unused",))
+    assert "no run of a service may reach another process" in refused(run, child.start)
+
+
+@pytest.mark.design("service.never_listed")
+def fork_and_reap() -> int:
+    """Fork; a child that gets through, only when the gate is broken, exits at once."""
+    pid = os.fork()
+    if pid == 0:
+        os._exit(0)
+    os.waitpid(pid, 0)
+    return pid
+
+
+def test_a_listed_fork_entry_never_lets_a_fork_through(service: state.ProcessState) -> None:
+    run = a_run(service, real=("process:fork",))
+    assert "no run of a service may reach another process" in refused(run, fork_and_reap)
+
+
+@pytest.mark.design("service.feeder_items")
+def test_every_run_open_when_a_feeder_refuses_an_item_gets_the_refusal(
+    service: state.ProcessState,
+) -> None:
+    queue = a_queue("Queue")
+    try:
+        plain(lambda: queue.put("plain"))  # starts the feeder thread
+        assert queue.get(timeout=10) == "plain"
+        first = a_run(service, name="run-0123456789aa")
+        second = a_run(service, name="run-0123456789bb")
+        under(first, lambda: added_to_buffer(queue, "run's data", notify=True))
+        eventually(
+            lambda: all(
+                any(x.get("action") == "refused" for x in lines(r)) for r in (first, second)
+            )
+        )
+        for run in (first, second):
+            refusals = [x for x in lines(run) if x.get("action") == "refused"]
+            assert [x["call"] for x in refusals] == ["process:multiprocessing"], refusals
+    finally:
+        queue.close()
+        queue.join_thread()
 
 
 @pytest.mark.design("service.feeder_items")
