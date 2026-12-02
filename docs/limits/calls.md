@@ -67,11 +67,20 @@ Limits of the tools Scrimmage gates, of MCP tools, and of web requests and recor
   Faults are not dropped with refusals kept, because the error type is part of what the gate relies on.
   The same goes for `mcp`: a mock must never become a real call.
 
-- **Tools reached by import path.** A tool your code stores in a list or dictionary the moment it is defined keeps the original function, so the gate cannot reach it.
-  A marker for those comes later.
+- **Tools reached by import path.** The gate replaces a listed tool's module attribute once its module has run.
+  A list, tuple, set or dictionary your code filled while it loaded, such as a decorator's registry `REGISTRY["refund_order"] = fn` or `TOOLS = [refund_order]`, still holds the original function.
+  Scrimmage looks for those as the module loads, in your agent's own modules, as a global or one container down, such as a dictionary of dictionaries.
+  Your agent's own modules are those under the tool module's top-level package, and any other module whose file is outside the standard library and the installed packages.
+  When it finds one, the test stops as a mistake before the agent runs, whether the tool is mocked, refused or under `real` with a fault, and the message names the place, such as `acme.registry.REGISTRY['refund_order']`.
+  The fix is to call the tool through its module when the agent calls it, such as `tools.refund_order(...)` or `getattr(tools, name)(...)`, and keep names in the registry, not functions.
+  For a method, look it up on the instance or the class at the call.
+  These still keep the original function, are not found, and run with no gate, no mock and no refusal: a closure, an object's or a class's attribute, a default argument, a `functools.partial`, a dictionary key, a container two or more levels down, and a container in an installed package that is not the tool module's own, such as a library's registry.
+  Each of them holds the function only if it was made while the tools module loaded; one made later, from the module attribute, holds the gate.
+  A framework that keeps the function on its own tool object, as LangChain, the Agents SDK and MCP servers do, is not reported, because its adapter gates the call.
 
 - **Methods stored as the class is made.** A class whose metaclass, decorator or class body stores its methods in a table, and calls them from the table, keeps the original functions, so the gate cannot reach them.
-  A bound method stored before the module finished loading does the same.
+  A table at the top of the module, such as `TABLE = {"get": Toolkit.get}`, is found and stops the test, as a registry of functions does; a table inside the class is not found.
+  A bound method stored before the module finished loading is not found either.
   A method looked up on the instance or the class at the call, such as `getattr(toolkit, name)`, is gated.
 
 - **An alias at the top of a module.** `fetch = get_order` in a module keeps the original function under `fetch`, so a call through `fetch` is not gated or recorded.

@@ -5,9 +5,10 @@ from pathlib import Path
 
 DOCS = Path(__file__).parents[1] / "docs"
 FIT = "Will Scrimmage work for your agent?"
-SIX = [
+FIT_LIMITS = [
     "OpenAI and Anthropic only.",
     "LangChain and the Agents SDK only.",
+    "A listed tool kept on an object as its module loads.",
     "httpx only.",
     "No streaming replies.",
     "Rules match text, not meaning.",
@@ -60,6 +61,7 @@ ALL_TITLES = [
     "A lazy worker started inside a run.",
     "A library that changes its tool functions",
     "A library that loses what mocks are built from.",
+    "A listed tool kept on an object as its module loads.",
     "A live session cookie under `session_id` is kept.",
     "A long plain request keeps the threads it started plain until it ends.",
     "A long prompt costed from an estimate.",
@@ -284,9 +286,9 @@ def test_the_page_opens_with_will_scrimmage_work_for_your_agent() -> None:
     assert headings[1] == f"## {FIT}"
 
 
-def test_the_fit_section_holds_the_six_in_order() -> None:
+def test_the_fit_section_holds_its_limits_in_order() -> None:
     titles = re.findall(r"^- \*\*([^*]*)\*\*", "\n".join(fit_section()), re.M)
-    assert titles == SIX
+    assert titles == FIT_LIMITS
 
 
 def test_every_limit_is_under_a_use_case_heading() -> None:
@@ -299,7 +301,7 @@ def test_every_limit_is_under_a_use_case_heading() -> None:
             title = re.match(r"- \*\*([^*]*)\*\*", line)
             assert title
             above = heading in ("# Limits of this version", f"## {FIT}")
-            if above and title.group(1) not in SIX:
+            if above and title.group(1) not in FIT_LIMITS:
                 outside.append(line[:60])
     assert not outside, f"a limit is above the first use case heading: {outside}"
     wanted = {
@@ -352,9 +354,9 @@ def test_the_two_refuse_limits_sit_with_the_faults_not_the_budget() -> None:
         assert f"**{title}**" not in budget
 
 
-def test_each_of_the_six_links_to_its_detail() -> None:
+def test_each_fit_limit_links_to_its_detail() -> None:
     bullets = "\n".join(fit_section()).split("\n- ")[1:]
-    assert len(bullets) == len(SIX)
+    assert len(bullets) == len(FIT_LIMITS)
     for bullet in bullets:
         link = re.search(r"\]\(([a-z-]+\.md)(#[a-z0-9-]+)?\)", bullet)
         assert link, f"no link in: {bullet[:40]}"

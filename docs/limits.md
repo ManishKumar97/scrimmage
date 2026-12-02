@@ -2,7 +2,7 @@
 
 ## Will Scrimmage work for your agent?
 
-Six limits decide this.
+Seven limits decide this.
 Check them first.
 Every other limit is on one of the pages listed below, by area.
 
@@ -12,6 +12,10 @@ Every other limit is on one of the pages listed below, by area.
   `replace`, `garble`, `truncate`, `refuse` and `unknown tool` work on an Anthropic reply, and `bad tool args` never will be: see [Reply faults on an Anthropic call](model-faults.md#reply-faults-on-an-anthropic-call) and [`bad tool args` on an Anthropic call](model-faults.md#bad-tool-args-on-an-anthropic-call).
 - **LangChain and the Agents SDK only.** LangChain tools, which LangGraph runs, and the OpenAI Agents SDK's function tools are found by themselves; a tool on another framework is not gated.
   List each tool's function under `tools`; see [the `tools` setting](configuration.md#agent).
+- **A listed tool kept on an object as its module loads.** A tool under `tools` is gated through its module attribute.
+  A list or dictionary your code fills while the tools module loads is found, and stops the test with the place and the fix.
+  An object, a closure or a default argument made then, such as `AGENT = Agent(tools=[refund_order])` in the tools module, is not found: a call from it runs the real function with no gate, no mock and no refusal.
+  Make such objects after the tools module has loaded, from its module attribute, or call the tool through its module; see [A tool the gate cannot reach](safety.md#a-tool-the-gate-cannot-reach).
 - **httpx only.** Web requests through httpx and httpx2 are gated; `requests`, `aiohttp`, `urllib.request`, `http.client` and raw sockets are not gated: nothing mocks, faults or refuses their requests, a request through `http.client`, `requests`, `urllib3`, `urllib.request` or `aiohttp`, the five reported libraries, leaves only an `ungated` notice line in the record, and a raw socket leaves nothing.
   A write through `requests` or `aiohttp` reaches the real system.
   A run that sends a request through `http.client`, `requests`, `urllib3`, `urllib.request` or `aiohttp` says so in the report, with the library, the host and the method.

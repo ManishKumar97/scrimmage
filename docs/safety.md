@@ -28,6 +28,15 @@ If you have decided every tool is safe, write `real = ["tool:*"]`; the run table
 This does not cover a call that misses a mock with `args`: such a gated call is refused unless its label is under `real` by name, because `tool:*` includes tools that write.
 A mock with no `args` on a tool that writes answers every call and hides any difference between calls; `args` pins it to the arguments you name.
 
+## A tool the gate cannot reach
+
+A tool under `tools` is gated by replacing its module attribute once its module has run.
+A registry, a list or another plain container your code filled while that module loaded still holds the real function, so a call from there would skip the gate.
+Scrimmage looks for such containers in your agent's own modules as the module loads, and if it finds one the test stops as a mistake, before the agent runs and before any call.
+The message names the place, such as `acme.registry.REGISTRY['refund_order']`, and the fix: call the tool through its module, such as `tools.refund_order(...)`.
+This holds for every listed tool, mocked, refused or under `real`, so a mock is never passed by silently through a registry.
+A function kept on an object, in a closure or as a dictionary key while the module loads is not found; see [Limits](limits/calls.md#tools-and-frameworks).
+
 ## What a model request may do
 
 Model calls run for real, because they are what is being tested.
