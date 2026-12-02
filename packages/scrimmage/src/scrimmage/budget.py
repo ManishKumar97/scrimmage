@@ -57,6 +57,26 @@ def too_big_text(usd: float, limit: float, reserve: int, asked: int = 0) -> str:
     )
 
 
+def too_little_text(usd: float, spent: float, limit: float, reserve: int, asked: int = 0) -> str:
+    """Said when money already spent leaves less than one call's hold: no hold ending can make
+    room, so closing a stream or running fewer calls at once cannot help."""
+    head = (
+        f"what is left of the budget is less than one call's hold: ${spent:.4f} is spent of "
+        f"${limit:g}, so ${max(limit - spent, 0.0):.4f} is left, and this call's hold is "
+        f"${usd:.4f}"
+    )
+    raise_it = "raise [agent] max_cost_usd"
+    if asked:  # the request set its own limit, so the reserve was not used
+        return (
+            f"{head}; {raise_it}, lower the request's max_tokens ({asked}), or set "
+            "[agent] max_reply_tokens"
+        )
+    return (
+        f"{head}; {raise_it}, set max_tokens on the call, lower [agent] reserve_output_tokens "
+        f"({reserve}), or set [agent] max_reply_tokens"
+    )
+
+
 @dataclass(frozen=True)
 class Held:
     """One hold, by the run and the call that has it."""

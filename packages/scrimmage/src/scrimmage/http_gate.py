@@ -34,7 +34,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple, NoReturn, Protocol, cast
 
 from scrimmage import changes, credentials, delay, hooks, threads
 from scrimmage import probe as probing
-from scrimmage.budget import ASK_MAX_S, OVER_EPS, Held, Shortfall, too_big_text
+from scrimmage.budget import ASK_MAX_S, OVER_EPS, Held, Shortfall, too_big_text, too_little_text
 from scrimmage.changes import Changed, Unchangeable
 from scrimmage.client import ControlError
 from scrimmage.config import BUILT_REPLIES, CONNECTION, REPLY_FAULTS, Fault, slow_seconds
@@ -1306,33 +1306,19 @@ def waits_on_itself(short: Shortfall, run: str) -> bool:
     may be waiting on itself, such as on a stream it left open."""
     own = sum(h.usd for h in short.holds if h.run == run)
     left = sum(h.usd for h in short.holds if h.ended)
+    if short.spent + short.usd > short.limit:
+        return False  # spent money alone rules the call out, so no hold ending would help
     return own > 0 and short.spent + left + own + short.usd > short.limit
-
-
-def too_little_left(short: Shortfall) -> bool:
-    """Nothing is held and the call still does not fit: what is left of the budget is less
-    than the call's own hold."""
-    return not short.holds and short.held == 0 and short.spent + short.usd > short.limit
-
-
-def too_little_text(short: Shortfall) -> str:
-    return (
-        f"what is left of the budget is less than one call's hold: ${short.spent:.4f} is spent "
-        f"of ${short.limit:g}, so ${max(short.limit - short.spent, 0.0):.4f} is left, and this "
-        f"call's hold is ${short.usd:.4f}, with nothing held by any call in flight"
-    )
-
-
-TOO_LITTLE_FIX = (
-    "raise [agent] max_cost_usd, or hold less per call: lower max_tokens on the call, or set "
-    "[agent] max_reply_tokens"
-)
 
 
 def shortfall_text(short: Shortfall, waited: float, plan: Plan, own: bool, asked: int = 0) -> str:
     """What the call could cost, what is spent and who holds the rest, and what to change."""
     if short.usd > short.limit:
         return too_big_text(short.usd, short.limit, plan.reserve_output_tokens, asked)
+    if short.spent + short.usd > short.limit:
+        return too_little_text(
+            short.usd, short.spent, short.limit, plan.reserve_output_tokens, asked
+        )
     text = (
         f"it could cost up to ${short.usd:.4f}; ${short.spent:.4f} is spent and "
         f"${short.held:.4f} is held by calls in flight, of a budget of ${short.limit:g}"
@@ -1341,8 +1327,6 @@ def shortfall_text(short: Shortfall, waited: float, plan: Plan, own: bool, asked
         named = [hold_text(h, plan.run) for h in short.holds[:SHOWN_HOLDS]]
         more = len(short.holds) - SHOWN_HOLDS
         text += f" ({', '.join(named)}{f' and {more} more' if more > 0 else ''})"
-    if too_little_left(short) and not own:
-        return f"{too_little_text(short)}; {TOO_LITTLE_FIX}"
     if short.why == "held":
         text += f"; Scrimmage waited {waited:.0f}s for them to finish"
     if short.why == "left":

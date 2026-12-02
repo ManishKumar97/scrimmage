@@ -1324,3 +1324,37 @@ def test_a_call_that_paused_records_its_wait_even_if_the_last_answer_was_not_hel
     assert clock.waited > 0
     numbers = sink.lines[0]["budget"]
     assert isinstance(numbers, dict) and numbers["waited_s"] == round(clock.waited, 1) > 0
+
+
+@pytest.mark.design("wait.report_advice_fits")
+@pytest.mark.parametrize("own", [False, True])
+@pytest.mark.parametrize("hold", [None, "run-1", "run-other"])
+def test_the_report_blames_spent_money_whatever_is_held_or_recorded_as_own(
+    own: bool, hold: str | None
+) -> None:
+    from scrimmage.runner import budget_line
+
+    holds = [{"run": hold, "label": LABEL, "usd": 0.01, "ended": False}] if hold else []
+    numbers: dict[str, object] = {
+        "usd": 0.776,
+        "spent": 3.2431,
+        "held": 0.01 if hold else 0.0,
+        "limit": 4,
+        "own": own,
+        "holds": holds,
+    }
+    line = budget_line("budget_held", numbers, config_agent(parallel=2))
+    assert "less than one call's hold" in line and "$0.7569 is left" in line
+    assert "close a stream" not in line and "parallel" not in line
+    assert "reserve_output_tokens (4096)" in line
+    asked = budget_line("budget", {**numbers, "max_tokens": 100}, config_agent(parallel=2))
+    assert "max_tokens (100)" in asked and "reserve_output_tokens" not in asked
+
+
+@pytest.mark.design("wait.report_advice_fits")
+def test_the_report_keeps_the_holds_text_when_spent_money_alone_would_fit_the_call() -> None:
+    from scrimmage.runner import budget_line
+
+    numbers: dict[str, object] = {"usd": 0.03, "spent": 0.05, "held": 0.08, "limit": 0.1}
+    line = budget_line("budget_held", {**numbers, "own": True}, config_agent(parallel=1))
+    assert "close a stream" in line and "less than one call's hold" not in line

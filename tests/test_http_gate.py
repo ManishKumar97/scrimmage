@@ -1670,3 +1670,26 @@ def test_a_refusal_with_too_little_left_names_the_numbers_and_the_fix() -> None:
     assert "$3.2431 is spent of $4" in text and "$0.7569 is left" in text
     assert "hold is $0.7760" in text and "max_cost_usd" in text and "max_reply_tokens" in text
     assert "own calls" not in text and "waiting on itself" not in text
+
+
+@pytest.mark.parametrize("holder", ["r", "other", None])
+def test_money_spent_alone_ruling_out_the_call_beats_any_hold_in_the_text(
+    holder: str | None,
+) -> None:
+    held = (Held(holder, "a", 0.01),) if holder else ()
+    short = Shortfall("held", 0.776, 3.2431, 0.01 if holder else 0.0, 4.0, 1, held)
+    assert http_gate.waits_on_itself(short, "r") is False
+    text = http_gate.shortfall_text(short, 3.0, timed_plan(60.0), own=False)
+    assert "less than one call's hold" in text and "$0.7569 is left" in text
+    assert "waiting on itself" not in text and "parallel" not in text and "waited" not in text
+    assert "reserve_output_tokens" in text
+    asked = http_gate.shortfall_text(short, 3.0, timed_plan(60.0), own=False, asked=100)
+    assert "the request's max_tokens (100)" in asked and "reserve_output_tokens" not in asked
+
+
+def test_a_call_that_fits_on_spent_money_but_is_blocked_by_holds_keeps_the_holds_text() -> None:
+    mine = (Held("r", "a", 0.8),)
+    short = Shortfall("held", 0.776, 2.5, 0.8, 4.0, 1, mine)
+    assert http_gate.waits_on_itself(short, "r") is True
+    text = http_gate.shortfall_text(short, 3.0, timed_plan(60.0), own=True)
+    assert "waiting on itself" in text and "less than one call's hold" not in text

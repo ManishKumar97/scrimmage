@@ -41,7 +41,7 @@ from scrimmage import (
     ungated,
 )
 from scrimmage import plan as planner
-from scrimmage.budget import Ledger, Overshoot, too_big_text
+from scrimmage.budget import Ledger, Overshoot, too_big_text, too_little_text
 from scrimmage.config import (
     REPLY_FAULTS,
     Agent,
@@ -2869,6 +2869,15 @@ def budget_line(reason: str, numbers: dict[str, object], agent: Agent) -> str:
             usd, limit, agent.reserve_output_tokens, int(float(str(numbers.get("max_tokens", 0))))
         )
         return f"a model call could not be reserved: {big}"
+    if spent + usd > limit:
+        little = too_little_text(
+            usd,
+            spent,
+            limit,
+            agent.reserve_output_tokens,
+            int(float(str(numbers.get("max_tokens", 0)))),
+        )
+        return f"a model call could not be reserved: {little}, so the test stopped"
     wait = f", after a wait of {waited:.0f}s for calls in flight" if reason == "budget_held" else ""
     holds = [planner.obj(h) for h in cast(list[object], numbers.get("holds") or [])]
     who = ", ".join(
@@ -2888,14 +2897,6 @@ def budget_line(reason: str, numbers: dict[str, object], agent: Agent) -> str:
     if any(h.get("ended") for h in holds):
         return f"{text}; a run killed during a call left its hold, which never comes back: " + (
             "see that run's log, or raise [agent] max_cost_usd"
-        )
-    if not holds and held == 0 and numbers.get("own") is not True and spent + usd > limit:
-        return (
-            f"a model call could not be reserved: what is left of the budget is less than one "
-            f"call's hold: ${spent:.4f} is spent of ${limit:g}, so ${limit - spent:.4f} is left, "
-            f"and this call's hold is ${usd:.4f}, with nothing held by any call in flight, so "
-            "the test stopped; raise [agent] max_cost_usd, or hold less per call: lower "
-            "max_tokens on the call, or set [agent] max_reply_tokens"
         )
     if numbers.get("own") is True:
         return f"{text}; the run's own calls held the room, so close a stream before the next " + (
