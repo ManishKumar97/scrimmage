@@ -41,7 +41,7 @@ from scrimmage import (
     ungated,
 )
 from scrimmage import plan as planner
-from scrimmage.budget import Ledger, Overshoot, too_big_text
+from scrimmage.budget import Ledger, Overshoot, too_big_text, too_little_text
 from scrimmage.config import (
     REPLY_FAULTS,
     Agent,
@@ -2869,6 +2869,15 @@ def budget_line(reason: str, numbers: dict[str, object], agent: Agent) -> str:
             usd, limit, agent.reserve_output_tokens, int(float(str(numbers.get("max_tokens", 0))))
         )
         return f"a model call could not be reserved: {big}"
+    if spent + usd > limit:
+        little = too_little_text(
+            usd,
+            spent,
+            limit,
+            agent.reserve_output_tokens,
+            int(float(str(numbers.get("max_tokens", 0)))),
+        )
+        return f"a model call could not be reserved: {little}, so the test stopped"
     wait = f", after a wait of {waited:.0f}s for calls in flight" if reason == "budget_held" else ""
     holds = [planner.obj(h) for h in cast(list[object], numbers.get("holds") or [])]
     who = ", ".join(

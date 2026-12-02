@@ -72,6 +72,9 @@ A slow start-up before the SDK loads, such as `uv run` on a cold cache or a setu
 A run waits on itself when a hold cannot end until the waiting call returns.
 A stream the agent keeps open across a second call does that, and so does a stream it stopped reading without closing: each keeps its hold until it is closed, or the run ends.
 Close a stream, or read it to its end, before the next call.
+A run that holds nothing is never said to wait on itself.
+When money already spent leaves less than one call's hold, whatever is held, the refusal says so with the spent money, what is left, the call's hold and the limit.
+The fix is to raise `max_cost_usd`, or to hold less per call: lower `max_tokens` on the call, or `[agent] reserve_output_tokens` when the call sets no `max_tokens`, or set `[agent] max_reply_tokens`.
 
 The refusal says what the call could cost, what was spent, which calls held the rest, with their run, their label and what each held, and how long it waited.
 When spent money cannot cover a call, the call is refused at once.
@@ -86,7 +89,8 @@ The table's last line says what the test spent, and a `test mistake:` line says 
 | What stopped the test | The line |
 |---|---|
 | money spent reached the limit | `the budget of $0.1 was reached: $0.1003 was spent, so the test stopped` |
-| a call could not fit, though spent money had not reached the limit | `a model call could not be reserved: it could cost up to $0.0331, $0.0800 was spent and $0.0000 was held by calls in flight, of a budget of $0.1, so the test stopped; ...` |
+| a call could not fit because money spent leaves less than one call's hold | `a model call could not be reserved: what is left of the budget is less than one call's hold: $3.2431 is spent of $4, so $0.7569 is left, and this call's hold is $0.7760; raise [agent] max_cost_usd, set max_tokens on the call, lower [agent] reserve_output_tokens (4096), or set [agent] max_reply_tokens, so the test stopped` |
+| a call would fit on spent money, but calls in flight hold the rest | `a model call could not be reserved: it could cost up to $0.0331, $0.0500 was spent and $0.0800 was held by calls in flight, of a budget of $0.1, so the test stopped; ...` |
 | a call waited for calls in flight and still could not fit | the same, with the holds named, such as `(model:openai in run-3f2a $0.0331)`, and `after a wait of 30s for calls in flight` |
 | one call's hold alone is above the whole limit, and the request set no `max_tokens` | `a model call could not be reserved: one call's hold, $0.0589, is above the whole budget, $0.05, so it can never fit; set max_tokens on the request, lower [agent] reserve_output_tokens (4096), or give a higher --max-cost-usd (or [agent] max_cost_usd)` |
 | the same, when the request set its own `max_tokens`, as every Anthropic request does | `a model call could not be reserved: one call's hold, $0.0589, is above the whole budget, $0.05, so it can never fit; the request's max_tokens (100) sets its output hold: lower max_tokens or give a higher --max-cost-usd (or [agent] max_cost_usd)` |

@@ -34,7 +34,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple, NoReturn, Protocol, cast
 
 from scrimmage import changes, credentials, delay, hooks, threads
 from scrimmage import probe as probing
-from scrimmage.budget import ASK_MAX_S, OVER_EPS, Held, Shortfall, too_big_text
+from scrimmage.budget import ASK_MAX_S, OVER_EPS, Held, Shortfall, too_big_text, too_little_text
 from scrimmage.changes import Changed, Unchangeable
 from scrimmage.client import ControlError
 from scrimmage.config import BUILT_REPLIES, CONNECTION, REPLY_FAULTS, Fault, slow_seconds
@@ -1272,7 +1272,6 @@ def ask(
         return Pause(min(next_ask_s(answer.retry_s), bound - waited), answer.ticket)
     if answer.ticket is not None:
         ctx.client.release(answer.ticket)
-    waited = waited if answer.why == "held" else 0.0
     extra["budget"] = {
         "usd": round(answer.usd, 8),
         "spent": round(answer.spent, 8),
@@ -1307,13 +1306,19 @@ def waits_on_itself(short: Shortfall, run: str) -> bool:
     may be waiting on itself, such as on a stream it left open."""
     own = sum(h.usd for h in short.holds if h.run == run)
     left = sum(h.usd for h in short.holds if h.ended)
-    return short.spent + left + own + short.usd > short.limit
+    if short.spent + short.usd > short.limit:
+        return False  # spent money alone rules the call out, so no hold ending would help
+    return own > 0 and short.spent + left + own + short.usd > short.limit
 
 
 def shortfall_text(short: Shortfall, waited: float, plan: Plan, own: bool, asked: int = 0) -> str:
     """What the call could cost, what is spent and who holds the rest, and what to change."""
     if short.usd > short.limit:
         return too_big_text(short.usd, short.limit, plan.reserve_output_tokens, asked)
+    if short.spent + short.usd > short.limit:
+        return too_little_text(
+            short.usd, short.spent, short.limit, plan.reserve_output_tokens, asked
+        )
     text = (
         f"it could cost up to ${short.usd:.4f}; ${short.spent:.4f} is spent and "
         f"${short.held:.4f} is held by calls in flight, of a budget of ${short.limit:g}"
