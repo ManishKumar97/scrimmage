@@ -182,9 +182,13 @@ The setting is off unless you set it, and the budget is exact as before.
 A call that writes more than its hold is counted at its real cost, once the reply arrives, and named in the report and in `over_hold` in `--json`.
 The next call is then checked against what was really spent.
 A call whose request asks for more output tokens than the setting is held for less than it can bill.
-Such calls run one at a time: while one is in flight, the next waits in line, as for a busy budget, and goes when the first settles.
+Such calls run one at a time, first come first served: while one is in flight, the next waits in line, as for a busy budget, and goes when the first settles.
+With `parallel` above 1 they queue across all the runs of the test, not only within one run, and waiting uses the run's own time.
+A call that waits past its run's time limit is refused, and the test stops.
+A call that waits behind its own run's open under-held call, such as a stream left open, is refused after 30 seconds, or half the time the run has left, with a message that says so.
+When replies are long, set `max_reply_tokens`, or `parallel = 1`.
 Calls whose request asks for no more than `hold_output_tokens` are held in full and run at once, as before.
-So the worst case is one call's overshoot: (the output tokens it can bill - `hold_output_tokens`) x the output price.
+So the worst case from this setting is one call's overshoot, and a request that sets no limit is still held at `reserve_output_tokens`, as above: (the output tokens it can bill - `hold_output_tokens`) x the output price.
 For `claude-sonnet-4-6` at $15 per million output tokens, `max_tokens` 128000 and a hold of 16384, that is 111,616 x $15 / 1,000,000, about $1.67 above the cap.
 The next call is then checked against what was really spent, so the test stops.
 A Chat Completions call that asks for `n` choices can bill `n` times its limit, and the overshoot is counted on that total.

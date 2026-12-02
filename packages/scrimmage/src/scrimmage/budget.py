@@ -140,6 +140,7 @@ class _Ticket:
     usd: float
     run: str
     asked: float  # when it last asked
+    under: bool = False  # an under-held call: served first come first served among those
 
 
 class Ledger:
@@ -193,20 +194,22 @@ class Ledger:
             if any(h.run in self._closed for h in others):
                 self._line.pop(ticket or 0, None)
                 return self._short("left", usd, limit)  # that call never settles
-            ahead, place = 0.0, 0
+            ahead, place, under_ahead = 0.0, 0, False
             for number, waiting in self._line.items():
                 if number == ticket:
                     break
                 ahead += waiting.usd
                 place += 1
-            if self.spent + self.reserved + ahead + usd <= limit and not others:
+                under_ahead = under_ahead or (under_held and waiting.under)
+            blocked = bool(others) or under_ahead
+            if self.spent + self.reserved + ahead + usd <= limit and not blocked:
                 return self._grant(usd, run, label, ticket, under_held)
             if ticket is None or ticket not in self._line:
                 self._next += 1
                 ticket = self._next
-            self._line[ticket] = _Ticket(usd, run, now)
+            self._line[ticket] = _Ticket(usd, run, now, under_held)
             held = self._short("held", usd, limit, ticket)
-            return replace(held, retry_s=ask_again_s(place), serial=bool(others))
+            return replace(held, retry_s=ask_again_s(place), serial=blocked)
 
     def release(self, ticket: int) -> None:
         """The caller stopped waiting."""

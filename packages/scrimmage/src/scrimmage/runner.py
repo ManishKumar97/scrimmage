@@ -2746,6 +2746,12 @@ def budget_line(reason: str, numbers: dict[str, object], agent: Agent) -> str:
         return f"{text}; a run killed during a call left its hold, which never comes back: " + (
             "see that run's log, or raise [agent] max_cost_usd"
         )
+    if numbers.get("serial") is True and numbers.get("own") is True:
+        return (
+            f"{text}; the run's own call held under [agent] hold_output_tokens is still open, "
+            "and it must finish before the next call can start: close a stream before the "
+            "next call, or read it to its end"
+        )
     if numbers.get("serial") is True:
         return (
             f"{text}; calls held under [agent] hold_output_tokens run one at a time, as one can "

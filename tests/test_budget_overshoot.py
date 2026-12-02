@@ -829,3 +829,47 @@ def test_the_report_counts_held_calls_and_the_overshoot_warning_names_the_settin
     assert report_json(found)["output_held_calls"] == 3
     plain = found_with([])
     assert "output_held_calls" not in report_json(plain)
+
+
+def test_under_held_waiters_are_served_first_come_first_served() -> None:
+    from scrimmage.budget import Shortfall
+
+    ledger = Ledger(10.0)
+    first = ledger.reserve(0.25, "run-1", "a", None, True)
+    assert isinstance(first, int)
+    early = ledger.reserve(0.25, "run-1", "b", None, True)
+    late = ledger.reserve(0.25, "run-1", "c", None, True)
+    assert isinstance(early, Shortfall) and isinstance(late, Shortfall)
+    ledger.settle(first, 0.1)
+    # Nothing is in flight, but the later ticket does not pass the earlier one.
+    still = ledger.reserve(0.25, "run-1", "c", late.ticket, True)
+    assert isinstance(still, Shortfall) and still.serial
+    assert isinstance(ledger.reserve(0.25, "run-1", "b", early.ticket, True), int)
+
+
+def test_a_call_behind_its_own_runs_open_under_held_stream_is_refused_at_the_short_bound(
+    stack_for: Callable[..., Stack],
+) -> None:
+    import time
+
+    stack_for(sonnet_shape(5), limit=CAP, hold_output_tokens=CEILING, time_limit_s=8.0)
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        body = [b'{"content":[],', b'"usage":{"input_tokens":10,"output_tokens":5}}']
+        return httpx2.Response(
+            200, headers={"content-type": "application/json"}, content=iter(body)
+        )
+
+    began = time.monotonic()
+    with httpx2.Client(transport=httpx2.MockTransport(handler)) as http:
+        opened = http.send(http.build_request("POST", ANTHROPIC.url, json=SONNET), stream=True)
+        with pytest.raises(ScrimmageRefused) as no:
+            http.post(ANTHROPIC.url, json=SONNET)
+        opened.close()
+    said = str(no.value)
+    assert time.monotonic() - began < 6  # half of the run's 8 s, not the whole of it
+    assert (
+        "this run's own call held under [agent] hold_output_tokens is still open"
+        in said.replace("This run's", "this run's")
+    )
+    assert "lower [agent] parallel" not in said

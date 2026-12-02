@@ -1351,6 +1351,8 @@ def next_ask_s(hint: float | None) -> float:
 def waits_on_itself(short: Shortfall, run: str) -> bool:
     """Even if every other run settled, this run's own holds would keep the call out: it
     may be waiting on itself, such as on a stream it left open."""
+    if short.serial and any(h.under and h.run == run for h in short.holds):
+        return True  # this run's own under-held call is in the way, and may be an open stream
     own = sum(h.usd for h in short.holds if h.run == run)
     left = sum(h.usd for h in short.holds if h.ended)
     if short.spent + short.usd > short.limit:
@@ -1383,6 +1385,12 @@ def shortfall_text(
             f"{text}. A run that ended while still holding can never give its hold back, so "
             "waiting cannot help: it was killed during a call. Raise [agent] max_cost_usd, or "
             "find why that run was killed in its log"
+        )
+    if short.serial and own:
+        return (
+            f"{text}. This run's own call held under [agent] hold_output_tokens is still open; "
+            "it must finish before this call can start: close a stream before the next call, "
+            "or read it to its end"
         )
     if short.serial:
         return (
