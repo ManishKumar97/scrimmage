@@ -1,0 +1,35 @@
+{
+  "id": "chatcmpl-EqRouNFd40Dd1W1yEroWkRkUP6gok",
+  "object": "chat.completion",
+  "created": 1796168704,
+  "model": "gpt-5.2-2025-12-11",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\n  \"message\": \"Action I’m ready to take (no changes made yet):\\n\\n- Reservation: **3RK2T9**\\n- Update passenger (only passenger on booking):\\n  - From: **Mei Lee**, DOB **1989-12-13**\\n  - To: **Mei Garcia**, DOB **1989-12-13**\\n\\nReply **yes** to confirm and I’ll submit this passenger-name update.\"\n}",
+        "refusal": null,
+        "annotations": []
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 4645,
+    "completion_tokens": 154,
+    "total_tokens": 4799,
+    "prompt_tokens_details": {
+      "cached_tokens": 3584,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 44,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": null
+}

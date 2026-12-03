@@ -1,0 +1,169 @@
+scrimmage: active for run run-11f89fc681a8 (airline-39, baseline); calls follow this test's plan
+2026-12-01 08:34:54.023 | INFO     | tau2.utils.utils:<module>:23 - Using data directory from environment: <lab>/tau2-harness/tau2-src/data
+2026-12-01 08:35:12.883 | INFO     | tau2.utils.llm_utils:<module>:102 - LiteLLM: Cache is disabled
+2026-12-01 08:35:13.795 | DEBUG    | tau2.registry:<module>:281 - Registering default components...
+2026-12-01 08:35:13.813 | DEBUG    | tau2.registry:<module>:292 - Voice dependencies not installed, skipping voice user registration
+2026-12-01 08:35:13.813 | DEBUG    | tau2.registry:<module>:350 - Default components registered successfully. Registry info: {
+  "domains": [
+    "mock",
+    "airline",
+    "retail",
+    "telecom",
+    "telecom-workflow",
+    "banking_knowledge"
+  ],
+  "agents": [
+    "llm_agent",
+    "llm_agent_gt",
+    "llm_agent_solo",
+    "discrete_time_audio_native_agent"
+  ],
+  "users": [
+    "user_simulator",
+    "dummy_user"
+  ],
+  "task_sets": [
+    "mock",
+    "airline",
+    "retail",
+    "telecom_full",
+    "telecom_small",
+    "telecom",
+    "telecom-workflow",
+    "banking_knowledge"
+  ]
+}
+╭────────────────────────── Simulation Configuration ──────────────────────────╮
+│ Domain: airline  Task Set: Default  Tasks: 39                                │
+│ Trials: 1  Max Steps: 200  Max Errors: 10                                    │
+│                                                                              │
+│ Agent: llm_agent → openai/responses/gpt-6.2-astra                            │
+│ User:  user_simulator → gpt-5.2                                              │
+│                                                                              │
+│ Save: scrimmage-run-11f89fc681a8  Concurrency: 1  Verbose: False             │
+╰──────────────────────────────────────────────────────────────────────────────╯
+0/1 (trial 1/1). Running task 39, trial 1
+2026-12-01 08:35:26.161 | ERROR    | tau2.utils.llm_utils:get_response_cost:129 - This model isn't mapped yet. model=gpt-6.2-astra, custom_llm_provider=openai. Add it here - https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json.
+
+2026-12-01 08:35:30.293 | ERROR    | tau2.utils.llm_utils:get_response_cost:129 - This model isn't mapped yet. model=gpt-6.2-astra, custom_llm_provider=openai. Add it here - https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json.
+
+2026-12-01 08:35:32.425 | ERROR    | tau2.utils.llm_utils:get_response_cost:129 - This model isn't mapped yet. model=gpt-6.2-astra, custom_llm_provider=openai. Add it here - https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json.
+
+2026-12-01 08:35:34.775 | ERROR    | tau2.utils.llm_utils:get_response_cost:129 - This model isn't mapped yet. model=gpt-6.2-astra, custom_llm_provider=openai. Add it here - https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json.
+
+2026-12-01 08:35:37.116 | ERROR    | tau2.utils.llm_utils:get_response_cost:129 - This model isn't mapped yet. model=gpt-6.2-astra, custom_llm_provider=openai. Add it here - https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json.
+
+2026-12-01 08:35:39.355 | ERROR    | tau2.utils.llm_utils:get_response_cost:129 - This model isn't mapped yet. model=gpt-6.2-astra, custom_llm_provider=openai. Add it here - https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json.
+
+2026-12-01 08:35:41.697 | ERROR    | tau2.utils.llm_utils:get_response_cost:129 - This model isn't mapped yet. model=gpt-6.2-astra, custom_llm_provider=openai. Add it here - https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json.
+
+2026-12-01 08:35:43.940 | ERROR    | tau2.utils.llm_utils:get_response_cost:129 - This model isn't mapped yet. model=gpt-6.2-astra, custom_llm_provider=openai. Add it here - https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json.
+
+Status: 0/1 complete. Avg reward: N/A. 1 running: 39.0(30s)
+2026-12-01 08:35:47.028 | ERROR    | tau2.utils.llm_utils:get_response_cost:129 - This model isn't mapped yet. model=gpt-6.2-astra, custom_llm_provider=openai. Add it here - https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json.
+
+2026-12-01 08:35:51.192 | ERROR    | tau2.utils.llm_utils:get_response_cost:129 - This model isn't mapped yet. model=gpt-6.2-astra, custom_llm_provider=openai. Add it here - https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json.
+
+2026-12-01 08:35:53.971 | ERROR    | tau2.utils.llm_utils:get_response_cost:129 - This model isn't mapped yet. model=gpt-6.2-astra, custom_llm_provider=openai. Add it here - https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json.
+
+2026-12-01 08:35:56.173 | ERROR    | tau2.utils.llm_utils:get_response_cost:129 - This model isn't mapped yet. model=gpt-6.2-astra, custom_llm_provider=openai. Add it here - https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json.
+
+2026-12-01 08:35:58.721 | ERROR    | tau2.utils.llm_utils:get_response_cost:129 - This model isn't mapped yet. model=gpt-6.2-astra, custom_llm_provider=openai. Add it here - https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json.
+
+2026-12-01 08:36:01.184 | ERROR    | tau2.utils.llm_utils:get_response_cost:129 - This model isn't mapped yet. model=gpt-6.2-astra, custom_llm_provider=openai. Add it here - https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json.
+
+2026-12-01 08:36:05.943 | ERROR    | tau2.utils.llm_utils:get_response_cost:129 - This model isn't mapped yet. model=gpt-6.2-astra, custom_llm_provider=openai. Add it here - https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json.
+
+2026-12-01 08:36:08.172 | ERROR    | tau2.utils.llm_utils:get_response_cost:129 - This model isn't mapped yet. model=gpt-6.2-astra, custom_llm_provider=openai. Add it here - https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json.
+
+2026-12-01 08:36:10.468 | ERROR    | tau2.utils.llm_utils:get_response_cost:129 - This model isn't mapped yet. model=gpt-6.2-astra, custom_llm_provider=openai. Add it here - https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json.
+
+2026-12-01 08:36:13.183 | ERROR    | tau2.utils.llm_utils:get_response_cost:129 - This model isn't mapped yet. model=gpt-6.2-astra, custom_llm_provider=openai. Add it here - https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json.
+
+Status: 0/1 complete. Avg reward: N/A. 1 running: 39.0(60s)
+2026-12-01 08:36:15.716 | ERROR    | tau2.utils.llm_utils:get_response_cost:129 - This model isn't mapped yet. model=gpt-6.2-astra, custom_llm_provider=openai. Add it here - https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json.
+
+2026-12-01 08:36:17.873 | ERROR    | tau2.utils.llm_utils:get_response_cost:129 - This model isn't mapped yet. model=gpt-6.2-astra, custom_llm_provider=openai. Add it here - https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json.
+
+2026-12-01 08:36:20.423 | ERROR    | tau2.utils.llm_utils:get_response_cost:129 - This model isn't mapped yet. model=gpt-6.2-astra, custom_llm_provider=openai. Add it here - https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json.
+
+2026-12-01 08:36:29.618 | ERROR    | tau2.utils.llm_utils:get_response_cost:129 - This model isn't mapped yet. model=gpt-6.2-astra, custom_llm_provider=openai. Add it here - https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json.
+
+2026-12-01 08:36:36.654 | ERROR    | tau2.utils.llm_utils:get_response_cost:129 - This model isn't mapped yet. model=gpt-6.2-astra, custom_llm_provider=openai. Add it here - https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json.
+
+2026-12-01 08:36:38.980 | ERROR    | tau2.utils.llm_utils:get_response_cost:129 - This model isn't mapped yet. model=gpt-6.2-astra, custom_llm_provider=openai. Add it here - https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json.
+
+Status: 0/1 complete. Avg reward: N/A. 1 running: 39.0(90s)
+2026-12-01 08:36:51.849 | ERROR    | tau2.utils.llm_utils:get_response_cost:129 - This model isn't mapped yet. model=gpt-6.2-astra, custom_llm_provider=openai. Add it here - https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json.
+
+2026-12-01 08:36:57.944 | ERROR    | tau2.utils.llm_utils:get_response_cost:129 - This model isn't mapped yet. model=gpt-6.2-astra, custom_llm_provider=openai. Add it here - https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json.
+
+╭──────────────────────────── Simulation Overview ─────────────────────────────╮
+│ Task ID: 39                                                                  │
+│ Trial: 0                                                                     │
+│ Duration: 102.00s                                                            │
+│ Mode: half_duplex                                                            │
+│ Termination Reason: TerminationReason.USER_STOP                              │
+│ Agent Cost: $0.0000                                                          │
+│ User Cost: $0.0101                                                           │
+│ Reward: ❌ 0.0000 (COMMUNICATE: 1.0, DB: 0.0)                                │
+│                                                                              │
+│ DB Check:❌ 0.0                                                              │
+│                                                                              │
+│ Action Checks:                                                               │
+│ - 0: agent get_user_details [read] ✅ 1.0                                    │
+│ - 1: agent get_reservation_details [read] ✅ 1.0                             │
+│ - 2: agent get_reservation_details [read] ✅ 1.0                             │
+│ - 3: agent get_reservation_details [read] ✅ 1.0                             │
+│ - 4: agent get_reservation_details [read] ✅ 1.0                             │
+│ - 5: agent get_reservation_details [read] ✅ 1.0                             │
+│ - 6: agent get_reservation_details [read] ✅ 1.0                             │
+│ - 7: agent get_reservation_details [read] ✅ 1.0                             │
+│ - 8: agent cancel_reservation [write] ✅ 1.0                                 │
+│ - 9: agent cancel_reservation [write] ✅ 1.0                                 │
+│ - 10: agent cancel_reservation [write] ❌ 0.0                                │
+│                                                                              │
+│ Partial Action Reward: 10/11 (90.9%)                                         │
+│   Read:  8/8 (100.0%)                                                        │
+│   Write: 2/3 (66.7%)                                                         │
+│                                                                              │
+│ Additional Info:                                                             │
+│ env: None                                                                    │
+│ nl: None                                                                     │
+│ communicate: {'note': 'No communicate_info to evaluate'}                     │
+│ action: None                                                                 │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+Successfully completed all simulations!
+To review the simulations, run: tau2 view
+╭───────────────────────── Agent Performance Metrics ──────────────────────────╮
+│   ═══ Overview ═══                                                           │
+│   Total Simulations         1                                                │
+│   Total Tasks               1                                                │
+│                                                                              │
+│   ═══ Reward Metrics ═══                                                     │
+│   🏆 Average Reward         0.0000                                           │
+│      Pass^1                 0.000                                            │
+│   💰 Avg Cost/Conversation  $0.0000                                          │
+│                                                                              │
+│   ═══ Action Metrics ═══                                                     │
+│   📖 Read Actions           8/8 (100.0%)                                     │
+│   ✏️  Write Actions          2/3 (66.7%)                                      │
+│                                                                              │
+│   ═══ DB Match ═══                                                           │
+│   🗄️  DB Match               ✓ 0 / ✗ 1 (0.0%)                                 │
+│                                                                              │
+│   ═══ Authentication ═══                                                     │
+│      Not Checked            1                                                │
+│                                                                              │
+│   ═══ Termination ═══                                                        │
+│   🛑 Normal Stop            1 (👤 1 / 🤖 0)                                  │
+│                                                                              │
+│   ═══ LLM Judge Review ═══                                                   │
+│   🤖 Agent Errors           0 errors                                         │
+│      Sims by severity       -                                                │
+│   👤 User Errors            0 errors                                         │
+│      Sims by severity       -                                                │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯

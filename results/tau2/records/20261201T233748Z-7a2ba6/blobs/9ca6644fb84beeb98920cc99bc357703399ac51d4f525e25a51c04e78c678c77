@@ -1,0 +1,35 @@
+{
+  "id": "chatcmpl-EqRmACm20op1t2eDxUYqqCvtSUgCp",
+  "object": "chat.completion",
+  "created": 1796168534,
+  "model": "gpt-5.2-2025-12-11",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "My user ID is **chen_lee_6825**.\n\nYes—please try to upgrade the **entire reservation (all passengers / all segments) to business**.\n\nFor payment, please use the **credit card on file** (I don’t have the payment ID handy—can you pull the default card from my profile?).",
+        "refusal": null,
+        "annotations": []
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 725,
+    "completion_tokens": 70,
+    "total_tokens": 795,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": null
+}

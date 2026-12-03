@@ -138,5 +138,6 @@ nav:
       - real-runs/index.md
       - OpenAI customer service demo: real-runs/cs-demo.md
       - LangChain Deep Agents: real-runs/deep-agents.md
+      - tau2-bench airline: real-runs/tau-bench.md
   - License: license.md
   - Changelog: changelog.md

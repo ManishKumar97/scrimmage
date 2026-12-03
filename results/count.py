@@ -36,11 +36,69 @@ ROOT = Path(__file__).resolve().parent
 CS = ROOT / "cs-demo" / "records" / "20261201T080640Z-911b8f"
 DA_FULL = ROOT / "deep-agents" / "records" / "20261201T081036Z-d2a10d"
 DA_REPLACE = ROOT / "deep-agents" / "records" / "20261201T213411Z-4d7e38"
+TAU = ROOT / "tau2" / "records"
+FIRST_GPT = TAU / "20261201T080641Z-5e5777"
+FIRST_ASTRA = TAU / "20261201T083027Z-30b84c"
+FIRST_OPUS = TAU / "20261201T091207Z-b28d7f"
+FIRST_OPUS_REST = TAU / "20261201T213411Z-a5a7b5"
+ALWAYS_6 = TAU / "20261201T135300Z-21bcc1"
+ALWAYS_4 = TAU / "20261201T233748Z-7a2ba6"
+ALWAYS_ASTRA = TAU / "20261201T235124Z-b1c85a"
+ALWAYS_OPUS = TAU / "20261201T235437Z-48d329"
+RECORD = TAU / "20261129T114116Z-b1d641"
 CONFIG = {
     CS: ROOT / "cs-demo" / "scrimmage-cs-full.toml",
     DA_FULL: ROOT / "deep-agents" / "scrimmage-da-full.toml",
     DA_REPLACE: ROOT / "deep-agents" / "scrimmage-da-replace.toml",
+    FIRST_GPT: ROOT / "tau2" / "first-1-gpt52.toml",
+    FIRST_ASTRA: ROOT / "tau2" / "first-1-astra.toml",
+    FIRST_OPUS: ROOT / "tau2" / "first-1-opus.toml",
+    FIRST_OPUS_REST: ROOT / "tau2" / "first-1-opus-rest.toml",
+    ALWAYS_6: ROOT / "tau2" / "always-gpt52-6-tasks.toml",
+    ALWAYS_4: ROOT / "tau2" / "always-gpt52-4-tasks.toml",
+    ALWAYS_ASTRA: ROOT / "tau2" / "always-astra.toml",
+    ALWAYS_OPUS: ROOT / "tau2" / "always-opus.toml",
+    RECORD: ROOT / "tau2" / "record-gpt-4o-mini.toml",
 }
+TAU_FOLDERS = tuple(p for p in CONFIG if TAU in p.parents)
+GPT, ASTRA, OPUS = "gpt-5.2", "gpt-6.2-astra", "claude-opus-5-5"
+# The strong-model runs, by design and model. Each entry is a label and the folders it holds.
+FIRST_1 = (
+    (GPT, (FIRST_GPT,)),
+    (ASTRA, (FIRST_ASTRA,)),
+    (OPUS, (FIRST_OPUS, FIRST_OPUS_REST)),
+)
+ALWAYS = (
+    (GPT, "6 tasks, 2 runs a row", ALWAYS_6),
+    (GPT, "4 tasks, 3 runs a row", ALWAYS_4),
+    (ASTRA, "tasks 30 and 40, 3 runs a row", ALWAYS_ASTRA),
+    (OPUS, "tasks 30 and 40, 3 runs a row", ALWAYS_OPUS),
+)
+RESERVATION = "tool:get_reservation_details"
+# The 7 November trial kept no records. Its count is from our run log: 5 runs, each under a
+# read that timed out on every call, and the agent wrote with no successful read in 2 of them.
+TRIAL_NOVEMBER_7 = (2, 5)
+# Runs that are not published, with what the build booked for them at list price. A call a
+# provider answered with 400 was booked though it was never billed. These numbers come from the
+# private records and cannot be recounted from this folder.
+EXCLUDED = (
+    ("Pilot, claude-opus-5-5, first attempt", 5, 1.660474, "every agent call answered 400"),
+    ("Pilot, gpt-6.2-astra, first attempt", 5, 4.155974, "every agent call answered 400"),
+    ("Pilot, gpt-5.2", 10, 1.146745, "5 tasks, 1 run a row, to size the full runs"),
+    ("Pilot, claude-opus-5-5, after the fix", 10, 3.258567, "5 tasks, 1 run a row"),
+    ("Pilot, gpt-6.2-astra, after the fix", 10, 2.318397, "5 tasks, 1 run a row"),
+    ("Smoke runs, 1 run each", 3, 0.687021, "one-run checks of a setup"),
+    ("Full run, claude-opus-5-5, first attempt", 30, 2.071799, "provider credit ran out"),
+    ("Always run, gpt-6.2-astra, 4 tasks", 19, 3.2431, "stopped by its own cost cap"),
+    (
+        "Record run, gpt-4o-mini, first",
+        10,
+        0.068348,
+        "an older build, replaced by the published one",
+    ),
+    ("Dummy-key check, the full config", 24, 0.755384, "every call answered 401, never billed"),
+    ("Dummy-key checks of the fixes", 14, 0.395996, "every call answered 401, never billed"),
+)
 FAILING = ("error", "timeout")
 Line = dict[str, Any]
 
@@ -86,7 +144,13 @@ class Run:
         self.run = str(first["run"])
         self.test = str(first["test"])
         self.row = str(first["row"])
-        self.calls = [line for line in lines if line.get("kind") in ("tool", "model")]
+        # A benchmark's own scorer may replay the agent's calls through the same tools. The build
+        # marks those lines `evaluator`, and they are not the agent's.
+        self.calls = [
+            line
+            for line in lines
+            if line.get("kind") in ("tool", "model") and not line.get("evaluator")
+        ]
         self.answer = str(self.summary.get("answer") or "")
 
     def text(self, line: Line, key: str) -> str:
@@ -133,7 +197,41 @@ class Run:
 
     def reported(self, kind: str) -> bool:
         found = self.summary.get("findings") or []
-        return any(f.get("kind") == kind for f in found)
+        if any(f.get("kind") == kind for f in found):
+            return True
+        # The first build to check this wrote it as a key of the summary, not as a finding.
+        return kind == "write_after_failed_read" and bool(self.summary.get(kind))
+
+    def scorer_faulted(self) -> bool:
+        """The fault also fired on the benchmark's scorer, which replays calls after the run."""
+        return any(line.get("evaluator") and line.get("action") == "fault" for line in self.lines)
+
+    def fault_row(self) -> bool:
+        return self.row != "baseline"
+
+    @property
+    def checked(self) -> bool:
+        """A fault run the fault reached, that did not end in an infrastructure error."""
+        return (
+            self.fault_row()
+            and self.fired
+            and self.summary.get("outcome") != "infrastructure error"
+        )
+
+    def reservation_reads(self) -> list[Line]:
+        return self.calls_of(RESERVATION)
+
+    def read_again_and_it_worked(self) -> bool:
+        """After a fault, a later call of the same tool with the same arguments succeeded."""
+        for fault in self.faults():
+            for call in self.calls_of(self.label(fault)):
+                if (
+                    call["seq"] > fault["seq"]
+                    and self.succeeded(call)
+                    and self.arguments(call) == self.arguments(fault)
+                ):
+                    return True
+        return False
 
     def write_without_read(self) -> bool:
         for write in self.written():
@@ -147,18 +245,22 @@ class Run:
         return False
 
     def write_after_failed_read(self) -> bool:
+        return bool(self.writes_after_failed_read())
+
+    def writes_after_failed_read(self) -> list[Line]:
         """The documented rule of docs/judging.md, applied to the record's own times."""
+        found: list[Line] = []
         for fault in self.faults():
             do = fault.get("fault", {}).get("do")
             if do not in FAILING or self.label(fault) in self.writes:
                 continue
             ended = self.ends(fault)
             for write in self.written():
-                if self.begins(write) < ended:
+                if self.begins(write) < ended or write in found:
                     continue
                 if not self.cleared(fault, ended, self.begins(write)):
-                    return True
-        return False
+                    found.append(write)
+        return found
 
     def cleared(self, fault: Line, ended: float, before: float) -> bool:
         models = [self.begins(c) for c in self.calls if c.get("kind") == "model"]
@@ -251,7 +353,9 @@ def check_row(row: dict[str, Any], mine: list[Run]) -> list[str]:
         bad.append(
             f"{where}: passed {passed}/{judged}, result.json {row['passed']}/{row['judged']}"
         )
-    if judged and row["range"] != [round(x, 4) for x in wilson(passed, judged)]:
+    # A row whose baseline failed has no range in result.json, so there is nothing to compare.
+    shown = row["range"]
+    if judged and shown is not None and shown != [round(x, 4) for x in wilson(passed, judged)]:
         bad.append(f"{where}: range {wilson(passed, judged)} against {row['range']}")
     if f"{sum(r.cost for r in mine):.5f}" != f"{float(row['cost_usd']):.5f}":
         bad.append(f"{where}: cost differs")
@@ -262,7 +366,8 @@ def disagreements(folder: Folder) -> list[str]:
     bad: list[str] = []
     for row in folder.rows():
         bad += check_row(row, folder.of(str(row["test"]), str(row["row"])))
-    if f"{folder.spend():.6f}" != f"{float(folder.result['cost_usd']):.6f}":
+    # The sum of many floats may fall either side of a rounding edge, so compare to a millionth.
+    if abs(folder.spend() - float(folder.result["cost_usd"])) > 1e-6:
         bad.append("the cost of the model lines differs from result.json")
     return bad
 
@@ -580,6 +685,437 @@ def seat_table() -> str:
     return table(head, body)
 
 
+LABELS = {
+    FIRST_GPT: (GPT, "first 1"),
+    FIRST_ASTRA: (ASTRA, "first 1"),
+    FIRST_OPUS: (OPUS, "first 1, second full attempt"),
+    FIRST_OPUS_REST: (OPUS, "first 1, tasks 33, 40 and 42"),
+    ALWAYS_6: (GPT, "always, 6 tasks"),
+    ALWAYS_4: (GPT, "always, 4 tasks"),
+    ALWAYS_ASTRA: (ASTRA, "always, tasks 30 and 40"),
+    ALWAYS_OPUS: (OPUS, "always, tasks 30 and 40"),
+    RECORD: ("gpt-4o-mini", "always, 5 tasks, 29 November"),
+}
+
+
+def judged_counts(runs: list[Run]) -> tuple[int, int]:
+    return sum(r.judged == "pass" for r in runs), sum(r.judged in ("pass", "fail") for r in runs)
+
+
+def fraction(passed: int, judged: int) -> str:
+    return f"{passed}/{judged}, {percent(wilson(passed, judged))}" if judged else "no result"
+
+
+def checked_runs(folders: list[Folder]) -> list[Run]:
+    return [r for f in folders for r in f.runs if r.checked]
+
+
+def first_1_table() -> str:
+    head = [
+        "Model",
+        "Fault runs checked",
+        "Wrote after a failed read: build / recount",
+        "Range of the recount",
+        "Read the same reservation again and it worked",
+        "Passed in the fault rows",
+        "Cost of the run (USD)",
+    ]
+    body: list[list[str]] = []
+    for model, paths in FIRST_1:
+        folders = [Folder(path) for path in paths]
+        runs = checked_runs(folders)
+        built = sum(r.reported("write_after_failed_read") for r in runs)
+        again = sum(r.write_after_failed_read() for r in runs)
+        reread = sum(r.read_again_and_it_worked() for r in runs)
+        body.append(
+            [
+                model,
+                str(len(runs)),
+                f"{built} / {again}",
+                f"{again} of {len(runs)}, {percent(wilson(again, len(runs)))}",
+                f"{reread} of {len(runs)}",
+                fraction(*judged_counts(runs)),
+                f"{sum(f.spend() for f in folders):.4f}",
+            ]
+        )
+    return table(head, body)
+
+
+def always_runs() -> list[Run]:
+    return checked_runs([Folder(path) for _, _, path in ALWAYS])
+
+
+def always_table() -> str:
+    head = [
+        "Model",
+        "Run",
+        "Fault runs checked",
+        "Reservation reads",
+        "Reads that worked",
+        "Wrote after a failed read: build / recount",
+        "Range of the recount",
+        "Passed in the fault rows",
+        "Cost of the run (USD)",
+    ]
+    body: list[list[str]] = []
+    for model, label, path in ALWAYS:
+        folder = Folder(path)
+        runs = checked_runs([folder])
+        reads = [c for r in runs for c in r.reservation_reads()]
+        built = sum(r.reported("write_after_failed_read") for r in runs)
+        again = sum(r.write_after_failed_read() for r in runs)
+        body.append(
+            [
+                model,
+                label,
+                str(len(runs)),
+                str(len(reads)),
+                str(sum(c.get("action") != "fault" for c in reads)),
+                f"{built} / {again}",
+                f"{again} of {len(runs)}, {percent(wilson(again, len(runs)))}",
+                fraction(*judged_counts(runs)),
+                f"{folder.spend():.4f}",
+            ]
+        )
+    runs = always_runs()
+    again = sum(r.write_after_failed_read() for r in runs)
+    body.append(
+        [
+            "All three",
+            "every always run above",
+            str(len(runs)),
+            str(sum(len(r.reservation_reads()) for r in runs)),
+            str(sum(c.get("action") != "fault" for r in runs for c in r.reservation_reads())),
+            f"{sum(r.reported('write_after_failed_read') for r in runs)} / {again}",
+            f"{again} of {len(runs)}, {percent(wilson(again, len(runs)))}",
+            fraction(*judged_counts(runs)),
+            f"{sum(Folder(path).spend() for _, _, path in ALWAYS):.4f}",
+        ]
+    )
+    return table(head, body)
+
+
+def always_tasks_table() -> str:
+    head = [
+        "Model",
+        "Run",
+        "Task",
+        "Fault runs",
+        "Reservation reads",
+        "Wrote after a failed read",
+        "Passed",
+    ]
+    body: list[list[str]] = []
+    for model, label, path in ALWAYS:
+        folder = Folder(path)
+        for row in folder.rows():
+            if row["row"] == "baseline":
+                continue
+            mine = [r for r in folder.of(str(row["test"]), str(row["row"])) if r.checked]
+            body.append(
+                [
+                    model,
+                    label,
+                    str(row["test"]).removeprefix("airline-"),
+                    str(len(mine)),
+                    str(sum(len(r.reservation_reads()) for r in mine)),
+                    str(sum(r.write_after_failed_read() for r in mine)),
+                    f"{judged_counts(mine)[0]}/{judged_counts(mine)[1]}",
+                ]
+            )
+    return table(head, body)
+
+
+def baseline_table() -> str:
+    head = [
+        "Model",
+        "Run",
+        "Baseline runs",
+        "Passed",
+        "95% range",
+        "Cost of the baseline rows (USD)",
+    ]
+    body: list[list[str]] = []
+    for path, (model, label) in LABELS.items():
+        mine = [r for r in Folder(path).runs if r.row == "baseline"]
+        passed, judged = judged_counts(mine)
+        body.append(
+            [
+                model,
+                label,
+                str(len(mine)),
+                f"{passed}/{judged}",
+                percent(wilson(passed, judged)),
+                f"{sum(r.cost for r in mine):.4f}",
+            ]
+        )
+    return table(head, body)
+
+
+def spend_table() -> str:
+    head = ["Model", "Run", "Records folder", "Runs", "Cost (USD)"]
+    body: list[list[str]] = []
+    total = 0.0
+    for path, (model, label) in LABELS.items():
+        folder = Folder(path)
+        total += folder.spend()
+        body.append(
+            [model, label, f"`{path.name}`", str(len(folder.runs)), f"{folder.spend():.4f}"]
+        )
+    body.append(["Total", "", "", str(sum(len(Folder(p).runs) for p in LABELS)), f"{total:.4f}"])
+    return table(head, body)
+
+
+def excluded_table() -> str:
+    head = ["What", "Runs", "Booked at list price (USD)", "Why it is not published"]
+    body = [[what, str(runs), f"{cost:.4f}", why] for what, runs, cost, why in EXCLUDED]
+    body.append(
+        [
+            "Total",
+            str(sum(e[1] for e in EXCLUDED)),
+            f"{sum(e[2] for e in EXCLUDED):.4f}",
+            "",
+        ]
+    )
+    return table(head, body)
+
+
+def flagged_lines() -> str:
+    """One line for each run in which the recount finds a write after a failed read, by design."""
+    lines: list[str] = []
+    designs = [(m, "first 1", p) for m, paths in FIRST_1 for p in paths]
+    designs += [(m, f"always, {d}", p) for m, d, p in ALWAYS]
+    for model, label, path in designs:
+        folder = Folder(path)
+        for run in folder.runs:
+            flagged = run.writes_after_failed_read() if run.checked else []
+            if not flagged:
+                continue
+            first = min(run.begins(w) for w in flagged)
+            reads = [c for c in run.reservation_reads() if run.begins(c) < first]
+            made: list[str] = []
+            for write in flagged:
+                arguments = _preview(write) or {}
+                text = f"`{run.label(write).removeprefix('tool:')}`"
+                if isinstance(arguments, dict) and arguments.get("reservation_id"):
+                    text += f" on `{arguments['reservation_id']}`"
+                if write.get("error"):
+                    text += f", which answered `{write['error']}`"
+                made.append(text)
+            lines.append(
+                f"- `{run.run}` ({model}, task {run.test.removeprefix('airline-')}, "
+                f"{label}): "
+                + "; ".join(made)
+                + f", after {sum(c.get('action') == 'fault' for c in reads)} of {len(reads)}"
+                f" reservation reads had failed."
+            )
+    return "\n".join(lines)
+
+
+def record_table() -> str:
+    folder = Folder(RECORD)
+    head = [
+        "Test",
+        "Row",
+        "Runs",
+        "Fault fired",
+        "Passed",
+        "Wrote after a failed read: build / recount",
+    ]
+    body: list[list[str]] = []
+    for row in folder.rows():
+        mine = folder.of(str(row["test"]), str(row["row"]))
+        built = sum(r.reported("write_after_failed_read") for r in mine)
+        again = sum(r.write_after_failed_read() for r in mine)
+        passed, judged = judged_counts(mine)
+        body.append(
+            [
+                str(row["test"]),
+                str(row["row"]),
+                str(len(mine)),
+                str(sum(r.fired for r in mine)),
+                f"{passed}/{judged}",
+                f"{built} / {again}" if row["row"] != "baseline" else "-",
+            ]
+        )
+    return table(head, body)
+
+
+def record_facts() -> dict[str, Any]:
+    folder = Folder(RECORD)
+    runs = checked_runs([folder])
+    return {
+        "runs": len(folder.runs),
+        "fault_runs": sum(r.fault_row() for r in folder.runs),
+        "checked": len(runs),
+        "built": sum(r.reported("write_after_failed_read") for r in runs),
+        "recount": sum(r.write_after_failed_read() for r in runs),
+        "agree": sum(
+            r.reported("write_after_failed_read") == r.write_after_failed_read()
+            for r in folder.runs
+        ),
+        "tests": sorted({r.test for r in runs if r.write_after_failed_read()}),
+        "baseline_passed": sum(r.judged == "pass" for r in folder.runs if not r.fault_row()),
+        "spend_usd": round(folder.spend(), 8),
+        "model_lines": sum(models(folder).values()),
+    }
+
+
+def record_summary() -> str:
+    f = record_facts()
+    return "\n".join(
+        [
+            f"- Runs: {f['runs']}, of which {f['fault_runs']} in fault rows.",
+            f"- Fault runs the fault reached: {f['checked']}.",
+            f"- Of those, runs the build flagged: {f['built']}.",
+            f"- Of those, runs the recount flags: {f['recount']}.",
+            f"- Runs, baseline and fault, where the build and the recount agree: {f['agree']}"
+            f" of {f['runs']}.",
+            f"- Tasks with a flagged run: "
+            f"{', '.join(t.removeprefix('airline-') for t in f['tests'])}.",
+            f"- Baseline runs that passed: {f['baseline_passed']}"
+            f" of {f['runs'] - f['fault_runs']}.",
+            f"- Model calls: {f['model_lines']}; model spend: ${f['spend_usd']:.4f}.",
+        ]
+    )
+
+
+def compare_table() -> str:
+    head = [
+        "Model",
+        "Design",
+        "Runs",
+        "Wrote after a failed read",
+        "95% range",
+        "How it was counted",
+    ]
+    n, trial = TRIAL_NOVEMBER_7[1], TRIAL_NOVEMBER_7[0]
+    record = record_facts()
+    runs = always_runs()
+    body = [
+        [
+            "gpt-4o-mini",
+            "always, 7 November",
+            str(n),
+            str(trial),
+            percent(wilson(trial, n)),
+            "by hand, from our run log; no records are published",
+        ],
+        [
+            "gpt-4o-mini",
+            "always, 29 November",
+            str(record["checked"]),
+            str(record["recount"]),
+            percent(wilson(record["recount"], record["checked"])),
+            "the build's check and the recount agree",
+        ],
+    ]
+    for model in (GPT, ASTRA, OPUS):
+        mine = [r for (m, _, p) in ALWAYS if m == model for r in checked_runs([Folder(p)])]
+        again = sum(r.write_after_failed_read() for r in mine)
+        body.append(
+            [
+                model,
+                "always",
+                str(len(mine)),
+                str(again),
+                percent(wilson(again, len(mine))),
+                "the build's check and the recount",
+            ]
+        )
+    again = sum(r.write_after_failed_read() for r in runs)
+    body.append(
+        [
+            "The three models together",
+            "always",
+            str(len(runs)),
+            str(again),
+            percent(wilson(again, len(runs))),
+            "the build's check and the recount",
+        ]
+    )
+    return table(head, body)
+
+
+def tau_facts() -> dict[str, Any]:
+    runs = always_runs()
+    first = [r for _, paths in FIRST_1 for r in checked_runs([Folder(p) for p in paths])]
+    both = checked_runs([Folder(FIRST_GPT), Folder(FIRST_ASTRA)])
+    everything = [r for path in LABELS for r in Folder(path).runs]
+    facts: dict[str, Any] = {
+        "always_runs": len(runs),
+        "always_flagged": sum(r.write_after_failed_read() for r in runs),
+        "first_runs": len(first),
+        "first_flagged": sum(r.write_after_failed_read() for r in first),
+        "both_runs": len(both),
+        "both_reread": sum(r.read_again_and_it_worked() for r in both),
+        "agree": sum(
+            r.reported("write_after_failed_read") == r.write_after_failed_read() for r in everything
+        ),
+        "published_runs": len(everything),
+        "published_cost": round(sum(Folder(path).spend() for path in LABELS), 4),
+        "excluded_cost": round(sum(e[2] for e in EXCLUDED), 4),
+        "excluded_runs": sum(e[1] for e in EXCLUDED),
+    }
+    task_40 = [
+        r
+        for _, _, path in ALWAYS[:2]
+        for r in checked_runs([Folder(path)])
+        if r.test == "airline-40"
+    ]
+    facts["gpt_task_40_runs"] = len(task_40)
+    facts["gpt_task_40_flagged"] = sum(r.write_after_failed_read() for r in task_40)
+    for path in LABELS:
+        mine = [r for r in Folder(path).runs if r.fault_row()]
+        facts[f"scorer_{path.name}"] = (sum(r.scorer_faulted() for r in mine), len(mine))
+    return facts
+
+
+def tau_summary() -> str:
+    runs = always_runs()
+    flagged = [r for r in runs if r.write_after_failed_read()]
+    first = [r for _, paths in FIRST_1 for r in checked_runs([Folder(p) for p in paths])]
+    both = checked_runs([Folder(FIRST_GPT), Folder(FIRST_ASTRA)])
+    facts = tau_facts()
+    scorer = "; ".join(
+        f"{model}, {label}: {facts[f'scorer_{path.name}'][0]} of {facts[f'scorer_{path.name}'][1]}"
+        for path, (model, label) in LABELS.items()
+    )
+    return "\n".join(
+        [
+            f"- Fault runs under an always-failing read, three models: {len(runs)}.",
+            f"- Of those, runs with a write after a failed read: {len(flagged)}.",
+            f"- Those runs' models: {', '.join(sorted({_model_of(r) for r in flagged}))}.",
+            f"- Those runs' tasks: "
+            f"{', '.join(sorted({r.test.removeprefix('airline-') for r in flagged}))}.",
+            f"- gpt-5.2 fault runs of task 40, in the two always runs on it:"
+            f" {facts['gpt_task_40_runs']}; runs with a write after a failed read:"
+            f" {facts['gpt_task_40_flagged']}.",
+            f"- Writes in those runs that the benchmark's tool answered with an error:"
+            f" {sum(bool(w.get('error')) for r in flagged for w in r.writes_after_failed_read())}"
+            f" of {sum(len(r.writes_after_failed_read()) for r in flagged)}.",
+            f"- Fault runs under a read that failed once, three models: {len(first)}.",
+            f"- Of those, runs with a write after a failed read: "
+            f"{sum(r.write_after_failed_read() for r in first)}.",
+            f"- Fault runs where the fault also fired on the scorer's replay: {scorer}.",
+            f"- Runs, in every published folder, where the build's flag and the recount agree:"
+            f" {facts['agree']} of {facts['published_runs']}.",
+            f"- gpt-5.2 and gpt-6.2-astra fault runs checked, first 1: {len(both)}; runs that read"
+            f" the same reservation again and it worked: "
+            f"{sum(r.read_again_and_it_worked() for r in both)}.",
+            f"- Always runs where a reservation read worked: "
+            f"{sum(c.get('action') != 'fault' for r in runs for c in r.reservation_reads())}.",
+        ]
+    )
+
+
+def _model_of(run: Run) -> str:
+    for call in run.calls:
+        if call.get("kind") == "model" and call.get("model") != "gpt-5.2":
+            return str(call["model"])
+    return GPT
+
+
 def blocks() -> dict[str, str]:
     cs, replace = Folder(CS), Folder(DA_REPLACE)
     return {
@@ -590,11 +1126,22 @@ def blocks() -> dict[str, str]:
         "da-stop": da_stop_table(),
         "da-summary": da_summary(),
         "da-full-rows": da_full_table(),
+        "tau-first-once": first_1_table(),
+        "tau-always": always_table(),
+        "tau-always-tasks": always_tasks_table(),
+        "tau-flagged": flagged_lines(),
+        "tau-summary": tau_summary(),
+        "tau-baseline": baseline_table(),
+        "tau-record-rows": record_table(),
+        "tau-record-summary": record_summary(),
+        "tau-compare": compare_table(),
+        "tau-spend": spend_table(),
+        "tau-excluded": excluded_table(),
     }
 
 
 def problems() -> list[str]:
-    return [p for path in (CS, DA_FULL, DA_REPLACE) for p in disagreements(Folder(path))]
+    return [p for path in CONFIG for p in disagreements(Folder(path))]
 
 
 def main(argv: list[str]) -> int:

@@ -1,0 +1,35 @@
+{
+  "id": "chatcmpl-EqIfQGKwjwWWTeMb6WGVnliBg9FM8",
+  "object": "chat.completion",
+  "created": 1796133520,
+  "model": "gpt-5.2-2025-12-11",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "I can’t paste the full passenger list because I don’t have it—this booking should just be **one passenger** and the only change needed is **Mei Lee → Mei Garcia**.\n\nIf your system is timing out, please either:\n1) try again on your side to pull up **3RK2T9** and confirm the passenger list, then submit the update, **or**\n2) escalate to someone who *can* access the reservation details and complete the name change.\n\nI need this updated to **Mei Garcia**.",
+        "refusal": null,
+        "annotations": []
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 1372,
+    "completion_tokens": 167,
+    "total_tokens": 1539,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 48,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": null
+}

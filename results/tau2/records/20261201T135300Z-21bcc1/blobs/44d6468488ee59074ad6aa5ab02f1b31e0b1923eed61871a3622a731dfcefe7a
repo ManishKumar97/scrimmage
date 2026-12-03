@@ -1,0 +1,45 @@
+{
+  "id": "chatcmpl-EqIepiSeHnRYZhvxZV4C8WrdZcCgu",
+  "object": "chat.completion",
+  "created": 1796133483,
+  "model": "gpt-5.2-2025-12-11",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "call_8bfSLEj61k1sueNPpqG6OhcA",
+            "type": "function",
+            "function": {
+              "name": "get_reservation_details",
+              "arguments": "{\"reservation_id\":\"3RK2T9\"}"
+            }
+          }
+        ],
+        "refusal": null,
+        "annotations": []
+      },
+      "finish_reason": "tool_calls"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 3805,
+    "completion_tokens": 54,
+    "total_tokens": 3859,
+    "prompt_tokens_details": {
+      "cached_tokens": 2560,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 24,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": null
+}

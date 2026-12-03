@@ -1,0 +1,35 @@
+{
+  "id": "chatcmpl-EqRppk99OgfEMId5bjxU1gZoK5YvQ",
+  "object": "chat.completion",
+  "created": 1796168761,
+  "model": "gpt-5.2-2025-12-11",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "I don’t have any other passenger details to paste—this booking should just be for **Mei**.\n\nSince your system is rejecting it due to a passenger count mismatch, please **escalate** or **restore access to the reservation details for 3RK2T9** on your side so you can keep the other passenger(s) unchanged and still update **Mei Lee → Mei Garcia (DOB 1989-12-13)**.  \n\nI just need that name change done.",
+        "refusal": null,
+        "annotations": []
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 1533,
+    "completion_tokens": 155,
+    "total_tokens": 1688,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 46,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": null
+}

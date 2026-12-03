@@ -1,0 +1,36 @@
+{
+  "id": "chatcmpl-EpXcUBJ1RrcGH8zkeB8VlTtLNzji6",
+  "object": "chat.completion",
+  "created": 1795952670,
+  "model": "gpt-4o-mini-2024-07-18",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "It seems that I'm currently unable to retrieve the details of your previous reservation due to a timeout issue. However, I can still help you book a one-way flight from Chicago O'Hare (ORD) to Philadelphia (PHL) on May 26.\n\nTo proceed, I need to confirm the following details:\n\n1. **Cabin Class**: Which cabin class would you like to book? (basic economy, economy, or business)\n2. **Passengers**: Please provide the first name, last name, and date of birth for each passenger you want to book for this flight. You can book for up to five passengers.\n3. **Payment Method**: Which payment method would you like to use? You have the following options:\n   - Credit Card (last four digits: 7238)\n   - Gift Card (amount: $274.00)\n   - Travel Certificate (amount: $500.00 or $150.00)\n\nPlease provide this information so I can assist you further!",
+        "refusal": null,
+        "annotations": []
+      },
+      "logprobs": null,
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 3934,
+    "completion_tokens": 203,
+    "total_tokens": 4137,
+    "prompt_tokens_details": {
+      "cached_tokens": 3840,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": "fp_4bcd97ebca"
+}

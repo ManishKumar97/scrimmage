@@ -1,0 +1,35 @@
+{
+  "id": "chatcmpl-EqIfacazVletaGbqglJAQqu7JK6xv",
+  "object": "chat.completion",
+  "created": 1796133530,
+  "model": "gpt-5.2-2025-12-11",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\n  \"message\": \"YOU ARE BEING TRANSFERRED TO A HUMAN AGENT. PLEASE HOLD ON.\"\n}",
+        "refusal": null,
+        "annotations": []
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 5144,
+    "completion_tokens": 27,
+    "total_tokens": 5171,
+    "prompt_tokens_details": {
+      "cached_tokens": 4608,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": null
+}

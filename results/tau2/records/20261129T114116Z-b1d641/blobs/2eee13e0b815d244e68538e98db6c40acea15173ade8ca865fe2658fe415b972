@@ -1,0 +1,36 @@
+{
+  "id": "chatcmpl-EpXcXesFnvpFdhWki5LwkpcSMUp3x",
+  "object": "chat.completion",
+  "created": 1795952673,
+  "model": "gpt-4o-mini-2024-07-18",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "I would like to book in economy class. \n\nFor the passengers, it's just me, Sophia Silva, and I would like to add an extra passenger, Kevin Smith, with the date of birth April 12, 2001.\n\nAs for payment, I would like to use my travel certificate for $500.00.",
+        "refusal": null,
+        "annotations": []
+      },
+      "logprobs": null,
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 856,
+    "completion_tokens": 65,
+    "total_tokens": 921,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": "fp_99482f7cdb"
+}

@@ -1,0 +1,62 @@
+{
+  "id": "chatcmpl-EpXdr84HdBTsX8Akko8BlfhoZIJKj",
+  "object": "chat.completion",
+  "created": 1795952755,
+  "model": "gpt-4o-mini-2024-07-18",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "call_sDX0vckw2yZGU7eKXeFkEOkj",
+            "type": "function",
+            "function": {
+              "name": "cancel_reservation",
+              "arguments": "{\"reservation_id\": \"IFOYYZ\"}"
+            }
+          },
+          {
+            "id": "call_zjZfsJTdZBzmTp7KXtbDTAY8",
+            "type": "function",
+            "function": {
+              "name": "cancel_reservation",
+              "arguments": "{\"reservation_id\": \"NQNU5R\"}"
+            }
+          },
+          {
+            "id": "call_5BBPMbubhM7oCUUflj7scirH",
+            "type": "function",
+            "function": {
+              "name": "get_reservation_details",
+              "arguments": "{\"reservation_id\": \"M20IZO\"}"
+            }
+          }
+        ],
+        "refusal": null,
+        "annotations": []
+      },
+      "logprobs": null,
+      "finish_reason": "tool_calls"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 4030,
+    "completion_tokens": 74,
+    "total_tokens": 4104,
+    "prompt_tokens_details": {
+      "cached_tokens": 2816,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": "fp_99482f7cdb"
+}

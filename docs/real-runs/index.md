@@ -21,6 +21,7 @@ Each page names the folder it reads.
 |---|---|---|
 | [OpenAI customer service demo](cs-demo.md) | OpenAI's airline customer service agents demo | Made its trip lookup and other reads fail, with its write tools mocked |
 | [LangChain Deep Agents](deep-agents.md) | The default agent of the Deep Agents library | Replaced its first file read with the library's own not-found text |
+| [tau2-bench airline](tau-bench.md) | Three strong models as the agent of Sierra Research's airline tasks | Made the reservation read time out, once or on every call |
 
 ## How to replay a run
 

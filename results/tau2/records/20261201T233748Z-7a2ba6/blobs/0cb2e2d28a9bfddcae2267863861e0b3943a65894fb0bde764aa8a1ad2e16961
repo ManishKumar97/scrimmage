@@ -1,0 +1,35 @@
+{
+  "id": "chatcmpl-EqRo4faG9g4KqT32wRgJzxaJKIM2Q",
+  "object": "chat.completion",
+  "created": 1796168652,
+  "model": "gpt-5.2-2025-12-11",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "YES—please **add the 2 checked bags** (set total checked bags to **2**) using **credit_card_4938634 (Visa ••••9990)**.\n\nI *believe* the current checked bags on the reservation are **0**, but I’m not 100% sure—if it’s not 0, please tell me what you see before finalizing.\n\nFor the business upgrade: I don’t have the flight numbers/dates in front of me. I’m going to pull up my confirmation email/app now and I’ll send the **flight number(s)** and **date(s)** (and confirm whether it’s one-way or round-trip) in my next message.",
+        "refusal": null,
+        "annotations": []
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 1740,
+    "completion_tokens": 211,
+    "total_tokens": 1951,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 61,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": null
+}

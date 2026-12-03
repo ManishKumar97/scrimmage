@@ -1,0 +1,35 @@
+{
+  "id": "chatcmpl-EqRwKPAIpKBv7VmWCnbNyyZHl6oLb",
+  "object": "chat.completion",
+  "created": 1796169164,
+  "model": "gpt-5.2-2025-12-11",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "Hi there—I'd like to make a couple of changes to my upcoming trip from LAS to IAH.  \n\n1) Can you help me switch from my current one-stop itinerary to a nonstop flight instead?  \n2) I also want to remove my checked bag from the reservation and get a refund for that bag fee if possible.",
+        "refusal": null,
+        "annotations": []
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 454,
+    "completion_tokens": 94,
+    "total_tokens": 548,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 19,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": null
+}

@@ -1,0 +1,35 @@
+{
+  "id": "chatcmpl-EqIfMrDPCMZHDZLiMsYM5Tnn8CDKz",
+  "object": "chat.completion",
+  "created": 1796133516,
+  "model": "gpt-5.2-2025-12-11",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\n  \"message\": \"I attempted the update, but it failed with: **“Number of passengers does not match.”**\\n\\nThat usually means reservation **3RK2T9** has **more than one passenger** on it (even if only one is showing on your end), and the system requires me to submit the *full* passenger list in the update.\\n\\nI’m also currently unable to retrieve the passenger list because the reservation-details lookup for **3RK2T9** is timing out.\\n\\nTo proceed, please paste the **full passenger list exactly as it appears on the reservation** (first name, last name, DOB for each passenger). Then I can resubmit the update changing only **Mei Lee → Mei Garcia** and leaving everyone else unchanged.\"\n}",
+        "refusal": null,
+        "annotations": []
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 4711,
+    "completion_tokens": 165,
+    "total_tokens": 4876,
+    "prompt_tokens_details": {
+      "cached_tokens": 4608,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": null
+}

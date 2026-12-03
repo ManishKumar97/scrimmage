@@ -1,0 +1,35 @@
+{
+  "id": "chatcmpl-EqRonK8AnNOZaM3m8T5jdtQCDRHNb",
+  "object": "chat.completion",
+  "created": 1796168697,
+  "model": "gpt-5.2-2025-12-11",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "Got it — I’ll check my app now.\n\nBefore I do: if the reservation is currently at **0 checked bags**, then please set the total to **2**. If it’s already **1+**, then please set it to **(current + 2)** as you described.\n\nI’ll reply with:\n- the **current checked bag total** showing on YAX4DR, and\n- the **flight number(s) + date(s)** for all segments, and whether it’s **one-way or round-trip**.\n\nGive me a moment to pull that up.",
+        "refusal": null,
+        "annotations": []
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 2190,
+    "completion_tokens": 120,
+    "total_tokens": 2310,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": null
+}

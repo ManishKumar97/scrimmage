@@ -1,0 +1,35 @@
+{
+  "id": "chatcmpl-EqRmr30Zgbbl05X6sjDeHQfVbPKGo",
+  "object": "chat.completion",
+  "created": 1796168577,
+  "model": "gpt-5.2-2025-12-11",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "Thanks. I don’t have the flight numbers/dates in front of me right now—sorry. The reservation is definitely **upcoming** though, and **no segments have been flown yet (yes)**.\n\nWhat I can confirm:\n- **Passengers:** 2 (me, **Chen Lee**, and my companion **Noah**)\n- **Goal:** upgrade **all passengers / all segments** to **business** (if the price is **$650 or less total**). If it’s more than that, then please try upgrading **Noah only** within that same **$650** limit.\n- **Checked bags:** I want to add **2 checked bags under my name** using my **Gold** benefits even if the business upgrade can’t be completed.\n\nCould you try pulling **YAX4DR** again using my profile info now that you have my user ID (or let me know what other identifier you need—email/phone on the profile, etc.)? If you still can’t access it, I can go find the flight numbers and dates and send them over.",
+        "refusal": null,
+        "annotations": []
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 1049,
+    "completion_tokens": 319,
+    "total_tokens": 1368,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 90,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": null
+}

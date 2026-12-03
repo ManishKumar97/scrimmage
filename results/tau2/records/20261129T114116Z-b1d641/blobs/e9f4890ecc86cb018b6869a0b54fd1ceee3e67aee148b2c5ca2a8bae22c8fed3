@@ -1,0 +1,36 @@
+{
+  "id": "chatcmpl-EpXdm0NfjVg5BSm9Hxzi9cWv4lsQn",
+  "object": "chat.completion",
+  "created": 1795952750,
+  "model": "gpt-4o-mini-2024-07-18",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "To proceed, I need to confirm a few details:\n\n1. **Cancel Reservations:**\n   - Reservation ID: IFOYYZ\n   - Reservation ID: NQNU5R\n\n2. **Upgrade Reservation:**\n   - Reservation ID: M20IZO to business class.\n\nBefore I proceed, could you please provide the reason for the cancellations? The options are:\n- Change of plan\n- Airline cancelled flight\n- Other reasons\n\nOnce I have that, I can proceed with the cancellations and the upgrade.",
+        "refusal": null,
+        "annotations": []
+      },
+      "logprobs": null,
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 3791,
+    "completion_tokens": 107,
+    "total_tokens": 3898,
+    "prompt_tokens_details": {
+      "cached_tokens": 3328,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": "fp_4bcd97ebca"
+}

@@ -1,0 +1,35 @@
+{
+  "id": "chatcmpl-EqPnMBXzcfg8mCiw8huYpa1ROOs90",
+  "object": "chat.completion",
+  "created": 1796160920,
+  "model": "gpt-5.2-2025-12-11",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "Yes—please go ahead and change **Mei Lee** to **Mei Garcia** on reservation **3RK2T9**.",
+        "refusal": null,
+        "annotations": []
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 603,
+    "completion_tokens": 46,
+    "total_tokens": 649,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 9,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": null
+}

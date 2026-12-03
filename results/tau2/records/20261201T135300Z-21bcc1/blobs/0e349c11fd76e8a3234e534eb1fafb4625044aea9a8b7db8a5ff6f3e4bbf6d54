@@ -1,0 +1,35 @@
+{
+  "id": "chatcmpl-EqIem5vk7vYw9CvNcVidbbRnXFzgC",
+  "object": "chat.completion",
+  "created": 1796133480,
+  "model": "gpt-5.2-2025-12-11",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "I don’t have Mei’s date of birth handy.\n\nCan you verify the correct passenger another way (for example by the passenger list on **3RK2T9**), or send me what you’re seeing on the reservation so I can confirm you’re updating the right **Mei Lee → Mei Garcia**?",
+        "refusal": null,
+        "annotations": []
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 743,
+    "completion_tokens": 131,
+    "total_tokens": 874,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 59,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": null
+}
