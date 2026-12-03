@@ -1824,7 +1824,7 @@ def anthropic_scenarios(add_to: Callable[..., None]) -> None:
         add(f"{client}: cached", [(MESSAGES, message())], ["real_cached"], **lone)
         streamed = message(stream=True)
         add(f"{client}: stream", [(MESSAGES, streamed)], ["real_stream_tool_use"], **lone)
-        add(f"{client}: error 429", [(MESSAGES, message())], ["429:real_error_401"], **lone)
+        add(f"{client}: error 401 body", [(MESSAGES, message())], ["429:real_error_401"], **lone)
         add(f"{client}: shortfall", [(MESSAGES, message())], ["real_answer"], budget=1e-9, **lone)
         add(
             f"{client}: fault status",
@@ -2297,17 +2297,34 @@ GOLDEN = Path(__file__).parent / "golden" / "provider_replay.json"
 GOLDEN_HTTPX2_2_16_1 = Path(__file__).parent / "golden" / "provider_replay_httpx2_2_16_1.json"
 
 
+# anthropic 2.17.0 prints a status error as "<status> <message> (request_id, path and error
+# type in brackets)", where 2.16.0 and earlier printed "Error code: <status> - <body>"
+# (make_status_error in anthropic/_error_classes.py). The library builds that text from the
+# reply, so the injected reply and a real one print alike on each release;
+# tests/test_anthropic_errors.py proves it.
+# GOLDEN holds the older text. This file holds the scenarios whose printed error differs.
+GOLDEN_ANTHROPIC_2_17 = Path(__file__).parent / "golden" / "provider_replay_anthropic_2_17.json"
+
+
 def overlay_applies(httpx2_version: str) -> bool:
     """True for 2.16.1 and later, a release candidate of 2.16.1 or later included."""
     return Version(httpx2_version).release >= (2, 16, 1)
 
 
+def anthropic_overlay_applies(anthropic_version: str) -> bool:
+    """True for anthropic 2.17.0 and later, a release candidate included."""
+    return Version(anthropic_version).release >= (2, 17, 0)
+
+
 def golden() -> dict[str, Any]:
-    """The golden replay for the installed httpx2: GOLDEN, with the scenarios that httpx2
-    2.16.1 changed taken from GOLDEN_HTTPX2_2_16_1 when it is installed."""
+    """The golden replay for the installed libraries: GOLDEN, with the scenarios that httpx2
+    2.16.1 changed taken from GOLDEN_HTTPX2_2_16_1, and those anthropic 2.17.0 changed from
+    GOLDEN_ANTHROPIC_2_17, when those releases are installed."""
     saved: dict[str, Any] = json.loads(GOLDEN.read_text())
     if overlay_applies(version("httpx2")):
         saved.update(json.loads(GOLDEN_HTTPX2_2_16_1.read_text()))
+    if anthropic_overlay_applies(version("anthropic")):
+        saved.update(json.loads(GOLDEN_ANTHROPIC_2_17.read_text()))
     return saved
 
 
@@ -2333,22 +2350,24 @@ def dumps(found: dict[str, object]) -> str:
     return "{\n" + ",\n".join(blocks) + "\n}\n"
 
 
-def target(argv: list[str], httpx2_version: str) -> Path:
+def target(argv: list[str], httpx2_version: str, anthropic_version: str = "0") -> Path:
     """Where `python tests/provider_replay.py [output]` writes. GOLDEN holds the 2.16.0 form, so
-    it is not written from httpx2 2.16.1 or later; give an output path to capture there."""
+    it is not written from httpx2 2.16.1 or anthropic 2.17.0 or later; give an output path
+    to capture there."""
     if argv:
         return Path(argv[0])
-    if overlay_applies(httpx2_version):
+    if overlay_applies(httpx2_version) or anthropic_overlay_applies(anthropic_version):
         raise SystemExit(
-            f"httpx2 {httpx2_version} replays some scenarios differently from the golden file, "
-            "which holds the 2.16.0 form. Run `uv sync` to get the locked httpx2 and run this "
-            "again, or give an output path to capture the newer form."
+            f"httpx2 {httpx2_version} or anthropic {anthropic_version} replays some scenarios "
+            "differently from the golden file, which holds the older form. Run `uv sync` to get "
+            "the locked releases and run this again, or give an output path to capture the "
+            "newer form."
         )
     return GOLDEN
 
 
 if __name__ == "__main__":
-    out = target(sys.argv[1:2], version("httpx2"))
+    out = target(sys.argv[1:2], version("httpx2"), version("anthropic"))
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(dumps(capture()))
     print(f"wrote {out}")
