@@ -745,7 +745,7 @@ def scrub_forms(value: str) -> tuple[str, ...]:
     return tuple(sorted((f for f in forms if len(f) >= SCRUB_MIN), key=len, reverse=True))
 
 
-ESCAPE_RUN = re.compile(r"(?:%[0-9A-Fa-f]{2})++|(?:\\u[0-9A-Fa-f]{4})++")
+ESCAPE_RUN = re.compile(r"(?:%[0-9A-Fa-f]{2})++|(?:\\[uU][0-9A-Fa-f]{4})++")
 
 
 class View(NamedTuple):
@@ -793,7 +793,7 @@ def read_run(run: str) -> list[tuple[str, int]]:
 def unescaped(view: View) -> View | None:
     """The view with each run of escapes read, or None if it has none."""
     text, starts, ends = view
-    if "%" not in text and "\\u" not in text:
+    if "%" not in text and "\\u" not in text and "\\U" not in text:
         return None
     runs = list(ESCAPE_RUN.finditer(text))
     if not runs:
@@ -905,7 +905,12 @@ def hidden_spans(text: str, values: Sequence[str]) -> list[tuple[int, int]]:
     %XX or \\uXXXX, read once or twice: spans in the text as it is, merged where they touch."""
     forms = all_folded_forms(tuple(values))
     low = text.casefold()
-    if "%" not in text and "\\u" not in text and not any(form in low for form in forms):
+    if (
+        "%" not in text
+        and "\\u" not in text
+        and "\\U" not in text
+        and not any(form in low for form in forms)
+    ):
         return []  # the usual text: no value, and nothing to read
     found = folded_spans(View(text, range(len(text)), range(1, len(text) + 1)), forms)
     view: View | None = View(text, range(len(text)), range(1, len(text) + 1))

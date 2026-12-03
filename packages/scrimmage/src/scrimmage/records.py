@@ -8,6 +8,7 @@ import contextlib
 import json
 import os
 import stat
+import sys
 import threading
 from dataclasses import dataclass
 from pathlib import Path
@@ -236,13 +237,20 @@ class RecordStore:
         in: its output can print them, as the SDK's own start line names the test."""
         if not self.scrub or not path.exists():
             return
-        text = path.read_bytes().decode("utf-8", "surrogateescape")
         try:
+            text = path.read_bytes().decode("utf-8", "surrogateescape")
             cleaned, count = remove_values(text, self.scrub)
-        except Exception:  # MemoryError too: a file that could not be checked is not kept
-            cleaned, count = f"{REMOVED} scrimmage could not scrub this file, so it is removed\n", 1
+        except Exception as exc:  # MemoryError too: a file that could not be checked is not kept
+            self.unscrubbable(path, exc, f"{REMOVED} scrimmage could not scrub this file\n")
+            return
         if not count:
             return
+        try:
+            self.replace_file(path, cleaned)
+        except Exception as exc:  # no room to write it: it is not kept either
+            self.unscrubbable(path, exc, None)
+
+    def replace_file(self, path: Path, text: str) -> None:
         import tempfile  # the runner's only: the SDK, which imports this module, never needs it
 
         # A new file renamed over it, so a stop mid-write leaves the old one or the new one,
@@ -250,12 +258,28 @@ class RecordStore:
         fd, temp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
         try:
             with os.fdopen(fd, "wb") as out:
-                out.write(cleaned.encode("utf-8", "surrogateescape"))
+                out.write(text.encode("utf-8", "surrogateescape"))
             os.replace(temp, path)
         except BaseException:
             with contextlib.suppress(OSError):
                 os.unlink(temp)
             raise
+
+    def unscrubbable(self, path: Path, why: Exception, note: str | None) -> None:
+        """A file whose scrub failed is replaced by a note, or deleted when that fails too,
+        and one line on stderr says which and why."""
+        kept = "removed"
+        try:
+            if note is None:
+                raise OSError
+            self.replace_file(path, note)
+        except Exception:
+            kept = "deleted"
+            path.unlink(missing_ok=True)
+        print(
+            f"scrimmage: could not scrub {path.name} ({type(why).__name__}), so it was {kept}",
+            file=sys.stderr,
+        )
 
     def path(self, run: str) -> Path:
         return self.folder / f"{run}.jsonl"

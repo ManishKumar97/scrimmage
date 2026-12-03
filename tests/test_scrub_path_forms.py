@@ -7,6 +7,7 @@ wrote, its stdout and its stderr are then read in any case and after one and two
 percent-decoding.
 """
 
+import errno
 import http.server
 import json
 import os
@@ -21,7 +22,7 @@ from urllib.parse import unquote
 
 import pytest
 
-from scrimmage import redact
+from scrimmage import records, redact
 
 SCRIMMAGE = str(Path(sys.executable).parent / "scrimmage")
 SECRET = "Tk9-Path_Secret.Zq7x"
@@ -196,10 +197,10 @@ def test_many_hits_in_one_text_take_linear_time() -> None:
         return spent
 
     took(1000)
-    quarter = min(took(25_000) for _ in range(5))
+    tenth = min(took(10_000) for _ in range(5))
     whole = min(took(100_000) for _ in range(5))
     assert whole < 5.0, whole
-    assert whole < 8 * quarter, (quarter, whole)  # linear is 4 times, a per-hit rebuild 16
+    assert whole < 30 * tenth, (tenth, whole)  # linear is 10 times, a per-hit rebuild 100
 
 
 @pytest.mark.design("service.scrub_path_forms")
@@ -265,21 +266,83 @@ def test_every_character_that_casefolds_to_more_than_one_is_in_the_search() -> N
     assert all(pattern.fullmatch(c) for c in every)
 
 
-@pytest.mark.design("service.scrub_path_forms")
-def test_a_file_that_cannot_be_scrubbed_is_not_kept(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from scrimmage import records
+SECRET_TEXT = "before qv-0123456789abcdef after\n"
+VALUE = "qv-0123456789abcdef"
 
+
+def store_with(tmp_path: Path) -> tuple["records.RecordStore", Path, Path]:
     store = records.RecordStore(tmp_path / "records")
-    store.scrub = ("qv-0123456789abcdef",)
-    log = tmp_path / "records" / "run.log"
-    log.write_text("before qv-0123456789abcdef after\n")
+    store.scrub = (VALUE,)
+    log, out = tmp_path / "records" / "run.log", tmp_path / "records" / "run.out"
+    log.write_text(SECRET_TEXT)
+    out.write_text(SECRET_TEXT)
+    return store, log, out
+
+
+@pytest.mark.design("service.scrub_path_forms")
+def test_a_file_that_cannot_be_read_is_replaced_by_a_note(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    store, log, _ = store_with(tmp_path)
 
     def fails(text: str, scrub: object) -> tuple[str, int]:
         raise MemoryError
 
     monkeypatch.setattr(records, "remove_values", fails)
     store.scrub_file(log)
-    assert "qv-0123456789abcdef" not in log.read_text()
-    assert redact.REMOVED in log.read_text()
+    assert VALUE not in log.read_text() and redact.REMOVED in log.read_text()
+    err = capsys.readouterr().err
+    assert "run.log" in err and "MemoryError" in err
+    original = Path.read_bytes
+
+    def no_room_to_read(self: Path) -> bytes:
+        raise MemoryError
+
+    monkeypatch.setattr(Path, "read_bytes", no_room_to_read)
+    log.write_text(SECRET_TEXT)
+    store.scrub_file(log)
+    monkeypatch.setattr(Path, "read_bytes", original)
+    assert VALUE not in log.read_text()
+
+
+@pytest.mark.design("service.scrub_path_forms")
+def test_a_file_that_cannot_be_rewritten_is_deleted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    store, log, _ = store_with(tmp_path)
+
+    def full(path: Path, text: str) -> None:
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(store, "replace_file", full)
+    store.scrub_file(log)
+    assert not log.exists()
+    assert "run.log" in capsys.readouterr().err
+    assert sorted(p.name for p in log.parent.iterdir()) == ["run.out"]  # no temporary left
+
+
+@pytest.mark.design("service.scrub_path_forms")
+def test_a_failed_scrub_of_the_log_still_scrubs_the_out_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store, log, out = store_with(tmp_path)
+    real = redact.remove_values
+
+    def fails_once(text: str, scrub: object) -> tuple[str, int]:
+        if not getattr(fails_once, "done", False):
+            fails_once.done = True  # type: ignore[attr-defined]
+            raise MemoryError
+        return real(text, scrub)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(records, "remove_values", fails_once)
+    for written in ("log", "out"):  # as the runner does
+        store.scrub_file(tmp_path / "records" / f"run.{written}")
+    assert VALUE not in log.read_text() and VALUE not in out.read_text()
+    assert out.read_text() == "before " + redact.REMOVED + " after\n"
+
+
+@pytest.mark.design("service.scrub_path_forms")
+def test_a_capital_u_json_escape_is_read_like_a_small_one() -> None:
+    value = "caf\u00e9-Secret-\u00fcber"
+    got = redact.redact("x CAF\\U00c9-SECRET-\\U00dcBER y", scrub=(value,))
+    assert got == f"x {redact.REMOVED} y"
