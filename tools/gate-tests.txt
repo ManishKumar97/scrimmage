@@ -13,3 +13,7 @@ tests/test_anthropic_faults.py
 tests/test_anthropic_errors.py
 tests/test_agents_gate.py
 tests/test_provider_replay.py
+tests/test_urllib3_gate.py
+tests/test_urllib3_faults.py
+tests/test_urllib3_models.py
+tests/web_corpus/test_corpus.py

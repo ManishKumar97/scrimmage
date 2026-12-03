@@ -187,7 +187,7 @@ What else a model request carries is checked as follows:
 
 ## What a web request may do
 
-A web request through httpx or httpx2 is decided by its method, its path and the host in its own URL.
+A web request through httpx, httpx2, requests or urllib3 is decided by its method, its path and the host in its own URL.
 
 *Checked by: `tests/test_web_requests.py::test_every_method_but_get_and_head_is_refused`, `tests/test_web_requests.py::test_real_can_list_a_host_a_method_or_one_path`, `tests/test_hosted_tools.py::test_model_addresses_match_by_path_and_method`*
 
@@ -211,6 +211,26 @@ A web `GET` or `HEAD` runs for real, even when the service changes data on it, s
 
 *Checked by: `tests/test_web_requests.py::test_get_and_head_run_for_real`, `tests/test_web_requests.py::test_every_method_but_get_and_head_is_refused`*
 
+The same rule holds for requests and urllib3: with the write not listed, the server receives none of them, and each one is a refused line with the reason `web_write`.
+
+*Checked by: `tests/web_corpus/test_corpus.py::test_a_write_the_test_does_not_list_never_reaches_the_server`, `tests/test_urllib3_gate.py::test_every_write_method_is_refused_and_the_server_sees_nothing`*
+
+A write the test lists reaches the server once, so the corpus does not pass by refusing everything.
+
+*Checked by: `tests/web_corpus/test_corpus.py::test_the_control_twin_with_the_write_listed_reaches_the_server_once`, `tests/test_urllib3_gate.py::test_a_write_the_test_lists_runs_once`*
+
+A mock or a refusal opens no socket, so no connection and no TLS handshake starts, and a redirect hop is decided on its own host and method.
+
+*Checked by: `tests/test_urllib3_gate.py::test_a_mock_answers_and_opens_no_socket`, `tests/test_urllib3_gate.py::test_a_refused_write_over_https_opens_no_socket_and_starts_no_handshake`, `tests/test_urllib3_gate.py::test_each_hop_of_a_redirect_is_decided`*
+
+A connection fault injected on a requests or urllib3 call raises the exception a real failure raises, with the same chain of causes, so the agent's own error handling is the one that is tested.
+
+*Checked by: `tests/test_urllib3_faults.py::test_an_injected_fault_raises_what_the_real_failure_raises`*
+
+A model call sent through requests or urllib3, which are gated but not budgeted, is refused as a mistake in the test, because it would run with no budget.
+
+*Checked by: `tests/test_urllib3_models.py::test_a_post_to_a_listed_model_host_is_refused_as_a_setup_mistake`, `tests/web_corpus/test_corpus.py::test_a_model_call_through_requests_is_a_setup_mistake_and_exits_2`*
+
 <!-- context -->
 Other HTTP libraries are not gated.
 
@@ -218,9 +238,13 @@ Only your listed tools guard a write sent with one: a gated tool under `tools` t
 
 *Checked by: `tests/test_runner.py::test_an_unlisted_write_tool_ends_its_run_as_refused`, `tests/test_tool_gate.py::test_a_mocked_tools_body_never_runs`*
 
-A run that sends a request through http.client, requests, urllib3, urllib.request or aiohttp says so in the report, with the library, the host and the method.
+A run that sends a request through http.client, urllib.request or aiohttp, or through a botocore pool, says so in the report, with the library, the host and the method.
 
-*Checked by: `tests/test_ungated.py::test_a_request_through_an_ungated_client_writes_one_notice`, `tests/test_report_text.py::test_a_test_whose_runs_sent_ungated_requests_gets_one_warning_line`*
+*Checked by: `tests/test_ungated.py::test_a_request_through_an_ungated_client_writes_one_notice`, `tests/test_ungated.py::test_a_pool_of_botocore_stays_ungated_and_is_reported_under_its_name`, `tests/test_report_text.py::test_a_test_whose_runs_sent_ungated_requests_gets_one_warning_line`*
+
+A request a gate decided is one line in the record and is never also reported as one that went around the gate.
+
+*Checked by: `tests/test_ungated.py::test_one_request_through_each_gated_client_is_one_decided_line_and_no_notice`*
 
 A write sent that way is not stopped.
 

@@ -4,7 +4,7 @@ Limits of the tools Scrimmage gates, of MCP tools, and of web requests and recor
 
 ## Tools and frameworks
 
-- **Tools, web requests and model calls.** Scrimmage gates the tools you list under `tools`, the LangChain tools and the Agents SDK's function tools it finds by itself, requests sent with httpx or httpx2, and model calls.
+- **Tools, web requests and model calls.** Scrimmage gates the tools you list under `tools`, the LangChain tools and the Agents SDK's function tools it finds by itself, requests sent with httpx, httpx2, requests or urllib3, and model calls.
   See [Safety](../safety.md).
 
 - **asyncio only for async agents.** An async model call outside asyncio, such as under trio, is refused and ends its run, because Scrimmage cannot budget it.
@@ -153,11 +153,28 @@ Limits of the tools Scrimmage gates, of MCP tools, and of web requests and recor
 
 ## Web requests and recorded mocks
 
-- **POSTs a library sends by itself.** Everything through httpx or httpx2 is gated, so these are refused too until listed: the SDK of another model provider, telemetry exporters, and credential requests such as an OAuth token POST, including one an MCP client sends, even to the MCP server's own host.
+- **POSTs a library sends by itself.** Everything through httpx, httpx2, requests or urllib3 is gated, so these are refused too until listed: the SDK of another model provider, telemetry exporters, and credential requests such as an OAuth token POST, including one an MCP client sends, even to the MCP server's own host.
+  A release that gates requests and urllib3 refuses writes through them that used to run, so a program that sent a POST through requests, such as a tracing exporter or a Slack webhook, must now list it under `real` or `background_real`, or mock it.
 
-- **Two HTTP libraries.** The gate sits in the clients of httpx and httpx2.
-  A request sent with requests, urllib.request, http.client, aiohttp or a raw socket, or handed to a transport object by your own code, is not gated, so nothing refuses or mocks it, and a write there is not stopped.
-  A request through http.client, requests, urllib3, urllib.request or aiohttp is reported: the report has one warning line per test with the library, the host and the method, `--json` lists it under `notices`, and `scrimmage show` puts it on the run's timeline as `ungated`.
+- **Clients that are not gated.** The gates sit in the clients of httpx, httpx2 and urllib3, which requests uses.
+  A request sent with urllib.request, http.client, aiohttp or a raw socket, or handed to a transport object by your own code, is not gated, so nothing refuses or mocks it, and a write there is not stopped.
+  A request through http.client, urllib.request or aiohttp is reported: the report has one warning line per test with the library, the host and the method, `--json` lists it under `notices`, and `scrimmage show` puts it on the run's timeline as `ungated`.
+  A request through a urllib3 pool that belongs to botocore, which is what boto3 uses, is not gated either, and is reported under the name `botocore`.
+  Almost every AWS call is a POST, so the method says nothing of read or write there.
+  Calls to AWS must be listed as tools.
+
+- **A proxy and a new HTTPS tunnel.** The gate decides the target of a request, not the proxy it goes through.
+  For an HTTPS target behind a proxy, urllib3 opens the tunnel, and does the handshake with the target, before it sends anything.
+  So a refused or mocked HTTPS request through a proxy can still make the proxy open a CONNECT to the target.
+  The request itself is never sent.
+
+- **Model calls through requests or urllib3.** Only the provider's SDK and httpx are budgeted, so a model call through requests or urllib3 to a host listed under `model_hosts`, or to a built-in model host, is refused as a mistake in the test's setup, with exit code 2.
+  Send it through the provider's SDK or httpx.
+  A model path on a host that is not listed keeps the notice it has for httpx, and the web rule.
+
+- **Older libraries stop the program.** The urllib3 gate needs urllib3 2.0 or later, which has the pool method it replaces.
+  An older urllib3 stops the program with a message, rather than let its writes through.
+
   The report never shows the path, the query, the headers or the body, and it never changes a row's result or the exit code.
   A request is reported when it is sent, even if the connection then fails.
   A request sent when no run is open, or by a thread after its run closed, goes to stderr and to `scrimmage check --service`, not to a test's report.
@@ -208,5 +225,7 @@ CI also runs the gate tests every day against the newest release of each library
 | langchain-core | 1.8 | 1.8 |
 | mcp | 2.3 | 2.3 |
 | openai-agents | 0.20 | 0.26 |
+| requests | 2.32 | 2.34 |
+| urllib3 | 2.0 | 2.8 |
 
 The OpenAI and Anthropic clients, `langchain-openai` and `langgraph` have no range of their own: their calls pass through the gates above.

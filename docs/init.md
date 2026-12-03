@@ -141,7 +141,7 @@ An agent built on the OpenAI Agents SDK sends its traces to `api.openai.com`, in
 The probe refuses that request like any other web write, and the refusal ends the program, so the probe can stop there before it reaches the request that offers tools.
 The SDK's own switch for this is the environment variable `OPENAI_AGENTS_DISABLE_TRACING=1`, or `set_tracing_disabled(True)` in code; set one of them for the probe run.
 The probe costs $0 in model calls Scrimmage sees, as it sends none. A paid call through a library it does not gate is not seen.
-With neither key in the environment, the run gets a placeholder `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` so the client can be built. A model request through a gated client never carries it out, but the agent's own requests can: a POST with `requests`, `urllib` or a `curl` subprocess did send it in testing.
+With neither key in the environment, the run gets a placeholder `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` so the client can be built. A model request through a gated client never carries it out, but the agent's own requests can: a POST with `urllib` or a `curl` subprocess did send it in testing.
 The probe is opt-in, and `--json` never turns it on.
 
 In probe mode a POST to a path Scrimmage knows, such as `/v1/chat/completions`, counts as a model request on any host, so a gateway you have not named yet is found and refused, never sent.
@@ -156,8 +156,8 @@ After any refusal, at the model gate or at a web, tool or MCP gate, the probe en
     A plain tool function called before the first model request that offers tools runs for real, because the probe does not know your tools yet.
     Code that runs after a request the probe passed also runs for real: the agent got a canned reply and went on.
 
-A web write through httpx or httpx2, a LangChain tool, and an MCP tool call are refused, as in `scrimmage test`.
-A write through a library Scrimmage does not gate, such as `requests`, runs, and so does a subprocess.
+A web write through httpx, httpx2, requests or urllib3, a LangChain tool, and an MCP tool call are refused, as in `scrimmage test`.
+A write through a library Scrimmage does not gate, such as `aiohttp`, runs, and so does a subprocess.
 Most agents call no tool before the model replies, but that is your agent's loop, not a promise from Scrimmage.
 The probe prints this every time it runs.
 A script entry point is never probed: its command can do anything before Python starts.

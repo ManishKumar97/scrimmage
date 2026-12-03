@@ -131,6 +131,7 @@ EXAMPLES = {
         },
     ),
     "examples/web-request.md": Example(ONE_TOOL, [OK], base="examples/function-agent.md"),
+    "examples/requests-write.md": Example(ONE_TOOL, [OK], base="examples/function-agent.md"),
     "examples/judging.md": Example(ONE_TOOL, [ROW_FAILED, OK], base="examples/function-agent.md"),
     "examples/one-model.md": Example(ONE_TOOL, [ROW_FAILED, OK], base="examples/function-agent.md"),
     # The same bot over the anthropic library, on the fake Anthropic server.
