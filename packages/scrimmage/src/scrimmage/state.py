@@ -30,6 +30,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, NamedTuple, NoReturn, Protocol, TypeVar, cast
+from urllib.parse import unquote
 
 from scrimmage import capture, config, labels, linked_values
 from scrimmage import decide as engine
@@ -41,7 +42,7 @@ from scrimmage.plan import Plan
 from scrimmage.providers.base import Fields, Given, ModelProvider, ServerChains
 from scrimmage.providers.registry import built_in
 from scrimmage.records import RECORD_VERSION
-from scrimmage.redact import redact, redact_decoded, redacted, remove_values, scrubbed
+from scrimmage.redact import REMOVED, redact, redact_decoded, redacted, remove_values, scrubbed
 
 BLOB_CAP = 10 * 1024 * 1024  # a side-folder item keeps its first 10 MB and is marked cut
 BLOB_WAIT_S = 10.0  # the longest a recording call waits for room for its saved value
@@ -742,9 +743,20 @@ class RunState:
     def note_path_ids(self, step: Step, path: str) -> None:
         """The same for a web request, from its path as the line shows it, secrets removed."""
         if self.plan.writes:
-            shown = redact_decoded(path, self.secrets)
-            found = linked_values.read_path(shown, self.plan.ids_key)
+            found = linked_values.read_path(self.shown_path(path), self.plan.ids_key, decoded=True)
             step.ids, step.ids_cut = found.entries, found.cut
+
+    def shown_path(self, path: str) -> str:
+        """A web path with each segment percent-decoded first, then cleaned of secrets, the plan's
+        own matched without regard to case, so an encoded or recased secret is never hashed."""
+        parts: list[str] = []
+        for segment in path.split("?")[0].split("/"):
+            text = unquote(segment)
+            folded = text.casefold()
+            if any(value.casefold() in folded for value in self.secrets if value):
+                text = REMOVED
+            parts.append(redact_decoded(text, self.secrets))
+        return "/".join(parts)
 
     def recorded(self, find: Callable[[], dict[str, object]]) -> dict[str, object]:
         """A recorded field for a line. Recording only observes the call, so no failure in

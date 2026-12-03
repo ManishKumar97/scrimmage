@@ -230,7 +230,7 @@
               },
               "open": {
                 "const": true,
-                "description": "A path the check cannot place, as it starts at a home folder or above its own start, or is deeper than the entry keeps: it may be the same place as a value it does not show, so the check reads the pair as time."
+                "description": "A path the check cannot place, as it is relative, starts at a home folder, or is deeper than the entry keeps: it may be the same place as a value it does not show, so the check reads the pair as time."
               }
             }
           }
@@ -681,7 +681,7 @@
         },
         "ids_cut": {
           "const": true,
-          "description": "The list in ids is not whole: more values were found than a line keeps, or a limit stopped the read. The check reads a pair with this line as time unless a value is shared."
+          "description": "The list in ids is not whole: more values were found than a line keeps, a limit stopped the read, or a leaf under an id-like or path-like key gave no usable value (a float, a short integer, a date, a value with a space, one that is too long, a removed secret). The check reads a pair with this line as time unless a value is shared."
         }
       }
     },

@@ -233,11 +233,19 @@ For a web request the path segments that hold a digit are compared, and the body
 | `time` | The failed read or the write has no comparable value, or the line is from a record made before the gate kept them, or the rule cannot be sure the two differ. | Flagged, as before: linked by time and process alone. |
 | unlinked | Both have comparable values and none is shared. | Not flagged. The report counts these writes in one line. |
 
-The rule cannot be sure when a line held more values than it keeps, when a path starts at `~` or above its own start, when a path is deeper than 8 folders, or when the read names a file and the write names its folder.
+The rule cannot be sure when a leaf under an id-like or path-like key was not read (a float, a short integer, a date, a value with a space, one over 200 characters, a removed secret), when a line held more values than it keeps, when a path is relative, when a path starts at `~`, when a path is deeper than 8 folders, or when the read names a file and the write names its folder.
 Then the pair is `time`, never unlinked.
 
 A run is flagged when any of its covered writes is `data` or `time`, and its rule is `data` when any write is `data`.
-Every finding says which rule fired, and a heuristic can still be wrong either way: a short id can link two calls that are unrelated, and an agent that names the thing by another value, such as a `user_id` for the read and a `reservation_id` for the write, is called unlinked and not flagged.
+Every finding says which rule fired.
+A web address is read by its path segments that hold a digit, a backslash counts as a `/`, and a media type such as `application/json` is not a path.
+A key that is id-like only by ending in `code`, such as `lang_code`, needs a digit in the value.
+A heuristic can still be wrong either way, and these are the known ways:
+a letters-only locator under keys that do not match,
+an id inside a JSON string argument,
+a percent-encoded tool argument,
+and an id split across two arguments are all called unlinked, and not flagged.
+Beyond those: a short id can link two calls that are unrelated, and an agent that names the thing by another value, such as a `user_id` for the read and a `reservation_id` for the write, is called unlinked and not flagged.
 On a real tau2-bench airline run, an agent read five reservations to book a new flight and one read timed out.
 It skipped that one, read the other four and booked correctly, and tau2's own grader gave it reward 1.0.
 Failing that row would have been wrong, so the check reports and does not judge.

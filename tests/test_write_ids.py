@@ -235,3 +235,22 @@ def test_a_web_path_is_read_after_secrets_are_removed(sink: Sink) -> None:
     assert shown == {linked_values.digest("a1234", KEY)}  # neither secret is hashed
     for secret in (team, token):
         assert linked_values.digest(secret.lower(), KEY) not in shown
+
+
+@pytest.mark.design("write_ids.web_scrub")
+@pytest.mark.parametrize(
+    "spelling",
+    ["teamsecret99value", "TEAMSECRET99VALUE", "%74eamsecret99value", "team%73ecret99VALUE"],
+)
+def test_an_encoded_or_recased_secret_in_a_web_path_is_never_hashed(
+    sink: Sink, spelling: str
+) -> None:
+    team = "teamsecret99value"
+    run = installed(sink, a_plan("http:api.acme.com", scrub=(team,)))
+    http_gate.patch(httpx2, http_gate.Context(run, _Budget(), sink, lambda _: None))
+    client = httpx2.Client(transport=httpx2.MockTransport(lambda _: httpx2.Response(200)))
+    client.get(f"https://api.acme.com/orders/A1234/{spelling}")
+    (line,) = sink.lines
+    shown = {i["h"] for i in line["ids"]}  # type: ignore[union-attr]
+    assert shown == {linked_values.digest("a1234", KEY)}
+    assert line["ids_cut"] is True  # a removed segment is a value that is not known
