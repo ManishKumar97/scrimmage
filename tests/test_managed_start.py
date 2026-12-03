@@ -34,6 +34,10 @@ pytestmark = pytest.mark.slow
 TOOLS = ["acme.tools:get_order", "acme.tools:check_inventory", "acme.tools:refund_order"]
 TOOLS += ["acme.tools:get_stock"]
 UVICORN = f"{sys.executable} -m uvicorn"
+# uvicorn restarts a worker that does not answer its supervisor's ping in 5 s (the default),
+# and a worker starved of CPU while it loads the app does not: the restart starts the load
+# over, again and again. Waiting on a ping is not what these tests check.
+TWO_WORKERS = "--workers 2 --timeout-worker-healthcheck 300"
 FILE = """[agent]
 start   = 'START'
 service = "http://127.0.0.1:{port}/chat"
@@ -166,8 +170,19 @@ echo $! >> "$1"
 exec PYTHON -m uvicorn acme.service:app --port "$2" --loop asyncio
 """
 SHOP_KEY = "shop-key-5a1d9c0e7b"
-SCRIMMAGE = Path(sys.executable).parent / "scrimmage"
-TEST_LIMIT_S = 120  # a test that hangs fails here instead
+# The CLI as a user's shell runs it, but with the probe's wait (READY_S, 30 s) as long as a
+# wait for an event here: a service that is slow to load on a starved machine is not a
+# service that never answers, and the tests that want the second one set READY_S themselves.
+# Not for a --json signal test: this imports the runner before entry.main installs its
+# early signal handlers, so the window entry.py guards is not the console script's.
+SCRIMMAGE = [
+    sys.executable,
+    "-c",
+    "import sys\nfrom scrimmage import runner\nfrom scrimmage.entry import main\n"
+    "runner.READY_S = 300.0\nsys.argv[0] = 'scrimmage'\nmain()",
+]
+EVENT_S = 300.0  # the longest a test waits for something that does happen
+TEST_LIMIT_S = 900  # a test that hangs fails here instead, past every wait on an event
 GROUPS: list[int] = []  # every copy's process group a test started, for the time limit
 
 
@@ -214,7 +229,7 @@ def children(pid: int) -> list[int]:
     return found
 
 
-def wait_until(check: Callable[[], object], within: float = 30.0) -> None:
+def wait_until(check: Callable[[], object], within: float = EVENT_S) -> None:
     deadline = time.monotonic() + within
     while not check():
         if time.monotonic() > deadline:
@@ -300,7 +315,7 @@ class Shop:
         out = (self.root / "out.txt").open("w")
         try:
             proc = subprocess.Popen(
-                [str(SCRIMMAGE), *args], cwd=self.root, env=env, stdout=out, stderr=out
+                [*SCRIMMAGE, *args], cwd=self.root, env=env, stdout=out, stderr=out
             )
         finally:
             out.close()
@@ -370,7 +385,7 @@ def test_a_managed_test_starts_the_copy_answers_its_runs_and_stops_it(shop: Shop
     """A team's start script that starts uvicorn with two workers and waits on it: stopping
     the copy's group stops the script, the supervisor and both workers."""
     (shop.root / "serve.sh").write_text(
-        f"{UVICORN} acme.service:app --port $1 --loop asyncio --workers 2 &\nwait\n"
+        f"{UVICORN} acme.service:app --port $1 --loop asyncio {TWO_WORKERS} &\nwait\n"
     )
     seen: list[list[int]] = []
     shop.at_stop.append(lambda copy: seen.append(group(copy.proc.pid)) if copy.proc else None)
@@ -556,7 +571,7 @@ def test_a_child_that_ignores_sigterm_is_killed_after_the_deadline(shop: Shop) -
             took.append(time.monotonic() - began)
 
     shop.monkeypatch.setattr(runner, "stop_groups", stop_groups)
-    start = f"{UVICORN} stubborn:stubborn --port {{port}} --loop asyncio --workers 2"
+    start = f"{UVICORN} stubborn:stubborn --port {{port}} --loop asyncio {TWO_WORKERS}"
     code, out = shop.test(start)
     assert code == 0, out
     copy = shop.copies[0]
@@ -594,7 +609,7 @@ def test_a_ctrl_c_while_the_copy_stops_still_kills_its_workers(shop: Shop) -> No
     token's folder goes only once the group is empty, and the test says it was stopped."""
     mark = shop.root / "stop-began"
     shop.monkeypatch.setenv("STOP_MARK", str(mark))
-    path = shop.write(f"{UVICORN} marking:marking --port {{port}} --loop asyncio --workers 2")
+    path = shop.write(f"{UVICORN} marking:marking --port {{port}} --loop asyncio {TWO_WORKERS}")
     spawned = shop.spawn("test", str(path))
     wait_until(spawned.found_copy)
     folder = spawned.token_folder
@@ -633,7 +648,7 @@ def test_a_ctrl_c_while_the_copy_stops_still_kills_its_workers(shop: Shop) -> No
 
 def check_service_stopped_by(shop: Shop, sig: signal.Signals) -> None:
     """scrimmage check --service, stopped while it waits for a copy that never answers."""
-    path = shop.write(f"{UVICORN} sleepy:app --port {{port}} --workers 2")
+    path = shop.write(f"{UVICORN} sleepy:app --port {{port}} {TWO_WORKERS}")
     spawned = shop.spawn("check", str(path), "--service")
     wait_until(spawned.found_copy)
     wait_until(lambda: len(group(spawned.copy)) >= 3)  # the supervisor and both workers

@@ -88,6 +88,9 @@ jobs:
   tests:
     name: Tests on Python ${{ matrix.python }}
     runs-on: ubuntu-latest
+    # Twice the slowest healthy run seen (45 min on 3.12), so a hung test cannot hold a runner
+    # for GitHub's default of 6 hours.
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
