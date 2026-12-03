@@ -69,8 +69,9 @@ def run_mac(token: str, name: str) -> str:
 
 
 # What Plan.to_json() adds beside the plan: the run's age, which changes with time, and the
-# values ${NAME} filled in, which a digest on a volume must not let a reader test guesses at.
-UNDIGESTED = ("elapsed_s", "scrub")
+# values ${NAME} filled in, which a digest on a volume must not let a reader test guesses at, and
+# the run's own key for the hashes of record values, which is random per run.
+UNDIGESTED = ("elapsed_s", "scrub", "ids_key")
 # The digested text is Plan.to_json() without UNDIGESTED, as sorted compact JSON. A key added
 # to Plan.to_json() is digested unless it joins UNDIGESTED, as it should if it is like
 # elapsed_s and scrub. tests/test_plan_digest.py pins the key set, so the suite fails when a

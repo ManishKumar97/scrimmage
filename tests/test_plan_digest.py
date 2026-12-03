@@ -41,7 +41,7 @@ def a_plan(**more: Any) -> Plan:
 
 
 def text_of(plan: Plan) -> str:
-    doc = {k: v for k, v in plan.to_json().items() if k not in ("elapsed_s", "scrub")}
+    doc = {k: v for k, v in plan.to_json().items() if k not in protocol.UNDIGESTED}
     return json.dumps(doc, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
@@ -174,7 +174,7 @@ def test_the_stored_digest_does_not_reveal_a_scrubbed_value(bench: Bench) -> Non
     plan = sent[name]
     assert plan["scrub"] == [SECRET]  # the value is listed to be scrubbed ...
     assert SECRET in json.dumps(plan["mocks"])  # ... and is in the text a digest covers
-    kept = {k: v for k, v in plan.items() if k not in ("elapsed_s", "scrub")}
+    kept = {k: v for k, v in plan.items() if k not in protocol.UNDIGESTED}
     shown = json.dumps(kept, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     stored = summary["plan_digest"]
     assert SECRET in shown
@@ -302,7 +302,8 @@ PLAN_FIELDS = {
     "service_tier",
     "children",
     "unavailable",
-    "record", "probe", "elapsed_s", "scrub", "service", "record_grace_s", "background_real",
+    "record", "probe", "elapsed_s", "scrub", "ids_key", "service", "record_grace_s",
+    "background_real",
     "writes", "evaluator",
 }  # fmt: skip
 
@@ -315,6 +316,7 @@ def test_a_new_plan_key_must_be_digested_or_listed_as_undigested() -> None:
         probe=True,
         elapsed_s=1.0,
         scrub=("x",),
+        ids_key="k",
         service=True,
         background_real=("tool:x",),
         writes=("tool:refund_order",),

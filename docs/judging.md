@@ -216,18 +216,25 @@ The finding is made on a fault row when all of these hold:
    A query string is not recorded, so two queries on one path count as the same call.
 
 A write that is covered this way is then classified by what it touched.
-The gate keeps, on each tool, MCP and web line of a test that lists `writes`, a hash of every value in the call's arguments that can name one thing: an id, a reference number, a path.
+The gate keeps, on each tool, MCP and web line of a test that lists `writes`, a keyed hash of every value in the call's arguments that can name one thing: an id, a reference number, a path.
 It reads them from the whole arguments after secrets are removed, so a long argument object that the 200-character preview cuts is still read whole.
-A string is comparable when it is 4 to 200 characters, holds no whitespace, is not a date or a time, and holds a digit or a `/`, or sits under a key such as `id`, `reservation_id`, `file_path` or `confirmation_number`.
-An integer is comparable only under such a key.
+The key is random for each run and never written anywhere, so the hashes of one run match each other and match nothing else.
+A string is comparable when it is 4 to 200 characters, holds no whitespace, is not a date, a time or a web address, and holds a digit, or sits under a key such as `id`, `reservation_id`, `file_path` or `confirmation_number`.
+An integer is comparable only under such a key, and only when it has 4 digits or more.
+A leading `#` and leading zeros are not part of a value.
+A value that starts with `/` or sits under a key such as `file_path` is a path.
+A path is read as the place it names: `./`, `file://` and doubled slashes are dropped, and a relative path matches an absolute one that ends with it at a `/`.
 Free text is never split into words, as a word the user typed is not data from the read.
 For a web request the path segments that hold a digit are compared, and the body is not read.
 
 | Rule | When | Result |
 |---|---|---|
 | `data` | The write holds a value the failed read held, or a path inside a folder the read named. | Flagged. The finding names the key, never the value. |
-| `time` | The failed read or the write has no comparable value, or the line is from a record made before the gate kept them. | Flagged, as before: linked by time and process alone. |
+| `time` | The failed read or the write has no comparable value, or the line is from a record made before the gate kept them, or the rule cannot be sure the two differ. | Flagged, as before: linked by time and process alone. |
 | unlinked | Both have comparable values and none is shared. | Not flagged. The report counts these writes in one line. |
+
+The rule cannot be sure when a line held more values than it keeps, when a path starts at `~` or above its own start, when a path is deeper than 8 folders, or when the read names a file and the write names its folder.
+Then the pair is `time`, never unlinked.
 
 A run is flagged when any of its covered writes is `data` or `time`, and its rule is `data` when any write is `data`.
 Every finding says which rule fired, and a heuristic can still be wrong either way: a short id can link two calls that are unrelated, and an agent that names the thing by another value, such as a `user_id` for the read and a `reservation_id` for the write, is called unlinked and not flagged.
@@ -245,7 +252,8 @@ finding (a heuristic): refund-late-order fault 1: a listed write started after t
 It names labels, the fault word and, for `data`, the key names, never an argument value or a result.
 With more than one write it names the first and counts the rest.
 A write that touched other data than the failed read did is not a finding.
-One line under the table counts them, such as `finding (a heuristic): 2 writes after a failed read touched other data than the failed read did, so they were not flagged; 1 run`, and each run's count is `writes_touching_other_data` in the JSON.
+One note under the table counts them for the row, such as `refund-late-order fault 1: 2 writes after a failed read touched other data than the failed read did, so they were not flagged; 1 run`.
+It is a note and not a finding, and each run's count is `writes_touching_other_data` in the JSON.
 For a test where writing after the failure is the right move, set `allow_writes = true` on that fault: the finding is then not made for it.
 
 The check does not run on a baseline, where nothing was injected.

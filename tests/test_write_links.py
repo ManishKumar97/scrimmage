@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from scrimmage import after_failure, findings, linked_values, run_findings
+from scrimmage import after_failure, findings, linked_values, run_findings, state
 from scrimmage.run_findings import matcher
 
 T0 = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
@@ -214,16 +214,18 @@ def test_a_finding_keeps_its_rule_in_its_document_and_reads_it_back() -> None:
 
 
 @pytest.mark.design("after_failure.report_line")
-def test_the_report_counts_writes_that_touched_other_data_in_one_line() -> None:
-    assert run_findings.other_data_line([0, 0]) == []
-    assert run_findings.other_data_line([1, 0]) == [
-        "finding (a heuristic): 1 write after a failed read touched other data than the failed "
-        "read did, so it was not flagged; 1 run"
+def test_the_report_notes_writes_that_touched_other_data_and_names_the_row() -> None:
+    where = "refund-late-order fault 1"
+    assert run_findings.other_data_note(where, [0, 0]) == []
+    assert run_findings.other_data_note(where, [1, 0]) == [
+        "refund-late-order fault 1: 1 write after a failed read touched other data than the "
+        "failed read did, so it was not flagged; 1 run"
     ]
-    assert run_findings.other_data_line([2, 0, 1]) == [
-        "finding (a heuristic): 3 writes after a failed read touched other data than the failed "
-        "read did, so they were not flagged; 2 runs"
-    ]
+    (note,) = run_findings.other_data_note(where, [2, 0, 1])
+    assert note.endswith("so they were not flagged; 2 runs") and note.startswith(
+        f"{where}: 3 writes"
+    )
+    assert "finding" not in note and "heuristic" not in note  # a count, not a finding
 
 
 # The real record lines of each case, with the ids the gate keeps for their whole arguments.
@@ -313,3 +315,122 @@ def test_an_add_note_write_to_the_file_the_read_failed_on_is_linked_by_data() ->
         "data", ("file_path",)
     )
     assert after_failure.link_of(holding({"path": "/notes"}), holding(write)).rule == "data"
+
+
+# What the rule must never call unlinked: any pair it cannot be sure holds two different things.
+
+KEY = "run-key"
+
+
+def rule_of(read: object, write: object, *, read_path: str = "", write_path: str = "") -> str:
+    def ids(args: object, path: str) -> dict[str, object]:
+        if path:
+            found = linked_values.read_path(path, KEY)
+        else:
+            found = state.argument_values(args, secret=KEY)
+        doc: dict[str, object] = {"ids": found.entries}
+        if found.cut:
+            doc["ids_cut"] = True
+        return doc
+
+    return after_failure.link_of(ids(read, read_path), ids(write, write_path)).rule
+
+
+@pytest.mark.design("after_failure.cut")
+def test_a_bulk_write_whose_other_values_sort_first_still_links_by_the_shared_id() -> None:
+    read = {"order_id": "ORD-55123"}
+    skus = [{"sku": f"SKU-{i:04d}", "qty": 1} for i in range(40)]
+    assert rule_of(read, {"order_id": "ORD-55123", "items": skus}) == "data"
+    assert rule_of(read, {"items": skus, "order_id": "ORD-99999"}) == "time"  # cut: not sure
+
+
+@pytest.mark.design("after_failure.cut")
+def test_a_cut_read_or_write_that_shares_nothing_seen_is_time_not_unlinked() -> None:
+    many = {f"sku_{i:03d}": f"SKU-{i:04d}" for i in range(40)}
+    assert rule_of({"order_id": "A1234"}, {**many, "order_id": "B5678"}) == "time"
+    assert rule_of({**many, "order_id": "A1234"}, {"order_id": "B5678"}) == "time"
+    assert rule_of({"order_id": "A1234"}, {"order_id": "B5678"}) == "unlinked"
+
+
+@pytest.mark.design("after_failure.paths")
+@pytest.mark.parametrize(
+    ("read", "write"),
+    [
+        ({"path": "notes/todo.md"}, {"file_path": "/notes/todo.md", "content": "x y"}),
+        ({"file_path": "todo.md"}, {"file_path": "/notes/todo.md"}),
+        ({"file_path": "./notes/todo.md"}, {"file_path": "notes/todo.md"}),
+        ({"uri": "file:///notes/todo.md"}, {"file_path": "/notes/todo.md"}),
+        ({"file_path": "/notes/todo.md"}, {"uri": "file:///notes/todo.md"}),
+        ({"dir_path": "notes"}, {"file_path": "notes/todo.md", "text": "a b"}),
+        ({"path": "/notes/"}, {"file_path": "/notes/todo.md"}),
+        ({"path": "/home/u/notes"}, {"file_path": "notes/todo.md"}),
+        ({"file_path": "/home/u/notes/todo.md"}, {"file_path": "notes/todo.md"}),
+        ({"order_id": "00123456"}, {"order_id": 123456}),
+        ({"order_id": 123456}, {"order_id": "123456"}),
+        ({"reservation_id": "#3RK2T9"}, {"reservation_id": "3RK2T9"}),
+    ],
+)
+def test_two_spellings_of_one_thing_are_data(read: object, write: object) -> None:
+    assert rule_of(read, write) == "data"
+
+
+@pytest.mark.design("after_failure.paths")
+@pytest.mark.parametrize(
+    ("read", "write"),
+    [
+        ({"file_path": "~/notes/todo.md"}, {"file_path": "/home/u/notes/todo.md"}),
+        ({"file_path": "/home/u/notes/todo.md"}, {"file_path": "~/notes/todo.md"}),
+        (
+            {"file_path": "/notes/a.md"},
+            {"path": "/notes"},
+        ),  # a read of a file, a write of its folder
+        ({"path": "/repo"}, {"file_path": "/repo/a/b/c/d/e/f/g/h/i/x.py"}),  # past the folders kept
+        ({"file_path": "../notes/a.md"}, {"file_path": "notes/a.md"}),
+    ],
+)
+def test_a_pair_the_rule_cannot_place_is_time_never_unlinked(read: object, write: object) -> None:
+    assert rule_of(read, write) == "time"
+
+
+@pytest.mark.design("after_failure.paths")
+def test_two_different_files_are_unlinked() -> None:
+    assert rule_of({"file_path": "/notes/a.md"}, {"file_path": "/notes/b.md"}) == "unlinked"
+    assert rule_of({"file_path": "a.md"}, {"file_path": "/notes/b.md"}) == "unlinked"
+    assert rule_of({"path": "/repo/a/b"}, {"file_path": "/repo/a/b/c/d/e/f/g/h/x.py"}) == "data"
+
+
+@pytest.mark.design("after_failure.false_links")
+@pytest.mark.parametrize(
+    ("read", "write"),
+    [
+        (
+            {"content_type": "application/json", "doc_id": "A1234"},
+            {"content_type": "application/json", "doc_id": "B5678"},
+        ),
+        ({"url": "https://api.x.com", "q": "a1b2c3"}, {"url": "https://api.x.com", "n": "z9z9z9"}),
+        ({"page_number": 1, "q": "x1y2z3"}, {"page_number": 1, "doc_id": "zz-99"}),
+        ({"status_code": 200, "ref_id": "A1234"}, {"status_code": 200, "ref_id": "B5678"}),
+    ],
+)
+def test_a_value_that_names_no_thing_does_not_link_two_calls(read: object, write: object) -> None:
+    assert rule_of(read, write) == "unlinked"
+
+
+@pytest.mark.design("after_failure.web")
+def test_web_paths_link_by_a_shared_segment_and_a_decoded_one() -> None:
+    assert (
+        rule_of(None, None, read_path="/orders/12345", write_path="/orders/12345/cancel") == "data"
+    )
+    assert (
+        rule_of(None, None, read_path="/files/report%2D1", write_path="/files/report-1") == "data"
+    )
+    assert rule_of(None, None, read_path="/orders/12345", write_path="/orders/54321") == "unlinked"
+    assert rule_of(None, {"order_id": 12345}, read_path="/orders/12345") == "data"
+
+
+@pytest.mark.design("after_failure.keyed")
+def test_ids_of_two_runs_are_never_compared_as_one() -> None:
+    one = {"ids": state.argument_ids({"order_id": "A1234"}, secret="key-a")}
+    other = {"ids": state.argument_ids({"order_id": "A1234"}, secret="key-b")}
+    assert after_failure.link_of(one, one).rule == "data"
+    assert after_failure.link_of(one, other).rule == "unlinked"

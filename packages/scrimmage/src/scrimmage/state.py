@@ -212,12 +212,20 @@ def content(value: object, *, clean: bool = True, scrub: Sequence[str] = ()) -> 
     }
 
 
-def argument_ids(value: object, scrub: Sequence[str] = ()) -> list[dict[str, object]]:
-    """The comparable values of a call's whole arguments, after secrets are removed, as hashes.
-    A string is not JSON, so it has none."""
+def argument_values(
+    value: object, scrub: Sequence[str] = (), secret: str = ""
+) -> linked_values.Values:
+    """The comparable values of a call's whole arguments, after secrets are removed, as keyed
+    hashes. A string is not JSON, so it has none."""
     if isinstance(value, str):
-        return []
-    return linked_values.of_text(content_text(value, scrub=scrub))
+        return linked_values.Values([])
+    return linked_values.read_text(content_text(value, scrub=scrub), secret)
+
+
+def argument_ids(
+    value: object, scrub: Sequence[str] = (), secret: str = ""
+) -> list[dict[str, object]]:
+    return argument_values(value, scrub, secret).entries
 
 
 def shown(value: object) -> str:
@@ -255,6 +263,7 @@ class Step:
     # The comparable values of the call's arguments, as hashes: what ties a later write to a
     # failed read. Kept only when the team listed writes, as nothing else reads them.
     ids: list[dict[str, object]] = field(default_factory=list[dict[str, object]])
+    ids_cut: bool = False  # the list is not whole: a limit left values out
 
 
 def this_process() -> dict[str, object]:
@@ -727,7 +736,15 @@ class RunState:
     def note_ids(self, step: Step, arguments: object) -> None:
         """Keep the comparable values of a call's whole arguments on its step, at the call."""
         if self.plan.writes:
-            step.ids = argument_ids(arguments, self.secrets)
+            found = argument_values(arguments, self.secrets, self.plan.ids_key)
+            step.ids, step.ids_cut = found.entries, found.cut
+
+    def note_path_ids(self, step: Step, path: str) -> None:
+        """The same for a web request, from its path as the line shows it, secrets removed."""
+        if self.plan.writes:
+            shown = redact_decoded(path, self.secrets)
+            found = linked_values.read_path(shown, self.plan.ids_key)
+            step.ids, step.ids_cut = found.entries, found.cut
 
     def recorded(self, find: Callable[[], dict[str, object]]) -> dict[str, object]:
         """A recorded field for a line. Recording only observes the call, so no failure in
@@ -1200,6 +1217,8 @@ class RunState:
             line["fault"] = fired
         if step.ids:
             line["ids"] = step.ids
+        if step.ids_cut:
+            line["ids_cut"] = True
         if scoring():
             line["evaluator"] = True
             if step.fault_skipped:

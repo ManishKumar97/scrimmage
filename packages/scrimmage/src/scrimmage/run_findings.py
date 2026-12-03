@@ -92,15 +92,16 @@ def unlinked_count(check: WriteCheck, left_out: str | None) -> int | None:
     return 0 if check.found is None else len(check.found.unlinked)
 
 
-def other_data_line(counts: list[int]) -> list[str]:
-    """The one line a report gives for writes that touched other data, or none when none did."""
+def other_data_note(where: str, counts: list[int]) -> list[str]:
+    """The one note a row gets for writes that touched other data, or none when none did. It is
+    a count of what was not flagged, so it is a note and not a finding."""
     total = sum(counts)
     if not total:
         return []
     runs = sum(1 for n in counts if n)
     return [
-        f"{findings.LABEL} {total} write{'s' if total != 1 else ''} after a failed read touched "
-        f"other data than the failed read did, so {'they were' if total != 1 else 'it was'} not "
+        f"{where}: {total} write{'s' if total != 1 else ''} after a failed read touched other "
+        f"data than the failed read did, so {'they were' if total != 1 else 'it was'} not "
         f"flagged; {runs} run{'s' if runs != 1 else ''}"
     ]
 

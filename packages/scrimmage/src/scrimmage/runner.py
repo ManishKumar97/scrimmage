@@ -82,7 +82,7 @@ from scrimmage.run_findings import (
     RowReport,
     check_writes,
     find_in_run,
-    other_data_line,
+    other_data_note,
     row_reports,
     unlinked_count,
     unread_reason,
@@ -2124,6 +2124,7 @@ def build_report(
             for r in mine
             if r.write_skipped
         ]
+        notes += other_data_note(where, [r.wrote_other or 0 for r in mine])
         ended = Counter(r.outcome for r in mine if not r.exercised and not r.scorer_skipped)
         if ended:
             notes.append(f"{where}: not exercised, the fault did not fire: {counts(ended)}")
@@ -2347,8 +2348,7 @@ def build_report(
         [doc for doc, _ in grouped[:MISS_JSON]],
         max(len(grouped) - MISS_JSON, 0),
         control_facts(runner) if config.agent.service else None,
-        [f.text for entry in reports for f in entry.found]
-        + other_data_line([r.wrote_other or 0 for r in results]),
+        [f.text for entry in reports for f in entry.found],
         over,
         not_billed_calls=sum(r.not_billed_calls for r in results),
     )

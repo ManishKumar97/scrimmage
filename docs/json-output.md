@@ -194,6 +194,11 @@ Each run in `run_details`:
 | `control_busy` | Control requests the process that served this run refused itself, for no free slot of its 8, from the run's start to its close. It describes the process: two runs that overlap in one worker count the same requests. |
 | `control_p99_ms` | The 99th percentile of that process's control round trips in the same window, in milliseconds, or `null`. A value rising toward 80 ms is the warning before runs end as infrastructure errors with `plan-unavailable`. |
 
+A record line of a test that lists `writes` holds `ids`: a hash of each value in the call's arguments that can tie it to another call, never the value.
+The hashes are HMAC-SHA256 under a random key made for each run and held only by the runner and the SDK, never written to a record or a log.
+Two ids of one run can be compared, the same value gives a different id in another run or record, and no one can reverse an id without the key.
+A line whose values were cut at a limit carries `ids_cut`, and the check then reads any pair it cannot tell apart as `time`.
+
 A file that does not load gives the envelope with `rows: []`, `records: null` and each problem in `mistakes`, with exit 2.
 With `--json`, once Scrimmage has started, Ctrl-C or SIGTERM while Scrimmage loads, while the file is read or while runs go stops the command with `status` `infra`, exit 3, `rows: []` and the reason in `infra`, such as `stopped by SIGTERM`.
 Runs that were going are stopped first. `records` names the records folder if the test had made one.

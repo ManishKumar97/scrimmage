@@ -137,8 +137,9 @@ def test_a_path_is_normalized_and_names_the_folders_above_it() -> None:
     (item,) = of_document({"file_path": "/Notes//a/../todo.md"})
     assert item["h"] == digest(posixpath.normpath("/notes//a/../todo.md"))
     assert item["up"] == [digest("/notes")]
-    assert linked_values.folders("/a/b/c.txt") == ["/a/b", "/a"]
-    assert linked_values.folders("/c.txt") == []  # the root is never a folder to link by
+    assert item["tails"] == [digest("notes/todo.md"), digest("todo.md"), digest("notes")]
+    assert linked_values.parents("/a/b/c.txt") == ["/a/b", "/a"]
+    assert linked_values.parents("/c.txt") == []  # the root is never a folder to link by
 
 
 @pytest.mark.design("linked_values.paths")
@@ -208,3 +209,117 @@ def test_a_line_holds_hashes_and_key_names_never_a_value() -> None:
     text = json.dumps(items)
     assert "NM1VX1" not in text.upper() and "plan-7" not in text
     assert all(len(str(i["h"])) == linked_values.HASH_CHARS for i in items)
+
+
+def one(doc: object) -> dict[str, object]:
+    (item,) = of_document(doc)
+    return item
+
+
+@pytest.mark.design("linked_values.paths")
+@pytest.mark.parametrize(
+    "spelling",
+    ["./notes/todo.md", "notes/./todo.md", "notes//todo.md", "notes/todo.md/"],
+)
+def test_the_spellings_of_one_relative_path_give_one_hash(spelling: str) -> None:
+    assert one({"file_path": spelling})["h"] == one({"file_path": "notes/todo.md"})["h"]
+
+
+@pytest.mark.design("linked_values.paths")
+def test_a_file_url_is_the_path_it_names() -> None:
+    assert one({"uri": "file:///notes/todo.md"})["h"] == one({"file_path": "/notes/todo.md"})["h"]
+    assert (
+        one({"uri": "file://localhost/notes/todo.md"})["h"]
+        == one({"file_path": "/notes/todo.md"})["h"]
+    )
+
+
+@pytest.mark.design("linked_values.paths")
+def test_a_relative_path_has_its_folders_and_an_absolute_one_its_suffixes() -> None:
+    rel = one({"file_path": "notes/todo.md"})
+    assert rel["rel"] is True and rel["up"] == [digest("notes")] and "tails" not in rel
+    absolute = one({"file_path": "/home/u/notes/todo.md"})
+    assert "rel" not in absolute
+    assert digest("notes/todo.md") in cast("list[str]", absolute["tails"])
+    assert digest("todo.md") in cast("list[str]", absolute["tails"])
+
+
+@pytest.mark.design("linked_values.paths")
+def test_a_value_with_a_slash_is_a_path_only_under_a_path_key_or_at_the_root() -> None:
+    assert of_document({"content_type": "application/json"}) == []
+    assert "up" in one({"file_path": "notes/todo.md"})
+    assert "up" in one({"note": "/notes/todo.md"})
+    assert "up" not in one({"order_ref": "ab/1234"})
+
+
+@pytest.mark.design("linked_values.paths")
+@pytest.mark.parametrize(
+    "path", ["~/notes/todo.md", "../notes/todo.md", "/a/b/c/d/e/f/g/h/i/j/x.py"]
+)
+def test_a_path_the_rule_cannot_place_is_open(path: str) -> None:
+    assert one({"file_path": path})["open"] is True
+
+
+@pytest.mark.design("linked_values.paths")
+def test_a_path_that_fits_is_not_open() -> None:
+    assert "open" not in one({"file_path": "/a/b/c/d/e/f/g/x.py"})
+    assert "open" not in one({"file_path": "notes/todo.md"})
+
+
+@pytest.mark.design("linked_values.cut")
+def test_a_line_with_more_values_than_it_keeps_says_it_was_cut() -> None:
+    many = {f"sku_{i:03d}": f"SKU-{i:04d}" for i in range(40)}
+    found = linked_values.read({**many, "order_id": "ORD-55123"})
+    assert found.cut and len(found.entries) == linked_values.MAX_IDS
+    assert "order_id" in [e["key"] for e in found.entries]  # id-like keys come first
+    assert not linked_values.read({"order_id": "ORD-55123"}).cut
+
+
+@pytest.mark.design("linked_values.cut")
+def test_a_walk_that_hits_a_limit_says_it_was_cut() -> None:
+    deep: object = {"order_id": "A1234"}
+    for _ in range(linked_values.MAX_DEPTH + 10):
+        deep = {"x": deep}
+    assert linked_values.read(deep).cut
+    assert linked_values.read_text("[" * 100000).cut
+    assert linked_values.read([f"VALUE{i:05d}" for i in range(linked_values.MAX_LEAVES + 5)]).cut
+
+
+@pytest.mark.design("linked_values.integers")
+def test_an_integer_needs_the_four_character_minimum_too() -> None:
+    assert of_document({"page_number": 1, "order_id": 123, "ref_id": 12}) == []
+    assert keys_and_hashes({"order_id": 1234}) == {"order_id": [digest("1234")]}
+
+
+@pytest.mark.design("linked_values.strings")
+def test_a_web_address_is_never_a_value() -> None:
+    assert of_document({"url": "https://api.x.com/v1", "callback_id": "http://a.b/c1"}) == []
+
+
+@pytest.mark.design("linked_values.strings")
+def test_a_hash_prefix_and_leading_zeros_do_not_make_another_value() -> None:
+    assert one({"reservation_id": "#3RK2T9"})["h"] == one({"reservation_id": "3RK2T9"})["h"]
+    assert one({"order_id": "00123456"})["h"] == one({"order_id": 123456})["h"]
+    assert one({"order_id": 123456})["h"] == one({"order_id": "123456"})["h"]
+
+
+@pytest.mark.design("linked_values.paths")
+def test_a_percent_encoded_web_segment_is_read_decoded() -> None:
+    assert of_path("/files/report%2D1")[0]["h"] == of_path("/files/report-1")[0]["h"]
+
+
+@pytest.mark.design("linked_values.strings")
+def test_the_key_self_is_skipped() -> None:
+    assert of_document({"self": "<Bound object 12345678>", "order_id": "A1234"}) == [
+        {"key": "order_id", "h": digest("a1234")}
+    ]
+
+
+@pytest.mark.design("linked_values.keyed")
+def test_the_hash_is_an_hmac_under_the_runs_key() -> None:
+    a, b = of_document({"order_id": "A1234"}, "key-a"), of_document({"order_id": "A1234"}, "key-b")
+    assert a == of_document({"order_id": "A1234"}, "key-a")  # one run: equal
+    assert a != b  # two runs: never comparable
+    assert a[0]["h"] != digest("a1234")  # not the plain hash, so a guess cannot be tested
+    assert len(str(a[0]["h"])) == linked_values.HASH_CHARS
+    assert state.argument_ids({"order_id": "A1234"}, secret="key-a") == a

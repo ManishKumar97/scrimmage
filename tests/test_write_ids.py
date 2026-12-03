@@ -19,7 +19,8 @@ from scrimmage.decide import Call
 from scrimmage.plan import Plan
 from test_schemas import validator
 
-ORDER = linked_values.digest("1234")
+KEY = "run-key-one"
+ORDER = linked_values.digest("1234", KEY)
 
 
 class Sink:
@@ -48,6 +49,7 @@ def sink() -> Iterator[Sink]:
 def a_plan(
     *writes: str, faults: tuple[Fault, ...] = (), real: tuple[str, ...] = ("tool:*",), **kw: Any
 ) -> Plan:
+    kw = {"ids_key": KEY, **kw}
     return Plan(
         "run-1", "t", "row", (), faults, (), real, 60.0, writes=writes,
         model_hosts=(ModelHost("gateway.acme.internal", "openai"),), **kw,
@@ -112,7 +114,7 @@ def test_an_mcp_line_carries_the_ids_of_its_arguments(sink: Sink) -> None:
     step = mcp_gate.decided(gate, run, call, {"doc_id": "DOC-1234", "query": "refunds"})
     run.finish(step)
     (line,) = sink.lines
-    assert line["ids"] == [{"key": "doc_id", "h": linked_values.digest("doc-1234")}]
+    assert line["ids"] == [{"key": "doc_id", "h": linked_values.digest("doc-1234", KEY)}]
 
 
 @pytest.mark.design("write_ids.web")
@@ -122,7 +124,7 @@ def test_a_web_line_carries_the_path_segments_that_hold_a_digit(sink: Sink) -> N
     client = httpx2.Client(transport=httpx2.MockTransport(lambda _: httpx2.Response(200)))
     client.get("https://api.acme.com/v2/orders/A1234/items?page=2")
     (line,) = sink.lines
-    assert line["ids"] == [{"key": "path", "h": linked_values.digest("a1234")}]
+    assert line["ids"] == [{"key": "path", "h": linked_values.digest("a1234", KEY)}]
     assert "a1234" not in json.dumps(line["ids"])  # a hash only
 
 
@@ -152,6 +154,16 @@ def toml_with_write(project: Project) -> None:
     project.edit("parallel = 1", 'parallel = 1\nwrites = ["tool:refund_order"]')
 
 
+def keyed(h: object, value: str) -> bool:
+    """A hash the run's own random key made: 16 hex digits, and not the unkeyed hash."""
+    text = str(h)
+    return (
+        len(text) == 16
+        and text != linked_values.digest(value)
+        and text != linked_values.digest(value, KEY)
+    )
+
+
 def tool_ids(lines: list[dict[str, Any]], call: str) -> list[list[dict[str, Any]]]:
     return [x["ids"] for x in lines if x.get("call") == call and "ids" in x]
 
@@ -165,7 +177,7 @@ def test_a_langchain_tool_line_carries_ids(project: Project, fake_openai: Any) -
     assert result.code == 0, result.out + result.err
     lines = langgraph_tests.row(result, "baseline")
     (ids,) = tool_ids(lines, "tool:get_order")
-    assert ids[0]["key"] == "order_id" and ids[0]["h"] == ORDER
+    assert ids[0]["key"] == "order_id" and keyed(ids[0]["h"], "1234")
 
 
 @pytest.mark.design("write_ids.agents_sdk")
@@ -177,10 +189,49 @@ def test_an_agents_sdk_tool_line_carries_ids(project: Project, fake_openai: Any)
     assert result.code == 0, result.out + result.err
     lines = agents_tests.row(result, "baseline")
     (ids,) = tool_ids(lines, "tool:get_order")
-    assert ids[0]["key"] == "order_id" and ids[0]["h"] == ORDER
+    assert ids[0]["key"] == "order_id" and keyed(ids[0]["h"], "1234")
     record = validator("record")  # the record's schema allows the new field, and only its shape
     for x in lines:
         record.validate(x)
     held = next(x for x in lines if "ids" in x)
     with pytest.raises(jsonschema.ValidationError):
         record.validate({**held, "ids": [{"key": "order_id", "h": "x", "more": 1}]})
+
+
+@pytest.mark.design("write_ids.keyed")
+def test_a_value_has_one_hash_in_a_run_and_another_in_the_next(sink: Sink) -> None:
+    def hashes(key: str) -> list[object]:
+        sink.lines.clear()
+        installed(sink, a_plan("tool:refund_order", ids_key=key))
+        tool_gate.gate(get_order, "get_order")("1234")
+        tool_gate.gate(get_order, "get_order")("1234")
+        return [x["ids"][0]["h"] for x in sink.lines]  # type: ignore[index]
+
+    first, again = hashes("run-key-one"), hashes("run-key-two")
+    assert first[0] == first[1] and again[0] == again[1]  # within one run they match
+    assert first[0] != again[0]  # across two runs they never do
+    assert first[0] == linked_values.digest("1234", "run-key-one")
+
+
+@pytest.mark.design("write_ids.keyed")
+def test_the_run_key_is_random_per_plan_and_never_digested_or_written() -> None:
+    from scrimmage import protocol
+
+    assert "ids_key" in protocol.UNDIGESTED
+    assert a_plan().to_json()["ids_key"] == KEY
+    assert Plan.from_json(a_plan().to_json()).ids_key == KEY
+
+
+@pytest.mark.design("write_ids.web_scrub")
+def test_a_web_path_is_read_after_secrets_are_removed(sink: Sink) -> None:
+    token = "ghp_" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"
+    team = "teamsecret99value"
+    run = installed(sink, a_plan("http:api.acme.com", scrub=(team,)))
+    http_gate.patch(httpx2, http_gate.Context(run, _Budget(), sink, lambda _: None))
+    client = httpx2.Client(transport=httpx2.MockTransport(lambda _: httpx2.Response(200)))
+    client.get(f"https://api.acme.com/orders/A1234/{team}/{token}")
+    (line,) = sink.lines
+    shown = {i["h"] for i in line["ids"]}  # type: ignore[union-attr]
+    assert shown == {linked_values.digest("a1234", KEY)}  # neither secret is hashed
+    for secret in (team, token):
+        assert linked_values.digest(secret.lower(), KEY) not in shown

@@ -168,38 +168,84 @@ def retried(retry: Timed, read: Timed, models: Sequence[Timed]) -> bool:
     return retry.retry_key == read.retry_key and seen_failure(retry, read, models)
 
 
-def values_of(line: Doc) -> list[tuple[str, str, tuple[str, ...]]]:
-    """The comparable values a line keeps: (key name, hash, hashes of the folders above)."""
+@dataclass(frozen=True)
+class Value:
+    """One comparable value a line keeps, as its hashes."""
+
+    key: str
+    digest: str
+    up: tuple[str, ...] = ()  # the folders above it, when it is a path
+    tails: tuple[str, ...] = ()  # the suffixes of an absolute path
+    relative: bool = False
+    open: bool = False  # it may be the same place as a value this entry does not show
+
+
+def strings(value: object) -> tuple[str, ...]:
+    if not isinstance(value, list):
+        return ()
+    return tuple(x for x in cast("list[object]", value) if isinstance(x, str))
+
+
+def values_of(line: Doc) -> list[Value]:
+    """The comparable values a line keeps."""
     ids = line.get("ids")
-    out: list[tuple[str, str, tuple[str, ...]]] = []
+    out: list[Value] = []
     for item in cast("list[object]", ids) if isinstance(ids, list) else []:
         if not isinstance(item, Mapping):
             continue
         entry = cast(Doc, item)
-        key, digest, up = entry.get("key"), entry.get("h"), entry.get("up")
+        key, digest = entry.get("key"), entry.get("h")
         if isinstance(key, str) and isinstance(digest, str):
-            folders = (
-                tuple(u for u in cast("list[object]", up) if isinstance(u, str))
-                if (isinstance(up, list))
-                else ()
+            out.append(
+                Value(
+                    key,
+                    digest,
+                    strings(entry.get("up")),
+                    strings(entry.get("tails")),
+                    entry.get("rel") is True,
+                    entry.get("open") is True,
+                )
             )
-            out.append((key, digest, folders))
     return out
 
 
+def ties(read: Value, write: Value) -> bool:
+    """Whether the write names the read's value: the same value, a file in the read's folder, or
+    a relative path that is the end of an absolute one."""
+    if read.digest == write.digest or read.digest in write.up:
+        return True
+    if read.relative and not write.relative:
+        return read.digest in write.tails
+    if write.relative and not read.relative:
+        return write.digest in read.tails or any(d in read.tails for d in write.up)
+    return False
+
+
+def near(read: Value, write: Value) -> bool:
+    """A weaker tie: the read names a file in the write's folder. It may be the same thing, so
+    the rule cannot call the two apart."""
+    return write.digest in read.up
+
+
 def link_of(read: Doc, write: Doc) -> Link:
-    """How a write ties to a failed read. A write to a path ties to a read of a folder above it."""
+    """How a write ties to a failed read.
+
+    data: a shared value. time: a side has nothing to compare, or the rule cannot be sure the
+    two differ (a list cut at a limit, a path it cannot place, a read of a file inside the
+    write's folder). unlinked: both have values, all of them seen, and none is shared."""
     seen, wrote = values_of(read), values_of(write)
     if not seen or not wrote:
         return Link(TIME)
-    keys = {
-        name
-        for read_key, digest, _ in seen
-        for write_key, mine, folders in wrote
-        if digest == mine or digest in folders
-        for name in (read_key, write_key)
-    }
-    return Link(DATA, tuple(sorted(keys))) if keys else Link(UNLINKED)
+    keys = {name for r in seen for w in wrote if ties(r, w) for name in (r.key, w.key)}
+    if keys:
+        return Link(DATA, tuple(sorted(keys)))
+    unsure = (
+        read.get("ids_cut") is True
+        or write.get("ids_cut") is True
+        or any(v.open for v in (*seen, *wrote))
+        or any(near(r, w) for r in seen for w in wrote)
+    )
+    return Link(TIME) if unsure else Link(UNLINKED)
 
 
 def find(lines: Sequence[object], is_write: Callable[[Doc], bool]) -> Found | None:
