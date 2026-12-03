@@ -27,7 +27,7 @@ import socket
 import sys
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from contextvars import ContextVar
 from types import ModuleType
 from typing import TYPE_CHECKING, Any, NamedTuple, NoReturn, Protocol, cast
@@ -382,24 +382,68 @@ def endpoint_of(url: Any) -> tuple[object, ...]:
     return url.scheme, host_of(url), url.port, path_of(url)
 
 
+@dataclasses.dataclass(frozen=True)
+class RequestView:
+    """What the gate needs to know of a request, whichever library sends it.
+
+    The library's own adapter builds it. Everything after that, the decision and the line, reads
+    this and never the library's request object.
+    """
+
+    method: str  # upper case, as on the wire for this hop
+    scheme: str
+    host: str  # as sent, lower case, so an international name is its xn-- form
+    port: int | None
+    path: str  # decoded, as a mock or a model path matches it
+    raw_path: str  # as sent, without the query, so /a%2Fb stays apart from /a/b
+    query: bytes
+    body: bytes | None  # None for a streamed one, which has not been read yet
+    headers: Mapping[str, str]  # case-insensitive
+
+    @property
+    def endpoint(self) -> tuple[object, ...]:
+        return self.scheme, self.host, self.port, self.raw_path
+
+
+def view_of(request: Any) -> RequestView:
+    """An httpx or httpx2 request, as the gate reads it."""
+    url = request.url
+    return RequestView(
+        method=str(request.method).upper(),
+        scheme=url.scheme,
+        host=host_of(url),
+        port=url.port,
+        path=str(url.path),
+        raw_path=path_of(url),
+        query=bytes(url.query),
+        body=body_of(request),
+        headers=request.headers,
+    )
+
+
 def describe(ctx: Bound, request: Any, who: str, body: bytes) -> Call:
+    """The call this httpx request is: a model call, or a web request to its own host."""
+    return describe_view(ctx, view_of(request), who, body)
+
+
+def describe_view(ctx: Bound, view: RequestView, who: str, body: bytes) -> Call:
     """The call this request is: a model call, or a web request to its own host."""
-    host = host_of(request.url)
-    method = str(request.method).upper()
+    host = view.host
+    method = view.method
     registry = ctx.run.plan.registry
     owners = registry.candidates(host)
-    found = registry.resolve(host, str(request.url.path), method)
+    found = registry.resolve(host, view.path, method)
     if found is None and not owners and ctx.run.plan.probe:
         # A gateway not named yet: the probe is how it gets found.
-        found = registry.probe(str(request.url.path), method)
+        found = registry.probe(view.path, method)
     if found is None:
         named = owners[0].name if owners else None
-        return Call("http", f"http:{host}", path_of(request.url), named, method)
+        return Call("http", f"http:{host}", view.raw_path, named, method)
     provider = found[0].name
     op = found[1]
-    marked = RETRY_HEADER in request.headers
+    marked = RETRY_HEADER in view.headers
     try:
-        retry = max(0, int(request.headers.get(RETRY_HEADER, "0")))
+        retry = max(0, int(view.headers.get(RETRY_HEADER, "0")))
     except ValueError:
         retry = 0
     label = f"model:{provider}" if op == "chat" else f"model:{provider}/{op}"
@@ -448,17 +492,31 @@ def to_this_process(client: Any, request: Any) -> Iterator[None]:
 def prepare(
     process_ctx: Context, request: Any, who: str, client: Any = None
 ) -> tuple[Bound, Step, dict[str, object]] | None:
+    """Decide an httpx request; None with no run. Raises ScrimmageRefused after recording one."""
+    if current() is None:
+        return None
+    return prepare_view(process_ctx, view_of(request), who, lambda: in_process(client, request))
+
+
+def prepare_view(
+    process_ctx: Context,
+    view: RequestView,
+    who: str,
+    in_this_process: Callable[[], bool] | None = None,
+) -> tuple[Bound, Step, dict[str, object]] | None:
     """Decide the request; None with no run. Raises ScrimmageRefused after recording one.
 
-    The run is read here, once per request, and every step after reads that one."""
+    The run is read here, once per request, and every step after reads that one.
+    in_this_process: whether the request goes to an app in this process, which has its own gates.
+    """
     run = current()
-    if run is None or MCP_TRANSPORT.get() == endpoint_of(request.url):
+    if run is None or MCP_TRANSPORT.get() == view.endpoint:
         return None
-    if isinstance(run, Outside) and in_process(client, request):
+    if isinstance(run, Outside) and in_this_process is not None and in_this_process():
         return None
     ctx = process_ctx.bound(run)
-    body = body_of(request)
-    call = describe(ctx, request, who, body or b"")
+    body = view.body
+    call = describe_view(ctx, view, who, body or b"")
     model = run.plan.registry.get(call.provider or "") if call.kind == "model" else None
     fields = model.request_fields(body) if model and body else None
     if model is not None:
@@ -466,7 +524,7 @@ def prepare(
     # The method and path only: headers, cookies and a query string are never recorded.
     extra: dict[str, object] = {
         "method": call.method,
-        "path": path_of(request.url),
+        "path": view.raw_path,
         "args": blob(body or b"", ctx.sender, scrub=run.secrets),
     }
     if call.provider is not None:
@@ -487,15 +545,15 @@ def prepare(
         extra["mistake"] = UNMARKED
     if not ctx.faults and step.decision.action in ("fault", "mock"):
         without_faults(run, step)
-    where = f"{call.method} {path_of(request.url)}"
+    where = f"{call.method} {view.raw_path}"
     if step.decision.action == "refused":
         refuse(run, step, where)
     if step.decision.action == "real" and call.kind == "http":
         model_path_notice(ctx, call, where)
     if call.kind == "model" and run.plan.probe:
-        stopped = passes_probe(run, step, call, fields, extra, request.url)
+        stopped = passes_probe(run, step, call, fields, extra, view)
         if stopped is not None:
-            stop_probe(ctx, run, step, fields, request.url, why=stopped)
+            stop_probe(ctx, run, step, fields, view, why=stopped)
         return ctx, step, extra
     if call.kind == "model" and call.name == "chat":
         if fields is None:
@@ -507,12 +565,12 @@ def prepare(
                 "a compressed one, so the tools it offers cannot be checked; send it as plain "
                 "JSON",
             )
-        check_asked(run, step, fields, str(request.url.path))
-        check_tools(ctx, run, step, fields, str(request.url.path))
+        check_asked(run, step, fields, view.path)
+        check_tools(ctx, run, step, fields, view.path)
     if call.kind == "model" and step.decision.action == "fault":
-        reply_checks(run, step, fields or NO_FIELDS, str(request.url.path))
+        reply_checks(run, step, fields or NO_FIELDS, view.path)
     if model is not None and call.name == "chat" and fields is not None:
-        path = str(request.url.path)
+        path = view.path
         if isinstance(model, ServerChains):
             # A request that looks up a faulted reply is a mistake, so no 400 is known to
             # follow a fault there. One that does stays an infrastructure error.
@@ -555,7 +613,7 @@ def passes_probe(
     call: Call,
     fields: Fields | None,
     extra: dict[str, object],
-    url: Any,
+    view: RequestView,
 ) -> str | None:
     """None when the probe lets this chat request through, with a canned reply made by the
     provider. Only one that offers no tools and is not streamed: a guardrail, not the agent,
@@ -565,7 +623,7 @@ def passes_probe(
     provider = provider_for(run, step)
     if fields is None or call.name != "chat":
         return "other"
-    offered = provider.offered(str(url.path), fields)
+    offered = provider.offered(view.path, fields)
     if offered.agent or offered.hosted_reads or offered.hosted_writes or offered.unknown:
         return "tools"
     if offered.refused:
@@ -577,7 +635,7 @@ def passes_probe(
         return "limit"
     step.decision = Decision("mock")  # never sent: the reply is made here
     extra["probe_pass"] = passed
-    extra["host"] = redact(host_of(url))
+    extra["host"] = redact(view.host)
     return None
 
 
@@ -607,17 +665,17 @@ def offered_tool(name: str, run: RunState, root: Any, offered: Offered) -> dict[
 
 
 def stop_probe(
-    ctx: Bound, run: RunState, step: Step, fields: Fields | None, url: Any, why: str = ""
+    ctx: Bound, run: RunState, step: Step, fields: Fields | None, view: RequestView, why: str = ""
 ) -> NoReturn:
     """Note the tools this model request offers, refuse it unsent, and end the program.
 
     The note is put before the refusal, so the runner has it when the refusal stops the run.
     A body that cannot be read offers tools no one can name, which is said, not guessed.
     """
-    host, path, method = host_of(url), path_of(url), str(step.call.method)
+    host, path, method = view.host, view.raw_path, str(step.call.method)
     with contextlib.suppress(Exception):  # the probe only reads, so it fails no call
         run.recheck_tools()
-    offered = None if fields is None else provider_for(run, step).offered(str(url.path), fields)
+    offered = None if fields is None else provider_for(run, step).offered(view.path, fields)
     tools = (
         []
         if offered is None
@@ -636,7 +694,7 @@ def stop_probe(
     }
     if fields is not None:  # init writes hold_output_tokens when this is large
         provider = provider_for(run, step)
-        extra["output_hold_tokens"] = provider.output_cap(fields, str(url.path), 0)
+        extra["output_hold_tokens"] = provider.output_cap(fields, view.path, 0)
     if why in ("streamed", "limit"):
         extra["why"] = why  # a request that offers no tools, and why the probe stopped at it
     if fields is None:
