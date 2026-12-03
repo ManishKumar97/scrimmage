@@ -796,6 +796,7 @@ class RunState:
             "output_limit": detail,
             "redirect_off_host": detail,
             "unsupported_loop": detail,
+            "unbudgeted_client": detail,
             "ambiguous_label": detail,
             "blind_child": detail,
             "orphan": detail,

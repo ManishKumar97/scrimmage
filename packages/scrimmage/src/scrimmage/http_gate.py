@@ -110,6 +110,7 @@ MISTAKE_REASONS = (
     "output_limit",
     "redirect_off_host",
     "unsupported_loop",
+    "unbudgeted_client",
     "unlisted",
     "ambiguous_label",
 )
@@ -121,6 +122,7 @@ SETUP_REASONS = (
     "output_limit",
     "redirect_off_host",
     "unsupported_loop",
+    "unbudgeted_client",
 )
 # The MCP endpoint a transport is sending to, set only while it sends. Those messages were
 # decided at the MCP gate or are the connection's own, so the web gate does not decide them
@@ -503,11 +505,13 @@ def prepare_view(
     view: RequestView,
     who: str,
     in_this_process: Callable[[], bool] | None = None,
+    unbudgeted: Callable[[], str] | None = None,
 ) -> tuple[Bound, Step, dict[str, object]] | None:
     """Decide the request; None with no run. Raises ScrimmageRefused after recording one.
 
     The run is read here, once per request, and every step after reads that one.
     in_this_process: whether the request goes to an app in this process, which has its own gates.
+    unbudgeted: the name of a client whose model calls cannot be budgeted, when it is one.
     """
     run = current()
     if run is None or MCP_TRANSPORT.get() == view.endpoint:
@@ -541,6 +545,15 @@ def prepare_view(
         extra["stream"] = model is not None and model.streams(fields)
     step = run.decide(call, {})
     step.extra = extra
+    if call.kind == "model" and unbudgeted is not None:
+        run.refuse(step, "unbudgeted_client")
+        refuse(
+            run,
+            step,
+            f"{call.method} {view.raw_path} is a model call sent through {unbudgeted()}, which "
+            "Scrimmage does not budget or check, so it is refused; send it through the "
+            "provider's SDK or httpx",
+        )
     if call.kind == "model" and not call.marked and counts_requests(run.plan, call):
         extra["mistake"] = UNMARKED
     if not ctx.faults and step.decision.action in ("fault", "mock"):

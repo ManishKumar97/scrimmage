@@ -101,7 +101,9 @@ def patch(module: ModuleType, ctx: Context) -> None:
             return original(self, conn, method, url, *args, **kwargs)
         called = {**dict(zip(names, args, strict=False)), **kwargs}
         view = view_of(self, conn, method, url, called)
-        prepared = prepare_view(ctx, view, f"thread-{threading.get_ident()}")
+        prepared = prepare_view(
+            ctx, view, f"thread-{threading.get_ident()}", unbudgeted=ungated.library_of
+        )
         if prepared is None:
             with decided():
                 return original(self, conn, method, url, *args, **kwargs)
@@ -290,7 +292,6 @@ def response_of(
         "status": status,
         "version": 11,
         "version_string": "HTTP/1.1",
-        "reason": reason_phrase(status),
         "preload_content": called.get("preload_content", True),
         "decode_content": called.get("decode_content", True),
         "retries": called.get("retries"),
@@ -298,9 +299,11 @@ def response_of(
         "request_method": view.method,
         "request_url": url,
         "pool": pool,
+        "reason": reason_phrase(status),  # the HTTP status text, not a refusal reason
     }
     accepted = params(urllib3.HTTPResponse) or []
-    return urllib3.HTTPResponse(**{k: v for k, v in wanted.items() if k in accepted})
+    kept = {k: v for k, v in wanted.items() if k in accepted}
+    return urllib3.HTTPResponse(**kept)
 
 
 def mocked(
@@ -460,7 +463,6 @@ def rebuilt(
         "status": real.status if status is None else status,
         "version": getattr(real, "version", 11),
         "version_string": getattr(real, "version_string", "HTTP/1.1"),
-        "reason": real.reason if status is None else reason_phrase(status),
         "preload_content": called.get("preload_content", True),
         "decode_content": called.get("decode_content", True),
         "retries": real.retries,
@@ -468,9 +470,11 @@ def rebuilt(
         "request_method": getattr(real, "_request_method", None),
         "request_url": getattr(real, "_request_url", None),
         "pool": real._pool,
+        "reason": real.reason if status is None else reason_phrase(status),
     }
     accepted = params(urllib3.HTTPResponse) or []
-    return urllib3.HTTPResponse(**{k: v for k, v in wanted.items() if k in accepted})
+    kept = {k: v for k, v in wanted.items() if k in accepted}
+    return urllib3.HTTPResponse(**kept)
 
 
 def watch(

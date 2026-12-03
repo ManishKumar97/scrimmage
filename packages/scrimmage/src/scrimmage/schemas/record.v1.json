@@ -245,6 +245,7 @@
             "output_limit",
             "redirect_off_host",
             "unsupported_loop",
+            "unbudgeted_client",
             "ambiguous_label",
             "skipped_gate",
             "held",
