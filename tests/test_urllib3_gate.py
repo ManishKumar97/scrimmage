@@ -12,6 +12,7 @@ from typing import Any, cast
 import pytest
 import requests
 import urllib3
+import urllib3.connection
 import urllib3.connectionpool
 import urllib3.util.connection
 
@@ -24,6 +25,8 @@ from scrimmage.plan import Plan
 
 POOL = urllib3.connectionpool.HTTPConnectionPool
 ORIGINAL = POOL._make_request
+CONN = urllib3.connection.HTTPConnection
+CONN_ORIGINAL = CONN.request
 
 
 class Sink:
@@ -59,6 +62,7 @@ def web() -> Iterator[Web]:
 def clean() -> Iterator[None]:
     yield
     POOL._make_request = ORIGINAL  # type: ignore[method-assign]
+    CONN.request = CONN_ORIGINAL  # type: ignore[method-assign]
     state.install(None)
 
 
@@ -73,7 +77,9 @@ def gate(
     run = state.RunState(Plan("r", "t", "row", mocks, faults, (), real, 60.0), sink, [])
     state.install(run)
     ctx = http_gate.Context(run, None, sink, lambda message: None)  # type: ignore[arg-type]
+    CONN.request = CONN_ORIGINAL  # type: ignore[method-assign]
     urllib3_gate.patch(urllib3.connectionpool, ctx)
+    urllib3_gate.patch_connection(urllib3.connection, ctx)
     return sink
 
 

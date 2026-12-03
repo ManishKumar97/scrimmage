@@ -1,0 +1,188 @@
+"""Ways a request can go around the pool, and what a connection with no pool is held to.
+
+Each test is judged by what the server received: a refused request leaves its list empty.
+"""
+
+import threading
+import types
+from collections.abc import Iterator
+from typing import Any
+
+import pytest
+import requests
+import urllib3
+import urllib3.connection
+import urllib3.connectionpool
+from requests.adapters import HTTPAdapter
+
+from fakes.web_server import Web
+from scrimmage import http_gate, state, urllib3_gate
+from scrimmage.config import Fault
+from scrimmage.errors import ScrimmageRefused
+from scrimmage.plan import Plan
+from test_urllib3_gate import CONN, CONN_ORIGINAL, ORIGINAL, POOL, Sink, gate, mock_of
+
+
+@pytest.fixture
+def web() -> Iterator[Web]:
+    server = Web()
+    yield server
+    server.stop()
+
+
+@pytest.fixture(autouse=True)
+def clean() -> Iterator[None]:
+    yield
+    POOL._make_request = ORIGINAL  # type: ignore[method-assign]
+    CONN.request = CONN_ORIGINAL  # type: ignore[method-assign]
+    state.install(None)
+
+
+def bare(web: Web) -> urllib3.connection.HTTPConnection:
+    return urllib3.connection.HTTPConnection("127.0.0.1", web.port, timeout=5)
+
+
+def test_a_write_on_a_connection_with_no_pool_is_refused_and_the_server_sees_nothing(
+    web: Web,
+) -> None:
+    sink = gate()
+    connection = bare(web)
+    with pytest.raises(ScrimmageRefused):
+        connection.request("POST", "/w", body=b"x")
+    assert web.hits == []
+    assert [(x["call"], x["reason"]) for x in sink.calls()] == [("http:127.0.0.1", "web_write")]
+
+
+def test_a_listed_write_on_a_connection_with_no_pool_goes_once_and_is_one_line(web: Web) -> None:
+    sink = gate(real=("http:127.0.0.1 POST /w",))
+    connection = bare(web)
+    connection.request("POST", "/w", body=b"x")
+    assert connection.getresponse().status == 200
+    connection.close()
+    assert [(h.method, h.path) for h in web.hits] == [("POST", "/w")]
+    assert [x["action"] for x in sink.calls()] == ["real"]
+
+
+def test_a_read_on_a_connection_with_no_pool_runs_and_is_one_line(web: Web) -> None:
+    sink = gate()
+    connection = bare(web)
+    connection.request("GET", "/r")
+    assert connection.getresponse().status == 200
+    connection.close()
+    assert [h.method for h in web.hits] == ["GET"]
+    assert [x["action"] for x in sink.calls()] == ["real"]
+
+
+def test_a_request_a_pool_sends_is_decided_once_and_not_again_at_the_connection(web: Web) -> None:
+    sink = gate()
+    requests.get(web.url("/r"), timeout=5)
+    assert len(sink.calls()) == 1
+
+
+def test_the_tls_connection_is_gated_by_the_same_method() -> None:
+    gate()
+    assert urllib3.connection.HTTPSConnection.request is CONN.request
+
+
+def test_a_connection_fault_on_a_connection_with_no_pool_raises_the_connection_error(
+    web: Web,
+) -> None:
+    gate(faults=(Fault("http:127.0.0.1", "refused", "always"),))
+    with pytest.raises(urllib3.exceptions.NewConnectionError):
+        bare(web).request("GET", "/r")
+    assert web.hits == []
+
+
+def test_a_mock_cannot_be_given_to_a_connection_with_no_pool_so_it_is_refused(web: Web) -> None:
+    sink = gate(mocks=(mock_of(json={"ok": 1}),))
+    with pytest.raises(ScrimmageRefused):
+        bare(web).request("GET", "/r")
+    assert web.hits == []
+    assert [x["reason"] for x in sink.calls()] == ["unsupported_request"]
+
+
+def test_a_url_naming_another_host_is_decided_on_the_host_the_socket_reaches(web: Web) -> None:
+    """The write is listed for allowed.example. The pool is for 127.0.0.1 and has no proxy, so
+    the request would go to 127.0.0.1, which is not listed."""
+    sink = gate(real=("http:allowed.example POST /w",))
+    pool = urllib3.HTTPConnectionPool("127.0.0.1", web.port, retries=False)
+    with pytest.raises(ScrimmageRefused):
+        pool.urlopen("POST", "http://allowed.example/w", body=b"x", assert_same_host=False)
+    assert web.hits == []
+    assert [x["call"] for x in sink.calls()] == ["http:127.0.0.1"]
+
+
+def test_a_url_naming_another_host_is_refused_even_when_the_real_host_is_listed(
+    web: Web,
+) -> None:
+    sink = gate(real=("http:127.0.0.1 POST /w",))
+    pool = urllib3.HTTPConnectionPool("127.0.0.1", web.port, retries=False)
+    with pytest.raises(ScrimmageRefused):
+        pool.urlopen("POST", "http://allowed.example/w", body=b"x", assert_same_host=False)
+    assert web.hits == []
+    assert [x["reason"] for x in sink.calls()] == ["unsupported_request"]
+
+
+def module_with(pool: type) -> types.ModuleType:
+    module = types.ModuleType("urllib3.connectionpool")
+    module.__dict__["HTTPConnectionPool"] = pool
+    return module
+
+
+class Stops:
+    def __init__(self) -> None:
+        self.messages: list[str] = []
+
+    def __call__(self, message: str) -> None:
+        self.messages.append(message)
+
+
+def structure_run() -> tuple[http_gate.Context, Stops, Sink]:
+    sink = Sink()
+    run = state.RunState(Plan("r", "t", "row", (), (), (), (), 60.0), sink, [])
+    stops = Stops()
+    return http_gate.Context(run, None, sink, stops), stops, sink  # type: ignore[arg-type]
+
+
+def test_a_pool_with_no_make_request_stops_the_program_and_installs_no_gate() -> None:
+    class Pool:
+        def urlopen(self) -> None: ...
+
+    ctx, stops, sink = structure_run()
+    urllib3_gate.patch(module_with(Pool), ctx)
+    assert len(stops.messages) == 1 and "does not have the functions" in stops.messages[0]
+    assert [x["notice"] for x in sink.lines if "notice" in x] == ["structure"]
+    assert not hasattr(Pool, "_make_request")
+
+
+def test_a_make_request_shaped_as_in_1_26_stops_the_program_and_is_left_as_it_was() -> None:
+    class Pool:
+        def _make_request(
+            self, conn: Any, method: Any, url: Any, timeout: Any, chunked: Any, **kw: Any
+        ) -> None: ...
+
+    before = Pool._make_request
+    ctx, stops, _ = structure_run()
+    urllib3_gate.patch(module_with(Pool), ctx)
+    assert len(stops.messages) == 1
+    assert Pool._make_request is before
+
+
+def test_a_session_whose_pool_holds_one_blocking_connection_does_not_hang_on_mocks(
+    web: Web,
+) -> None:
+    gate(mocks=(mock_of(json={"ok": 1}),))
+    session = requests.Session()
+    session.mount("http://", HTTPAdapter(pool_connections=1, pool_maxsize=1, pool_block=True))
+    done: list[int] = []
+
+    def two() -> None:
+        for _ in range(2):
+            done.append(session.get(web.url("/r"), timeout=5).status_code)
+
+    worker = threading.Thread(target=two, daemon=True)
+    worker.start()
+    worker.join(10)
+    assert not worker.is_alive(), "the second mocked request waits for a connection that is out"
+    assert done == [200, 200]
+    assert web.hits == []

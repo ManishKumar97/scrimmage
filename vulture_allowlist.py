@@ -228,6 +228,6 @@ _.do_DELETE  # tests/test_ungated.py: http.server calls do_<METHOD> by name
 _.do_PATCH  # tests/fakes/web_server.py: http.server calls do_<METHOD> by name
 _.do_CONNECT  # tests/fakes/web_server.py: http.server calls do_<METHOD> by name
 _.address_string  # tests/fakes/web_server.py: http.server asks it for a log line's client
-_._new_conn  # tests/web_corpus/agents.py: urllib3's pool calls it to make a connection
+_._new_conn  # tests/web_corpus/corpus_agents.py: urllib3's pool calls it to make a connection
 _.total_spend  # tests/test_docs_examples_real.py: pytest runs an autouse fixture by itself
 _.list_prompts  # tests/example/acme/agents_bot.py: abstract in the SDK's MCPServer

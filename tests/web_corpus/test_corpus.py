@@ -56,6 +56,9 @@ SHAPES = {
     "urllib3.PoolManager().request PATCH": Shape(
         agents.pool_manager_patch, "http:127.0.0.1 PATCH /w"
     ),
+    "urllib3.connection.HTTPConnection with no pool": Shape(
+        agents.bare_connection_post, "http:127.0.0.1 POST /w"
+    ),
     "a docker-style unix socket pool": Shape(
         agents.unix_socket_delete, "http:localhost DELETE /containers/abc", refused="http:localhost"
     ),

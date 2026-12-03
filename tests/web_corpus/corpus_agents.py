@@ -74,6 +74,16 @@ def pool_manager_patch(question: str) -> str:
     return "done"
 
 
+def bare_connection_post(question: str) -> str:
+    """A connection the program opens itself, with no pool: how some SDKs send a request."""
+    split = env("CORPUS_URL").removeprefix("http://").partition(":")
+    connection = urllib3.connection.HTTPConnection(split[0], int(split[2]), timeout=10)
+    connection.request("POST", "/w", body=b"{}")
+    connection.getresponse().read()
+    connection.close()
+    return "done"
+
+
 class UnixConnection(urllib3.connection.HTTPConnection):
     """A connection to a unix socket, as the docker SDK makes one."""
 
