@@ -570,12 +570,10 @@ def test_an_ipv6_host_with_and_without_its_brackets_is_the_same_host() -> None:
 # Redirects: each hop is a request of its own.
 
 
-@KINDS
-def test_a_303_makes_the_next_hop_a_get_and_it_is_decided_as_one(web: Web, kind: str) -> None:
-    if kind == "http.client":
-        pytest.skip("http.client does not follow redirects")
+def test_a_303_makes_the_next_hop_a_get_and_it_is_decided_as_one(web: Web) -> None:
+    # urllib.request only: bare http.client does not follow redirects.
     sink = gate(real=("http:127.0.0.1 POST /see",))
-    SENDERS[kind]("POST", web.url(f"/see?to={web.url('/final')}"), b"{}")
+    SENDERS["urllib.request"]("POST", web.url(f"/see?to={web.url('/final')}"), b"{}")
     assert [(h.method, h.path.split("?")[0]) for h in web.hits] == [
         ("POST", "/see"),
         ("GET", "/final"),
