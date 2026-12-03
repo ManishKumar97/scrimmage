@@ -19,6 +19,7 @@ import socket
 import sys
 import threading
 from collections.abc import Callable, Iterator
+from contextvars import ContextVar
 from types import ModuleType
 from typing import Any
 from urllib.parse import unquote, urlsplit
@@ -39,10 +40,11 @@ from scrimmage.http_gate import (
     prepare_view,
     reason_phrase,
     record_web,
+    refuse,
     settle_reply,
     version,
 )
-from scrimmage.state import Step, blob, error_text
+from scrimmage.state import Step, blob, carried, error_text
 
 # The minor versions this release was tested with, per library. requests gates nothing of its
 # own: it sits on urllib3, and its error mapping is what the fault tests check.
@@ -64,6 +66,9 @@ WANTED = (
 # POST, so the method says nothing of read or write. They stay reported, not decided.
 PASSED_THROUGH = ("botocore",)
 CHUNK = 64 * 1024
+# True while a pool of a passed-through library sends, so the connection it uses is left to the
+# observer of what goes around the gate.
+PASSED: ContextVar[bool] = carried(ContextVar("scrimmage_web_passed", default=False))
 
 
 def gatable(module: ModuleType) -> bool:
@@ -75,6 +80,7 @@ def gatable(module: ModuleType) -> bool:
 
 def install(ctx: Context) -> None:
     hooks.on_import("urllib3.connectionpool", lambda module: patch(module, ctx))
+    hooks.on_import("urllib3.connection", lambda module: patch_connection(module, ctx))
     hooks.on_import("requests", lambda module: ctx.process.newer_version(
         "requests", version(module), TESTED["requests"]
     ))  # fmt: skip
@@ -82,7 +88,7 @@ def install(ctx: Context) -> None:
 
 def patch(module: ModuleType, ctx: Context) -> None:
     pool = module.HTTPConnectionPool
-    original = pool._make_request
+    original: Any = getattr(pool, "_make_request", None)
     if getattr(original, GATED, False):
         return
     named = f"urllib3 {version_text()}"
@@ -98,7 +104,11 @@ def patch(module: ModuleType, ctx: Context) -> None:
 
     def gate(self: Any, conn: Any, method: str, url: str, *args: Any, **kwargs: Any) -> Any:
         if passes_through(self):
-            return original(self, conn, method, url, *args, **kwargs)
+            token = PASSED.set(True)
+            try:
+                return original(self, conn, method, url, *args, **kwargs)
+            finally:
+                PASSED.reset(token)
         called = {**dict(zip(names, args, strict=False)), **kwargs}
         view = view_of(self, conn, method, url, called)
         prepared = prepare_view(
@@ -108,6 +118,15 @@ def patch(module: ModuleType, ctx: Context) -> None:
             with decided():
                 return original(self, conn, method, url, *args, **kwargs)
         bound, step, extra = prepared
+        if elsewhere(self, conn, url):
+            bound.run.refuse(step, "unsupported_request")
+            refuse(
+                bound.run,
+                step,
+                f"{view.method} {view.raw_path} names {urlsplit(url).hostname} in its URL but "
+                f"this connection goes to {conn.host}, so what the test decided is not what "
+                "would be sent",
+            )
         change = None
         mode = step.decision.action
         if step.decision.under is not None:  # a carried fault: the call goes as the baseline's
@@ -129,6 +148,65 @@ def patch(module: ModuleType, ctx: Context) -> None:
 
     setattr(gate, GATED, True)
     pool._make_request = gate
+
+
+def patch_connection(module: ModuleType, ctx: Context) -> None:
+    """HTTPConnection.request: a request sent on a connection the program opened itself, with no
+    pool. A request a pool sends is decided already, and passes."""
+    cls = module.HTTPConnection
+    original = cls.request
+    if getattr(original, GATED, False):
+        return
+
+    def request(
+        self: Any, method: str, url: str, body: Any = None, headers: Any = None, **kwargs: Any
+    ) -> Any:
+        if ungated.WEB_DECIDED.get() or PASSED.get():
+            return original(self, method, url, body, headers, **kwargs)
+        view = view_of(None, self, method, url, {"body": body, "headers": headers})
+        prepared = prepare_view(
+            ctx, view, f"thread-{threading.get_ident()}", unbudgeted=ungated.library_of
+        )
+        if prepared is None:
+            with decided():
+                return original(self, method, url, body, headers, **kwargs)
+        bound, step, _ = prepared
+        mode = step.decision.under or step.decision.action
+        if mode == "fault":
+            planned = bound.run.plan.faults[step.decision.fault or 0]
+            if planned.do in CONNECTION:
+                bound.run.fail(step, connection_failure(self, planned.do))
+        if mode in ("fault", "mock") or elsewhere(None, self, url):
+            bound.run.refuse(step, "unsupported_request")
+            refuse(
+                bound.run,
+                step,
+                f"{view.method} {view.raw_path} is sent on a connection with no pool, and a "
+                "mock or a fault cannot be given to it, so it is refused; send it through a "
+                "pool, or through requests or httpx",
+            )
+        try:
+            with decided():
+                result = original(self, method, url, body, headers, **kwargs)
+        except BaseException as exc:
+            bound.run.finish(step, error=exc)
+            raise
+        bound.run.finish(step)
+        return result
+
+    setattr(request, GATED, True)
+    cls.request = request
+
+
+def elsewhere(pool: Any, conn: Any, url: str) -> bool:
+    """The URL names a host other than the one the connection goes to, with no proxy to take it
+    there. The request line would say one host and the socket would reach another."""
+    if not url.startswith(("http://", "https://")) or getattr(conn, "_tunnel_host", None):
+        return False
+    if getattr(pool, "proxy", None) is not None:
+        return False
+    named = (urlsplit(url).hostname or "").lower()
+    return named != str(getattr(conn, "host", "")).lower()
 
 
 def urllib3_version() -> tuple[int, int] | None:
@@ -161,15 +239,26 @@ def view_of(pool: Any, conn: Any, method: str, url: str, called: dict[str, Any])
     the wire for this hop."""
     absolute = url.startswith(("http://", "https://"))
     split = urlsplit(url) if absolute else None
-    host = ungated.target_of(conn, (method, url), {}).lower()
+    # Only a forwarding proxy is given the target in the URL. Anywhere else the socket goes to
+    # the connection's host, whatever the URL says.
+    tunnel = getattr(conn, "_tunnel_host", None)
+    forwarding = split is not None and getattr(pool, "proxy", None) is not None and not tunnel
+    host = (
+        str(tunnel)
+        if tunnel
+        else (split.hostname or "")
+        if forwarding and split is not None
+        else str(getattr(conn, "host", ""))
+    ).lower()
     with contextlib.suppress(UnicodeError):
         host = host.encode("ascii").decode() if host.isascii() else host.encode("idna").decode()
     raw = (split.path if split is not None else url.partition("?")[0]) or "/"
     query = split.query if split is not None else url.partition("?")[2]
-    scheme = split.scheme if split is not None else str(getattr(pool, "scheme", "http"))
+    own = str(getattr(pool, "scheme", None) or getattr(conn, "scheme", None) or "http")
+    scheme = split.scheme if forwarding and split is not None else own
     port = (
         (split.port or (443 if scheme == "https" else 80))
-        if split is not None
+        if forwarding and split is not None
         else getattr(conn, "port", None)
     )
     body = called.get("body")

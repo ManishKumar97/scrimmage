@@ -797,6 +797,7 @@ class RunState:
             "redirect_off_host": detail,
             "unsupported_loop": detail,
             "unbudgeted_client": detail,
+            "unsupported_request": detail,
             "ambiguous_label": detail,
             "blind_child": detail,
             "orphan": detail,
