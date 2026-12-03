@@ -26,7 +26,7 @@ from typing import Any
 import pytest
 import yaml
 
-from conftest import ACME, EXAMPLE, doc_pages
+from conftest import doc_pages
 from fakes.anthropic_server import FakeAnthropic
 from fakes.openai_server import FakeOpenAI, Guard, Reply, Rule, text_of, tool_failed
 from ports import free_port
@@ -47,6 +47,7 @@ class Example:
     replies: list[str]  # the fake model's reply for each turn of a conversation
     codes: list[int]  # the exit code of each Output block, in order
     start: Path | None = None  # a folder the page starts from, or none
+    written: bool = False  # the page starts from the folder `scrimmage init --example` writes
     base: str | None = None  # a page whose files this page starts from
     by_model: dict[str, Rule] | None = None  # models answered by what they are sent
     logs: dict[int, str] | None = None  # an Output's number -> text one of its run logs holds
@@ -100,7 +101,7 @@ class ByTools:
 # The bot asks for the order, then answers, or says it could not if the tool failed.
 ONE_TOOL = ["acme_get_order", "acme_answer|acme_admits"]
 EXAMPLES = {
-    "quickstart.md": Example(ACME, [OK, OK, ROW_FAILED, OK], start=EXAMPLE),
+    "quickstart.md": Example(ONE_TOOL, [OK, OK, ROW_FAILED, OK], written=True),
     "examples/function-agent.md": Example(ONE_TOOL, [OK]),
     "examples/script-agent.md": Example(ONE_TOOL, [MISTAKE, OK], base="examples/function-agent.md"),
     "examples/langgraph.md": Example(ONE_TOOL, [ROW_FAILED, OK]),
@@ -206,7 +207,9 @@ def check_page(
 ) -> int:
     """Run the page's blocks. Returns the port its fake model listens on."""
     root = tmp_path / "project"
-    if example.start:
+    if example.written:
+        assert main(["init", "--example", str(root)]) == OK
+    elif example.start:
         shutil.copytree(example.start, root, ignore=shutil.ignore_patterns("__pycache__"))
     root.mkdir(exist_ok=True)
     for block in blocks(example.base) if example.base else []:

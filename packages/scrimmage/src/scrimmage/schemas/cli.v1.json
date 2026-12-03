@@ -1644,6 +1644,26 @@
             }
           }
         },
+        "example": {
+          "type": "object",
+          "description": "Only with --example: the folder written and the files in it.",
+          "required": [
+            "folder",
+            "files"
+          ],
+          "properties": {
+            "folder": {
+              "type": "string"
+            },
+            "files": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Each file written, as a path under the folder."
+            }
+          }
+        },
         "mistakes": {
           "$ref": "#/$defs/messages"
         },

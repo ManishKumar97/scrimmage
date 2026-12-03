@@ -380,8 +380,8 @@ def test_a_mock_no_run_used_is_a_note(project: Project, fake_openai: Fake) -> No
     assert result.code == 0, result.out + result.err
     assert (
         "note: no call to get_stock reached the gate in any run of test 'order-status', so its "
-        "mock was not used. If the agent called get_stock, that call skipped the gate; see Tools "
-        "reached by import path on the limits page. Remove the mock, or ask a question that "
+        "mock was not used: the agent did not call it, or called it past the gate (see Tools "
+        "reached by import path on the limits page). Remove the mock, or ask a question that "
         "needs the tool."
     ) in " ".join(result.out.split())
 

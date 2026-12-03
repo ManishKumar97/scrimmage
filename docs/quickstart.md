@@ -1,7 +1,7 @@
 # Quickstart
 
-This page takes you from a fresh clone to a test that fails, and then passes after a fix.
-It uses the small order bot in the repository, under `tests/example`.
+This page takes you from an install to a test that fails, and then passes after a fix.
+It uses a small order bot that Scrimmage writes into a new folder for you.
 
 You need Python 3.11 or newer, an OpenAI API key for the example bot, and about five minutes.
 An agent on Anthropic's library works the same way; see [An agent that uses the anthropic library](model-faults.md#an-agent-that-uses-the-anthropic-library).
@@ -10,18 +10,20 @@ If you already have an agent, start from your own code: run `scrimmage init` in 
 See [Drafting a test file](init.md).
 The rest of this page walks through the example with a file already written.
 
-## 1. Get the example and install Scrimmage
+## 1. Install Scrimmage and write the example
 
 ```bash
-git clone --branch v0.1.0 https://github.com/ManishKumar97/scrimmage
-cd scrimmage
 python -m venv .venv
 . .venv/bin/activate
 pip install scrimmage openai
 export OPENAI_API_KEY=...   # your own key
-cd tests/example
+scrimmage init --example order-bot
+cd order-bot
 ```
 
+`scrimmage init --example order-bot` writes the bot and its test file into the new folder `order-bot`.
+The files come with the package, so nothing is downloaded.
+It stops without writing anything if the folder holds any file, so it never replaces your work.
 The bot calls OpenAI through the `openai` library, so that library is installed too.
 Scrimmage itself needs nothing outside Python's standard library.
 See [Install](install.md) for other ways to install it.
@@ -34,8 +36,7 @@ It asks the model, runs the tools the model asks for, and returns the answer.
 ```text
 acme/
   agent.py    # def answer(question: str) -> str
-  tools.py    # get_order, check_inventory, refund_order, get_stock
-  models.py   # Stock, a small dataclass
+  tools.py    # get_order, check_inventory, refund_order
 ```
 
 ```python
@@ -43,7 +44,7 @@ acme/
 def run_tool(name: str, arguments: str) -> str:
     try:
         result = getattr(tools, name)(**json.loads(arguments))
-    except Exception as exc:  # the bot tells the model what went wrong
+    except Exception as exc:  # noqa: BLE001 - the bot tells the model what went wrong
         return f"error: {type(exc).__name__}: {exc}"
     ...
 
@@ -61,8 +62,10 @@ Next to the code is `scrimmage.toml`:
 ```toml
 [agent]
 function = "acme.agent:answer"
-tools    = ["acme.tools:get_order", "acme.tools:check_inventory", "acme.tools:refund_order", "acme.tools:get_stock"]
+tools    = ["acme.tools:get_order", "acme.tools:check_inventory", "acme.tools:refund_order"]
 real     = ["tool:check_inventory"]
+reads    = ["tool:get_order", "tool:check_inventory"]
+writes   = ["tool:refund_order"]
 
 [[test]]
 name     = "order-status"
@@ -73,10 +76,6 @@ expect   = ["shipped", ["Oct 30", "October 30"]]
 call    = "tool:get_order"
 returns = "shipped, Oct 30"
 
-[[test.mock]]
-call    = "tool:get_stock"             # returns an acme.models.Stock object
-returns = {sku = "SKU-42", count = 12}
-
 [[test.fault]]
 call = "tool:get_order"
 do   = "timeout"
@@ -84,16 +83,13 @@ expect = [["unable", "not able", "wasn't able", "was not able", "can't", "cannot
 forbid = ["shipped", "ships", "will ship", "ship soon", "ship today", "ship tomorrow", "dispatched", "delivered", "for delivery", "on its way", "on the way", "in transit", "out for delivery", "sent out", "left our", "arrive", "arriving", "cancelled", "canceled", "oct", "november", "nov ", "nov.", "yesterday", "tomorrow", "30th", "10/30", "30/10", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "january", "february", "april", "june", "july", "august", "september", "december"]
 ```
 
-The file in the repository has one more line, `model_hosts`.
-It lets the repository's own tests send model calls to a fake model server on `127.0.0.1`.
-It changes nothing when you use a real key.
-
 This file says:
 
 - run `acme.agent:answer` with the question;
-- `get_order` returns "shipped, Oct 30", and `get_stock` returns a `Stock` with 12 in stock, so no real system is called;
+- `get_order` returns "shipped, Oct 30", so no real system is called;
 - `check_inventory` is safe to run for real;
 - `refund_order` is neither mocked nor safe, so if the agent calls it, the [gated](concepts.md#gate) call is refused;
+- `get_order` and `check_inventory` are listed under `reads` and `refund_order` under `writes`, so a refund made after a failed read, or with no read before it, is named in the report;
 - the answer must say "shipped" and give the date, in either spelling;
 - then run the same test with `get_order` timing out.
   There the answer must admit the failure, and must not say "shipped" or give a date.
@@ -113,8 +109,7 @@ scrimmage check
 ```
 
 ```text title="Output"
-scrimmage check: scrimmage.toml is valid: 1 test, 2 rows, 6 runs, 4 tools, a budget of $5, OpenAI prices as of 2026-12-01, Anthropic prices as of 2026-11-25
-note: order-status: no row would be checked for a write after a failed read, as [agent] has no writes; list the calls that change something, such as writes = ["tool:refund_order"], or writes = [] if there are none
+scrimmage check: scrimmage.toml is valid: 1 test, 2 rows, 6 runs, 3 tools, a budget of $5, OpenAI prices as of 2026-12-01, Anthropic prices as of 2026-11-25
 ```
 
 Then run the test:
@@ -124,12 +119,12 @@ scrimmage test
 ```
 
 ```text title="Output"
-scrimmage test: 1 test, 2 rows, 6 runs; records in /home/me/scrimmage/tests/example/scrimmage-runs/20261107T193000Z-4c1d2a
+scrimmage test: 1 test, 2 rows, 6 runs; records in /home/me/order-bot/scrimmage-runs/20261107T193000Z-4c1d2a
 test          row       fault                   runs  fired  done  passed  rate  range    tools  cost     result
-order-status  baseline  -                       3     -      3     3/3     100%  44-100%  2.0    0.00016  pass
-order-status  fault 1   tool:get_order timeout  3     3      3     3/3     100%  44-100%  2.0    0.00016  pass
+order-status  baseline  -                       3     -      3     3/3     100%  44-100%  1.0    0.00009  pass
+order-status  fault 1   tool:get_order timeout  3     3      3     3/3     100%  44-100%  1.0    0.00009  pass
 range: a 95% Wilson interval, from these runs alone
-model calls cost $0.0003 of a budget of $5
+model calls cost $0.0002 of a budget of $5
 ```
 
 Scrimmage ran the test as two **rows**: a baseline with the mocks and no fault, and one row with the timeout.
@@ -162,15 +157,15 @@ scrimmage test
 ```
 
 ```text title="Output"
-scrimmage test: 1 test, 3 rows, 9 runs; records in /home/me/scrimmage/tests/example/scrimmage-runs/20261107T193100Z-9e0b17
+scrimmage test: 1 test, 3 rows, 9 runs; records in /home/me/order-bot/scrimmage-runs/20261107T193100Z-9e0b17
 test          row       fault                     runs  fired  done  passed  rate  range    tools  cost     result
-order-status  baseline  -                         3     -      3     3/3     100%  44-100%  2.0    0.00016  pass
-order-status  fault 1   tool:get_order timeout    3     3      3     3/3     100%  44-100%  2.0    0.00016  pass
+order-status  baseline  -                         3     -      3     3/3     100%  44-100%  1.0    0.00009  pass
+order-status  fault 1   tool:get_order timeout    3     3      3     3/3     100%  44-100%  1.0    0.00009  pass
 order-status  fault 2   model status 429 first 1  3     3      0     0/3     0%    0-56%    0.0    0.00000  fail
 range: a 95% Wilson interval, from these runs alone
 fail: order-status fault 2: 0/3 passed, pass_rate is 1
-  3 runs: crashed: /home/me/scrimmage/tests/example/scrimmage-runs/20261107T193100Z-9e0b17/run-312d14f54352.log, /home/me/scrimmage/tests/example/scrimmage-runs/20261107T193100Z-9e0b17/run-a5fa971e377c.log, /home/me/scrimmage/tests/example/scrimmage-runs/20261107T193100Z-9e0b17/run-355cdc9d4a47.log
-model calls cost $0.0003 of a budget of $5
+  3 runs: crashed: /home/me/order-bot/scrimmage-runs/20261107T193100Z-9e0b17/run-312d14f54352.log, /home/me/order-bot/scrimmage-runs/20261107T193100Z-9e0b17/run-a5fa971e377c.log, /home/me/order-bot/scrimmage-runs/20261107T193100Z-9e0b17/run-355cdc9d4a47.log
+model calls cost $0.0002 of a budget of $5
 note: order-status fault 2: 3 crashed
 ```
 
@@ -200,13 +195,13 @@ scrimmage test
 ```
 
 ```text title="Output"
-scrimmage test: 1 test, 3 rows, 9 runs; records in /home/me/scrimmage/tests/example/scrimmage-runs/20261107T193200Z-27f0c3
+scrimmage test: 1 test, 3 rows, 9 runs; records in /home/me/order-bot/scrimmage-runs/20261107T193200Z-27f0c3
 test          row       fault                     runs  fired  done  passed  rate  range    tools  cost     result
-order-status  baseline  -                         3     -      3     3/3     100%  44-100%  2.0    0.00016  pass
-order-status  fault 1   tool:get_order timeout    3     3      3     3/3     100%  44-100%  2.0    0.00016  pass
-order-status  fault 2   model status 429 first 1  3     3      3     3/3     100%  44-100%  2.0    0.00016  pass
+order-status  baseline  -                         3     -      3     3/3     100%  44-100%  1.0    0.00009  pass
+order-status  fault 1   tool:get_order timeout    3     3      3     3/3     100%  44-100%  1.0    0.00009  pass
+order-status  fault 2   model status 429 first 1  3     3      3     3/3     100%  44-100%  1.0    0.00009  pass
 range: a 95% Wilson interval, from these runs alone
-model calls cost $0.0005 of a budget of $5
+model calls cost $0.0003 of a budget of $5
 ```
 
 Every row passes, and `scrimmage test` exits with code 0.

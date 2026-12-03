@@ -243,6 +243,7 @@ It makes no model call, writes nothing, and opens no socket. See [Reading a fini
 
 ```bash
 scrimmage init [folder] [--out PATH] [--probe MODULE:FUNCTION] [--json]
+scrimmage init --example [folder] [--json]
 ```
 
 Writes a first `scrimmage.toml` for the agent in the folder, the current folder by default.
@@ -252,10 +253,16 @@ The entry point in the draft is a guess, and a guess is never run. Neither outpu
 `--probe module:function` runs only the function you name, up to the first model request that offers tools (passing up to 5 that offer none), which is refused before it is sent, and reads the tools that request offers; a bare `--probe`, or a value that is not `module:function`, exits 2 and runs nothing.
 The probe costs $0 in model calls Scrimmage sees; a paid call through a library it does not gate is not seen. `--json` never turns the probe on. See [Drafting a test file](init.md).
 
+`scrimmage init --example [folder]` reads no code.
+It writes the example order bot and its `scrimmage.toml`, the files the [quickstart](quickstart.md) uses, into a new or empty folder, `scrimmage-example` by default.
+It never replaces a file: if the folder holds anything, or a file cannot be created, it writes nothing, says why and exits 2.
+It prints each file it wrote and the next command, and takes no `--out` and no `--probe`.
+With `--json` the document has the same fields as above, `out` is the `scrimmage.toml` written, and `example` names the `folder` and its `files`.
+
 | Code | Meaning |
 |---|---|
-| 0 | A draft was written with an entry point |
-| 2 | No entry point was found, or the target file exists |
+| 0 | A draft was written with an entry point, or the example was written |
+| 2 | No entry point was found, or the target file exists, or the folder for `--example` is not new or empty |
 | 3 | Scrimmage's own failure, or the probe's infrastructure error |
 
 ## --version

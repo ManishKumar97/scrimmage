@@ -6,16 +6,16 @@ import re
 import shutil
 import subprocess
 import sys
-import tomllib
 from pathlib import Path
 from types import ModuleType
 
 import pytest
 
-from conftest import EXAMPLE, doc_pages
+from conftest import doc_pages
 from test_docs_examples import DOCS, EXAMPLES, FENCE, OUTPUT
 
 ROOT = Path(__file__).parents[1]
+TEMPLATES = ROOT / "packages/scrimmage/src/scrimmage/templates/quickstart"
 
 
 def hook() -> ModuleType:
@@ -298,12 +298,10 @@ def test_every_sentence_of_the_front_pages_safety_sections_is_a_cited_statement(
 def test_the_quickstart_shows_the_example_as_it_is() -> None:
     blocks = fences("quickstart.md")
     untitled = {lang: body for lang, title, body in blocks if not title}
-    example = EXAMPLE / "scrimmage.toml"
-    shown = [line for line in example.read_text().splitlines() if "model_hosts" not in line]
-    shown = [line for line in shown if "fake model server in the tests" not in line]
-    assert untitled["toml"].splitlines() == shown
+    # The page shows the files `scrimmage init --example` writes, as they ship in the package.
+    assert untitled["toml"] == (TEMPLATES / "scrimmage.toml.tmpl").read_text()
 
-    agent = (EXAMPLE / "acme" / "agent.py").read_text().splitlines()
+    agent = (TEMPLATES / "acme" / "agent.py.tmpl").read_text().splitlines()
     snippet = [line for line in untitled["python"].splitlines() if line.strip() not in ("", "...")]
     assert snippet[0].startswith("# acme/agent.py")
     assert [line for line in snippet[1:] if line not in agent] == []
@@ -330,7 +328,14 @@ def test_every_scrimmage_command_on_a_run_page_is_the_one_the_harness_runs() -> 
         for i, (lang, title, body) in enumerate(blocks):
             if lang == "bash":
                 commands = [line for line in body.splitlines() if line.startswith("scrimmage")]
-                assert commands in ([], ["scrimmage test"], ["scrimmage check"]), (name, body)
+                # The quickstart's install block writes the example, as the harness does first.
+                ok = (
+                    [],
+                    ["scrimmage test"],
+                    ["scrimmage check"],
+                    ["scrimmage init --example order-bot"],
+                )
+                assert commands in ok, (name, body)
             if title == OUTPUT:
                 assert blocks[i - 1][0] == "bash", (name, i)
                 assert blocks[i - 1][2] in ("scrimmage test\n", "scrimmage check\n"), (name, i)
@@ -346,10 +351,12 @@ def test_the_quickstart_installs_as_the_install_page_says() -> None:
     ]
     assert "pip install scrimmage" in install
     assert "pip install scrimmage openai" in quick
-    # The example in the clone must match the release the user installs.
-    pyproject = ROOT / "packages" / "scrimmage" / "pyproject.toml"
-    version = tomllib.loads(pyproject.read_text())["project"]["version"]
-    assert f"git clone --branch v{version} https://github.com/ManishKumar97/scrimmage" in quick
+    # The example comes from the installed package, so the page needs no clone and no checkout.
+    assert [line for line in quick if line.startswith("scrimmage ")] == [
+        "scrimmage init --example order-bot"
+    ]
+    assert quick.index("cd order-bot") == quick.index("scrimmage init --example order-bot") + 1
+    assert "git clone" not in (DOCS / "quickstart.md").read_text()
     for line in ("python -m venv .venv", ". .venv/bin/activate"):
         assert line in install and line in quick
 
