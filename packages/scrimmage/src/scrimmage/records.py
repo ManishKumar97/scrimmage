@@ -243,12 +243,20 @@ class RecordStore:
         except Exception as exc:  # MemoryError too: a file that could not be checked is not kept
             self.unscrubbable(path, exc, f"{REMOVED} scrimmage could not scrub this file\n")
             return
+        except BaseException:  # a Ctrl-C mid-scrub: the file is not kept, and the stop goes on
+            with contextlib.suppress(OSError):
+                path.unlink()
+            raise
         if not count:
             return
         try:
             self.replace_file(path, cleaned)
         except Exception as exc:  # no room to write it: it is not kept either
             self.unscrubbable(path, exc, None)
+        except BaseException:  # a Ctrl-C mid-write: the old file still holds the value
+            with contextlib.suppress(OSError):
+                path.unlink()
+            raise
 
     def replace_file(self, path: Path, text: str) -> None:
         import tempfile  # the runner's only: the SDK, which imports this module, never needs it

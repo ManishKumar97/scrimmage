@@ -306,6 +306,25 @@ def test_a_file_that_cannot_be_read_is_replaced_by_a_note(
 
 
 @pytest.mark.design("service.scrub_path_forms")
+@pytest.mark.parametrize("during", ["scrub", "write"])
+def test_a_stop_mid_scrub_deletes_the_file_and_still_stops(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, during: str
+) -> None:
+    store, log, _ = store_with(tmp_path)
+
+    def stopped(*args: object) -> tuple[str, int]:
+        raise KeyboardInterrupt
+
+    if during == "scrub":
+        monkeypatch.setattr(records, "remove_values", stopped)
+    else:
+        monkeypatch.setattr(store, "replace_file", stopped)
+    with pytest.raises(KeyboardInterrupt):
+        store.scrub_file(log)
+    assert not log.exists()
+
+
+@pytest.mark.design("service.scrub_path_forms")
 def test_a_file_that_cannot_be_rewritten_is_deleted(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
