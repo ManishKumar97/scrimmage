@@ -219,10 +219,12 @@ A write that is covered this way is then classified by what it touched.
 The gate keeps, on each tool, MCP and web line of a test that lists `writes`, a keyed hash of every value in the call's arguments that can name one thing: an id, a reference number, a path.
 It reads them from the whole arguments after secrets are removed, so a long argument object that the 200-character preview cuts is still read whole.
 The key is random for each run and never written anywhere, so the hashes of one run match each other and match nothing else.
-A string is comparable when it is 4 to 200 characters, holds no whitespace, is not a date, a time or a web address, and holds a digit, or sits under a key such as `id`, `reservation_id`, `file_path` or `confirmation_number`.
+A string is comparable when it is 4 to 200 characters, holds no whitespace, is not a date or a time, and holds a digit or a `/`, or sits under a key such as `id`, `reservation_id`, `file_path` or `confirmation_number`.
+A web address is not a value itself: it is read by its path segments that hold a digit, as a web request is.
+A media type such as `application/json` is not a path.
 An integer is comparable only under such a key, and only when it has 4 digits or more.
 A leading `#` and leading zeros are not part of a value.
-A value that starts with `/` or sits under a key such as `file_path` is a path.
+A value that holds a `/`, or sits under a key such as `file_path`, is a path.
 A path is read as the place it names: `./`, `file://` and doubled slashes are dropped, and a relative path matches an absolute one that ends with it at a `/`.
 Free text is never split into words, as a word the user typed is not data from the read.
 For a web request the path segments that hold a digit are compared, and the body is not read.
@@ -231,7 +233,7 @@ For a web request the path segments that hold a digit are compared, and the body
 |---|---|---|
 | `data` | The write holds a value the failed read held, or a path inside a folder the read named. | Flagged. The finding names the key, never the value. |
 | `time` | The failed read or the write has no comparable value, or the line is from a record made before the gate kept them, or the rule cannot be sure the two differ. | Flagged, as before: linked by time and process alone. |
-| unlinked | Both have comparable values and none is shared. | Not flagged. The report counts these writes in one line. |
+| unlinked | Both have comparable values, every value was read, and none is shared. | Not flagged. The report counts these writes in one note. |
 
 The rule cannot be sure when a leaf under an id-like or path-like key was not read (a float, a short integer, a date, a value with a space, one over 200 characters, a removed secret), when a line held more values than it keeps, when a path is relative, when a path starts at `~`, when a path is deeper than 8 folders, or when the read names a file and the write names its folder.
 Then the pair is `time`, never unlinked.
@@ -239,12 +241,15 @@ Then the pair is `time`, never unlinked.
 A run is flagged when any of its covered writes is `data` or `time`, and its rule is `data` when any write is `data`.
 Every finding says which rule fired.
 A web address is read by its path segments that hold a digit, a backslash counts as a `/`, and a media type such as `application/json` is not a path.
-A key that is id-like only by ending in `code`, such as `lang_code`, needs a digit in the value.
+A key that ends in `code`, such as `lang_code`, gives a value only when it holds a digit, and a value dropped there makes the line `time`, as any value dropped under an id-like key does.
+Keys such as `ids`, `item_ids`, `userID` and `doc-id` count as id-like.
 A heuristic can still be wrong either way, and these are the known ways:
 a letters-only locator under keys that do not match,
 an id inside a JSON string argument,
 a percent-encoded tool argument,
-and an id split across two arguments are all called unlinked, and not flagged.
+an id split across two arguments,
+an id that is a mapping key,
+and an id in a URL's query string are all called unlinked, and not flagged.
 Beyond those: a short id can link two calls that are unrelated, and an agent that names the thing by another value, such as a `user_id` for the read and a `reservation_id` for the write, is called unlinked and not flagged.
 On a real tau2-bench airline run, an agent read five reservations to book a new flight and one read timed out.
 It skipped that one, read the other four and booked correctly, and tau2's own grader gave it reward 1.0.
