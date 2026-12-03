@@ -172,6 +172,10 @@ Limits of the tools Scrimmage gates, of MCP tools, and of web requests and recor
   A mock for it, or a fault that is a reply, cannot be given to that connection, so the request is refused with a message that says so.
   A connection fault is raised as the real one would be.
 
+- **A request built by hand is not decided.** A request built with `putrequest`, `putheader` and `endheaders` on a urllib3 or `http.client` connection is observed, not decided.
+  Scrimmage prints a warning that names the host and the method, and a write sent this way is not stopped.
+  Send it with `request`, or through requests or httpx, to have it decided.
+
 - **A request outside a run is not reported.** A call through requests or urllib3 made while no run is open, such as at import, leaves no notice, as with httpx.
 
 - **A copy of the pool's method made before the gate is installed keeps the old one.** A class that copies `HTTPConnectionPool._make_request` into its own body before the program starts, and so before Scrimmage patches urllib3, sends through the copy and is not gated.

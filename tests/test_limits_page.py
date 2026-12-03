@@ -86,6 +86,7 @@ ALL_TITLES = [
     "A rate describes the runs that happened.",
     "A recorded `${` is written as `$${`.",
     "A reply that changes with time is not written at N above 1.",
+    "A request built by hand is not decided.",
     "A request outside a run is not reported.",
     "A request to a credential or secret-store endpoint runs for real in a test.",
     "A root that execs another program.",

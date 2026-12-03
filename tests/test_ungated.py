@@ -119,6 +119,38 @@ def test_a_request_through_an_ungated_client_writes_one_notice(
     assert "a write there is not stopped by Scrimmage" in notice["message"]
 
 
+HAND_BUILT = {
+    "urllib3": "import urllib3.connection as c\n",
+    "http.client": "import http.client as c\n",
+}
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("library", sorted(HAND_BUILT))
+def test_a_request_built_by_hand_with_putrequest_is_warned_about_and_reaches_the_server(
+    control: ControlServer, web: str, library: str
+) -> None:
+    """The limit is pinned: such a request is observed, not decided, so a write goes through
+    and the only thing Scrimmage does is name the host and the method."""
+    cls = "HTTPConnection"
+    code = (
+        ENV + HAND_BUILT[library] + f"conn = c.{cls}('127.0.0.1', int(URL.rsplit(':', 1)[1]))\n"
+        "conn.putrequest('POST', '/pay')\n"
+        "conn.putheader('Content-Length', '1')\n"
+        "conn.endheaders(b'x')\n"
+        "print(b''.join(iter(lambda: conn.sock.recv(4096), b'')).decode())\n"
+        "conn.close()\n"
+    )
+    control.open_run("run-1", "baseline", plan())
+    done = python(code, joined(control, U=web, Q=""))
+    assert done.returncode == 0, done.stderr
+    assert '"method": "POST"' in done.stdout  # the server received the write: one request
+    [notice] = notices(control)
+    assert (notice["host"], notice["method"]) == ("127.0.0.1", "POST")
+    assert notice["library"] in (library, "http.client")
+    assert "a write there is not stopped by Scrimmage" in notice["message"]
+
+
 @pytest.mark.slow
 @pytest.mark.parametrize("library", sorted(CLIENTS))
 def test_no_part_of_the_path_or_query_reaches_the_record(
