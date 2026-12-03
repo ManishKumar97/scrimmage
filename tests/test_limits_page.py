@@ -156,6 +156,7 @@ ALL_TITLES = [
     "MCP through the official client or a client built on it, such as FastMCP's.",
     "MCP tools under another name.",
     "Matching is substring matching, and an unlisted negation is not caught.",
+    "Messages on a listed WebSocket are not decided or recorded.",
     "Methods stored as the class is made.",
     "Mocks with `args` match arguments exactly.",
     "Model calls through requests, urllib3, urllib.request, http.client or aiohttp.",

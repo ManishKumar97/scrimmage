@@ -7,6 +7,7 @@ is asserted at the server's accept count and with a port nothing listens on.
 
 import asyncio
 import ssl
+import threading
 import time
 import types
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
@@ -15,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import aiohttp
+import aiohttp.web
 import pytest
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
@@ -931,29 +933,35 @@ def faked(version: str) -> types.ModuleType:
 
 
 @pytest.mark.parametrize("old", ["3.11.18", "3.10.11", "3.9.5"])
-def test_an_aiohttp_older_than_3_12_stops_the_program_and_installs_no_gate(old: str) -> None:
+def test_an_aiohttp_older_than_3_12_stops_the_program_when_a_request_is_sent(old: str) -> None:
+    """Importing aiohttp sends nothing, and a library imports it without using it: only a
+    request sent through it stops the run."""
     ctx, stops, sink = structure_run()
     SESSION._request = ORIGINAL  # type: ignore[method-assign]
     aiohttp_gate.patch(faked(old), ctx)
+    assert stops == [] and sink.lines == []  # imported, not used: nothing happens
+    nothing = f"http://127.0.0.1:{closed_port()}/x"
+    with pytest.raises(aiohttp.ClientConnectorError):  # the stop was recorded, then it went on
+        send("GET", nothing)
     assert len(stops) == 1 and "does not have the functions" in stops[0]
     assert old in stops[0] and "3.12" in stops[0]
     assert [x["notice"] for x in sink.lines if "notice" in x] == ["structure"]
-    assert SESSION._request is ORIGINAL
 
 
-def test_a_request_without_the_middlewares_keyword_stops_the_program() -> None:
+def test_a_request_without_the_middlewares_keyword_stops_the_program_when_sent() -> None:
     class Session:
         async def _request(self, method: Any, str_or_url: Any, *, timeout: Any = None) -> None: ...
 
     module = faked("3.14.0")
     module.ClientSession = Session  # type: ignore[attr-defined]
     ctx, stops, _ = structure_run()
-    before = Session._request
     aiohttp_gate.patch(module, ctx)
-    assert len(stops) == 1 and Session._request is before
+    assert stops == []
+    asyncio.run(Session()._request("GET", "http://x"))
+    assert len(stops) == 1
 
 
-def test_a_middlewares_keyword_that_is_not_keyword_only_stops_the_program() -> None:
+def test_a_middlewares_keyword_that_is_not_keyword_only_stops_the_program_when_sent() -> None:
     class Session:
         async def _request(self, method: Any, str_or_url: Any, middlewares: Any = None) -> None:
             del method, str_or_url, middlewares
@@ -962,6 +970,8 @@ def test_a_middlewares_keyword_that_is_not_keyword_only_stops_the_program() -> N
     module.ClientSession = Session  # type: ignore[attr-defined]
     ctx, stops, _ = structure_run()
     aiohttp_gate.patch(module, ctx)
+    assert stops == []
+    asyncio.run(Session()._request("GET", "http://x"))
     assert len(stops) == 1
 
 
@@ -973,3 +983,90 @@ def test_the_oldest_tested_release_and_a_newer_one_are_gated() -> None:
     SESSION._request = ORIGINAL  # type: ignore[method-assign]
     aiohttp_gate.patch(faked("3.99.0"), ctx)
     assert stops == [] and SESSION._request is not ORIGINAL
+
+
+class Echo:
+    """A WebSocket echo server on its own loop, counting the upgrades it accepted."""
+
+    def __init__(self) -> None:
+        self.upgrades = 0
+        self.port = 0
+        self.runner: aiohttp.web.AppRunner | None = None
+        self.loop = asyncio.new_event_loop()
+        ready = threading.Event()
+
+        async def handle(request: Any) -> Any:
+            ws = aiohttp.web.WebSocketResponse()
+            await ws.prepare(request)
+            self.upgrades += 1
+            async for message in ws:
+                await ws.send_str(message.data)
+            return ws
+
+        async def start() -> None:
+            app = aiohttp.web.Application()
+            app.router.add_get("/ws", handle)
+            runner = self.runner = aiohttp.web.AppRunner(app)
+            await runner.setup()
+            site = aiohttp.web.TCPSite(runner, "127.0.0.1", 0)
+            await site.start()
+            self.port = site._server.sockets[0].getsockname()[1]  # type: ignore[union-attr]
+            ready.set()
+
+        self.thread = threading.Thread(target=self.loop.run_forever, daemon=True)
+        self.thread.start()
+        asyncio.run_coroutine_threadsafe(start(), self.loop)
+        ready.wait(10)
+
+    def stop(self) -> None:
+        if self.runner is not None:
+            asyncio.run_coroutine_threadsafe(self.runner.cleanup(), self.loop).result(10)
+        self.loop.call_soon_threadsafe(self.loop.stop)
+        self.thread.join(10)
+        self.loop.close()
+
+
+@pytest.fixture
+def echo() -> Iterator[Echo]:
+    server = Echo()
+    yield server
+    server.stop()
+
+
+def talk(port: int) -> str:
+    async def go() -> str:
+        async with (
+            aiohttp.ClientSession() as s,
+            s.ws_connect(f"http://127.0.0.1:{port}/ws") as ws,
+        ):
+            await ws.send_str("hello")
+            return (await ws.receive()).data
+
+    return asyncio.run(go())
+
+
+def test_a_websocket_upgrade_that_is_not_listed_is_refused_and_never_connects(echo: Echo) -> None:
+    sink = gate()
+    with pytest.raises(ScrimmageRefused, match="upgrades to a WebSocket"):
+        talk(echo.port)
+    assert echo.upgrades == 0
+    assert [(x["action"], x["reason"]) for x in sink.calls()] == [
+        ("refused", "unsupported_request")
+    ]
+
+
+def test_a_websocket_upgrade_cannot_be_mocked_and_says_so(echo: Echo) -> None:
+    sink = gate(mocks=(mock_of(json={"x": 1}),))
+    with pytest.raises(ScrimmageRefused, match="a mock cannot answer an upgrade"):
+        talk(echo.port)
+    assert echo.upgrades == 0
+    assert [(x["action"], x["reason"]) for x in sink.calls()] == [
+        ("refused", "unsupported_request")
+    ]
+
+
+def test_a_listed_websocket_upgrade_runs_and_its_messages_are_not_recorded(echo: Echo) -> None:
+    sink = gate(real=("http:127.0.0.1 GET /ws",))
+    assert talk(echo.port) == "hello"
+    assert echo.upgrades == 1
+    assert [(x["action"], x["method"], x["path"]) for x in sink.calls()] == [("real", "GET", "/ws")]

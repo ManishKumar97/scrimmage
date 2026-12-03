@@ -22,7 +22,7 @@ from collections.abc import Generator
 from contextvars import ContextVar
 from datetime import UTC, datetime
 from types import ModuleType
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 from urllib.parse import urlsplit
 
 from scrimmage import hooks
@@ -44,9 +44,38 @@ READS = ("GET", "HEAD")
 WHERE = docs_url("limits/calls") + "#web-requests-and-recorded-mocks"
 
 _own = threading.local()
-# True while a request a gate decided is being sent, so the send point it reaches is not
-# reported as a request that went around the gate.
-WEB_DECIDED: ContextVar[bool] = carried(ContextVar("scrimmage_web_decided", default=False))
+
+
+class Mark(NamedTuple):
+    """The one request a gate decided and is sending: what it is, and who sends it."""
+
+    method: str
+    raw_path: str
+    query: bytes
+    ends: frozenset[tuple[str, int]]  # the host and port it goes to, and a proxy's
+    thread: int
+    task: int | None  # the asyncio task it was decided in, if one was running
+
+
+# Set while a request a gate decided is being sent, so the gate below it, which sees the same
+# request, does not decide it again. It names the request and who sends it. Context copies
+# it into a task or a thread the transport starts, and a request they send is not the one it
+# names: it is decided like any other.
+WEB_DECIDED: ContextVar[Mark | None] = carried(ContextVar("scrimmage_web_decided", default=None))
+
+
+def sender() -> tuple[int, int | None]:
+    """This thread, and the asyncio task running in it, if there is one."""
+    found = getattr(sys.modules.get("asyncio"), "current_task", None)
+    try:
+        task = found() if found is not None else None
+    except RuntimeError:  # no asyncio loop in this thread
+        task = None
+    return threading.get_ident(), None if task is None else id(task)
+
+
+def port_of(scheme: str, port: int | None) -> int:
+    return port if port is not None else 443 if scheme == "https" else 80
 
 
 @contextlib.contextmanager
@@ -61,14 +90,51 @@ def own() -> Generator[None]:
 
 
 @contextlib.contextmanager
-def decided() -> Generator[None]:
-    """A request a gate decided is being sent, so a client below it that is gated too, and the
-    send point the observer watches, leave it alone: one request is one line."""
-    token = WEB_DECIDED.set(True)
+def decided(view: Any, *also: tuple[str, int | None]) -> Generator[None]:
+    """This request, which a gate decided, is being sent. A client below it that is gated too,
+    and the send point the observer watches, leave it alone: one request is one line. Any
+    other request, from another task or thread or to another place, is decided as usual.
+    also: further places the same request is sent to, such as a proxy."""
+    thread, task = sender()
+    ends = {(view.host, port_of(view.scheme, view.port))}
+    ends.update((str(h).lower().rstrip("."), port_of(view.scheme, p)) for h, p in also)
+    mark = Mark(view.method, view.raw_path, bytes(view.query), frozenset(ends), thread, task)
+    token = WEB_DECIDED.set(mark)
     try:
         yield
     finally:
         WEB_DECIDED.reset(token)
+
+
+def covered(view: Any) -> bool:
+    """Whether this request is the one a gate above decided and is sending."""
+    mark = WEB_DECIDED.get()
+    if mark is None:
+        return False
+    thread, task = sender()
+    return (
+        mark.thread == thread
+        and mark.task in (None, task)
+        and mark.method == view.method
+        and mark.raw_path == view.raw_path
+        and mark.query == bytes(view.query)
+        and (view.host, port_of(view.scheme, view.port)) in mark.ends
+    )
+
+
+def covers(method: str, host: str) -> bool:
+    """The same for the observer, which sees a method and a host only."""
+    mark = WEB_DECIDED.get()
+    if mark is None:
+        return False
+    thread, task = sender()
+    host = host.lower().rstrip(".")
+    return (
+        mark.thread == thread
+        and mark.task in (None, task)
+        and mark.method == method.upper()
+        and any(end[0] == host for end in mark.ends)
+    )
 
 
 def owned() -> bool:
@@ -161,10 +227,12 @@ def patch_http_client(module: ModuleType, observer: Observer) -> None:
 
     @functools.wraps(original)
     def putrequest(self: Any, *args: Any, **kwargs: Any) -> Any:
-        if not getattr(_own, "on", False) and not WEB_DECIDED.get():
+        if not getattr(_own, "on", False):
             with contextlib.suppress(Exception):
                 method = str(args[0] if args else kwargs.get("method", ""))
-                observer.observe(library_of(), target_of(self, args, kwargs), method.upper())
+                target = target_of(self, args, kwargs)
+                if not covers(method, target):
+                    observer.observe(library_of(), target, method.upper())
         return original(self, *args, **kwargs)
 
     setattr(putrequest, MARK, True)

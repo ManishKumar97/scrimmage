@@ -278,7 +278,7 @@ def patch(module: ModuleType, ctx: Context, library: str = "httpx2") -> None:
             return mocked(bound, module, self, step, request, extra, change)
         reservation = reserve(bound, step, request, extra)
         try:
-            with ungated.decided():
+            with ungated.decided(view_of(request)):
                 response = sync_send(self, request)
         except BaseException as exc:
             failed(bound, module, step, request, extra, reservation, exc)
@@ -332,7 +332,7 @@ def patch(module: ModuleType, ctx: Context, library: str = "httpx2") -> None:
         if step.call.kind == "model":
             reservation = await reserve_off_the_loop(bound, step, request, extra)
         try:
-            with ungated.decided():
+            with ungated.decided(view_of(request)):
                 response = await async_send(self, request)
         except BaseException as exc:
             failed(bound, module, step, request, extra, reservation, exc)

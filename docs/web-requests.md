@@ -54,10 +54,11 @@ For http.client, and so for urllib.request and libraries such as slack_sdk that 
 The request is decided in `request`, before the connection is opened, and a mock or a fault is held on the connection and handed out by `getresponse` as an `http.client.HTTPResponse` that http.client parsed from bytes.
 Each hop of a urllib.request redirect is a request of its own, so it is decided on its own host and method.
 For aiohttp, the gate is a middleware that Scrimmage adds to each call, after the ones your program gives, which aiohttp runs for every request it sends: each redirect hop, and the retry of a dropped connection.
-An httpx client that sends through an aiohttp transport, as the OpenAI SDK's aiohttp client does, is decided once, by the httpx gate, and not again by the aiohttp one.
+An httpx client that sends through an aiohttp transport, as the OpenAI SDK's aiohttp client does, is decided once: the request httpx decided is not decided again, and any other request or hop is, such as a redirect it follows or a request another task or thread sends.
 A mock is an aiohttp reply that aiohttp started itself from bytes, so `read()`, `text()`, `json()` and `content.iter_chunked` work on it.
 A fault is raised from the middleware, so aiohttp's own redirect loop and retry see it as a real one: `refused` is a `ClientConnectorError`, `dns` a `ClientConnectorDNSError`, `reset` a `ClientOSError`, and `timeout` is a `SocketTimeoutError` when the call sets `sock_read`, else the bare `TimeoutError` of the total timeout.
 A mock or a refusal opens no connection, so no socket is opened and no TLS handshake starts.
+A WebSocket upgrade through `ws_connect` runs only when `real` lists it, and a mock cannot answer one, so it is refused; messages on a listed one are not decided or recorded.
 A connection fault raises the exception the library raises for the real failure, with the same `__cause__` and `__context__` links, so requests turns it into its own `ConnectionError`, `ConnectTimeout` or `ReadTimeout` as it does for a real one.
 On http.client, `refused` and `dns` are raised from `request`, and urllib.request wraps them in `URLError` as it does a real one.
 `reset` and `timeout` are raised from `getresponse`, where a real failure is found, and urllib.request lets them through as they are.

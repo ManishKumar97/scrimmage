@@ -187,7 +187,11 @@ Limits of the tools Scrimmage gates, of MCP tools, and of web requests and recor
   Send it through urllib.request, requests or httpx, or use `set_tunnel` for an HTTPS target, which names the target and is decided on it.
 
 - **A mocked http.client reply has no socket behind it.** The reply is an `http.client.HTTPResponse` read from bytes, so code that reaches for the socket through `reply.fp` or `conn.sock`, as a WebSocket upgrade does, finds none.
+  A WebSocket upgrade that no `real` entry lists is refused, a mock for it is refused with a message that says it cannot answer one, and a listed one runs for real.
   A real reply to a `GET` upgrade is not changed.
+
+- **Messages on a listed WebSocket are not decided or recorded.** The upgrade is one `GET` call line.
+  What is sent and received on the socket after it is the program's own, so nothing refuses, mocks, faults or records a message.
 
 - **An aiohttp connector or resolver of your own.** The gate decides the host in the request's URL, and the connector decides where the socket goes.
   A `UnixConnector`, or a resolver that sends a name to another address, makes a request that the test lists for the host in the URL go to that socket or address instead.
@@ -199,8 +203,11 @@ Limits of the tools Scrimmage gates, of MCP tools, and of web requests and recor
 - **A mocked aiohttp reply has no connection behind it.** The reply is an aiohttp reply started from bytes, so `reply.connection` is not a socket, and a WebSocket upgrade through `ws_connect` cannot be mocked.
   A real reply to a `GET` upgrade is not changed.
 
-- **AWS calls through aiobotocore.** aiobotocore sends every call as an aiohttp request, and almost every one is a POST, so each is refused until listed under `real` or mocked.
-  The method says nothing of read or write there, and no test of aiobotocore has run.
+- **AWS calls through aiobotocore.** The JSON and query-protocol calls are POSTs, so each is refused until listed under `real` or mocked, and the method says nothing of read or write there.
+  The REST reads, a `GET` or a `HEAD`, run.
+  The instance-metadata token request is a `PUT`, so it is refused too.
+  aiobotocore can also send through httpx, which is gated as any httpx client is.
+  No test of aiobotocore has run.
 
 - **An aiohttp refused fault names the host, not the address it resolved to.** The message of the injected `ConnectionRefusedError` says `Connect call failed ('shop.example.test', 80)` where a real one names the IP address aiohttp tried.
 
@@ -224,7 +231,8 @@ Limits of the tools Scrimmage gates, of MCP tools, and of web requests and recor
 - **Older libraries stop the program.** The urllib3 gate needs urllib3 2.0 or later, which has the pool method it replaces.
   An older urllib3 stops the program with a message, rather than let its writes through.
   The http.client gate needs the standard library's `request` and `getresponse`, which every Python from 3.11 to 3.14 has; a Python without them stops the program the same way.
-  The aiohttp gate needs the client middlewares that aiohttp 3.12 added, so an older aiohttp stops the program with the same message.
+  The aiohttp gate needs the client middlewares that aiohttp 3.12 added, so an older aiohttp stops the program with the same message, when a request is sent through it.
+  Importing it does nothing.
 
   The report never shows the path, the query, the headers or the body, and it never changes a row's result or the exit code.
   A request is reported when it is sent, even if the connection then fails.

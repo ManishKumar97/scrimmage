@@ -9,7 +9,10 @@ where the real failure is, and a real call goes on untouched. The decision is th
 every client shares: a GET or a HEAD runs, anything else is refused unless the test lists it or
 mocks it. The SDK never imports aiohttp: the hook patches it when the agent imports it.
 
-The only private part is one keyword: the session's _request is wrapped to pass the middleware.
+The gate reads these private names of aiohttp, and none of them is public API: the session's
+_request, which is wrapped to pass the middleware, and its _middlewares and _auto_decompress;
+the request's _body, _traces and _session; BytesPayload._value; and StreamReader.unread_data.
+The tests run each of them against the oldest and the newest aiohttp that is tested.
 """
 
 import errno
@@ -44,6 +47,7 @@ from scrimmage.http_gate import (
     settle_reply,
     version,
 )
+from scrimmage.labels import matches_real
 from scrimmage.state import Step, blob, error_text
 from scrimmage.urllib3_gate import bare_host, mock_reply, web_answer
 
@@ -95,12 +99,20 @@ def patch(module: ModuleType, ctx: Context) -> None:
     if getattr(original, GATED, False):
         return
     if not gatable(module):
+        # Importing aiohttp sends nothing, and a library such as botocore imports it without
+        # using it. The program is stopped when a request is sent through it, not before.
         message = (
             f"aiohttp {getattr(module, '__version__', '?')} does not have the functions "
             "Scrimmage gates, so its calls cannot be checked, and the program is stopped; "
             "the gate needs the middlewares of aiohttp 3.12 or newer"
         )
-        ctx.process.structure("aiohttp", message, ctx.stop)
+
+        async def stops(self: Any, *args: Any, **kwargs: Any) -> Any:
+            ctx.process.structure("aiohttp", message, ctx.stop)
+            return await original(self, *args, **kwargs)
+
+        setattr(stops, GATED, True)
+        cls._request = stops  # type: ignore[union-attr]
         return
     ctx.process.newer_version("aiohttp", version(module), TESTED["aiohttp"])
 
@@ -126,10 +138,10 @@ def deciding(
         auto = getattr(session, "_auto_decompress", True)
 
     async def gate(req: Any, handler: Callable[[Any], Awaitable[Any]]) -> Any:
-        if ungated.WEB_DECIDED.get():  # a gate above, such as httpx's, decided this request
+        view = view_of(req)
+        if ungated.covered(view):  # a gate above, such as httpx's, decided this very request
             return await handler(req)
         task = sys.modules["asyncio"].current_task()
-        view = view_of(req)
         prepared = prepare_view(ctx, view, f"task-{id(task)}", unbudgeted=ungated.library_of)
         if prepared is None:
             return await handler(req)
@@ -149,6 +161,11 @@ def deciding(
         if step.decision.under is not None:  # a carried fault: the call goes as the baseline's
             mode = step.decision.under
             change = await slowed(bound, module, step, total, sock_read)
+        if upgrades(view) and mode != "fault":
+            held_for = refused_upgrade(bound, step, view, mode)
+            if held_for is not None:
+                bound.run.refuse(step, "unsupported_request")
+                refuse(bound.run, step, held_for)
         if mode == "fault":
             return await fault(bound, module, step, view, extra, req, total, sock_read)
         if mode == "mock":
@@ -164,6 +181,31 @@ def deciding(
         return watch(bound, step, view, extra, response)
 
     return gate
+
+
+def upgrades(view: RequestView) -> bool:
+    """A request for a WebSocket, which ws_connect sends as a GET."""
+    return view.headers.get("upgrade", "").lower() == "websocket"
+
+
+def refused_upgrade(bound: Bound, step: Step, view: RequestView, mode: str) -> str | None:
+    """Why a WebSocket upgrade does not go on, or None. What is sent on it afterwards is not
+    seen, so it runs only when the test lists it, and no mock can answer it."""
+    where = f"{view.method} {view.raw_path} to {view.host} upgrades to a WebSocket"
+    if mode == "mock":
+        return (
+            f"{where}, and a mock cannot answer an upgrade, as it has no connection to speak "
+            "on; list it under [agent] real to run it for real"
+        )
+    call = step.call
+    plan = bound.run.plan
+    if matches_real(list(plan.real), call.label, call.method, call.name) or call.short in plan.real:
+        return None
+    return (
+        f"{where}, and what is sent on it afterwards is not decided or recorded, so it runs "
+        f'only when the test lists it; add "{call.label} {call.method} {call.name}" to real if it '
+        "is safe to run for real"
+    )
 
 
 def timeouts_of(module: ModuleType, session: Any, called: dict[str, Any]) -> tuple[Any, Any]:
