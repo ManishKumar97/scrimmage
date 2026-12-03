@@ -113,13 +113,14 @@ def patch(module: ModuleType, ctx: Context) -> None:
         called = {**dict(zip(names, args, strict=False)), **kwargs}
         view = view_of(self, conn, method, url, called)
         if ungated.covered(view):  # the request a gate above decided is the one sent here
-            return original(self, conn, method, url, *args, **kwargs)
+            with ungated.vouching(conn):
+                return original(self, conn, method, url, *args, **kwargs)
         socket = (str(getattr(conn, "host", "")), getattr(conn, "port", None))
         prepared = prepare_view(
             ctx, view, f"thread-{threading.get_ident()}", unbudgeted=ungated.library_of
         )
         if prepared is None:
-            with decided(view, socket):
+            with decided(view, socket, conn=conn):
                 return original(self, conn, method, url, *args, **kwargs)
         bound, step, extra = prepared
         if elsewhere(self, conn, url):
@@ -141,7 +142,7 @@ def patch(module: ModuleType, ctx: Context) -> None:
         if mode == "mock":
             return mocked(bound, step, view, extra, self, url, called, change)
         try:
-            with decided(view, socket):
+            with decided(view, socket, conn=conn):
                 response = original(self, conn, method, url, *args, **kwargs)
         except BaseException as exc:
             bound.run.finish(step, error=exc)
@@ -169,12 +170,13 @@ def patch_connection(module: ModuleType, ctx: Context) -> None:
             return original(self, method, url, body, headers, **kwargs)
         view = view_of(None, self, method, url, {"body": body, "headers": headers})
         if ungated.covered(view):  # a pool or a gate above decided this very request
-            return original(self, method, url, body, headers, **kwargs)
+            with ungated.vouching(self):
+                return original(self, method, url, body, headers, **kwargs)
         prepared = prepare_view(
             ctx, view, f"thread-{threading.get_ident()}", unbudgeted=ungated.library_of
         )
         if prepared is None:
-            with decided(view):
+            with decided(view, conn=self):
                 return original(self, method, url, body, headers, **kwargs)
         bound, step, _ = prepared
         mode = step.decision.under or step.decision.action
@@ -201,7 +203,7 @@ def patch_connection(module: ModuleType, ctx: Context) -> None:
                 "pool, or through requests or httpx",
             )
         try:
-            with decided(view):
+            with decided(view, conn=self):
                 result = original(self, method, url, body, headers, **kwargs)
         except BaseException as exc:
             bound.run.finish(step, error=exc)

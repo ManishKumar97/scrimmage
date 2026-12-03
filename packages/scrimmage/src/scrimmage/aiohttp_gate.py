@@ -139,7 +139,9 @@ def deciding(
 
     async def gate(req: Any, handler: Callable[[Any], Awaitable[Any]]) -> Any:
         view = view_of(req)
-        if ungated.covered(view):  # a gate above, such as httpx's, decided this very request
+        # A gate above, such as httpx's, decided this very request. A WebSocket upgrade is
+        # decided again, as one, because that gate saw a plain GET.
+        if ungated.covered(view) and not upgrades(view):
             return await handler(req)
         task = sys.modules["asyncio"].current_task()
         prepared = prepare_view(ctx, view, f"task-{id(task)}", unbudgeted=ungated.library_of)

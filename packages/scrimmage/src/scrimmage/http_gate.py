@@ -260,6 +260,8 @@ def patch(module: ModuleType, ctx: Context, library: str = "httpx2") -> None:
         return
 
     def sync_gate(self: Any, request: Any) -> Any:
+        if ungated.covered(view_of(request)):  # a client of ours above decided this request
+            return sync_send(self, request)
         prepared = prepare(ctx, request, f"thread-{threading.get_ident()}", self)
         if prepared is None:
             with to_this_process(self, request):
@@ -296,6 +298,8 @@ def patch(module: ModuleType, ctx: Context, library: str = "httpx2") -> None:
         return response
 
     async def async_gate(self: Any, request: Any) -> Any:
+        if ungated.covered(view_of(request)):  # a client of ours above decided this request
+            return await async_send(self, request)
         # A program on an asyncio loop has imported asyncio. Without it the task is None,
         # as under trio, and the SDK does not pay for the import.
         current_task = getattr(sys.modules.get("asyncio"), "current_task", None)
