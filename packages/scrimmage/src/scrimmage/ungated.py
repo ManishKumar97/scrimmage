@@ -1,10 +1,12 @@
 """Say when a web request goes around the gate.
 
-Scrimmage gates httpx and httpx2. A request sent with requests, urllib3, urllib.request,
-aiohttp or http.client is not gated: it is sent for real, and nothing mocks, faults or refuses
-it. This module watches the one send path those clients share and writes a notice for each
-distinct request, naming the library, the host and the method. It never changes a call, and it
-never raises into the agent.
+Scrimmage gates httpx, httpx2, requests and urllib3: a request through one of them is decided,
+so it is never reported here. A request sent with urllib.request, aiohttp, http.client or a
+library that drives http.client by hand is not gated: it is sent for real, and nothing mocks,
+faults or refuses it. Neither is one through a botocore pool, which urllib3 carries but whose
+method says nothing of read or write. This module watches the one send path those clients
+share and writes a notice for each distinct request, naming the library, the host and the
+method. It never changes a call, and it never raises into the agent.
 
 A client is watched when it sends, not when it is imported: importing openai or langsmith
 loads these libraries without sending anything through them.
@@ -33,7 +35,7 @@ KIND = "ungated"
 MARK = "__scrimmage_ungated__"
 # The libraries a request is named for, as a module name starts. The outermost wins: requests
 # sits on urllib3, which sits on http.client.
-LIBRARIES = ("requests", "urllib3", "urllib.request", "aiohttp")
+LIBRARIES = ("requests", "urllib3", "botocore", "urllib.request", "aiohttp")
 FALLBACK = "http.client"
 MAX_FRAMES = 200  # how far up the stack the library is looked for
 READS = ("GET", "HEAD")
@@ -141,7 +143,7 @@ def patch_http_client(module: ModuleType, observer: Observer) -> None:
 
     @functools.wraps(original)
     def putrequest(self: Any, *args: Any, **kwargs: Any) -> Any:
-        if not getattr(_own, "on", False):
+        if not getattr(_own, "on", False) and not WEB_DECIDED.get():
             with contextlib.suppress(Exception):
                 method = str(args[0] if args else kwargs.get("method", ""))
                 observer.observe(library_of(), target_of(self, args, kwargs), method.upper())
