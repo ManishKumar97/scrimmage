@@ -578,8 +578,14 @@ class Runner:
                 self._refused(run, "structure" if state.broken else reason)
             answer = self.answer_of(run, proc.returncode)  # read first: judged as it was
         finally:
-            for written in ("log", "out"):  # even when the run's end failed
-                self.store.scrub_file(self.folder / f"{run}.{written}")
+            failed: list[BaseException] = []
+            for written in ("log", "out"):  # even when the run's end failed, each on its own
+                try:
+                    self.store.scrub_file(self.folder / f"{run}.{written}")
+                except BaseException as exc:
+                    failed.append(exc)
+            if failed:
+                raise failed[0]
         ended = Ended(answer, timed_out, proc.returncode == 0, kept_out, left)
         result = self.concluded(run, row, state, ended)
         self.check_labels(result)
