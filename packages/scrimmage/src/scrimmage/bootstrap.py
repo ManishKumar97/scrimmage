@@ -26,6 +26,7 @@ from urllib.parse import urlsplit
 from scrimmage import (
     agents_gate,
     hooks,
+    http_client_gate,
     http_gate,
     labels,
     langchain_gate,
@@ -378,7 +379,9 @@ def start_service() -> None:
             service_stop(f"{module} is listed in SCRIMMAGE_TOOLS but cannot be found")
         del tool_names
     tool_gate.install(tools, dict(renames))
-    urllib3_gate.install(http_gate.install(process, client, None, structure_stop))
+    gated = http_gate.install(process, client, None, structure_stop)
+    urllib3_gate.install(gated)
+    http_client_gate.install(gated)
     ungated.install(process)
     langchain_gate.install(process, structure_stop)
     agents_gate.install(process, structure_stop)
@@ -479,6 +482,7 @@ def start(*, mode: Mode = "program", target: str | None = None) -> None:
 
     ctx = http_gate.install(process, client, sender, cannot_gate)
     urllib3_gate.install(ctx)
+    http_client_gate.install(ctx)
     ungated.install(process)
     langchain_gate.install(process, cannot_gate)
     agents_gate.install(process, cannot_gate)
