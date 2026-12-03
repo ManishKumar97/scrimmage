@@ -195,7 +195,7 @@ Limits of the tools Scrimmage gates, of MCP tools, and of web requests and recor
 - **A WebSocket upgrade through httpx, requests, urllib3 or http.client is decided as a plain `GET`.** A `GET` runs without being listed, so the upgrade runs, and what is sent on the socket after it is not decided or recorded.
   Only aiohttp's `ws_connect` is refused until listed.
 
-- **A transport that sends the request again during one send writes one line.** A client built on a gated one, such as an httpx transport on aiohttp, that repeats the same request while httpx's send lasts, as a retry does, is the one call httpx decided.
+- **A transport that sends the request again during one send writes one line.** A client built on a gated one, such as an httpx transport on aiohttp, that repeats the same request, with any body, while httpx's send lasts, as a retry does, is the one call httpx decided.
   The same request sent after the send ends, or from another task or thread, is decided on its own.
 
 - **Under trio, the tasks of one thread are not told apart.** Scrimmage tells tasks apart by asyncio's current task, which trio has none of, so a request another trio task of the same thread sends, with the same method, host, path and query as the one httpx decided, while that send lasts, is one line.
@@ -210,6 +210,7 @@ Limits of the tools Scrimmage gates, of MCP tools, and of web requests and recor
 
 - **A mocked aiohttp reply has no connection behind it.** The reply is an aiohttp reply started from bytes, so `reply.connection` is not a socket, and a WebSocket upgrade through `ws_connect` cannot be mocked.
   Only the aiohttp gate tells an upgrade from a plain request: one that no `real` entry lists is refused, a mock for it is refused with a message that says it cannot answer one, and a listed one runs for real.
+  Through httpx on an aiohttp transport a listed upgrade is two `GET` lines, aiohttp's with its 101 and httpx's with its 200.
   A real reply to a `GET` upgrade is not changed.
 
 - **AWS calls through aiobotocore.** The JSON and query-protocol calls are POSTs, so each is refused until listed under `real` or mocked, and the method says nothing of read or write there.

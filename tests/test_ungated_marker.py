@@ -28,6 +28,7 @@ class Server(http.server.ThreadingHTTPServer):
 
 
 class Recorder(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"  # a connection stays open for the next request
     """Records each request. /to?to=URL answers 307 to URL."""
 
     def handle_one(self) -> None:
@@ -338,8 +339,10 @@ def test_a_context_copied_during_a_send_is_dead_once_the_send_ends(
             "async def fn(request):\n"
             "    saved.append(contextvars.copy_context())\n"
             "    return httpx.Response(200)\n"
-            "asyncio.run(outer(fn))\n"
-            "saved[0].run(upost, '/w')\n"
+            "async def go():\n"
+            "    await outer(fn)\n"
+            "    saved[0].run(upost, '/w')\n"
+            "asyncio.run(go())\n"
         )
     run_body(control, server, body)
     assert server.hits == [("POST", "/w")]  # only the later one is sent
@@ -427,3 +430,42 @@ def test_an_httpx_get_over_an_aiohttp_transport_that_upgrades_to_a_websocket_is_
     assert done.returncode == 0, done.stderr
     assert done.stdout.split() == ["ScrimmageRefused", "0"]
     assert sorted(a for _, _, a in calls(control)) == ["real", "refused"]
+
+
+HAND_BUILT = (
+    "def hand_built(conn):\n"
+    "    conn.putrequest('PUT', '/p')\n"
+    "    conn.putheader('Content-Length', '1')\n"
+    "    conn.endheaders(b'x')\n"
+    "    http.client.HTTPConnection.getresponse(conn).read()\n"
+    "host, port = U.split('//')[1].split(':')\n"
+)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("pool", [False, True], ids=["http.client", "urllib3 pool"])
+def test_a_hand_built_request_on_a_connection_that_just_carried_a_decided_one_is_reported(
+    control: ControlServer, server: Server, pool: bool
+) -> None:
+    """The gate's mark on a connection ends with its send: the same connection object, reused
+    for a request the gate never saw, is watched again."""
+    if pool:
+        body = (
+            "import urllib3\n"
+            "p = urllib3.HTTPConnectionPool(host, int(port))\n"
+            "p.urlopen('POST', '/w', body=b'x').read()\n"
+            "conn = p._get_conn()\n"
+            "hand_built(conn)\n"
+        )
+    else:
+        body = (
+            "conn = http.client.HTTPConnection(host, int(port))\n"
+            "conn.request('POST', '/w', body=b'x')\n"
+            "conn.getresponse().read()\n"
+            "hand_built(conn)\n"
+        )
+    run_body(control, server, HAND_BUILT + body)
+    assert server.hits == [("POST", "/w"), ("PUT", "/p")]
+    assert calls(control) == [("POST", "/w", "real")]
+    library = "urllib3" if pool else "http.client"
+    assert notices(control) == [(library, "127.0.0.1", "PUT")]
