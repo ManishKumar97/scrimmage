@@ -170,6 +170,7 @@ Limits of the tools Scrimmage gates, of MCP tools, and of web requests and recor
   http.client and urllib.request open no tunnel for a request that is refused or mocked, because the request is decided before the connection is opened.
   A pool counts as going through a proxy only when its socket goes to the proxy it names.
   A `ProxyManager` pointed at a server that is not a proxy cannot be told apart from a proxy, so a request through it is decided on the host in its URL.
+  The same holds for urllib.request: a `ProxyHandler`, or the `http_proxy` and `https_proxy` environment variables, that name a server which is not a proxy make a request that the test lists for the target go to that server instead.
 
 - **A urllib3 connection with no pool takes no mock.** A program that opens `urllib3.connection.HTTPConnection` itself, as some SDKs do, has its request decided before it is sent: a write the test does not list is refused, and a read runs.
   A mock for it, a fault that is a reply, or a change that rides on the real call (`append`, `replace`, `slow`, `garble`, `truncate`) cannot be given to that connection, so the request is refused with a message that says so, and the run is not judged as if the fault had fired.
@@ -180,7 +181,7 @@ Limits of the tools Scrimmage gates, of MCP tools, and of web requests and recor
   A connection class of the program's own whose `request` or `getresponse` does not call them, or a copy of either made before the gate is installed, is not decided, and a mock or a fault held for it is never given.
   A request such a class sends with `putrequest` is observed, as below.
 
-- **A proxy set by hand on http.client is refused.** urllib.request names its proxy, so a request through it is decided on the target.
+- **A proxy set by hand on http.client is refused.** urllib.request names its proxy, so a request through it is decided on the target, as long as the proxy it names is a proxy.
   A program that opens an `http.client` connection to a proxy itself, and puts the target's whole URL in the request line, cannot be told from a request that names a host the socket does not reach.
   Such a request is refused as a mistake in the test, with a message that says so, and nothing is sent.
   Send it through urllib.request, requests or httpx, or use `set_tunnel` for an HTTPS target, which names the target and is decided on it.

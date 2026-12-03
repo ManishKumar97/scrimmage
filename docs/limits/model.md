@@ -54,7 +54,7 @@ Limits of the faults on a model call, of the providers Scrimmage reads, and of t
 
 - **Web bodies that are not text or JSON.** A reply that is a stream (`text/event-stream`, NDJSON), has another content type, is encoded with `zstd`, or is over 10 MB is not changed.
   A digest header, such as `Content-MD5`, no longer matches a changed body.
-  Clients other than httpx, httpx2, requests, urllib3, urllib.request and http.client, such as `aiohttp`, are not seen, so the fault never fires.
+  Clients other than httpx, httpx2, requests, urllib3, urllib.request and http.client, such as `aiohttp`, and a request built by hand with `putrequest`, are not seen, so the fault never fires.
   A model reply encoded with `zstd` is not changed either, and its cost is estimated from its size.
   A `br` reply is read with `brotli` or `brotlicffi` 1.2 or later from your program's environment; httpx and httpx2 ask for `br` only when one of them is installed.
   Without one, or with an older one, a `br` reply is not changed, the line says why, and a model reply's cost is estimated from its size.

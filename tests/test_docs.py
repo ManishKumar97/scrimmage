@@ -1042,19 +1042,20 @@ def test_the_first_use_of_gated_on_a_page_links_to_its_definition(name: str) -> 
     assert first is None or GATE_LINK.search(first), f"{name}: link the first 'gated': {first}"
 
 
-def test_every_list_of_reported_web_clients_names_all_three() -> None:
-    """A line that lists the clients a notice is written for names all three, and a line that
-    names two of them never says such a request is not recorded or leaves no line. requests and
-    urllib3 are gated, so they are not reported."""
-    three = (r"http\.client", r"urllib\.request", r"aiohttp")
-    named = (three[0], r"\burllib\b(?!3)", three[2])
-    claim = re.compile(r"not recorded|no line|leaves no\b")
+def test_no_page_calls_a_gated_client_reported() -> None:
+    """The requests a notice is written for are aiohttp's, a botocore pool's and one built by hand
+    with putrequest. httpx, httpx2, requests, urllib3, urllib.request and http.client's own
+    request are decided, so a line that calls urllib.request or an http.client request reported,
+    or says it leaves an `ungated` notice, is wrong. The changelog keeps past releases as they
+    were."""
+    says = re.compile(r"\breported\b|ungated|only a notice|notice line")
+    safe = re.compile(r"not reported|built by hand|putrequest|xmlrpc")
     bad: list[str] = []
     for path in DOCS.rglob("*.md"):
+        if path.name == "changelog.md":
+            continue
         for number, line in enumerate(path.read_text().splitlines(), 1):
-            every = all(re.search(name, line) for name in three)
-            some = sum(bool(re.search(name, line)) for name in named) >= 2
-            listed = "urllib.request" in line and "aiohttp" in line
-            if (listed and not every) or (some and not every and claim.search(line)):
+            names = "urllib.request" in line or "`http.client`" in line
+            if names and says.search(line) and not safe.search(line):
                 bad.append(f"{path.relative_to(DOCS)}:{number}")
-    assert not bad, f"these lines about reported clients are wrong or incomplete: {bad}"
+    assert not bad, f"these lines call a gated client reported: {bad}"
