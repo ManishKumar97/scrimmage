@@ -2,6 +2,30 @@
 
 Releases are listed newest first, each with its version, its date and what changed.
 
+## Unreleased
+
+### Changes to know about first
+
+These changes affect a setup written for 0.1.0.
+
+- A web request that can change data, sent through `requests`, `urllib3`, `urllib.request`, `http.client` or `aiohttp`, is now refused before it is sent, unless the test mocks it or lists it under `[agent] real`.
+  In 0.1.0 these five libraries were only reported, so such a request ran for real and the row could still pass.
+  Now it stops the test as a test mistake, as an httpx request already did.
+  A test that passed on 0.1.0 can stop here: for each write it names, mock it in the test, or add the line it prints to `real` if it is safe to run for real (#260, #262, #263).
+- A GET or a HEAD through these libraries still runs, and is now recorded like an httpx call instead of reported.
+  A mock or a fault in the test now also answers these requests.
+- A model call sent through these libraries, to a provider's API or to a host under `[agent] model_hosts`, is refused with the reason `unbudgeted_client`, because its cost cannot be counted.
+  Send it through the provider's SDK or httpx (#260).
+- An aiohttp WebSocket connection is refused unless its GET is listed under `real`, because the messages sent on it are not decided, and a mock cannot answer it (#263).
+- aiohttp older than 3.12 stops the test when a request is sent through it, as it lacks what the gate needs.
+  Importing it alone does nothing (#263).
+
+### Fixed
+
+- A value removed from the records, such as a key filled in from `${NAME}`, is now also removed when it appears in another letter case, or with characters written as `%XX` or `\uXXXX`, as in a URL path or a JSON string.
+  Other spellings are not removed; see [Security](security.md).
+  In 0.1.0 such a spelling could reach the records (#261).
+
 ## 0.1.0 (2026-12-02)
 
 The first public release.
