@@ -1542,6 +1542,26 @@ def test_allow_writes_is_not_in_a_plan_and_writes_is(tmp_path: Path) -> None:
     assert sent["writes"] == ["tool:refund_order"]  # the gate keeps those lines
 
 
+def test_the_two_output_settings_reach_the_plan_and_come_back_from_its_json(
+    tmp_path: Path,
+) -> None:
+    text = config_cases.MINIMAL.replace(
+        "[agent]\n", "[agent]\nmax_reply_tokens = 2048\nhold_output_tokens = 8192\n", 1
+    )
+    cfg = load_text(tmp_path, text)
+    assert (cfg.agent.max_reply_tokens, cfg.agent.hold_output_tokens) == (2048, 8192)
+    sent = plan.plan_for(cfg, plan.rows(cfg)[0], "run-1")
+    assert (sent.max_reply_tokens, sent.hold_output_tokens) == (2048, 8192)
+    wire = json.loads(json.dumps(sent.to_json()))
+    assert wire["budget"]["max_reply_tokens"] == 2048
+    assert wire["budget"]["hold_output_tokens"] == 8192
+    back = plan.Plan.from_json(wire)
+    assert (back.max_reply_tokens, back.hold_output_tokens) == (2048, 8192)
+    plain = plan.plan_for(load_text(tmp_path, config_cases.MINIMAL), plan.rows(cfg)[0], "run-1")
+    assert "hold_output_tokens" not in plain.to_json()["budget"]  # type: ignore[index, operator]
+    assert plan.Plan.from_json(plain.to_json()).hold_output_tokens is None
+
+
 AS_ERROR_BLOCK = """
 [[test.fault]]
 call = "{call}"

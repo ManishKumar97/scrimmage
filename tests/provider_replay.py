@@ -1989,10 +1989,15 @@ class Budget:
         self.reserved: list[float] = []
 
     def reserve(
-        self, run: str, usd: float, label: str = "", ticket: int | None = None
+        self,
+        run: str,
+        usd: float,
+        label: str = "",
+        ticket: int | None = None,
+        under_held: bool = False,
     ) -> int | Shortfall:
         self.reserved.append(round(usd, 12))
-        return self.ledger.reserve(usd, run, label, ticket)
+        return self.ledger.reserve(usd, run, label, ticket, under_held)
 
     def release(self, ticket: int) -> None:
         self.ledger.release(ticket)

@@ -50,10 +50,15 @@ class Counting(Budget):
         self.asked = 0
 
     def reserve(
-        self, run: str, usd: float, label: str = "", ticket: int | None = None
+        self,
+        run: str,
+        usd: float,
+        label: str = "",
+        ticket: int | None = None,
+        under_held: bool = False,
     ) -> int | Shortfall:
         self.asked += 1
-        return super().reserve(run, usd, label, ticket)
+        return super().reserve(run, usd, label, ticket, under_held)
 
 
 def never_stopped(why: str) -> None:

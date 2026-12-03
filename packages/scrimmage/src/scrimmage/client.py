@@ -268,7 +268,12 @@ class ControlClient:
         return reply.get("plan")
 
     def reserve(
-        self, run: str, usd: float, label: str = "", ticket: int | None = None
+        self,
+        run: str,
+        usd: float,
+        label: str = "",
+        ticket: int | None = None,
+        under_held: bool = False,
     ) -> int | Shortfall:
         """Reserve what a model call could cost, or say why the budget cannot cover it now.
 
@@ -286,7 +291,15 @@ class ControlClient:
             # the ones already in the list.
             if sender is not None:
                 sender.take_settles(settles)
-            payload = {"run": run, "usd": usd, "label": label, "ticket": ticket, "settles": settles}
+            payload: dict[str, object] = {
+                "run": run,
+                "usd": usd,
+                "label": label,
+                "ticket": ticket,
+                "settles": settles,
+            }
+            if under_held:
+                payload["under_held"] = True
             status, reply = self.request("POST", "/v1/budget/reserve", payload)
             if status != 200:
                 raise ControlError(f"the budget could not be checked: {reply.get('error')}")
@@ -307,10 +320,17 @@ class ControlClient:
                 number(reply, "limit"),
                 None if place is None else int(str(place)),
                 tuple(
-                    Held(str(h["run"]), str(h["label"]), number(h, "usd"), h.get("ended") is True)
+                    Held(
+                        str(h["run"]),
+                        str(h["label"]),
+                        number(h, "usd"),
+                        h.get("ended") is True,
+                        h.get("under") is True,
+                    )
                     for h in map(obj, items(reply, "holds"))
                 ),
                 retry,
+                reply.get("serial") is True,
             )
         except (ValueError, KeyError) as exc:
             raise ControlError("the control server's budget reply is not valid") from exc

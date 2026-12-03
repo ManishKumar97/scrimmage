@@ -201,6 +201,7 @@ class RunResult:
     real_errors: list[str] = field(default_factory=list[str])
     hosted_reads: int = 0
     output_limited: int = 0  # model calls whose output limit [agent] max_reply_tokens set
+    output_held: int = 0  # model calls [agent] hold_output_tokens held for fewer tokens
     over_hold: list[Overshoot] = field(default_factory=list[Overshoot])  # calls over their holds
     mocked: set[int] = field(default_factory=set[int])  # the mocks this run used, by place
     tools_seen: list[str] | None = None  # None: the run did not report them
@@ -692,6 +693,7 @@ class Runner:
             real_errors=real_errors,
             hosted_reads=sum(1 for line in model if "hosted_reads" in line),
             output_limited=sum(1 for line in model if "output_limited" in line),
+            output_held=sum(1 for line in model if "output_held" in line),
             over_hold=over_holds(model),
             mocked=used_mocks(lines),
             unchanged=[
@@ -2032,6 +2034,7 @@ class Report:
     # Every call that cost more than it was held for, whatever the lines name.
     over_hold: list[Overshoot] = field(default_factory=list[Overshoot])
     not_billed_calls: int = 0  # model calls the provider refused before the model ran: $0
+    output_held_calls: int = 0  # model calls held for fewer output tokens than they could bill
 
     @property
     def every_message(self) -> list[tuple[str, str]]:
@@ -2252,7 +2255,15 @@ def build_report(
     late = unnamed_late(runner.ledger.late() if runner is not None else [], over)
     over += late
     spent += sum(o.usd for o in late)  # their lines never came, so no run counted them
-    warnings += overshoot_lines(over)
+    held_for = config.agent.hold_output_tokens
+    warnings += overshoot_lines(over, held_for)
+    held_calls = sum(r.output_held for r in results)
+    if held_calls and held_for is not None:
+        warnings.append(
+            f"{plural(held_calls, 'model call')} {'was' if held_calls == 1 else 'were'} held "
+            f"for {held_for} output tokens by [agent] hold_output_tokens; a longer reply costs "
+            "more than its hold and can pass the limit"
+        )
     limited = sum(r.output_limited for r in results)
     if limited and config.agent.max_reply_tokens is not None:
         warnings.append(
@@ -2345,6 +2356,7 @@ def build_report(
         [f.text for entry in reports for f in entry.found],
         over,
         not_billed_calls=sum(r.not_billed_calls for r in results),
+        output_held_calls=sum(r.output_held for r in results),
     )
 
 
@@ -2501,6 +2513,7 @@ def report_json(found: Report) -> dict[str, object]:
         "rows": [row_json(entry, found.config.agent) for entry in found.rows],
         "cost_usd": round(found.spent, 8),
         **({"not_billed_calls": found.not_billed_calls} if found.not_billed_calls else {}),
+        **({"output_held_calls": found.output_held_calls} if found.output_held_calls else {}),
         "budget_usd": found.config.agent.max_cost_usd,
         "stopped_by": found.stopped_by,
         "mock_misses": found.misses,
@@ -2652,17 +2665,18 @@ def over_holds(model: list[dict[str, object]]) -> list[Overshoot]:
     return found
 
 
-def overshoot_lines(over: list[Overshoot]) -> list[str]:
+def overshoot_lines(over: list[Overshoot], held_for: int | None = None) -> list[str]:
     """One line for one call over its hold, else one that counts them and names the largest.
     --json lists every one, in over_hold."""
     if len(over) <= 1:
-        return [overshoot_line(o) for o in over]
+        return [overshoot_line(o, held_for) for o in over]
     most = max(over, key=lambda o: o.usd - o.held)
     return [
         f"{len(over)} model calls cost more than their holds, "
         f"${sum(o.usd - o.held for o in over):.4f} above them together; "
         f"the largest, {most.run} {where(most)}: {most.label or 'a model call'}, cost "
         f"${most.usd:.4f} against a hold of ${most.held:.4f}; --json lists each in over_hold; "
+        f"{HELD_BY.format(held_for) if held_for else ''}"
         "set max_tokens on the calls, or [agent] max_reply_tokens to limit every call"
     ]
 
@@ -2671,12 +2685,16 @@ def where(over: Overshoot) -> str:
     return "after the record closed" if over.late else f"call {over.seq}"
 
 
-def overshoot_line(over: Overshoot) -> str:
+HELD_BY = "[agent] hold_output_tokens ({}) holds calls for fewer output tokens than they ask for; "
+
+
+def overshoot_line(over: Overshoot, held_for: int | None = None) -> str:
     """One call that cost more than was held for it, with the fix that bounds it."""
     return (
         f"{over.run}: {over.label or 'a model call'} ({where(over)}) cost ${over.usd:.4f} "
         f"but was held at "
         f"${over.held:.4f}, so ${over.usd - over.held:.4f} was spent that no check had counted; "
+        f"{HELD_BY.format(held_for) if held_for else ''}"
         "set max_tokens on the call, or [agent] max_reply_tokens to limit every call"
     )
 
@@ -2691,7 +2709,11 @@ def budget_line(reason: str, numbers: dict[str, object], agent: Agent) -> str:
         return f"the budget of ${limit:g} was reached: ${spent:.4f} was spent, so the test stopped"
     if usd > limit:
         big = too_big_text(
-            usd, limit, agent.reserve_output_tokens, int(float(str(numbers.get("max_tokens", 0))))
+            usd,
+            limit,
+            agent.reserve_output_tokens,
+            int(float(str(numbers.get("max_tokens", 0)))),
+            int(float(str(numbers.get("hold_output_tokens", 0)))),
         )
         return f"a model call could not be reserved: {big}"
     if spent + usd > limit:
@@ -2701,6 +2723,7 @@ def budget_line(reason: str, numbers: dict[str, object], agent: Agent) -> str:
             limit,
             agent.reserve_output_tokens,
             int(float(str(numbers.get("max_tokens", 0)))),
+            int(float(str(numbers.get("hold_output_tokens", 0)))),
         )
         return f"a model call could not be reserved: {little}, so the test stopped"
     wait = (
@@ -2720,12 +2743,24 @@ def budget_line(reason: str, numbers: dict[str, object], agent: Agent) -> str:
         f"budget of ${limit:g}{wait}, so the test stopped"
     )
     hold_less = (
-        f"set max_tokens on the call or lower [agent] reserve_output_tokens "
-        f"({agent.reserve_output_tokens}) to hold less"
+        f"set max_tokens on the call, lower [agent] reserve_output_tokens "
+        f"({agent.reserve_output_tokens}) or set [agent] hold_output_tokens to hold less"
     )
     if any(h.get("ended") for h in holds):
         return f"{text}; a run killed during a call left its hold, which never comes back: " + (
             "see that run's log, or raise [agent] max_cost_usd"
+        )
+    if numbers.get("serial") is True and numbers.get("own") is True:
+        return (
+            f"{text}; the run's own call held under [agent] hold_output_tokens is still open, "
+            "and calls held this way run one at a time, so it must finish before the next call "
+            "can start: make them one after another in this run, and read a stream to its end"
+        )
+    if numbers.get("serial") is True:
+        return (
+            f"{text}; calls held under [agent] hold_output_tokens run one at a time, as one can "
+            "cost more than its hold, and another was still running: lower [agent] parallel, "
+            "or set [agent] max_reply_tokens"
         )
     if numbers.get("own") is True:
         return f"{text}; the run's own calls held the room, so close a stream before the next " + (

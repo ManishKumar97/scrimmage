@@ -261,6 +261,11 @@
         "infra": {
           "$ref": "#/$defs/messages"
         },
+        "output_held_calls": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Present only when above 0: how many model calls [agent] hold_output_tokens held for fewer output tokens than their request could bill. A longer reply costs more than its hold."
+        },
         "mock_misses": {
           "type": "array",
           "items": {

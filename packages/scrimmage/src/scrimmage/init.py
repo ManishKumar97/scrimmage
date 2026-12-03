@@ -40,6 +40,8 @@ FILE_CAP = 5 * 1024 * 1024  # a larger .py file is generated, and is not read
 SKIP_COUNT_LIMIT = 100_000  # .py names counted after the cut; more is said as "at least"
 FILE_LIMIT = 5000  # .py files read; a larger tree is cut here, in a fixed order
 SHOWN_ENTRIES = 5  # other entry points the draft names in comments
+LARGE_OUTPUT = 16384  # an output limit above this is large
+HOLD_OUTPUT_TOKENS = 16384
 WIDTH = len("model_hosts")  # the settings' values start in one column
 QUESTION_NAMES = ("question", "query", "prompt", "message", "text", "input", "user_input")
 LIBRARIES = ("openai", "anthropic", "langchain", "langgraph", "mcp", "httpx")  # what it imports
@@ -1310,11 +1312,28 @@ def render(found: Findings) -> str:
     if hosts:
         value: list[object] = [{"host": h["host"], "provider": h["provider"]} for h in hosts]
         lines += toml_write.assignment("model_hosts", value, WIDTH)
+    lines += hold_lines(found)
     lines += real_lines(tools)
     lines += skeleton()
     text = "\n".join(lines) + "\n"
     read_back(text, tools)
     return text
+
+
+def hold_lines(found: Findings) -> list[str]:
+    """hold_output_tokens, when the probe saw the agent ask for more than LARGE_OUTPUT output
+    tokens. Reading the code cannot tell: a framework or a model profile sets max_tokens, so
+    only the request the probe stopped at says what the agent really sends."""
+    asked = (found.result.notice or {}).get("output_hold_tokens")
+    if not isinstance(asked, int) or isinstance(asked, bool) or asked <= LARGE_OUTPUT:
+        return []
+    return [
+        toml_write.comment(
+            f"The probe saw a request for up to {asked} output tokens; this holds each call "
+            "for 16384, so a small cap can start, and a longer reply can pass max_cost_usd"
+        ),
+        *toml_write.assignment("hold_output_tokens", HOLD_OUTPUT_TOKENS, WIDTH),
+    ]
 
 
 def top_level_paths(found: Findings) -> dict[str, list[str]]:
