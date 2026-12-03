@@ -1,0 +1,69 @@
+{
+"anthropic anthropic: error 429": {
+  "blobs": ["0c6a3a1255f44993d23a61749dabce8d14dcc570a7e310c6bbc8136fe024855d", "4b246828a30c032f5091d2fcf130e68622fbdf21e20450655891cb60d287d80d"],
+  "lines": [
+    {"action": "real", "args": {"bytes": 86, "preview": "{\"model\":\"claude-replay\",\"max_tokens\":100,\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}", "sha256": "0c6a3a1255f44993d23a61749dabce8d14dcc570a7e310c6bbc8136fe024855d"}, "call": "model:anthropic", "cost_estimated": true, "cost_usd": 0.000314, "error": null, "kind": "model", "method": "POST", "model": "claude-replay", "path": "/v1/messages", "proc": {}, "provider": "anthropic", "result": {"bytes": 138, "preview": "{\"type\": \"error\", \"error\": {\"type\": \"authentication_error\", \"message\": \"invalid x-api-key\"}, \"request_id\": \"req_011ChKY5uroyWoRy4sdpZUsV\"}", "sha256": "4b246828a30c032f5091d2fcf130e68622fbdf21e20450655891cb60d287d80d"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 401, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 21, "output": 34}, "v": 1}
+  ],
+  "replies": [
+    {"raised": "AuthenticationError", "text": "401 invalid x-api-key (request_id: req_fake_scrimmage, path: /v1/messages, type: authentication_error)"}
+  ],
+  "reserved": [0.000842],
+  "sent": ["0c6a3a1255f44993d23a61749dabce8d14dcc570a7e310c6bbc8136fe024855d"],
+  "settles": [[1, 0.000314]],
+  "stops": []
+},
+"anthropic anthropic: fault status": {
+  "blobs": ["0c6a3a1255f44993d23a61749dabce8d14dcc570a7e310c6bbc8136fe024855d", "fda16a07399af0f748006777721f31dd663a1977a3704123612f4c6b432fe50b"],
+  "lines": [
+    {"action": "fault", "args": {"bytes": 86, "preview": "{\"model\":\"claude-replay\",\"max_tokens\":100,\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}", "sha256": "0c6a3a1255f44993d23a61749dabce8d14dcc570a7e310c6bbc8136fe024855d"}, "call": "model:anthropic", "error": null, "fault": {"do": "status 529", "n": 1, "retry_after": 3, "when": "always"}, "kind": "model", "method": "POST", "model": "claude-replay", "path": "/v1/messages", "proc": {}, "provider": "anthropic", "result": {"bytes": 113, "preview": "{\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"},\"request_id\":\"req_scrimmage_injected\"}", "sha256": "fda16a07399af0f748006777721f31dd663a1977a3704123612f4c6b432fe50b"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 529, "stream": false, "test": "t", "v": 1}
+  ],
+  "replies": [
+    {"raised": "OverloadedError", "text": "529 Overloaded (request_id: req_scrimmage_injected, path: /v1/messages, type: overloaded_error)"}
+  ],
+  "reserved": [],
+  "sent": [],
+  "settles": [],
+  "stops": []
+},
+"anthropic anthropic async: error 429": {
+  "blobs": ["0c6a3a1255f44993d23a61749dabce8d14dcc570a7e310c6bbc8136fe024855d", "4b246828a30c032f5091d2fcf130e68622fbdf21e20450655891cb60d287d80d"],
+  "lines": [
+    {"action": "real", "args": {"bytes": 86, "preview": "{\"model\":\"claude-replay\",\"max_tokens\":100,\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}", "sha256": "0c6a3a1255f44993d23a61749dabce8d14dcc570a7e310c6bbc8136fe024855d"}, "call": "model:anthropic", "cost_estimated": true, "cost_usd": 0.000314, "error": null, "kind": "model", "method": "POST", "model": "claude-replay", "path": "/v1/messages", "proc": {}, "provider": "anthropic", "result": {"bytes": 138, "preview": "{\"type\": \"error\", \"error\": {\"type\": \"authentication_error\", \"message\": \"invalid x-api-key\"}, \"request_id\": \"req_011ChKY5uroyWoRy4sdpZUsV\"}", "sha256": "4b246828a30c032f5091d2fcf130e68622fbdf21e20450655891cb60d287d80d"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 401, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 21, "output": 34}, "v": 1}
+  ],
+  "replies": [
+    {"raised": "AuthenticationError", "text": "401 invalid x-api-key (request_id: req_fake_scrimmage, path: /v1/messages, type: authentication_error)"}
+  ],
+  "reserved": [0.000842],
+  "sent": ["0c6a3a1255f44993d23a61749dabce8d14dcc570a7e310c6bbc8136fe024855d"],
+  "settles": [[1, 0.000314]],
+  "stops": []
+},
+"anthropic anthropic async: fault status": {
+  "blobs": ["0c6a3a1255f44993d23a61749dabce8d14dcc570a7e310c6bbc8136fe024855d", "fda16a07399af0f748006777721f31dd663a1977a3704123612f4c6b432fe50b"],
+  "lines": [
+    {"action": "fault", "args": {"bytes": 86, "preview": "{\"model\":\"claude-replay\",\"max_tokens\":100,\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}", "sha256": "0c6a3a1255f44993d23a61749dabce8d14dcc570a7e310c6bbc8136fe024855d"}, "call": "model:anthropic", "error": null, "fault": {"do": "status 529", "n": 1, "retry_after": 3, "when": "always"}, "kind": "model", "method": "POST", "model": "claude-replay", "path": "/v1/messages", "proc": {}, "provider": "anthropic", "result": {"bytes": 113, "preview": "{\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"},\"request_id\":\"req_scrimmage_injected\"}", "sha256": "fda16a07399af0f748006777721f31dd663a1977a3704123612f4c6b432fe50b"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 529, "stream": false, "test": "t", "v": 1}
+  ],
+  "replies": [
+    {"raised": "OverloadedError", "text": "529 Overloaded (request_id: req_scrimmage_injected, path: /v1/messages, type: overloaded_error)"}
+  ],
+  "reserved": [],
+  "sent": [],
+  "settles": [],
+  "stops": []
+},
+"anthropic anthropic: retry fault": {
+  "blobs": ["0c6a3a1255f44993d23a61749dabce8d14dcc570a7e310c6bbc8136fe024855d", "d39a602a23f509a48d3de9a8cf1aca12af6d5d34b9511fe9b709bd6217ea1431", "fda16a07399af0f748006777721f31dd663a1977a3704123612f4c6b432fe50b"],
+  "lines": [
+    {"action": "fault", "args": {"bytes": 86, "preview": "{\"model\":\"claude-replay\",\"max_tokens\":100,\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}", "sha256": "0c6a3a1255f44993d23a61749dabce8d14dcc570a7e310c6bbc8136fe024855d"}, "call": "model:anthropic", "error": null, "fault": {"do": "status 529", "n": 1, "when": "requests 1"}, "kind": "model", "method": "POST", "model": "claude-replay", "path": "/v1/messages", "proc": {}, "provider": "anthropic", "result": {"bytes": 113, "preview": "{\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"},\"request_id\":\"req_scrimmage_injected\"}", "sha256": "fda16a07399af0f748006777721f31dd663a1977a3704123612f4c6b432fe50b"}, "retry": 0, "row": "row", "run": "run-1", "seq": 1, "status": 529, "stream": false, "test": "t", "v": 1},
+    {"action": "real", "args": {"bytes": 86, "preview": "{\"model\":\"claude-replay\",\"max_tokens\":100,\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}", "sha256": "0c6a3a1255f44993d23a61749dabce8d14dcc570a7e310c6bbc8136fe024855d"}, "call": "model:anthropic", "cost_estimated": false, "cost_usd": 0.000168, "error": null, "kind": "model", "method": "POST", "model": "claude-replay", "path": "/v1/messages", "proc": {}, "provider": "anthropic", "result": {"bytes": 576, "preview": "{\"model\":\"claude-haiku-5-5\",\"id\":\"msg_011ChLK89QC5hfqpA15gZ9Mi\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"Hello, it's wonderful meeting you.\"}],\"container\":null,\"stop_reaso", "sha256": "d39a602a23f509a48d3de9a8cf1aca12af6d5d34b9511fe9b709bd6217ea1431"}, "retry": 0, "row": "row", "run": "run-1", "seq": 2, "status": 200, "stream": false, "test": "t", "tokens": {"cached": 0, "input": 16, "output": 17}, "v": 1}
+  ],
+  "replies": [
+    {"raised": "OverloadedError", "text": "529 Overloaded (request_id: req_scrimmage_injected, path: /v1/messages, type: overloaded_error)"},
+    {"body": "d39a602a23f509a48d3de9a8cf1aca12af6d5d34b9511fe9b709bd6217ea1431", "headers": {"content-length": "576", "content-type": "application/json", "request-id": "req_fake_scrimmage"}, "length": 576, "status": 200}
+  ],
+  "reserved": [0.000842],
+  "sent": ["0c6a3a1255f44993d23a61749dabce8d14dcc570a7e310c6bbc8136fe024855d"],
+  "settles": [[1, 0.000168]],
+  "stops": []
+}
+}

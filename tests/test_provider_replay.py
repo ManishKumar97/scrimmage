@@ -42,6 +42,25 @@ def test_the_httpx2_2_16_1_golden_holds_only_scenarios_the_main_golden_has() -> 
     assert all(newer[name] != older[name] for name in newer), "a scenario that did not change"
 
 
+def test_the_anthropic_2_17_golden_holds_only_scenarios_the_main_golden_has() -> None:
+    older = json.loads(provider_replay.GOLDEN.read_text())
+    newer = json.loads(provider_replay.GOLDEN_ANTHROPIC_2_17.read_text())
+    assert newer
+    assert set(newer) <= set(older)
+    assert all(newer[name] != older[name] for name in newer), "a scenario that did not change"
+    assert all(name.startswith("anthropic ") for name in newer)
+
+
+@pytest.mark.parametrize(
+    ("installed", "applies"),
+    [("2.16.0", False), ("2.17.0", True), ("2.17.0rc1", True), ("2.18.1", True), ("2.12.0", False)],
+)
+def test_the_anthropic_overlay_follows_the_installed_anthropic(
+    installed: str, applies: bool
+) -> None:
+    assert provider_replay.anthropic_overlay_applies(installed) is applies
+
+
 @pytest.mark.parametrize(
     ("installed", "applies"),
     [
@@ -60,6 +79,8 @@ def test_the_overlay_follows_the_installed_httpx2(installed: str, applies: bool)
 def test_regeneration_refuses_to_write_the_golden_file_from_a_newer_httpx2() -> None:
     with pytest.raises(SystemExit, match="uv sync"):
         provider_replay.target([], "2.17.0")
+    with pytest.raises(SystemExit, match="uv sync"):
+        provider_replay.target([], "2.16.0", "2.17.0")
     assert provider_replay.target([], "2.16.0") == provider_replay.GOLDEN
     assert provider_replay.target(["out.json"], "2.17.0") == Path("out.json")
 

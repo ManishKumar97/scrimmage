@@ -6,6 +6,8 @@ status, the body's type is Anthropic's own, and the request id header is there."
 
 import asyncio
 import json
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
@@ -330,3 +332,75 @@ def test_a_streamed_prompt_over_the_window_is_the_captured_plain_400(how: str) -
     assert body["error"]["type"] == real["body"]["error"]["type"]
     assert body["error"]["message"] == plain["body"]["error"]["message"]
     assert run.line["status"] == 400
+
+
+def served_failure(status: int, body: bytes, headers: dict[str, str]) -> Any:
+    """What the anthropic library raises for a failure a real server sent, with no gate: a local
+    server answers the request with this status, body and headers."""
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            self.rfile.read(int(self.headers.get("content-length", 0)))
+            self.send_response(status)
+            for key, value in {**headers, "content-length": str(len(body))}.items():
+                self.send_header(key, value)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format: str, *args: object) -> None:
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        client = anthropic.Anthropic(
+            base_url=f"http://127.0.0.1:{server.server_address[1]}",
+            api_key="k",
+            max_retries=0,
+        )
+        with pytest.raises(anthropic.APIStatusError) as caught:
+            ask(client)
+        return caught.value
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join()
+
+
+@pytest.mark.parametrize("status", [400, 401, 403, 404, 413, 429, 500, 529])
+def test_an_injected_status_reads_as_a_real_server_failure_on_the_installed_library(
+    status: int,
+) -> None:
+    """The injected reply and one a real server sends, through the same library with no gate:
+    the same class, status and body, and the same text when printed. The text is the library's
+    own and changes between releases, so it is compared here and never written down."""
+    # The real server is asked first: a gate, once built, answers every call in the process.
+    real_id = "req_011RealServerReplyId"
+    sent = provider_anthropic.error_body(status).replace(
+        provider_anthropic.REQUEST_ID.encode(), real_id.encode()
+    )
+    kind = provider_anthropic.error_content_type(status)
+    real = served_failure(status, sent, {"content-type": kind, "request-id": real_id})
+    run, _provider, client = call(f"status {status}")
+    with pytest.raises(anthropic.APIStatusError) as caught:
+        ask(client)
+    injected: Any = caught.value
+    assert run.line["status"] == status
+    assert type(injected) is type(real)
+    assert injected.status_code == real.status_code
+    assert injected.request_id == provider_anthropic.REQUEST_ID
+    assert real.request_id == real_id
+    assert str(injected) == str(real).replace(real_id, provider_anthropic.REQUEST_ID)
+    assert {**injected.body, "request_id": ""} == {**real.body, "request_id": ""}
+
+
+def test_the_injected_401_prints_as_the_captured_real_one_does_on_the_installed_library() -> None:
+    captured = json.loads((FIXTURES / "real_error_401.json").read_text())
+    body = json.dumps(captured["body"], separators=(",", ":")).encode()
+    real = served_failure(401, body, captured["headers"])
+    _run, _provider, client = call("status 401")
+    with pytest.raises(anthropic.AuthenticationError) as caught:
+        ask(client)
+    shown = str(real).replace(captured["body"]["request_id"], provider_anthropic.REQUEST_ID)
+    assert str(caught.value) == shown
