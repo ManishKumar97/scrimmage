@@ -2297,10 +2297,11 @@ GOLDEN = Path(__file__).parent / "golden" / "provider_replay.json"
 GOLDEN_HTTPX2_2_16_1 = Path(__file__).parent / "golden" / "provider_replay_httpx2_2_16_1.json"
 
 
-# anthropic 2.17.0 prints a status error as "<status> <message> (request_id: ..., path: ...,
-# type: ...)" where 2.16.0 and earlier printed "Error code: <status> - <body>" (make_status_error
-# in anthropic/_error_classes.py). The library builds that text from the reply, so the injected
-# reply and a real one print alike on each release; tests/test_anthropic_errors.py proves it.
+# anthropic 2.17.0 prints a status error as "<status> <message> (request_id, path and error
+# type in brackets)", where 2.16.0 and earlier printed "Error code: <status> - <body>"
+# (make_status_error in anthropic/_error_classes.py). The library builds that text from the
+# reply, so the injected reply and a real one print alike on each release;
+# tests/test_anthropic_errors.py proves it.
 # GOLDEN holds the older text. This file holds the scenarios whose printed error differs.
 GOLDEN_ANTHROPIC_2_17 = Path(__file__).parent / "golden" / "provider_replay_anthropic_2_17.json"
 
