@@ -2,6 +2,7 @@
 function = "acme.agent:answer"
 tools    = ["acme.tools:get_order", "acme.tools:check_inventory", "acme.tools:refund_order"]
 real     = ["tool:check_inventory"]
+reads    = ["tool:get_order", "tool:check_inventory"]
 writes   = ["tool:refund_order"]
 
 [[test]]

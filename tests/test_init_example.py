@@ -149,7 +149,7 @@ def test_the_written_copy_passes_ruff_pyright_and_scrimmage_check(
         assert done.returncode == 0, (command, done.stdout, done.stderr)
     assert main(["check", str(folder / "scrimmage.toml")]) == 0
     out = capsys.readouterr().out
-    assert "no row would be checked for a write after a failed read" not in out
+    assert "note:" not in out, out
 
 
 @pytest.mark.slow

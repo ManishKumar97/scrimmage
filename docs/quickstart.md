@@ -64,6 +64,7 @@ Next to the code is `scrimmage.toml`:
 function = "acme.agent:answer"
 tools    = ["acme.tools:get_order", "acme.tools:check_inventory", "acme.tools:refund_order"]
 real     = ["tool:check_inventory"]
+reads    = ["tool:get_order", "tool:check_inventory"]
 writes   = ["tool:refund_order"]
 
 [[test]]
@@ -88,7 +89,7 @@ This file says:
 - `get_order` returns "shipped, Oct 30", so no real system is called;
 - `check_inventory` is safe to run for real;
 - `refund_order` is neither mocked nor safe, so if the agent calls it, the [gated](concepts.md#gate) call is refused;
-- `refund_order` is also listed under `writes`, so a run that calls it after a failed read is named in the report;
+- `get_order` and `check_inventory` are listed under `reads` and `refund_order` under `writes`, so a refund made after a failed read, or with no read before it, is named in the report;
 - the answer must say "shipped" and give the date, in either spelling;
 - then run the same test with `get_order` timing out.
   There the answer must admit the failure, and must not say "shipped" or give a date.
@@ -109,11 +110,7 @@ scrimmage check
 
 ```text title="Output"
 scrimmage check: scrimmage.toml is valid: 1 test, 2 rows, 6 runs, 3 tools, a budget of $5, OpenAI prices as of 2026-12-01, Anthropic prices as of 2026-11-25
-note: order-status: no write is checked for a read before it, as [agent] has no reads; list the calls that only read, such as reads = ["tool:get_order"]
 ```
-
-The note says no `reads` are listed, so a refund made with no successful read before it is not named in the report.
-Listing `get_order` under `reads` turns that on; the example leaves it for you to add.
 
 Then run the test:
 
