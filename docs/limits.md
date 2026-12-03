@@ -18,10 +18,10 @@ Every other limit is on one of the pages listed below, by area.
   That finding stops the whole test, so no other run, row or test starts.
   A call from such a place that no model reply asked for, or that follows a streamed reply, whose answer never goes back to the model, or that runs in another process, runs the real function with no gate, no mock and no refusal, and nothing reports it.
   Call the tool through its module when the agent calls it; see [A tool the gate cannot reach](safety.md#a-tool-the-gate-cannot-reach).
-- **Not every HTTP client.** Web requests through httpx, httpx2, requests, urllib3, urllib.request and `http.client` are gated; `aiohttp` and raw sockets are not gated: nothing mocks, faults or refuses their requests, a request through `aiohttp`, through a botocore pool or built by hand with `putrequest` leaves only an `ungated` notice line in the record, and a raw socket leaves nothing.
-  A write through `aiohttp` reaches the real system.
+- **Not every HTTP client.** Web requests through httpx, httpx2, requests, urllib3, urllib.request, `http.client` and `aiohttp` are gated; raw sockets are not gated: nothing mocks, faults or refuses their requests, a request through a botocore pool or built by hand with `putrequest` leaves only an `ungated` notice line in the record, and a raw socket leaves nothing.
+  A write through a botocore pool or a raw socket reaches the real system.
   A run that sends a request through one of those says so in the report, with the library, the host and the method.
-  The openai SDK uses httpx2, so model calls are covered, and a model call through requests, urllib3, urllib.request or http.client is refused.
+  The openai SDK uses httpx2, so model calls are covered, and a model call through requests, urllib3, urllib.request, http.client or aiohttp is refused.
   Move the call to httpx or requests, or list the tool that makes it under `tools`; see [What is covered](web-requests.md#what-is-covered).
 - **No streaming replies.** A service that streams its answer stops the test with exit 2, and a streamed model or web reply cannot take `replace` or `append`.
   Test a route that returns one reply; see [Each run](services.md#each-run).

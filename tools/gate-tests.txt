@@ -20,3 +20,6 @@ tests/web_corpus/test_corpus.py
 tests/test_http_client_gate.py
 tests/test_http_client_faults.py
 tests/test_http_client_models.py
+tests/test_aiohttp_gate.py
+tests/test_aiohttp_faults.py
+tests/test_aiohttp_models.py

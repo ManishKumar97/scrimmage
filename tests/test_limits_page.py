@@ -16,6 +16,7 @@ FIT_LIMITS = [
 
 ALL_TITLES = [
     "A 400 after a reply fault on Responses is an infrastructure error.",
+    "A Host header that names another host.",
     "A Responses agent that chains to a faulted reply is not supported.",
     "A Vault secret read at a nested mount.",
     "A `forbid` list is fitted and cannot be complete.",
@@ -70,6 +71,7 @@ ALL_TITLES = [
     "A look-alike letter is a different letter.",
     "A mock on a closed MCP session still answers.",
     "A mock's value is capped at 64 KiB of TOML.",
+    "A mocked aiohttp reply has no connection behind it.",
     "A mocked http.client reply has no socket behind it.",
     "A model call from a thread is frozen inside a tool mock, with exit 0.",
     "A model name is compared whole.",
@@ -124,6 +126,7 @@ ALL_TITLES = [
     "A wrapper whose `__wrapped__` was set by hand to another function.",
     "A write is linked to a failed call by the data it holds when it can, "
     "and by time when it cannot.",
+    "AWS calls through aiobotocore.",
     "Agents SDK handoffs take no fault.",
     "Agents SDK versions.",
     "An Anthropic call that more than one model serves.",
@@ -131,6 +134,8 @@ ALL_TITLES = [
     "An MCP result with several text items.",
     "An MCP session swapped after the call is decided.",
     "An `_arun` that starts `_run` on the default executor itself",
+    "An aiohttp connector or resolver of your own.",
+    "An aiohttp refused fault names the host, not the address it resolved to.",
     "An alias at the top of a module.",
     "An injected `reset` never reaches the server.",
     "An outage from a thread is frozen into the mock, with exit 0.",
@@ -153,7 +158,7 @@ ALL_TITLES = [
     "Matching is substring matching, and an unlisted negation is not caught.",
     "Methods stored as the class is made.",
     "Mocks with `args` match arguments exactly.",
-    "Model calls through requests, urllib3, urllib.request or http.client.",
+    "Model calls through requests, urllib3, urllib.request, http.client or aiohttp.",
     "Native code starts programs unseen.",
     "NeMo Guardrails' usage statistics.",
     "No encryption between nodes.",

@@ -322,6 +322,8 @@ NOT_A_LINE = {
     # the HTTP status text of a reply it builds, an argument of urllib3's HTTPResponse
     ("urllib3_gate.py", "response_of"),
     ("urllib3_gate.py", "rebuilt"),
+    # the HTTP status text of a reply it builds, a field of aiohttp's reply message
+    ("aiohttp_gate.py", "response_of"),
 }
 
 

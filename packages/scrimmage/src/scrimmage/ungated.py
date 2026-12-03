@@ -1,8 +1,8 @@
 """Say when a web request goes around the gate.
 
-Scrimmage gates httpx, httpx2, requests, urllib3, urllib.request and http.client's own request: a
-request through one of them is decided, so it is never reported here. A request sent with aiohttp
-or a library that drives http.client by hand, with putrequest and endheaders as xmlrpc.client
+Scrimmage gates httpx, httpx2, requests, urllib3, urllib.request, http.client's own request and
+aiohttp: a request through one of them is decided, so it is never reported here. A request sent
+by a library that drives http.client by hand, with putrequest and endheaders as xmlrpc.client
 does, is not gated: it is sent for real, and nothing mocks, faults or refuses it. Neither is one
 through a botocore pool, which urllib3 carries but whose method says nothing of read or write.
 This module watches the one send path those clients share and writes a notice for each distinct
@@ -58,6 +58,17 @@ def own() -> Generator[None]:
         yield
     finally:
         _own.on = before
+
+
+@contextlib.contextmanager
+def decided() -> Generator[None]:
+    """A request a gate decided is being sent, so a client below it that is gated too, and the
+    send point the observer watches, leave it alone: one request is one line."""
+    token = WEB_DECIDED.set(True)
+    try:
+        yield
+    finally:
+        WEB_DECIDED.reset(token)
 
 
 def owned() -> bool:
@@ -172,33 +183,7 @@ def target_of(conn: Any, args: tuple[Any, ...], kwargs: dict[str, Any]) -> str:
     return str(getattr(conn, "host", ""))
 
 
-def host_of(session: Any, url: object) -> str:
-    host = urlsplit(str(url)).hostname
-    if host:
-        return host
-    base = getattr(session, "_base_url", None)  # a relative URL joins this one
-    return "" if base is None else urlsplit(str(base)).hostname or ""
-
-
-def patch_aiohttp(module: ModuleType, observer: Observer) -> None:
-    """ClientSession._request: the one coroutine every aiohttp request goes through."""
-    cls = getattr(module, "ClientSession", None)
-    original = getattr(cls, "_request", None)
-    if cls is None or original is None or getattr(original, MARK, False):
-        return
-
-    @functools.wraps(original)
-    async def request(self: Any, method: Any, url: Any, *args: Any, **kwargs: Any) -> Any:
-        with contextlib.suppress(Exception):
-            observer.observe("aiohttp", host_of(self, url), str(method).upper())
-        return await original(self, method, url, *args, **kwargs)
-
-    setattr(request, MARK, True)
-    cls._request = request
-
-
 def install(process: "ProcessState") -> Observer:
     observer = Observer(process)
     hooks.on_import("http.client", lambda module: patch_http_client(module, observer))
-    hooks.on_import("aiohttp.client", lambda module: patch_aiohttp(module, observer))
     return observer

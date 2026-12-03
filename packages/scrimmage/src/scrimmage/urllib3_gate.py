@@ -45,6 +45,7 @@ from scrimmage.http_gate import (
     version,
 )
 from scrimmage.state import Step, blob, carried, error_text
+from scrimmage.ungated import decided
 
 # The minor versions this release was tested with, per library. requests gates nothing of its
 # own: it sits on urllib3, and its error mapping is what the fault tests check.
@@ -247,17 +248,6 @@ def version_text() -> str:
 def passes_through(pool: Any) -> bool:
     """A pool of a library whose requests the web rule cannot read."""
     return any(cls.__module__.partition(".")[0] in PASSED_THROUGH for cls in type(pool).__mro__)
-
-
-@contextlib.contextmanager
-def decided() -> Iterator[None]:
-    """The request in flight is decided, so the observer of what goes around the gate skips it
-    when the same send reaches http.client."""
-    token = ungated.WEB_DECIDED.set(True)
-    try:
-        yield
-    finally:
-        ungated.WEB_DECIDED.reset(token)
 
 
 def view_of(pool: Any, conn: Any, method: str, url: str, called: dict[str, Any]) -> RequestView:

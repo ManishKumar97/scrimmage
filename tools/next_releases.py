@@ -36,6 +36,7 @@ LIBRARIES: dict[str, tuple[str, str, tuple[tuple[str, str], ...]]] = {
     "httpx2": ("pydantic/httpx2", "src/httpx2", (("httpcore2", "src/httpcore2"),)),
     "requests": ("psf/requests", "", ()),
     "urllib3": ("urllib3/urllib3", "", ()),
+    "aiohttp": ("aio-libs/aiohttp", "", ()),
     "langchain": (
         "langchain-ai/langchain",
         "libs/langchain_v1",

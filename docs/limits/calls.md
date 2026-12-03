@@ -153,12 +153,12 @@ Limits of the tools Scrimmage gates, of MCP tools, and of web requests and recor
 
 ## Web requests and recorded mocks
 
-- **POSTs a library sends by itself.** Everything through httpx, httpx2, requests, urllib3, urllib.request or http.client is gated, so these are refused too until listed: the SDK of another model provider, telemetry exporters, and credential requests such as an OAuth token POST, including one an MCP client sends, even to the MCP server's own host.
-  A release that gates requests, urllib3, urllib.request and http.client refuses writes through them that used to run, so a program that sent a POST through requests or urllib.request, such as a tracing exporter or a Slack webhook, must now list it under `real` or `background_real`, or mock it.
+- **POSTs a library sends by itself.** Everything through httpx, httpx2, requests, urllib3, urllib.request, http.client or aiohttp is gated, so these are refused too until listed: the SDK of another model provider, telemetry exporters, and credential requests such as an OAuth token POST, including one an MCP client sends, even to the MCP server's own host.
+  A release that gates requests, urllib3, urllib.request, http.client and aiohttp refuses writes through them that used to run, so a program that sent a POST through requests, urllib.request or aiohttp, such as a tracing exporter or a Slack webhook, must now list it under `real` or `background_real`, or mock it.
 
-- **Clients that are not gated.** The gates sit in the clients of httpx, httpx2 and urllib3, which requests uses, and in `http.client`, which urllib.request and slack_sdk use.
-  A request sent with aiohttp or a raw socket, or handed to a transport object by your own code, is not gated, so nothing refuses or mocks it, and a write there is not stopped.
-  A request through aiohttp is reported: the report has one warning line per test with the library, the host and the method, `--json` lists it under `notices`, and `scrimmage show` puts it on the run's timeline as `ungated`.
+- **Clients that are not gated.** The gates sit in the clients of httpx, httpx2, aiohttp and urllib3, which requests uses, and in `http.client`, which urllib.request and slack_sdk use.
+  A request sent with a raw socket or pycurl, or handed to a transport object by your own code, is not gated, so nothing refuses or mocks it, and a write there is not stopped.
+  A request built by hand on `http.client`, as xmlrpc.client sends one, is reported: the report has one warning line per test with the library, the host and the method, `--json` lists it under `notices`, and `scrimmage show` puts it on the run's timeline as `ungated`.
   A request through a urllib3 pool that belongs to botocore, which is what boto3 uses, is not gated either, and is reported under the name `botocore`.
   Almost every AWS call is a POST, so the method says nothing of read or write there.
   Calls to AWS must be listed as tools.
@@ -167,7 +167,7 @@ Limits of the tools Scrimmage gates, of MCP tools, and of web requests and recor
   For an HTTPS target behind a proxy, urllib3 opens the tunnel, and does the handshake with the target, before it sends anything.
   So a refused or mocked HTTPS request through a proxy can still make the proxy open a CONNECT to the target.
   The request itself is never sent.
-  http.client and urllib.request open no tunnel for a request that is refused or mocked, because the request is decided before the connection is opened.
+  http.client, urllib.request and aiohttp open no tunnel for a request that is refused or mocked, because the request is decided before the connection is opened.
   A pool counts as going through a proxy only when its socket goes to the proxy it names.
   A `ProxyManager` pointed at a server that is not a proxy cannot be told apart from a proxy, so a request through it is decided on the host in its URL.
   The same holds for urllib.request: a `ProxyHandler`, or the `http_proxy` and `https_proxy` environment variables, that name a server which is not a proxy make a request that the test lists for the target go to that server instead.
@@ -189,12 +189,27 @@ Limits of the tools Scrimmage gates, of MCP tools, and of web requests and recor
 - **A mocked http.client reply has no socket behind it.** The reply is an `http.client.HTTPResponse` read from bytes, so code that reaches for the socket through `reply.fp` or `conn.sock`, as a WebSocket upgrade does, finds none.
   A real reply to a `GET` upgrade is not changed.
 
+- **An aiohttp connector or resolver of your own.** The gate decides the host in the request's URL, and the connector decides where the socket goes.
+  A `UnixConnector`, or a resolver that sends a name to another address, makes a request that the test lists for the host in the URL go to that socket or address instead.
+  A proxy given by `proxy=`, by `default_proxy` or by the environment is not this case: the request is decided on its target.
+
+- **A Host header that names another host.** A request to one host with a `Host` header for another is refused as a mistake in the test, with a message that says so, because what the test decided is not what the server would see.
+  Send it to the host it is for.
+
+- **A mocked aiohttp reply has no connection behind it.** The reply is an aiohttp reply started from bytes, so `reply.connection` is not a socket, and a WebSocket upgrade through `ws_connect` cannot be mocked.
+  A real reply to a `GET` upgrade is not changed.
+
+- **AWS calls through aiobotocore.** aiobotocore sends every call as an aiohttp request, and almost every one is a POST, so each is refused until listed under `real` or mocked.
+  The method says nothing of read or write there, and no test of aiobotocore has run.
+
+- **An aiohttp refused fault names the host, not the address it resolved to.** The message of the injected `ConnectionRefusedError` says `Connect call failed ('shop.example.test', 80)` where a real one names the IP address aiohttp tried.
+
 - **A request built by hand is not decided.** A request built with `putrequest`, `putheader` and `endheaders` on a urllib3 or `http.client` connection is observed, not decided.
   Scrimmage prints a warning that names the host and the method, and a write sent this way is not stopped.
   xmlrpc.client sends this way.
   Send it with `request`, or through requests or httpx, to have it decided.
 
-- **A request outside a run is not reported.** A call through requests, urllib3, urllib.request or http.client made while no run is open, such as at import, is not reported, as with httpx.
+- **A request outside a run is not reported.** A call through requests, urllib3, urllib.request, http.client or aiohttp made while no run is open, such as at import, is not reported, as with httpx.
 
 - **A copy of the pool's method made before the gate is installed keeps the old one.** A class that copies `HTTPConnectionPool._make_request` into its own body before the program starts, and so before Scrimmage patches urllib3, sends through the copy and is not gated.
 
@@ -202,13 +217,14 @@ Limits of the tools Scrimmage gates, of MCP tools, and of web requests and recor
   No test of either has run, because PySocks and h2 are not installed where the gate is tested.
   Treat a write through either as not stopped until a test shows it is.
 
-- **Model calls through requests, urllib3, urllib.request or http.client.** Only the provider's SDK and httpx are budgeted, so a model call through one of them to a host listed under `model_hosts`, or to a built-in model host, is refused as a mistake in the test's setup, with exit code 2.
+- **Model calls through requests, urllib3, urllib.request, http.client or aiohttp.** Only the provider's SDK and httpx are budgeted, so a model call through one of them to a host listed under `model_hosts`, or to a built-in model host, is refused as a mistake in the test's setup, with exit code 2.
   Send it through the provider's SDK or httpx.
   A model path on a host that is not listed keeps the notice it has for httpx, and the web rule.
 
 - **Older libraries stop the program.** The urllib3 gate needs urllib3 2.0 or later, which has the pool method it replaces.
   An older urllib3 stops the program with a message, rather than let its writes through.
   The http.client gate needs the standard library's `request` and `getresponse`, which every Python from 3.11 to 3.14 has; a Python without them stops the program the same way.
+  The aiohttp gate needs the client middlewares that aiohttp 3.12 added, so an older aiohttp stops the program with the same message.
 
   The report never shows the path, the query, the headers or the body, and it never changes a row's result or the exit code.
   A request is reported when it is sent, even if the connection then fails.
@@ -255,6 +271,7 @@ CI also runs the gate tests every day against the newest release of each library
 
 | Library | Tested from | Tested up to |
 |---|---|---|
+| aiohttp | 3.12 | 3.14 |
 | httpx | 0.28 | 0.29 |
 | httpx2 | 2.16 | 2.17 |
 | langchain-core | 1.8 | 1.8 |

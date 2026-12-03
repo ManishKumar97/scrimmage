@@ -32,7 +32,7 @@ from contextvars import ContextVar
 from types import ModuleType
 from typing import TYPE_CHECKING, Any, NamedTuple, NoReturn, Protocol, cast
 
-from scrimmage import changes, credentials, delay, hooks, threads
+from scrimmage import changes, credentials, delay, hooks, threads, ungated
 from scrimmage import probe as probing
 from scrimmage.budget import ASK_MAX_S, OVER_EPS, Held, Shortfall, too_big_text, too_little_text
 from scrimmage.changes import Changed, Unchangeable
@@ -278,7 +278,8 @@ def patch(module: ModuleType, ctx: Context, library: str = "httpx2") -> None:
             return mocked(bound, module, self, step, request, extra, change)
         reservation = reserve(bound, step, request, extra)
         try:
-            response = sync_send(self, request)
+            with ungated.decided():
+                response = sync_send(self, request)
         except BaseException as exc:
             failed(bound, module, step, request, extra, reservation, exc)
             raise
@@ -331,7 +332,8 @@ def patch(module: ModuleType, ctx: Context, library: str = "httpx2") -> None:
         if step.call.kind == "model":
             reservation = await reserve_off_the_loop(bound, step, request, extra)
         try:
-            response = await async_send(self, request)
+            with ungated.decided():
+                response = await async_send(self, request)
         except BaseException as exc:
             failed(bound, module, step, request, extra, reservation, exc)
             raise

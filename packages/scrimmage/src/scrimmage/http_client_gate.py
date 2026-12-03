@@ -44,7 +44,8 @@ from scrimmage.http_gate import (
     settle_reply,
 )
 from scrimmage.state import Step, blob, carried, error_text
-from scrimmage.urllib3_gate import decided, elsewhere, view_of, web_answer
+from scrimmage.ungated import decided
+from scrimmage.urllib3_gate import elsewhere, view_of, web_answer
 
 CHUNK = 64 * 1024
 # The names the gate calls the replaced functions with. A release that drops one stops the program.
