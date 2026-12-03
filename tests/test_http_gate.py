@@ -1413,6 +1413,8 @@ def test_the_setup_reasons_are_mistakes_the_agent_did_not_choose() -> None:
         "output_limit",
         "redirect_off_host",
         "unsupported_loop",
+        "unbudgeted_client",
+        "unsupported_request",
     }
 
 

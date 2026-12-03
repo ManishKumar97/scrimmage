@@ -91,6 +91,7 @@ nav:
       - "Example: MCP tools": examples/mcp.md
       - "Example: OpenAI Agents SDK tools": examples/openai-agents.md
       - "Example: a web request inside a tool": examples/web-request.md
+      - "Example: a web request through requests": examples/requests-write.md
       - "Example: judging an answer": examples/judging.md
       - "Example: a fault on one model": examples/one-model.md
       - "Example: the function agent behind FastAPI": examples/service-agent.md

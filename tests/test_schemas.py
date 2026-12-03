@@ -319,6 +319,9 @@ NOT_A_LINE = {
     # a provider's `incomplete_details` on a model reply
     ("openai_changes.py", "truncate_responses"),
     ("runner.py", "miss_groups"),  # a report's miss rows, built from lines already read
+    # the HTTP status text of a reply it builds, an argument of urllib3's HTTPResponse
+    ("urllib3_gate.py", "response_of"),
+    ("urllib3_gate.py", "rebuilt"),
 }
 
 

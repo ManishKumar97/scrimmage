@@ -293,6 +293,8 @@
             "output_limit",
             "redirect_off_host",
             "unsupported_loop",
+            "unbudgeted_client",
+            "unsupported_request",
             "ambiguous_label",
             "skipped_gate",
             "held",

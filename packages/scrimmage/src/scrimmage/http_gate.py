@@ -27,7 +27,7 @@ import socket
 import sys
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from contextvars import ContextVar
 from types import ModuleType
 from typing import TYPE_CHECKING, Any, NamedTuple, NoReturn, Protocol, cast
@@ -110,6 +110,8 @@ MISTAKE_REASONS = (
     "output_limit",
     "redirect_off_host",
     "unsupported_loop",
+    "unbudgeted_client",
+    "unsupported_request",
     "unlisted",
     "ambiguous_label",
 )
@@ -121,6 +123,8 @@ SETUP_REASONS = (
     "output_limit",
     "redirect_off_host",
     "unsupported_loop",
+    "unbudgeted_client",
+    "unsupported_request",
 )
 # The MCP endpoint a transport is sending to, set only while it sends. Those messages were
 # decided at the MCP gate or are the connection's own, so the web gate does not decide them
@@ -382,24 +386,68 @@ def endpoint_of(url: Any) -> tuple[object, ...]:
     return url.scheme, host_of(url), url.port, path_of(url)
 
 
+@dataclasses.dataclass(frozen=True)
+class RequestView:
+    """What the gate needs to know of a request, whichever library sends it.
+
+    The library's own adapter builds it. Everything after that, the decision and the line, reads
+    this and never the library's request object.
+    """
+
+    method: str  # upper case, as on the wire for this hop
+    scheme: str
+    host: str  # as sent, lower case, so an international name is its xn-- form
+    port: int | None
+    path: str  # decoded, as a mock or a model path matches it
+    raw_path: str  # as sent, without the query, so /a%2Fb stays apart from /a/b
+    query: bytes
+    body: bytes | None  # None for a streamed one, which has not been read yet
+    headers: Mapping[str, str]  # case-insensitive
+
+    @property
+    def endpoint(self) -> tuple[object, ...]:
+        return self.scheme, self.host, self.port, self.raw_path
+
+
+def view_of(request: Any) -> RequestView:
+    """An httpx or httpx2 request, as the gate reads it."""
+    url = request.url
+    return RequestView(
+        method=str(request.method).upper(),
+        scheme=url.scheme,
+        host=host_of(url),
+        port=url.port,
+        path=str(url.path),
+        raw_path=path_of(url),
+        query=bytes(url.query),
+        body=body_of(request),
+        headers=request.headers,
+    )
+
+
 def describe(ctx: Bound, request: Any, who: str, body: bytes) -> Call:
+    """The call this httpx request is: a model call, or a web request to its own host."""
+    return describe_view(ctx, view_of(request), who, body)
+
+
+def describe_view(ctx: Bound, view: RequestView, who: str, body: bytes) -> Call:
     """The call this request is: a model call, or a web request to its own host."""
-    host = host_of(request.url)
-    method = str(request.method).upper()
+    host = view.host
+    method = view.method
     registry = ctx.run.plan.registry
     owners = registry.candidates(host)
-    found = registry.resolve(host, str(request.url.path), method)
+    found = registry.resolve(host, view.path, method)
     if found is None and not owners and ctx.run.plan.probe:
         # A gateway not named yet: the probe is how it gets found.
-        found = registry.probe(str(request.url.path), method)
+        found = registry.probe(view.path, method)
     if found is None:
         named = owners[0].name if owners else None
-        return Call("http", f"http:{host}", path_of(request.url), named, method)
+        return Call("http", f"http:{host}", view.raw_path, named, method)
     provider = found[0].name
     op = found[1]
-    marked = RETRY_HEADER in request.headers
+    marked = RETRY_HEADER in view.headers
     try:
-        retry = max(0, int(request.headers.get(RETRY_HEADER, "0")))
+        retry = max(0, int(view.headers.get(RETRY_HEADER, "0")))
     except ValueError:
         retry = 0
     label = f"model:{provider}" if op == "chat" else f"model:{provider}/{op}"
@@ -448,17 +496,33 @@ def to_this_process(client: Any, request: Any) -> Iterator[None]:
 def prepare(
     process_ctx: Context, request: Any, who: str, client: Any = None
 ) -> tuple[Bound, Step, dict[str, object]] | None:
+    """Decide an httpx request; None with no run. Raises ScrimmageRefused after recording one."""
+    if current() is None:
+        return None
+    return prepare_view(process_ctx, view_of(request), who, lambda: in_process(client, request))
+
+
+def prepare_view(
+    process_ctx: Context,
+    view: RequestView,
+    who: str,
+    in_this_process: Callable[[], bool] | None = None,
+    unbudgeted: Callable[[], str] | None = None,
+) -> tuple[Bound, Step, dict[str, object]] | None:
     """Decide the request; None with no run. Raises ScrimmageRefused after recording one.
 
-    The run is read here, once per request, and every step after reads that one."""
+    The run is read here, once per request, and every step after reads that one.
+    in_this_process: whether the request goes to an app in this process, which has its own gates.
+    unbudgeted: the name of a client whose model calls cannot be budgeted, when it is one.
+    """
     run = current()
-    if run is None or MCP_TRANSPORT.get() == endpoint_of(request.url):
+    if run is None or MCP_TRANSPORT.get() == view.endpoint:
         return None
-    if isinstance(run, Outside) and in_process(client, request):
+    if isinstance(run, Outside) and in_this_process is not None and in_this_process():
         return None
     ctx = process_ctx.bound(run)
-    body = body_of(request)
-    call = describe(ctx, request, who, body or b"")
+    body = view.body
+    call = describe_view(ctx, view, who, body or b"")
     model = run.plan.registry.get(call.provider or "") if call.kind == "model" else None
     fields = model.request_fields(body) if model and body else None
     if model is not None:
@@ -466,7 +530,7 @@ def prepare(
     # The method and path only: headers, cookies and a query string are never recorded.
     extra: dict[str, object] = {
         "method": call.method,
-        "path": path_of(request.url),
+        "path": view.raw_path,
         "args": blob(body or b"", ctx.sender, scrub=run.secrets),
     }
     if call.provider is not None:
@@ -483,21 +547,30 @@ def prepare(
         extra["stream"] = model is not None and model.streams(fields)
     step = run.decide(call, {})
     step.extra = extra
+    if call.kind == "model" and unbudgeted is not None:
+        run.refuse(step, "unbudgeted_client")
+        refuse(
+            run,
+            step,
+            f"{call.method} {view.raw_path} is a model call sent through {unbudgeted()}, which "
+            "Scrimmage does not budget or check, so it is refused; send it through the "
+            "provider's SDK or httpx",
+        )
     if call.kind != "model":  # the path only: the body is not kept whole
         run.note_path_ids(step, str(extra["path"]))
     if call.kind == "model" and not call.marked and counts_requests(run.plan, call):
         extra["mistake"] = UNMARKED
     if not ctx.faults and step.decision.action in ("fault", "mock"):
         without_faults(run, step)
-    where = f"{call.method} {path_of(request.url)}"
+    where = f"{call.method} {view.raw_path}"
     if step.decision.action == "refused":
         refuse(run, step, where)
     if step.decision.action == "real" and call.kind == "http":
         model_path_notice(ctx, call, where)
     if call.kind == "model" and run.plan.probe:
-        stopped = passes_probe(run, step, call, fields, extra, request.url)
+        stopped = passes_probe(run, step, call, fields, extra, view)
         if stopped is not None:
-            stop_probe(ctx, run, step, fields, request.url, why=stopped)
+            stop_probe(ctx, run, step, fields, view, why=stopped)
         return ctx, step, extra
     if call.kind == "model" and call.name == "chat":
         if fields is None:
@@ -509,12 +582,12 @@ def prepare(
                 "a compressed one, so the tools it offers cannot be checked; send it as plain "
                 "JSON",
             )
-        check_asked(run, step, fields, str(request.url.path))
-        check_tools(ctx, run, step, fields, str(request.url.path))
+        check_asked(run, step, fields, view.path)
+        check_tools(ctx, run, step, fields, view.path)
     if call.kind == "model" and step.decision.action == "fault":
-        reply_checks(run, step, fields or NO_FIELDS, str(request.url.path))
+        reply_checks(run, step, fields or NO_FIELDS, view.path)
     if model is not None and call.name == "chat" and fields is not None:
-        path = str(request.url.path)
+        path = view.path
         if isinstance(model, ServerChains):
             # A request that looks up a faulted reply is a mistake, so no 400 is known to
             # follow a fault there. One that does stays an infrastructure error.
@@ -557,7 +630,7 @@ def passes_probe(
     call: Call,
     fields: Fields | None,
     extra: dict[str, object],
-    url: Any,
+    view: RequestView,
 ) -> str | None:
     """None when the probe lets this chat request through, with a canned reply made by the
     provider. Only one that offers no tools and is not streamed: a guardrail, not the agent,
@@ -567,7 +640,7 @@ def passes_probe(
     provider = provider_for(run, step)
     if fields is None or call.name != "chat":
         return "other"
-    offered = provider.offered(str(url.path), fields)
+    offered = provider.offered(view.path, fields)
     if offered.agent or offered.hosted_reads or offered.hosted_writes or offered.unknown:
         return "tools"
     if offered.refused:
@@ -579,7 +652,7 @@ def passes_probe(
         return "limit"
     step.decision = Decision("mock")  # never sent: the reply is made here
     extra["probe_pass"] = passed
-    extra["host"] = redact(host_of(url))
+    extra["host"] = redact(view.host)
     return None
 
 
@@ -609,17 +682,17 @@ def offered_tool(name: str, run: RunState, root: Any, offered: Offered) -> dict[
 
 
 def stop_probe(
-    ctx: Bound, run: RunState, step: Step, fields: Fields | None, url: Any, why: str = ""
+    ctx: Bound, run: RunState, step: Step, fields: Fields | None, view: RequestView, why: str = ""
 ) -> NoReturn:
     """Note the tools this model request offers, refuse it unsent, and end the program.
 
     The note is put before the refusal, so the runner has it when the refusal stops the run.
     A body that cannot be read offers tools no one can name, which is said, not guessed.
     """
-    host, path, method = host_of(url), path_of(url), str(step.call.method)
+    host, path, method = view.host, view.raw_path, str(step.call.method)
     with contextlib.suppress(Exception):  # the probe only reads, so it fails no call
         run.recheck_tools()
-    offered = None if fields is None else provider_for(run, step).offered(str(url.path), fields)
+    offered = None if fields is None else provider_for(run, step).offered(view.path, fields)
     tools = (
         []
         if offered is None
@@ -638,7 +711,7 @@ def stop_probe(
     }
     if fields is not None:  # init writes hold_output_tokens when this is large
         provider = provider_for(run, step)
-        extra["output_hold_tokens"] = provider.output_cap(fields, str(url.path), 0)
+        extra["output_hold_tokens"] = provider.output_cap(fields, view.path, 0)
     if why in ("streamed", "limit"):
         extra["why"] = why  # a request that offers no tools, and why the probe stopped at it
     if fields is None:
@@ -1054,6 +1127,27 @@ def reason_phrase(status: int) -> str:
         return f"Error {status}"
 
 
+def settle_reply(
+    ctx: Bound,
+    step: Step,
+    method: str,
+    extra: dict[str, object],
+    answer: tuple[int, dict[str, str], bytes],
+    original: bytes | None = None,
+) -> tuple[int, dict[str, str], bytes]:
+    """Record a reply the gate made, and say what the library is given: the status, the headers
+    and the body sent. Like a real server's, a HEAD reply states its length and has no body.
+    original: the body the line records, when the agent gets another, a changed one."""
+    status, headers, body = answer
+    sent = b"" if method == "HEAD" else body
+    recorded = sent if original is None or method == "HEAD" else original
+    extra.update(status=status, result=blob(recorded, ctx.sender, scrub=ctx.run.secrets))
+    ctx.run.finish(step)
+    if status >= 200 and status not in (204, 304):
+        headers = {**headers, "content-length": str(len(body))}
+    return status, headers, sent
+
+
 def reply(
     ctx: Bound,
     module: ModuleType,
@@ -1065,15 +1159,8 @@ def reply(
     original: bytes | None = None,
 ) -> Any:
     """Record and build a reply the gate made, left unread as a real one is, so iter_raw
-    works on it. Like a real server's, a HEAD reply states its length and has no body.
-    original: the body the line records, when the agent gets another, a changed one."""
-    status, headers, body = answer
-    sent = b"" if request.method == "HEAD" else body
-    recorded = sent if original is None or request.method == "HEAD" else original
-    extra.update(status=status, result=blob(recorded, ctx.sender, scrub=ctx.run.secrets))
-    ctx.run.finish(step)
-    if status >= 200 and status not in (204, 304):
-        headers = {**headers, "content-length": str(len(body))}
+    works on it."""
+    status, headers, sent = settle_reply(ctx, step, str(request.method), extra, answer, original)
     response = module.Response(
         status,
         headers=headers,
@@ -2015,16 +2102,13 @@ def record(
     size: int,
 ) -> float:
     """Put the reply, its tokens and its cost on the line. Returns the cost to settle."""
+    if step.call.kind != "model":
+        record_web(
+            ctx, step, view_of(request), response.status_code, response.headers, extra, raw, size
+        )
+        return 0.0
     encoding = str(response.headers.get("content-encoding", ""))
     body = decoded(raw, encoding)
-    if step.call.kind != "model":
-        saved = blob(body, ctx.sender, total=size, wait=ctx.run.recording, scrub=ctx.run.secrets)
-        extra.update(status=response.status_code, result=saved)
-        if ctx.run.recording and step.call.provider is None:  # a model host is never recorded
-            extra["recorded"] = ctx.run.recorded(
-                lambda: web_recorded(request, response, body, encoding)
-            )
-        return 0.0
     provider = provider_for(ctx.run, step)
     asked = provider.request_fields(body_of(request) or b"") or NO_FIELDS
     if step.call.name == "chat" and step.decision.action == "real" and response.status_code == 200:
@@ -2099,16 +2183,43 @@ def rejected(ctx: Bound, request: Any, provider: ModelProvider, status: int, bod
     return provider.refused_before_model(status, body)
 
 
+def record_web(
+    ctx: Bound,
+    step: Step,
+    view: RequestView,
+    status: int,
+    headers: Mapping[str, str],
+    extra: dict[str, object],
+    raw: bytes,
+    size: int,
+) -> None:
+    """Put a web reply's status and body on the line, and what a recording needs."""
+    encoding = str(headers.get("content-encoding", ""))
+    body = decoded(raw, encoding)
+    saved = blob(body, ctx.sender, total=size, wait=ctx.run.recording, scrub=ctx.run.secrets)
+    extra.update(status=status, result=saved)
+    if ctx.run.recording and step.call.provider is None:  # a model host is never recorded
+        kind = headers.get("content-type")
+        extra["recorded"] = ctx.run.recorded(lambda: web_recorded_view(view, kind, body, encoding))
+
+
 def web_recorded(request: Any, response: Any, body: bytes, encoding: str) -> dict[str, object]:
+    """web_recorded_view for an httpx request and its reply."""
+    return web_recorded_view(view_of(request), response.headers.get("content-type"), body, encoding)
+
+
+def web_recorded_view(
+    view: RequestView, kind: str | None, body: bytes, encoding: str
+) -> dict[str, object]:
     """What a mock of a real web request needs beyond its line, in a recording run.
 
     The body is the line's result. The query string is never recorded, only its hash, so
     two requests that differ by query alone can be told apart. A path the patterns change
     could never match the real request again.
     """
-    host, path = host_of(request.url), path_of(request.url)
+    host, path = view.host, view.raw_path
     what = credentials.credential(host, path)
-    if what is None and credentials.carries_vault_token(request.headers):
+    if what is None and credentials.carries_vault_token(view.headers):
         what = "HashiCorp Vault's API, as its token header says"
     if what is None and credentials.vault_reply(body):
         what = "HashiCorp Vault's API, as its reply's envelope says"
@@ -2119,11 +2230,10 @@ def web_recorded(request: Any, response: Any, body: bytes, encoding: str) -> dic
         found = redacted(body.decode("utf-8"))[1]
     except UnicodeDecodeError:
         unpacked, found = False, 0
-    kind = response.headers.get("content-type")
     return {
         "content_type": None if kind is None else redact(str(kind)),
         "utf8": unpacked,
-        "query_sha256": hashlib.sha256(bytes(request.url.query)).hexdigest(),
+        "query_sha256": hashlib.sha256(view.query).hexdigest(),
         "path_changed": redact(path) != path,
         "removed": [{"key": None, "rule": "pattern"} for _ in range(found)],
     }

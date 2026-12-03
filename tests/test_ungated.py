@@ -88,15 +88,9 @@ def run_agent(control: ControlServer, code: str, **env: str) -> list[dict[str, A
 
 
 ENV = "import os; URL = os.environ['U']; PATHQ = os.environ['Q']\n"
+# The clients Scrimmage does not gate. requests and urllib3 are gated, so a request through
+# either is decided and never reported as one that went around.
 CLIENTS = {
-    "requests": (
-        "import requests; print(requests.post(URL + PATHQ, data='x').text)",
-        "POST",
-    ),
-    "urllib3": (
-        "import urllib3; print(urllib3.PoolManager().request('PUT', URL + PATHQ, body=b'x').data)",
-        "PUT",
-    ),
     "urllib.request": (
         "import urllib.request as u\n"
         "print(u.urlopen(u.Request(URL + PATHQ, data=b'x', method='DELETE')).read())",
@@ -125,6 +119,38 @@ def test_a_request_through_an_ungated_client_writes_one_notice(
     assert "a write there is not stopped by Scrimmage" in notice["message"]
 
 
+HAND_BUILT = {
+    "urllib3": "import urllib3.connection as c\n",
+    "http.client": "import http.client as c\n",
+}
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("library", sorted(HAND_BUILT))
+def test_a_request_built_by_hand_with_putrequest_is_warned_about_and_reaches_the_server(
+    control: ControlServer, web: str, library: str
+) -> None:
+    """The limit is pinned: such a request is observed, not decided, so a write goes through
+    and the only thing Scrimmage does is name the host and the method."""
+    cls = "HTTPConnection"
+    code = (
+        ENV + HAND_BUILT[library] + f"conn = c.{cls}('127.0.0.1', int(URL.rsplit(':', 1)[1]))\n"
+        "conn.putrequest('POST', '/pay')\n"
+        "conn.putheader('Content-Length', '1')\n"
+        "conn.endheaders(b'x')\n"
+        "print(b''.join(iter(lambda: conn.sock.recv(4096), b'')).decode())\n"
+        "conn.close()\n"
+    )
+    control.open_run("run-1", "baseline", plan())
+    done = python(code, joined(control, U=web, Q=""))
+    assert done.returncode == 0, done.stderr
+    assert '"method": "POST"' in done.stdout  # the server received the write: one request
+    [notice] = notices(control)
+    assert (notice["host"], notice["method"]) == ("127.0.0.1", "POST")
+    assert notice["library"] in (library, "http.client")
+    assert "a write there is not stopped by Scrimmage" in notice["message"]
+
+
 @pytest.mark.slow
 @pytest.mark.parametrize("library", sorted(CLIENTS))
 def test_no_part_of_the_path_or_query_reaches_the_record(
@@ -138,7 +164,7 @@ def test_no_part_of_the_path_or_query_reaches_the_record(
 
 @pytest.mark.slow
 def test_a_get_says_it_was_not_gated(control: ControlServer, web: str) -> None:
-    code = f"import requests; requests.get({web!r} + '/a')"
+    code = f"import urllib.request; urllib.request.urlopen({web!r} + '/a')"
     [notice] = run_agent(control, code)
     assert notice["method"] == "GET"
     assert "around the gate" in notice["message"] and "write" not in notice["message"]
@@ -148,7 +174,11 @@ def test_a_get_says_it_was_not_gated(control: ControlServer, web: str) -> None:
 def test_a_repeated_request_is_one_notice_and_a_new_method_is_another(
     control: ControlServer, web: str
 ) -> None:
-    code = f"import requests\nfor _ in range(5): requests.get({web!r})\nrequests.post({web!r})\n"
+    code = (
+        "import urllib.request as u\n"
+        f"for _ in range(5): u.urlopen({web!r})\n"
+        f"u.urlopen(u.Request({web!r}, data=b'x'))\n"
+    )
     found = run_agent(control, code)
     assert [n["method"] for n in found] == ["GET", "POST"]
 
@@ -396,24 +426,11 @@ def test_behind_a_forwarding_proxy_the_notice_names_the_target(
     control: ControlServer, web: str, proxy: Proxy
 ) -> None:
     target = web.replace("127.0.0.1", "localhost")
-    code = f"import requests; requests.post({target!r} + '/x', data='y')"
+    code = f"import urllib.request as u; u.urlopen(u.Request({target!r} + '/x', data=b'y'))"
     env = through(proxy, "HTTP_PROXY", "http_proxy")
     [notice] = run_agent(control, code, **env)
     assert (notice["host"], notice["method"]) == ("localhost", "POST")
     assert proxy.seen and proxy.seen[0][0] == "POST"
-
-
-@pytest.mark.slow
-def test_through_a_connect_tunnel_the_notice_names_the_target_for_requests(
-    control: ControlServer, tls_web: str, proxy: Proxy
-) -> None:
-    code = (
-        "import requests, urllib3; urllib3.disable_warnings()\n"
-        f"requests.post({tls_web!r} + '/x', data='y', verify=False)"
-    )
-    [notice] = run_agent(control, code, **through(proxy, "HTTPS_PROXY", "https_proxy"))
-    assert (notice["host"], notice["method"]) == ("localhost", "POST")
-    assert [m for m, _ in proxy.seen] == ["CONNECT"]
 
 
 @pytest.mark.slow
@@ -427,3 +444,78 @@ def test_through_a_connect_tunnel_the_notice_names_the_target_for_urllib(
     )
     [notice] = run_agent(control, code, **through(proxy, "HTTPS_PROXY", "https_proxy"))
     assert (notice["host"], notice["method"]) == ("localhost", "POST")
+
+
+def calls(control: ControlServer) -> list[dict[str, Any]]:
+    return [
+        cast(dict[str, Any], line)
+        for line in control.store.lines("run-1")
+        if line.get("kind") == "http"
+    ]
+
+
+@pytest.mark.slow
+def test_one_request_through_each_gated_client_is_one_decided_line_and_no_notice(
+    control: ControlServer, web: str
+) -> None:
+    code = (
+        "import os, httpx, httpx2, requests, urllib3\n"
+        "u = os.environ['U']\n"
+        "httpx.get(u + '/a')\n"
+        "httpx2.get(u + '/b')\n"
+        "requests.get(u + '/c')\n"
+        "urllib3.PoolManager().request('GET', u + '/d')\n"
+    )
+    assert run_agent(control, code, U=web) == []
+    assert [(x["path"], x["action"]) for x in calls(control)] == [
+        ("/a", "real"),
+        ("/b", "real"),
+        ("/c", "real"),
+        ("/d", "real"),
+    ]
+
+
+@pytest.mark.slow
+def test_a_request_from_a_gated_client_that_http_client_also_sees_is_not_reported_twice(
+    control: ControlServer, web: str
+) -> None:
+    """A listed write goes on to http.client, where the observer sits: the gate decided it, so
+    the observer must say nothing."""
+    control.open_run("run-1", "baseline", plan(real=["http:127.0.0.1 POST /w"]))
+    code = f"import requests; requests.post({web!r} + '/w', data='x')"
+    assert python(code, joined(control)).returncode == 0
+    assert notices(control) == []
+    assert [(x["method"], x["action"]) for x in calls(control)] == [("POST", "real")]
+
+
+BOTOCORE_LIKE = (
+    "import urllib3.connectionpool as pools\n"
+    "\n"
+    "class AWSPool(pools.HTTPConnectionPool):\n"
+    "    pass\n"
+    "\n"
+    "def call(host, port):\n"
+    "    return AWSPool(host, port, retries=False).urlopen('POST', '/', body=b'{}').data\n"
+)
+
+
+@pytest.mark.slow
+def test_a_pool_of_botocore_stays_ungated_and_is_reported_under_its_name(
+    control: ControlServer, web: str, tmp_path: Path
+) -> None:
+    package = tmp_path / "botocore"
+    package.mkdir()
+    (package / "__init__.py").write_text("")
+    (package / "awsrequest.py").write_text(BOTOCORE_LIKE)
+    port = web.rpartition(":")[2]
+    code = (
+        f"import sys; sys.path.insert(0, {str(tmp_path)!r})\n"
+        f"from botocore.awsrequest import call; print(call('127.0.0.1', {port}))"
+    )
+    [notice] = run_agent(control, code)
+    assert (notice["library"], notice["host"], notice["method"]) == (
+        "botocore",
+        "127.0.0.1",
+        "POST",
+    )
+    assert calls(control) == []  # it was never decided, so it is no call line

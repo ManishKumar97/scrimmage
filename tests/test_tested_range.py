@@ -25,7 +25,7 @@ def installed(library: str) -> tuple[int, int] | None:
 
 
 def test_the_scan_finds_the_ranges_the_gates_state() -> None:
-    assert {"httpx", "httpx2", "langchain-core", "mcp"} <= set(RANGES)
+    assert {"httpx", "httpx2", "requests", "urllib3", "langchain-core", "mcp"} <= set(RANGES)
 
 
 @pytest.mark.parametrize("library", RANGES)

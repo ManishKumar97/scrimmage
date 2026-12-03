@@ -39,6 +39,7 @@ from scrimmage import (
     tls,
     tool_gate,
     ungated,
+    urllib3_gate,
 )
 from scrimmage.client import ControlClient, ControlError, Sender, Senders
 from scrimmage.mocks import allowed
@@ -377,7 +378,7 @@ def start_service() -> None:
             service_stop(f"{module} is listed in SCRIMMAGE_TOOLS but cannot be found")
         del tool_names
     tool_gate.install(tools, dict(renames))
-    http_gate.install(process, client, None, structure_stop)
+    urllib3_gate.install(http_gate.install(process, client, None, structure_stop))
     ungated.install(process)
     langchain_gate.install(process, structure_stop)
     agents_gate.install(process, structure_stop)
@@ -477,6 +478,7 @@ def start(*, mode: Mode = "program", target: str | None = None) -> None:
         stop(message)
 
     ctx = http_gate.install(process, client, sender, cannot_gate)
+    urllib3_gate.install(ctx)
     ungated.install(process)
     langchain_gate.install(process, cannot_gate)
     agents_gate.install(process, cannot_gate)

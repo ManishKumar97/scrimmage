@@ -407,9 +407,9 @@ def test_init_its_probe_and_the_probe_s_limits_are_documented() -> None:
         "A plain tool function called before the first model request that offers tools runs "
         "for real",
         "never runs its own guess",
-        "`requests`, `urllib` or a `curl` subprocess",
+        "`urllib` or a `curl` subprocess",
         "A script entry point is never probed",
-        "such as `requests`, runs, and so does a subprocess",
+        "such as `aiohttp`, runs, and so does a subprocess",
         "on any host",
         "labelled as a heuristic",
         "costs $0",
@@ -1042,18 +1042,19 @@ def test_the_first_use_of_gated_on_a_page_links_to_its_definition(name: str) -> 
     assert first is None or GATE_LINK.search(first), f"{name}: link the first 'gated': {first}"
 
 
-def test_every_list_of_reported_web_clients_names_all_five() -> None:
-    """A line that lists the clients a notice is written for names all five, and a line that
-    names two of them never says such a request is not recorded or leaves no line."""
-    five = (r"http\.client", r"\brequests\b", r"urllib3", r"urllib\.request", r"aiohttp")
-    named = (*five[:3], r"\burllib\b(?!3)", five[4])
+def test_every_list_of_reported_web_clients_names_all_three() -> None:
+    """A line that lists the clients a notice is written for names all three, and a line that
+    names two of them never says such a request is not recorded or leaves no line. requests and
+    urllib3 are gated, so they are not reported."""
+    three = (r"http\.client", r"urllib\.request", r"aiohttp")
+    named = (three[0], r"\burllib\b(?!3)", three[2])
     claim = re.compile(r"not recorded|no line|leaves no\b")
     bad: list[str] = []
     for path in DOCS.rglob("*.md"):
         for number, line in enumerate(path.read_text().splitlines(), 1):
-            every = all(re.search(name, line) for name in five)
+            every = all(re.search(name, line) for name in three)
             some = sum(bool(re.search(name, line)) for name in named) >= 2
-            listed = "urllib3" in line and "aiohttp" in line
+            listed = "urllib.request" in line and "aiohttp" in line
             if (listed and not every) or (some and not every and claim.search(line)):
                 bad.append(f"{path.relative_to(DOCS)}:{number}")
     assert not bad, f"these lines about reported clients are wrong or incomplete: {bad}"

@@ -16,6 +16,7 @@ Several start from the [function agent](function-agent.md) and change one thing.
 | [OpenAI Agents SDK tools](openai-agents.md) | An agent on the Agents SDK with no `tools` list, a mock, and an `error` fault the SDK tells the model about |
 | [MCP tools](mcp.md) | A tool on an MCP server over stdio, mocked, timed out and failed |
 | [A web request inside a tool](web-request.md) | The tool runs for real, and the request inside it is mocked or gets a 503 |
+| [A web request through requests](requests-write.md) | The same example, with the tool written in requests, which is gated like httpx |
 | [Judging an answer](judging.md) | `expect`, `forbid` and `pass_rate`, a rule that is too narrow, and the fix |
 | [A fault on one model](one-model.md) | A busy large model, a fallback to a small one, and `model` in a fault |
 | [An agent inside a web service](service-agent.md) | The function agent behind a FastAPI endpoint under uvicorn, tested with the same mock and fault |
