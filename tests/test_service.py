@@ -1319,7 +1319,7 @@ def test_a_notice_after_the_runs_last_batch_is_in_the_record_or_on_stderr(bench:
     eventually(lambda: "late-request-sent" in service.text, 15)
     runs = [name for name in bench.summaries() if name.startswith("run-")]
     told = [x for x in bench.lines(runs[0]) if x.get("notice") == "ungated"]
-    said = "urllib.request sent a GET request to 127.0.0.1 around the gate"
+    said = "http.client sent a GET request to 127.0.0.1 around the gate"
     # The run's record had closed, so the notice is on stderr, once, naming its run, and not
     # in the record: never both, never neither.
     assert told == [] and service.text.count(said) == 1, service.text
@@ -1335,7 +1335,7 @@ def test_a_notice_from_a_background_task_that_outlived_its_run_is_on_stderr_once
     # is not asserted. The notice is what this checks.
     bench.test(service.port, path="/late-background", grace=0.2)
     eventually(lambda: "late-background-sent" in service.text, 15)
-    said = "urllib.request sent a GET request to 127.0.0.1 around the gate"
+    said = "http.client sent a GET request to 127.0.0.1 around the gate"
     assert service.text.count(said) == 1, service.text
     assert re.search(rf"{said}.*\(in run run-", service.text), service.text
 
