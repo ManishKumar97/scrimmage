@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
-from scrimmage.redact import remove_values, scrubbed
+from scrimmage.redact import REMOVED, remove_values, scrubbed
 
 RECORD_VERSION = 1
 
@@ -237,7 +237,10 @@ class RecordStore:
         if not self.scrub or not path.exists():
             return
         text = path.read_bytes().decode("utf-8", "surrogateescape")
-        cleaned, count = remove_values(text, self.scrub)
+        try:
+            cleaned, count = remove_values(text, self.scrub)
+        except Exception:  # MemoryError too: a file that could not be checked is not kept
+            cleaned, count = f"{REMOVED} scrimmage could not scrub this file, so it is removed\n", 1
         if not count:
             return
         import tempfile  # the runner's only: the SDK, which imports this module, never needs it

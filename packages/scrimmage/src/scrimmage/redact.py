@@ -1,11 +1,12 @@
 """Remove known secret patterns from anything that is recorded."""
 
 import base64
+import bisect
 import functools
 import json
 import re
 from array import array
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from typing import NamedTuple, cast
 
 REMOVED = "[secret removed]"
@@ -792,6 +793,8 @@ def read_run(run: str) -> list[tuple[str, int]]:
 def unescaped(view: View) -> View | None:
     """The view with each run of escapes read, or None if it has none."""
     text, starts, ends = view
+    if "%" not in text and "\\u" not in text:
+        return None
     runs = list(ESCAPE_RUN.finditer(text))
     if not runs:
         return None
@@ -831,28 +834,57 @@ def unescaped(view: View) -> View | None:
     return View("".join(out), new_starts, new_ends)
 
 
-def folded(view: View) -> View:
-    """The view in case-folded form, as str.casefold has it (Straße and STRASSE, ﬁ and FI,
-    final and other sigma are the same). A character that folds to more than one repeats its
-    offsets, so a match still maps to whole characters of the original."""
-    text = view.text
+@functools.cache
+def expanding() -> re.Pattern[str]:
+    """The characters that casefold to more than one (ß, ﬁ, İ and the like), all in the BMP."""
+    chars = (c for c in map(chr, range(0x10000)) if len(c.casefold()) > 1)
+    return re.compile("[" + "".join(re.escape(c) for c in chars) + "]")
+
+
+def folded_spans(view: View, forms: Iterable[str]) -> list[tuple[int, int]]:
+    """Where any form (case-folded) is in the view's text when that is case-folded, as spans
+    of the text the view came from. The folded text is searched first and the way back
+    to the original is only worked out on a hit: a character that folds to several (ß is ss)
+    moves the later positions, and the list of those characters, not one entry for each
+    character, is what turns a position back."""
+    text, starts, ends = view
     low = text.casefold()
-    if len(low) == len(text):
-        return View(low, view.starts, view.ends)
-    out: list[str] = []
-    starts = array("q")
-    ends = array("q")
-    for i, char in enumerate(text):
-        piece = char.casefold()
-        out.append(piece)
-        starts.extend([view.starts[i]] * len(piece))
-        ends.extend([view.ends[i]] * len(piece))
-    return View("".join(out), starts, ends)
+    found: list[tuple[int, int]] = []
+    for form in forms:
+        at = low.find(form)
+        while at != -1:
+            found.append((at, at + len(form)))
+            at = low.find(form, at + 1)
+    if not found:
+        return []
+    fstarts = array("q")  # where in the folded text each expanding character begins
+    fends = array("q")
+    origs = array("q")  # and where it was in the text
+    shifts = array("q")  # how far the folded text is ahead of the text after it
+    if len(low) != len(text):
+        shift = 0
+        for m in expanding().finditer(text):
+            width = len(m.group().casefold())
+            fstarts.append(m.start() + shift)
+            fends.append(m.start() + shift + width)
+            origs.append(m.start())
+            shift += width - 1
+            shifts.append(shift)
+
+    def back(at: int) -> int:
+        k = bisect.bisect_right(fstarts, at) - 1
+        if k < 0:
+            return at
+        return origs[k] if at < fends[k] else at - shifts[k]
+
+    return [(starts[back(a)], ends[back(b - 1)]) for a, b in found]
 
 
 @functools.lru_cache(maxsize=256)
 def folded_forms(value: str) -> frozenset[str]:
-    """Every form of a value, and of its upper and lower case, in case-folded text."""
+    """Every form of a value, and of its upper and lower case, in case-folded text. The base64
+    forms are folded too, on purpose: a base64 text is not read in any case, but removing one that
+    only matches in another case removes too much, which is safe."""
     return frozenset(
         form.casefold()
         for text in (value, value.upper(), value.lower())
@@ -860,25 +892,28 @@ def folded_forms(value: str) -> frozenset[str]:
     )
 
 
-def hidden_spans(text: str, values: Sequence[str]) -> list[tuple[int, int]]:
-    """Where in the text a value is, in any case, and with any of its characters written as
-    %XX or \\uXXXX, read once or twice: spans in the text as it is, merged where they touch."""
+@functools.lru_cache(maxsize=64)
+def all_folded_forms(values: tuple[str, ...]) -> frozenset[str]:
     forms: set[str] = set()
     for value in values:
         forms |= folded_forms(value)
-    found: list[tuple[int, int]] = []
-    view: View | None = folded(View(text, range(len(text)), range(1, len(text) + 1)))
-    for round_ in range(3):
+    return frozenset(forms)
+
+
+def hidden_spans(text: str, values: Sequence[str]) -> list[tuple[int, int]]:
+    """Where in the text a value is, in any case, and with any of its characters written as
+    %XX or \\uXXXX, read once or twice: spans in the text as it is, merged where they touch."""
+    forms = all_folded_forms(tuple(values))
+    low = text.casefold()
+    if "%" not in text and "\\u" not in text and not any(form in low for form in forms):
+        return []  # the usual text: no value, and nothing to read
+    found = folded_spans(View(text, range(len(text)), range(1, len(text) + 1)), forms)
+    view: View | None = View(text, range(len(text)), range(1, len(text) + 1))
+    for _ in range(2):
+        view = unescaped(view)
         if view is None:
             break
-        for form in forms:
-            at = view.text.find(form)
-            while at != -1:
-                found.append((view.starts[at], view.ends[at + len(form) - 1]))
-                at = view.text.find(form, at + 1)
-        view = None if round_ == 2 else unescaped(view)
-        if view is not None:
-            view = folded(view)
+        found += folded_spans(view, forms)
     merged: list[tuple[int, int]] = []
     for a, b in sorted(found):
         if merged and a <= merged[-1][1]:

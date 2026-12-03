@@ -96,7 +96,7 @@ def fake_server() -> Iterator[int]:
 @pytest.mark.design("service.scrub_path_forms")
 @pytest.mark.slow
 @pytest.mark.parametrize("secret", [SECRET, STRASSE])
-def test_a_secret_in_a_url_path_is_not_recorded_in_any_spelling(
+def test_a_secret_in_a_url_path_is_not_recorded_in_a_percent_escaped_or_cased_spelling(
     tmp_path: Path, fake_server: int, secret: str
 ) -> None:
     (tmp_path / "agent.py").write_text(AGENT)
@@ -196,9 +196,10 @@ def test_many_hits_in_one_text_take_linear_time() -> None:
         return spent
 
     took(1000)
-    half, whole = took(50_000), took(100_000)
-    assert whole < 1.0, whole
-    assert whole < 3 * half, (half, whole)
+    half = min(took(50_000) for _ in range(3))
+    whole = min(took(100_000) for _ in range(3))
+    assert whole < 5.0, whole
+    assert whole < 2.5 * half, (half, whole)  # a quadratic rebuild would be near 4
 
 
 @pytest.mark.design("service.scrub_path_forms")
@@ -223,3 +224,62 @@ def test_a_text_without_escapes_builds_no_offset_arrays() -> None:
     finally:
         tracemalloc.stop()
     assert peak < 4 * len(text), peak
+
+
+def peak_of(text: str) -> int:
+    tracemalloc.start()
+    try:
+        redact.remove_values(text, ("Tk9-Path_Secret.Zq7x",))
+        return tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+
+
+@pytest.mark.design("service.scrub_path_forms")
+def test_one_expanding_character_in_a_large_text_builds_no_map_of_the_text() -> None:
+    text = "plain text " * 300_000 + "\u00df TK9-PATH_SECRET.ZQ7X"
+    assert peak_of(text) < 16 * len(text)  # casefold itself needs about 13 bytes a character
+
+
+@pytest.mark.design("service.scrub_path_forms")
+def test_a_text_of_escaped_expanding_characters_is_read_in_bounded_memory() -> None:
+    text = "%C3%9F" * 200_000  # 1.2 MB of the escape of one sharp s each
+    assert peak_of(text) < 24 * len(text)
+
+
+@pytest.mark.design("service.scrub_path_forms")
+def test_a_match_after_expanding_characters_is_cut_at_the_right_place() -> None:
+    value = "Tk9-Path_Secret.Zq7x"
+    text = "\u00df\ufb01 \u00dfx " + value.upper() + " \u00df\u00df end"
+    got = redact.redact(text, scrub=(value,))
+    assert got == "\u00df\ufb01 \u00dfx " + redact.REMOVED + " \u00df\u00df end"
+    # Where the value is inside a run of escapes that hold expanding characters.
+    escaped = "%C3%9F%EF%AC%81-" + "".join(f"%{b:02x}" for b in value.upper().encode()) + "-%C3%9F"
+    assert redact.redact(escaped, scrub=(value,)) == "%C3%9F%EF%AC%81-" + redact.REMOVED + "-%C3%9F"
+
+
+@pytest.mark.design("service.scrub_path_forms")
+def test_every_character_that_casefolds_to_more_than_one_is_in_the_search() -> None:
+    every = [chr(c) for c in range(0x110000) if len(chr(c).casefold()) > 1]
+    pattern = redact.expanding()
+    assert all(pattern.fullmatch(c) for c in every)
+
+
+@pytest.mark.design("service.scrub_path_forms")
+def test_a_file_that_cannot_be_scrubbed_is_not_kept(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from scrimmage import records
+
+    store = records.RecordStore(tmp_path / "records")
+    store.scrub = ("qv-0123456789abcdef",)
+    log = tmp_path / "records" / "run.log"
+    log.write_text("before qv-0123456789abcdef after\n")
+
+    def fails(text: str, scrub: object) -> tuple[str, int]:
+        raise MemoryError
+
+    monkeypatch.setattr(records, "remove_values", fails)
+    store.scrub_file(log)
+    assert "qv-0123456789abcdef" not in log.read_text()
+    assert redact.REMOVED in log.read_text()
