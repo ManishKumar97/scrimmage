@@ -168,6 +168,10 @@ Limits of the tools Scrimmage gates, of MCP tools, and of web requests and recor
   So a refused or mocked HTTPS request through a proxy can still make the proxy open a CONNECT to the target.
   The request itself is never sent.
 
+- **SOCKS proxies and urllib3's HTTP/2 connection are untested.** Both send through the same pool method as a plain connection, so the gate should decide them the same way.
+  No test of either has run, because PySocks and h2 are not installed where the gate is tested.
+  Treat a write through either as not stopped until a test shows it is.
+
 - **Model calls through requests or urllib3.** Only the provider's SDK and httpx are budgeted, so a model call through requests or urllib3 to a host listed under `model_hosts`, or to a built-in model host, is refused as a mistake in the test's setup, with exit code 2.
   Send it through the provider's SDK or httpx.
   A model path on a host that is not listed keeps the notice it has for httpx, and the web rule.

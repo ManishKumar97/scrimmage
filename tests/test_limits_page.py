@@ -178,6 +178,7 @@ ALL_TITLES = [
     "Rules are plain text.",
     "Rules match text, not meaning.",
     "SIGTERM taken by a thread that is not Scrimmage's.",
+    "SOCKS proxies and urllib3's HTTP/2 connection are untested.",
     "Signals are not gated.",
     "Stopping needs Python to run.",
     "Stopping the service mid-run.",
