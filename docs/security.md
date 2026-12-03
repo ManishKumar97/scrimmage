@@ -289,7 +289,7 @@ A value is also removed in any case, as Python's `casefold` has it (so `Straße`
 The whole of the text that spells it is replaced, and the text around it stays, though a value that is also a word cuts it from a longer one (see [Limits](limits/judging.md#records-and-secrets)).
 A value under 8 characters is not removed in any form.
 
-*Checked by: `tests/test_scrub_path_forms.py::test_a_secret_in_a_url_path_is_not_recorded_in_any_spelling`, `tests/test_scrub_path_forms.py::test_the_span_that_spells_a_value_is_cut_out_and_its_neighbours_stay`, `tests/test_scrub_path_forms.py::test_a_value_is_removed_where_only_its_case_folding_matches`, `tests/test_scrub_path_forms.py::test_a_value_is_removed_from_a_json_blob_in_any_case_with_escaped_characters`*
+*Checked by: `tests/test_scrub_path_forms.py::test_a_secret_in_a_url_path_is_not_recorded_in_a_percent_escaped_or_cased_spelling`, `tests/test_scrub_path_forms.py::test_the_span_that_spells_a_value_is_cut_out_and_its_neighbours_stay`, `tests/test_scrub_path_forms.py::test_a_value_is_removed_where_only_its_case_folding_matches`, `tests/test_scrub_path_forms.py::test_a_value_is_removed_from_a_json_blob_in_any_case_with_escaped_characters`*
 
 | Who | What they can do | What follows |
 |---|---|---|

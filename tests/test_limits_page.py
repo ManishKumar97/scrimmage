@@ -176,6 +176,7 @@ ALL_TITLES = [
     "Rules match text, not meaning.",
     "SIGTERM taken by a thread that is not Scrimmage's.",
     "Signals are not gated.",
+    "Some spellings of a value are not removed.",
     "Stopping needs Python to run.",
     "Stopping the service mid-run.",
     "Streamed Agents SDK runs.",

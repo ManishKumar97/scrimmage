@@ -58,6 +58,9 @@ Limits of judging an answer, and of what a record keeps and removes.
 - **A value is also cut out of a longer word that holds it, in any case.** A value is removed in any case, so a value `postgres` also cuts the start of `PostgreSQL`.
   Use a value that is not a word you also write in plain text.
 
+- **Some spellings of a value are not removed.** A value written as HTML entities (`&#x54;`), as `\xNN` escapes, as `%uXXXX`, in fullwidth letters, or with a zero-width character inside it is not found.
+  The forms removed are listed in [Records](../security.md#records).
+
 - **A secret with no pattern under an innocent key is written.** `{"note": "pw is hunter2"}` has neither a known pattern nor a secret-like key, so it goes in; the customer-data warning says to check the mocks.
 
 - **A recorded `${` is written as `$${`.** `scrimmage.toml` reads `${NAME}` from the environment, so a recorded value that holds `${` is written as the literal `$${`, and reads back as the value it was.
