@@ -285,6 +285,12 @@ Each value the file reads with `${NAME}`, of 8 characters or more, is removed fr
 
 *Checked by: `tests/test_service_config.py::test_an_expanded_value_never_reaches_a_record_a_blob_the_summary_or_result_json`, `tests/test_service_config.py::test_a_scrub_value_is_removed_json_escaped_url_encoded_and_in_base64_at_each_offset`, `tests/test_scripts.py::test_a_runs_log_is_scrubbed_even_when_the_runs_end_fails`*
 
+A value is also removed in upper or lower case, and with any of its characters written as `%XX` in either case of hex, read once or twice over, as a URL path or query string can carry it.
+The whole of the text that spells it is replaced, and the text around it stays.
+A value under 8 characters is not removed in any form.
+
+*Checked by: `tests/test_scrub_path_forms.py::test_a_secret_in_a_url_path_is_not_recorded_in_any_spelling`, `tests/test_scrub_path_forms.py::test_the_span_that_spells_a_value_is_cut_out_and_its_neighbours_stay`*
+
 | Who | What they can do | What follows |
 |---|---|---|
 | A client without the token that sends a run header | nothing: the MAC fails in the gate | `503 bad-run-header`, no control request |
