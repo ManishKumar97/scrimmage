@@ -4,6 +4,7 @@ import base64
 import functools
 import json
 import re
+from array import array
 from collections.abc import Callable, Iterator, Sequence
 from typing import NamedTuple, cast
 
@@ -743,81 +744,130 @@ def scrub_forms(value: str) -> tuple[str, ...]:
     return tuple(sorted((f for f in forms if len(f) >= SCRUB_MIN), key=len, reverse=True))
 
 
-PERCENT_RUN = re.compile(r"(?:%[0-9A-Fa-f]{2})+")
-
-
-def fold(text: str) -> str:
-    """The text in lower case, one character for each, so a position in it is a position in
-    the text. A character whose lower case is longer stays as it is."""
-    low = text.lower()
-    if len(low) == len(text):
-        return low
-    return "".join(c.lower() if len(c.lower()) == 1 else c for c in text)
+ESCAPE_RUN = re.compile(r"(?:%[0-9A-Fa-f]{2})++|(?:\\u[0-9A-Fa-f]{4})++")
 
 
 class View(NamedTuple):
-    """A text with its percent escapes read, and for each character of it where it began and
-    ended in the text it came from."""
+    """A text with its escapes read, and for each character of it where it began and ended in
+    the text it came from. The offsets are a range for a text that is not changed."""
 
     text: str
     starts: Sequence[int]
     ends: Sequence[int]
 
 
-def unescaped(view: View) -> View | None:
-    """The view with each run of %XX read as UTF-8, or None if it has no run. Bytes that are
-    not UTF-8 stay as written."""
-    text, starts, ends = view
-    out: list[str] = []
-    new_starts: list[int] = []
-    new_ends: list[int] = []
-    at = 0
-    for run in PERCENT_RUN.finditer(text):
-        a, b = run.span()
-        out.append(text[at:a])
-        new_starts += starts[at:a]
-        new_ends += ends[at:a]
-        data = bytes.fromhex(run.group().replace("%", ""))
+def read_run(run: str) -> list[tuple[str, int]]:
+    """The characters one run of %XX (as UTF-8) or \\uXXXX (as UTF-16) spells, each with the
+    number of escapes it took. An escape that does not spell a character stays as written."""
+    out: list[tuple[str, int]] = []
+    if run[0] == "%":
+        data = bytes.fromhex(run.replace("%", ""))
         i = 0
         while i < len(data):
-            size = 1
             lead = data[i]
-            if lead >= 0xF0:
-                size = 4
-            elif lead >= 0xE0:
-                size = 3
-            elif lead >= 0xC0:
-                size = 2
+            size = 4 if lead >= 0xF0 else 3 if lead >= 0xE0 else 2 if lead >= 0xC0 else 1
             try:
-                char = data[i : i + size].decode("utf-8")
+                out.append((data[i : i + size].decode("utf-8"), size))
+                i += size
             except UnicodeDecodeError:
-                size, char = 1, text[a + 3 * i : a + 3 * i + 3]
-            if len(char) != 1 and size == 1:
-                for k, c in enumerate(char):  # the escape kept as written
-                    out.append(c)
-                    new_starts.append(starts[a + 3 * i + k])
-                    new_ends.append(ends[a + 3 * i + k])
-            else:
-                out.append(char)
-                new_starts.append(starts[a + 3 * i])
-                new_ends.append(ends[a + 3 * (i + size) - 1])
-            i += size
-        at = b
-    if not new_starts and at == 0:
+                out.append((f"%{data[i]:02X}", 1))
+                i += 1
+        return out
+    units = [int(run[k + 2 : k + 6], 16) for k in range(0, len(run), 6)]
+    i = 0
+    while i < len(units):
+        pair = (
+            0xD800 <= units[i] < 0xDC00 and i + 1 < len(units) and 0xDC00 <= units[i + 1] < 0xE000
+        )
+        if pair:
+            code = 0x10000 + ((units[i] - 0xD800) << 10) + (units[i + 1] - 0xDC00)
+            out.append((chr(code), 2))
+            i += 2
+        else:
+            out.append((chr(units[i]), 1))
+            i += 1
+    return out
+
+
+def unescaped(view: View) -> View | None:
+    """The view with each run of escapes read, or None if it has none."""
+    text, starts, ends = view
+    runs = list(ESCAPE_RUN.finditer(text))
+    if not runs:
         return None
+    out: list[str] = []
+    new_starts = array("q")
+    new_ends = array("q")
+    at = 0
+    for run in runs:
+        a, b = run.span()
+        out.append(text[at:a])
+        new_starts.extend(starts[at:a])
+        new_ends.extend(ends[at:a])
+        if run.group()[0] == "%":
+            data = bytes.fromhex(run.group().replace("%", ""))
+            if data.isascii():  # one character for each escape, with no loop over them
+                out.append(data.decode("ascii"))
+                new_starts.extend(starts[a:b:3])
+                new_ends.extend(ends[a + 2 : b : 3])
+                at = b
+                continue
+        width = 3 if run.group()[0] == "%" else 6
+        done = a
+        for char, count in read_run(run.group()):
+            size = count * width
+            out.append(char)
+            if len(char) == 1:
+                new_starts.append(starts[done])
+                new_ends.append(ends[done + size - 1])
+            else:  # an escape that spells no character, kept as written
+                new_starts.extend(starts[done : done + size])
+                new_ends.extend(ends[done : done + size])
+            done += size
+        at = b
     out.append(text[at:])
-    new_starts += starts[at:]
-    new_ends += ends[at:]
+    new_starts.extend(starts[at:])
+    new_ends.extend(ends[at:])
     return View("".join(out), new_starts, new_ends)
 
 
+def folded(view: View) -> View:
+    """The view in case-folded form, as str.casefold has it (Straße and STRASSE, ﬁ and FI,
+    final and other sigma are the same). A character that folds to more than one repeats its
+    offsets, so a match still maps to whole characters of the original."""
+    text = view.text
+    low = text.casefold()
+    if len(low) == len(text):
+        return View(low, view.starts, view.ends)
+    out: list[str] = []
+    starts = array("q")
+    ends = array("q")
+    for i, char in enumerate(text):
+        piece = char.casefold()
+        out.append(piece)
+        starts.extend([view.starts[i]] * len(piece))
+        ends.extend([view.ends[i]] * len(piece))
+    return View("".join(out), starts, ends)
+
+
+@functools.lru_cache(maxsize=256)
+def folded_forms(value: str) -> frozenset[str]:
+    """Every form of a value, and of its upper and lower case, in case-folded text."""
+    return frozenset(
+        form.casefold()
+        for text in (value, value.upper(), value.lower())
+        for form in scrub_forms(text)
+    )
+
+
 def hidden_spans(text: str, values: Sequence[str]) -> list[tuple[int, int]]:
-    """Where in the text a value is, in any case and with any of its characters written as
-    %XX, read once or twice: spans in the text as it is, merged where they touch."""
-    low = fold(text)
-    forms = {fold(form) for value in values for form in scrub_forms(value)}
+    """Where in the text a value is, in any case, and with any of its characters written as
+    %XX or \\uXXXX, read once or twice: spans in the text as it is, merged where they touch."""
+    forms: set[str] = set()
+    for value in values:
+        forms |= folded_forms(value)
     found: list[tuple[int, int]] = []
-    view: View | None = View(low, range(len(text)), range(1, len(text) + 1))
+    view: View | None = folded(View(text, range(len(text)), range(1, len(text) + 1)))
     for round_ in range(3):
         if view is None:
             break
@@ -826,12 +876,9 @@ def hidden_spans(text: str, values: Sequence[str]) -> list[tuple[int, int]]:
             while at != -1:
                 found.append((view.starts[at], view.ends[at + len(form) - 1]))
                 at = view.text.find(form, at + 1)
-        if round_ < 2 and "%" in view.text:
-            view = unescaped(view)
-            if view is not None:
-                view = View(fold(view.text), view.starts, view.ends)
-        else:
-            view = None
+        view = None if round_ == 2 else unescaped(view)
+        if view is not None:
+            view = folded(view)
     merged: list[tuple[int, int]] = []
     for a, b in sorted(found):
         if merged and a <= merged[-1][1]:
@@ -844,8 +891,9 @@ def hidden_spans(text: str, values: Sequence[str]) -> list[tuple[int, int]]:
 def remove_values(text: str, scrub: Sequence[str]) -> tuple[str, int]:
     """The text with each of the caller's own values removed, in every form, and how many
     places were removed. A value under SCRUB_MIN characters is not removed. A value is also
-    removed in any case, and with any of its characters written as %XX (once or twice over),
-    as a URL path can carry it: the whole of the text that spells it is removed."""
+    removed in any case (as casefold has it), and with any of its characters written as %XX
+    or \\uXXXX (once or twice over), as a URL path or a JSON string can carry it: the whole
+    of the text that spells it is removed."""
     count = 0
     values = [value for value in scrub if len(value) >= SCRUB_MIN]
     for value in values:
@@ -855,8 +903,13 @@ def remove_values(text: str, scrub: Sequence[str]) -> tuple[str, int]:
                 text = text.replace(form, REMOVED)
     if values and len(text) >= SCRUB_MIN:
         spans = hidden_spans(text, values)
-        for a, b in reversed(spans):
-            text = text[:a] + REMOVED + text[b:]
+        kept: list[str] = []
+        at = 0
+        for a, b in spans:
+            kept += (text[at:a], REMOVED)
+            at = b
+        kept.append(text[at:])
+        text = "".join(kept)
         count += len(spans)
     return text, count
 
