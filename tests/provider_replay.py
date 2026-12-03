@@ -1824,7 +1824,7 @@ def anthropic_scenarios(add_to: Callable[..., None]) -> None:
         add(f"{client}: cached", [(MESSAGES, message())], ["real_cached"], **lone)
         streamed = message(stream=True)
         add(f"{client}: stream", [(MESSAGES, streamed)], ["real_stream_tool_use"], **lone)
-        add(f"{client}: error 429", [(MESSAGES, message())], ["429:real_error_401"], **lone)
+        add(f"{client}: error 401 body", [(MESSAGES, message())], ["429:real_error_401"], **lone)
         add(f"{client}: shortfall", [(MESSAGES, message())], ["real_answer"], budget=1e-9, **lone)
         add(
             f"{client}: fault status",

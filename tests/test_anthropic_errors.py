@@ -368,20 +368,43 @@ def served_failure(status: int, body: bytes, headers: dict[str, str]) -> Any:
         thread.join()
 
 
-@pytest.mark.parametrize("status", [400, 401, 403, 404, 413, 429, 500, 529])
+# What a real server sends for each status, written out from Anthropic's documented error shapes
+# ({"type": "error", "error": {"type", "message"}, "request_id"}), not taken from the product's
+# own error_body. The 401 is the captured real reply, so its message is the real one; the others
+# carry the documented type and a plain message.
+REAL_ERRORS = {
+    400: ("invalid_request_error", "The request failed with status 400."),
+    401: ("authentication_error", "invalid x-api-key"),
+    403: ("permission_error", "The request failed with status 403."),
+    404: ("not_found_error", "The requested resource could not be found."),
+    413: ("request_too_large", "The request failed with status 413."),
+    429: ("rate_limit_error", "The request failed with status 429."),
+    500: ("api_error", "The request failed with status 500."),
+    529: ("overloaded_error", "Overloaded"),
+}
+
+
+def real_body(status: int, request_id: str) -> dict[str, Any]:
+    kind, message = REAL_ERRORS[status]
+    return {
+        "type": "error",
+        "error": {"type": kind, "message": message},
+        "request_id": request_id,
+    }
+
+
+@pytest.mark.parametrize("status", sorted(REAL_ERRORS))
 def test_an_injected_status_reads_as_a_real_server_failure_on_the_installed_library(
     status: int,
 ) -> None:
     """The injected reply and one a real server sends, through the same library with no gate:
-    the same class, status and body, and the same text when printed. The text is the library's
-    own and changes between releases, so it is compared here and never written down."""
+    the same class, status and body, and the same text when printed. The real side's body is
+    written out above, apart from the product, so a wrong injected body fails here. The text is
+    the library's own and changes between releases, so it is compared and never written down."""
     # The real server is asked first: a gate, once built, answers every call in the process.
     real_id = "req_011RealServerReplyId"
-    sent = provider_anthropic.error_body(status).replace(
-        provider_anthropic.REQUEST_ID.encode(), real_id.encode()
-    )
-    kind = provider_anthropic.error_content_type(status)
-    real = served_failure(status, sent, {"content-type": kind, "request-id": real_id})
+    sent = json.dumps(real_body(status, real_id), separators=(",", ":")).encode()
+    real = served_failure(status, sent, {"content-type": "application/json", "request-id": real_id})
     run, _provider, client = call(f"status {status}")
     with pytest.raises(anthropic.APIStatusError) as caught:
         ask(client)
@@ -391,8 +414,8 @@ def test_an_injected_status_reads_as_a_real_server_failure_on_the_installed_libr
     assert injected.status_code == real.status_code
     assert injected.request_id == provider_anthropic.REQUEST_ID
     assert real.request_id == real_id
+    assert injected.body == real_body(status, provider_anthropic.REQUEST_ID)
     assert str(injected) == str(real).replace(real_id, provider_anthropic.REQUEST_ID)
-    assert {**injected.body, "request_id": ""} == {**real.body, "request_id": ""}
 
 
 def test_the_injected_401_prints_as_the_captured_real_one_does_on_the_installed_library() -> None:
