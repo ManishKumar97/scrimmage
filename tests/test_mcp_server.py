@@ -207,6 +207,7 @@ FLAGS = {
                "--runs": "runs", "--max-cost-usd": "max_cost_usd",
                "path": "the server's --config"},
     "init": {"--json": "always passed", "--out": "the server's --config", "--probe": "probe",
+             "--example": "never passed, as the server drafts from the agent's code only",
              "folder": "folder"},
     "show": {"--json": "always passed", "--run": "run", "--compare": "compare",
              "target": "target"},
