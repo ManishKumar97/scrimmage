@@ -70,6 +70,10 @@ def test_the_only_connections_are_to_the_control_server_and_the_service() -> Non
         ("ungated.py", "HTTPConnection"),
         # The gate wraps urllib3's HTTPConnection.request to decide a request. It opens nothing.
         ("urllib3_gate.py", "HTTPConnection"),
+        # The gate wraps http.client's request and getresponse to decide a request and to hand
+        # out a mock's reply. It opens nothing: a mock or a refusal is decided before connect.
+        ("http_client_gate.py", "HTTPConnection"),
+        ("http_client_gate.py", "HTTPSConnection"),
         # It binds 127.0.0.1 port 0 and closes it, to pick the port of a service it starts.
         ("managed.py", "socket"),
         # The one fetch: `scrimmage prices update` reads prices.toml from the repository's main
@@ -88,7 +92,16 @@ def test_the_only_connections_are_to_the_control_server_and_the_service() -> Non
     # SHUT_RDWR: service_client cuts the runner's own probe to the service at its deadline.
     # socket: managed.py's free port, bound and closed, never connected.
     # gaierror, EAI_NONAME: the error http_gate builds for an injected dns fault; no lookup.
-    assert uses == {"gethostname", "SHUT_RDWR", "socket", "gaierror", "EAI_NONAME"}
+    # getdefaulttimeout: the timeout a connection falls back on, read to tell when a slow fault
+    # outlasts it; it opens nothing.
+    assert uses == {
+        "gethostname",
+        "SHUT_RDWR",
+        "socket",
+        "gaierror",
+        "EAI_NONAME",
+        "getdefaulttimeout",
+    }
 
 
 @pytest.mark.design("security.one_fetch")
