@@ -55,6 +55,9 @@ Limits of judging an answer, and of what a record keeps and removes.
 - **A form field is cut at the first space, quote or `&`.** `password=hunter2` and a quoted `password='two words'` are removed, but an unquoted `password=two words` leaves ` words`, and `password: hunter2` with a colon is not matched.
   Where redaction cuts a value, and what it misses, is listed in [How redaction cuts a value](../security.md#how-redaction-cuts-a-value).
 
+- **A value is also cut out of a longer word that holds it, in any case.** A value is removed in any case, so a value `postgres` also cuts the start of `PostgreSQL`.
+  Use a value that is not a word you also write in plain text.
+
 - **A secret with no pattern under an innocent key is written.** `{"note": "pw is hunter2"}` has neither a known pattern nor a secret-like key, so it goes in; the customer-data warning says to check the mocks.
 
 - **A recorded `${` is written as `$${`.** `scrimmage.toml` reads `${NAME}` from the environment, so a recorded value that holds `${` is written as the literal `$${`, and reads back as the value it was.
