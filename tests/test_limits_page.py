@@ -105,6 +105,7 @@ ALL_TITLES = [
     "A tool with no readable source on Python 3.14.",
     "A tool's function called directly.",
     "A transport's own retries.",
+    "A value is also cut out of a longer word that holds it, in any case.",
     "A value that changes between runs is frozen by its mock.",
     "A value under 8 characters is not removed from the records.",
     "A visible space or mark inside a word hides it.",
