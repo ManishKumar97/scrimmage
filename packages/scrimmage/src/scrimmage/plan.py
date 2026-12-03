@@ -3,7 +3,6 @@
 import math
 from dataclasses import dataclass
 from functools import cached_property
-from secrets import token_hex
 from typing import cast
 
 from scrimmage import labels
@@ -453,6 +452,8 @@ def rows(config: Config) -> list[Row]:
 
 
 def plan_for(config: Config, row: Row, run: str) -> Plan:
+    from secrets import token_hex  # here, so importing the command line loads nothing for it
+
     return Plan(
         run=run,
         test=row.test.name,

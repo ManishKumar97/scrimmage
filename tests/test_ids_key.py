@@ -67,10 +67,11 @@ def test_the_run_key_is_in_no_file_and_not_on_the_terminal(
 
     def recording(nbytes: int) -> str:
         key = real(nbytes)
-        keys.append(key)
+        if nbytes == 16:  # the size of a run key; run names and tokens are other sizes
+            keys.append(key)
         return key
 
-    monkeypatch.setattr(planner, "token_hex", recording)
+    monkeypatch.setattr(secrets, "token_hex", recording)
     scratch = tmp_path / "scratch"
     scratch.mkdir()
     monkeypatch.setenv("TMPDIR", str(scratch))
