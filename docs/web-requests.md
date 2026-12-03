@@ -45,7 +45,7 @@ One fault row gets a 503 and the other a `ReadTimeout`, and in both the code in 
 
 ## What is covered
 
-Scrimmage gates requests sent with httpx and httpx2, sync and async, and with requests, urllib3, urllib.request and http.client, from anywhere in the program.
+Scrimmage gates requests sent with httpx and httpx2, sync and async, and with requests, urllib3, urllib.request, http.client and aiohttp, from anywhere in the program.
 The gate sits at the client's single attempt.
 For urllib3, and so for requests and every library built on it, such as the Kubernetes client and the Docker SDK, that is the connection pool's attempt, and it is decided before the pool connects.
 Retries, redirects, cookies and response hooks all sit above it, so they treat an injected reply as a real one.
@@ -53,22 +53,28 @@ Retries, redirects, cookies and response hooks all sit above it, so they treat a
 For http.client, and so for urllib.request and libraries such as slack_sdk that send with it, the gate is `request` and `getresponse`.
 The request is decided in `request`, before the connection is opened, and a mock or a fault is held on the connection and handed out by `getresponse` as an `http.client.HTTPResponse` that http.client parsed from bytes.
 Each hop of a urllib.request redirect is a request of its own, so it is decided on its own host and method.
+For aiohttp, the gate is a middleware that Scrimmage adds to each call, after the ones your program gives, which aiohttp runs for every request it sends: each redirect hop, and the retry of a dropped connection.
+An httpx client that sends through an aiohttp transport, as the OpenAI SDK's aiohttp client does, is decided once.
+The gate below skips a request only while the send of the one httpx decided lasts, from the same thread and task, or, for a send with no task, the first task to send it, to the same host with the same method, path and query and any body; a repeat of it in that send, such as a retry, is the same line, and any other request or hop is decided, such as a redirect it follows or a request another task or thread sends.
+A mock is an aiohttp reply that aiohttp started itself from bytes, so `read()`, `text()`, `json()` and `content.iter_chunked` work on it.
+A fault is raised from the middleware, so aiohttp's own redirect loop and retry see it as a real one: `refused` is a `ClientConnectorError`, `dns` a `ClientConnectorDNSError`, `reset` a `ClientOSError`, and `timeout` is a `SocketTimeoutError` when the call sets `sock_read`, else the bare `TimeoutError` of the total timeout.
 A mock or a refusal opens no connection, so no socket is opened and no TLS handshake starts.
+A WebSocket upgrade through `ws_connect` runs only when `real` lists it, and a mock cannot answer one, so it is refused; messages on a listed one are not decided or recorded.
 A connection fault raises the exception the library raises for the real failure, with the same `__cause__` and `__context__` links, so requests turns it into its own `ConnectionError`, `ConnectTimeout` or `ReadTimeout` as it does for a real one.
 On http.client, `refused` and `dns` are raised from `request`, and urllib.request wraps them in `URLError` as it does a real one.
 `reset` and `timeout` are raised from `getresponse`, where a real failure is found, and urllib.request lets them through as they are.
 A `timeout` fault is raised even when the connection has no timeout, as for httpx.
 
-Writes through requests, urllib3, urllib.request and http.client are refused until the test lists them or mocks them, as for httpx.
-A program that sent a POST through requests or urllib.request before, such as a tracing exporter, a Slack message or an OAuth token request, now has that POST refused.
+Writes through requests, urllib3, urllib.request, http.client and aiohttp are refused until the test lists them or mocks them, as for httpx.
+A program that sent a POST through requests, urllib.request or aiohttp before, such as a tracing exporter, a Slack message or an OAuth token request, now has that POST refused.
 List it under `real`, or mock it.
 
-Other HTTP libraries, such as aiohttp, are not gated. See [Limits](limits/calls.md#web-requests-and-recorded-mocks).
+Other HTTP libraries, such as pycurl, and a raw socket are not gated. See [Limits](limits/calls.md#web-requests-and-recorded-mocks).
 A write through one of them reaches the real system, and a test does not record or refuse it.
-To make the call safe, move it to httpx or requests.
+To make the call safe, move it to httpx, aiohttp or requests.
 Or list the tool that makes it under `tools`: a listed tool that is neither mocked nor under `real` never runs when the agent calls it through its module, so the write inside it never happens; see [Limits](limits/calls.md#tools-and-frameworks).
 
-A model call sent through requests, urllib3, urllib.request or http.client is refused, because only the provider's SDK and httpx are budgeted.
+A model call sent through requests, urllib3, urllib.request, http.client or aiohttp is refused, because only the provider's SDK and httpx are budgeted.
 It is a mistake in the test's setup, so the run stops with exit code 2 and the message names the client.
 Send the call through the provider's SDK or httpx.
 

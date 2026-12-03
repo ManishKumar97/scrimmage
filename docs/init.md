@@ -156,8 +156,8 @@ After any refusal, at the model gate or at a web, tool or MCP gate, the probe en
     A plain tool function called before the first model request that offers tools runs for real, because the probe does not know your tools yet.
     Code that runs after a request the probe passed also runs for real: the agent got a canned reply and went on.
 
-A web write through httpx, httpx2, requests, urllib3, urllib.request or http.client, a LangChain tool, and an MCP tool call are refused, as in `scrimmage test`.
-A write through a library Scrimmage does not gate, such as `aiohttp`, runs, and so does a subprocess.
+A web write through httpx, httpx2, requests, urllib3, urllib.request, http.client or aiohttp, a LangChain tool, and an MCP tool call are refused, as in `scrimmage test`.
+A write through a library Scrimmage does not gate, such as `pycurl`, runs, and so does a subprocess.
 Most agents call no tool before the model replies, but that is your agent's loop, not a promise from Scrimmage.
 The probe prints this every time it runs.
 A script entry point is never probed: its command can do anything before Python starts.

@@ -4162,7 +4162,7 @@ requires-dist = [{ name = "scrimmage", editable = "packages/scrimmage" }]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "aiohttp", specifier = ">=3.10" },
+    { name = "aiohttp", specifier = ">=3.12" },
     { name = "anthropic", specifier = ">=2.12" },
     { name = "coverage", specifier = ">=7.17" },
     { name = "coverage-threads", editable = "tools/coverage-threads" },

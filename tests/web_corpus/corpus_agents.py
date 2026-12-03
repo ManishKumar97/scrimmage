@@ -6,13 +6,15 @@ test that runs it sets where the server is by environment, and lists the write u
 for the control twin.
 """
 
+import asyncio
 import http.client
 import os
 import socket
 import ssl
 import urllib.request
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
 
+import aiohttp
 import requests
 import urllib3
 import urllib3.connection
@@ -141,6 +143,39 @@ def slack_style_urllib_post(question: str) -> str:
         method="POST",
     )
     urllib.request.urlopen(request, context=context, timeout=10).read()
+    return "done"
+
+
+def aiohttp_post(question: str) -> str:
+    async def go() -> None:
+        async with aiohttp.ClientSession() as session:
+            await session.post(env("CORPUS_URL") + "/w", json={"a": 1})
+
+    asyncio.run(go())
+    return "done"
+
+
+def aiohttp_put_streamed(question: str) -> str:
+    async def body() -> AsyncIterator[bytes]:
+        yield b"one,"
+        yield b"two"
+
+    async def go() -> None:
+        async with aiohttp.ClientSession() as session:
+            await session.put(env("CORPUS_URL") + "/w", data=body())
+
+    asyncio.run(go())
+    return "done"
+
+
+def aiohttp_redirect(question: str) -> str:
+    elsewhere = env("CORPUS_URL").replace("127.0.0.1", "localhost") + "/w"
+
+    async def go() -> None:
+        async with aiohttp.ClientSession() as session:
+            await session.post(env("CORPUS_URL") + f"/to?to={elsewhere}", json={})
+
+    asyncio.run(go())
     return "done"
 
 

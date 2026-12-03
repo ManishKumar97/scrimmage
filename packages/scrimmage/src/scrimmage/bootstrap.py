@@ -25,6 +25,7 @@ from urllib.parse import urlsplit
 
 from scrimmage import (
     agents_gate,
+    aiohttp_gate,
     hooks,
     http_client_gate,
     http_gate,
@@ -382,6 +383,7 @@ def start_service() -> None:
     gated = http_gate.install(process, client, None, structure_stop)
     urllib3_gate.install(gated)
     http_client_gate.install(gated)
+    aiohttp_gate.install(gated)
     ungated.install(process)
     langchain_gate.install(process, structure_stop)
     agents_gate.install(process, structure_stop)
@@ -483,6 +485,7 @@ def start(*, mode: Mode = "program", target: str | None = None) -> None:
     ctx = http_gate.install(process, client, sender, cannot_gate)
     urllib3_gate.install(ctx)
     http_client_gate.install(ctx)
+    aiohttp_gate.install(ctx)
     ungated.install(process)
     langchain_gate.install(process, cannot_gate)
     agents_gate.install(process, cannot_gate)

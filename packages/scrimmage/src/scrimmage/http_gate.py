@@ -32,7 +32,7 @@ from contextvars import ContextVar
 from types import ModuleType
 from typing import TYPE_CHECKING, Any, NamedTuple, NoReturn, Protocol, cast
 
-from scrimmage import changes, credentials, delay, hooks, threads
+from scrimmage import changes, credentials, delay, hooks, threads, ungated
 from scrimmage import probe as probing
 from scrimmage.budget import ASK_MAX_S, OVER_EPS, Held, Shortfall, too_big_text, too_little_text
 from scrimmage.changes import Changed, Unchangeable
@@ -260,6 +260,8 @@ def patch(module: ModuleType, ctx: Context, library: str = "httpx2") -> None:
         return
 
     def sync_gate(self: Any, request: Any) -> Any:
+        if ungated.covered(view_of(request)):  # a client of ours above decided this request
+            return sync_send(self, request)
         prepared = prepare(ctx, request, f"thread-{threading.get_ident()}", self)
         if prepared is None:
             with to_this_process(self, request):
@@ -278,7 +280,8 @@ def patch(module: ModuleType, ctx: Context, library: str = "httpx2") -> None:
             return mocked(bound, module, self, step, request, extra, change)
         reservation = reserve(bound, step, request, extra)
         try:
-            response = sync_send(self, request)
+            with ungated.decided(view_of(request)):
+                response = sync_send(self, request)
         except BaseException as exc:
             failed(bound, module, step, request, extra, reservation, exc)
             raise
@@ -295,6 +298,8 @@ def patch(module: ModuleType, ctx: Context, library: str = "httpx2") -> None:
         return response
 
     async def async_gate(self: Any, request: Any) -> Any:
+        if ungated.covered(view_of(request)):  # a client of ours above decided this request
+            return await async_send(self, request)
         # A program on an asyncio loop has imported asyncio. Without it the task is None,
         # as under trio, and the SDK does not pay for the import.
         current_task = getattr(sys.modules.get("asyncio"), "current_task", None)
@@ -331,7 +336,8 @@ def patch(module: ModuleType, ctx: Context, library: str = "httpx2") -> None:
         if step.call.kind == "model":
             reservation = await reserve_off_the_loop(bound, step, request, extra)
         try:
-            response = await async_send(self, request)
+            with ungated.decided(view_of(request)):
+                response = await async_send(self, request)
         except BaseException as exc:
             failed(bound, module, step, request, extra, reservation, exc)
             raise

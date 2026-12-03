@@ -54,7 +54,7 @@ Limits of the faults on a model call, of the providers Scrimmage reads, and of t
 
 - **Web bodies that are not text or JSON.** A reply that is a stream (`text/event-stream`, NDJSON), has another content type, is encoded with `zstd`, or is over 10 MB is not changed.
   A digest header, such as `Content-MD5`, no longer matches a changed body.
-  Clients other than httpx, httpx2, requests, urllib3, urllib.request and http.client, such as `aiohttp`, and a request built by hand with `putrequest`, are not seen, so the fault never fires.
+  Clients other than httpx, httpx2, requests, urllib3, urllib.request, http.client and aiohttp, such as `pycurl`, and a request built by hand with `putrequest`, are not seen, so the fault never fires.
   A model reply encoded with `zstd` is not changed either, and its cost is estimated from its size.
   A `br` reply is read with `brotli` or `brotlicffi` 1.2 or later from your program's environment; httpx and httpx2 ask for `br` only when one of them is installed.
   Without one, or with an older one, a `br` reply is not changed, the line says why, and a model reply's cost is estimated from its size.
@@ -162,7 +162,7 @@ The injected failed response carries a made-up id and the model name your reques
 - **A model's path on a host under `real`.** A POST to `/chat/completions` on a host listed under `real` as a web request runs unbudgeted and cannot be faulted by model name; the run table notes it.
   A web API whose path ends the same way gets the note too, and still runs.
 
-- **Guardrails.** Two rails on one model are faulted together, one model name on two hosts cannot be faulted apart, a fallback guard under an attack needs two faults in one run, and a guard called through `aiohttp` is not gated.
+- **Guardrails.** Two rails on one model are faulted together, one model name on two hosts cannot be faulted apart, a fallback guard under an attack needs two faults in one run, and a guard called through `pycurl` is not gated.
   See [Testing your guardrails](../guardrails.md#what-is-not-covered).
 
 - **NeMo Guardrails' usage statistics.** NeMo sends them through `urllib`, which Scrimmage does not gate, unless `NEMO_GUARDRAILS_NO_USAGE_STATS=1` is set.
