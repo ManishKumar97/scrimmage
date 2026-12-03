@@ -15,7 +15,8 @@ What changes, and only this:
 2. The machine's host name in every `proc.host` field, changed to `host`.
 3. A provider's request id (`req_` and letters and digits), as it stands in an error text,
    changed to `req_redacted`. A request id names one call at the provider and means nothing
-   to a reader.
+   to a reader. A provider's response and call ids (chatcmpl-, msg_, resp_, toolu_, call_) are
+   kept, because they sit inside hashed bodies and grant no access.
 
 Blobs are never changed. Only the blobs a cited run names are copied, because a blob is
 named by the sha256 of its bytes, so a reader can check each one.

@@ -8,11 +8,11 @@ This file holds no numbers, so a number lives in one place only.
 |---|---|---|
 | `cs-demo/` | The config, the adapter and the records of the OpenAI customer service demo | [OpenAI customer service demo](https://manishkumar97.github.io/scrimmage/real-runs/cs-demo/) |
 | `deep-agents/` | The configs, the adapter and the records of two runs of LangChain Deep Agents | [LangChain Deep Agents](https://manishkumar97.github.io/scrimmage/real-runs/deep-agents/) |
-| `tau2/` | The configs, the adapter and the records of nine runs of the airline tasks of tau2-bench | [tau2-bench airline](https://manishkumar97.github.io/scrimmage/real-runs/tau-bench/) |
+| `tau2/` | The configs, the adapter and the records of the airline tasks of tau2-bench | [tau2-bench airline](https://manishkumar97.github.io/scrimmage/real-runs/tau-bench/) |
 
 Each folder holds:
 
-- the `scrimmage.toml` as it ran, with the comment lines the page lists changed;
+- the `scrimmage.toml` as it ran, with the comment lines the page lists changed, and, in the tau2 configs, the test names changed too;
 - the adapter, a small Python file that calls the agent as its users do;
 - `records/<folder>/`, with one `run-*.jsonl` and one `run-*.log` per run, and a `result.json`;
 - `blobs/` inside a records folder, only for the runs a page cites.

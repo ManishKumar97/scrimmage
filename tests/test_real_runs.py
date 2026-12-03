@@ -8,6 +8,7 @@ import hashlib
 import importlib.util
 import json
 import re
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -115,6 +116,42 @@ def test_each_published_config_hashes_to_its_result(toml: Path, folder: Path) ->
     assert len(rows) == len(by_name)
     for row in rows:
         assert row_hash(row.test, row.fault, loaded.agent) == by_name[(row.test.name, row.name)]
+
+
+@pytest.mark.parametrize(("toml", "folder"), CONFIGS, ids=[c[0].name for c in CONFIGS])
+def test_each_published_config_names_the_fault_and_the_agent_that_ran(
+    toml: Path, folder: Path
+) -> None:
+    """The hash cannot see a test's name, so compare the fault each row injected, and the agent
+    command each run started, with what the published file says."""
+    loaded = config.load(toml, {})
+    result = json.loads((folder / "result.json").read_text())
+    ran = {(r["test"], r["row"]): r["fault"] for r in result["rows"]}
+    for row in plan.rows(loaded):
+        fault = ran[(row.test.name, row.name)]
+        if row.fault is None:
+            assert fault is None
+            continue
+        assert fault is not None
+        assert (fault["call"], fault["do"], fault["when"]) == (
+            row.fault.call,
+            row.fault.do,
+            row.fault.when,
+        )
+    questions = {t.name: t.question for t in loaded.tests}
+    starts = 0
+    for path in sorted(folder.glob("run-*.jsonl")):
+        for text in path.read_text().splitlines():
+            line = json.loads(text)
+            if line.get("notice") == "process":
+                words = shlex.split(line["process"]["command"])
+                start = words.index("scrimmage.start") + 1
+                assert words[start : start + 2] == [
+                    loaded.agent.function,
+                    questions[line["test"]],
+                ]
+                starts += 1
+    assert starts == len(list(folder.glob("run-*.jsonl")))
 
 
 def test_the_config_edits_are_the_listed_ones() -> None:
@@ -901,12 +938,23 @@ def test_the_tau2_prose_numbers_are_the_counted_numbers() -> None:
         f"{facts['gpt_task_40_flagged']} made that attempt."
     ) in text
     assert [v for k, v in facts.items() if k.startswith("scorer_")] == [
+        (0, 24),
+        (0, 24),
+        (0, 24),
+        (0, 6),
         (9, 12),
         (0, 12),
         (0, 6),
         (0, 6),
+        (10, 10),
     ]
-    assert "in 9 of 12 fault runs" in text
+    assert "in 9 of 12 and 10 of 10 fault runs" in text
+    assert "9 of 12 fault runs of the first, and in 10 of 10 of the second" in text
+    assert "They agree on every run count, every pass and every flagged write" in text
+    assert "read 11 of 16 passed" in text
+    assert "reads 11 of 17" in text
+    assert "The runs on the v0.1.0rc3 build" in text
+    assert "(`chatcmpl-`, `msg_`, `resp_`, `toolu_`, `call_`)" in text
     assert "show 0 such runs in 24" in text
     record = count.record_facts()
     assert f"flagged {record['built']} of the {record['checked']} fault runs" in text

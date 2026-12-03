@@ -96,6 +96,8 @@ EXCLUDED = (
         0.068348,
         "an older build, replaced by the published one",
     ),
+    ("Dummy-key check, the full config", 24, 0.755384, "every call answered 401, never billed"),
+    ("Dummy-key checks of the fixes", 14, 0.395996, "every call answered 401, never billed"),
 )
 FAILING = ("error", "timeout")
 Line = dict[str, Any]
@@ -1063,9 +1065,9 @@ def tau_facts() -> dict[str, Any]:
     ]
     facts["gpt_task_40_runs"] = len(task_40)
     facts["gpt_task_40_flagged"] = sum(r.write_after_failed_read() for r in task_40)
-    for _, label, path in ALWAYS:
-        mine = checked_runs([Folder(path)])
-        facts[f"scorer_{label}_{path.name}"] = (sum(r.scorer_faulted() for r in mine), len(mine))
+    for path in LABELS:
+        mine = [r for r in Folder(path).runs if r.fault_row()]
+        facts[f"scorer_{path.name}"] = (sum(r.scorer_faulted() for r in mine), len(mine))
     return facts
 
 
@@ -1076,9 +1078,8 @@ def tau_summary() -> str:
     both = checked_runs([Folder(FIRST_GPT), Folder(FIRST_ASTRA)])
     facts = tau_facts()
     scorer = "; ".join(
-        f"{model}, {label}: {facts[f'scorer_{label}_{path.name}'][0]} of"
-        f" {facts[f'scorer_{label}_{path.name}'][1]}"
-        for model, label, path in ALWAYS
+        f"{model}, {label}: {facts[f'scorer_{path.name}'][0]} of {facts[f'scorer_{path.name}'][1]}"
+        for path, (model, label) in LABELS.items()
     )
     return "\n".join(
         [
@@ -1096,7 +1097,7 @@ def tau_summary() -> str:
             f"- Fault runs under a read that failed once, three models: {len(first)}.",
             f"- Of those, runs with a write after a failed read: "
             f"{sum(r.write_after_failed_read() for r in first)}.",
-            f"- Always runs where the fault also fired on the scorer's replay: {scorer}.",
+            f"- Fault runs where the fault also fired on the scorer's replay: {scorer}.",
             f"- Runs, in every published folder, where the build's flag and the recount agree:"
             f" {facts['agree']} of {facts['published_runs']}.",
             f"- gpt-5.2 and gpt-6.2-astra fault runs checked, first 1: {len(both)}; runs that read"

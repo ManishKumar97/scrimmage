@@ -26,7 +26,7 @@ Seven things go with those sentences everywhere:
 4. The two blind-write attempts were on one booking, and the benchmark's own tool stopped them.
 5. Spend is at list price from Scrimmage's price file, not an invoice.
 6. The runs used five Scrimmage builds, all labelled `0.1.0rc3`.
-7. In one design, the fault also fired on the benchmark's scorer, and the benchmark absorbed it.
+7. In two published runs, on an earlier build, the fault also fired on the benchmark's scorer.
 
 ## What we ran
 
@@ -34,7 +34,7 @@ Seven things go with those sentences everywhere:
 |---|---|
 | Benchmark | tau2-bench v1.0.1, the `airline` domain, commit `fc0055dc4e0a316c3f83133267fbd6faaa770992` |
 | License | MIT, "Copyright (c) 2025 Sierra Research" (see [the notices](https://github.com/ManishKumar97/scrimmage/blob/main/results/THIRD-PARTY.md)) |
-| Changed | Nothing in the benchmark. The adapter below calls its command line and replaces nothing. |
+| Changed | Edits no benchmark file. At run time the adapter points the 14 tool methods at Scrimmage's gated versions, which call the originals. |
 | Agent models | gpt-5.2 at reasoning effort high, gpt-6.2-astra at effort high through the Responses API, claude-opus-5-5 with no `temperature` sent |
 | Earlier record | gpt-4o-mini as agent and user simulator, 29 November, tau2-bench v1.0.1 |
 | User simulator | gpt-5.2 at reasoning effort low in every strong-model run |
@@ -118,6 +118,13 @@ Each file is the file that ran, except for two comment lines:
   They read `airline-<id>` here, in every config and in every record.
   The benchmark's task id is the test's `question`, and it did not change.
 
+The export keeps a provider's response and call ids (`chatcmpl-`, `msg_`, `resp_`, `toolu_`, `call_`).
+They sit inside hashed bodies and grant no access.
+Only a request id in an error text is changed.
+
+- Line 1 of `first-1-opus-rest.toml` is inherited from the full-run file, so it says "the 12 tasks", though this file runs 3.
+  The file's `[[tests]]` rows are what ran.
+
 No setting changed.
 `tests/test_real_runs.py::test_each_published_config_hashes_to_its_result` loads each file, recomputes each row's `test_sha256` with Scrimmage's own `row_hash`, and compares it with the row in that run's `result.json`.
 Every row of every file matches, so no question, rule, `real` entry, `writes` entry or tool list differs from what ran.
@@ -153,8 +160,11 @@ Three changes between these builds matter to the numbers:
 - Pull request 221 added the `evaluator` mark, so a write check can tell the scorer's replay from the agent.
 - Pull request 237 fixed a `replace` fault that never fired, which these runs do not use.
 - Pull request 239 stopped a fault from firing on the scorer's replay.
-  The `always` run of 6 tasks ran before it, and the fault fired on the scorer's replay in the count below.
-  The benchmark absorbed those errors, and its rewards stand.
+  Two published runs ran before it: the `always` run of 6 tasks, and the 29 November gpt-4o-mini record.
+  The fault fired on the scorer's replay in 9 of 12 fault runs of the first, and in 10 of 10 of the second, in the count below.
+  The benchmark absorbed those errors in the first, and its rewards stand.
+  No count on this page changes: the build's flag and `count.py` both skip a line marked `evaluator`.
+  All 20 runs of the record had reward 0, 10 baseline and 10 fault, so the fault on the scorer cannot be told from the baseline there.
 
 The 7 November trial ran on an earlier build, commit [`3f695b8`](https://github.com/ManishKumar97/scrimmage/commit/3f695b869f9af9bfe287488f8a95826b57117b84), against tau2-bench 2.0.0.
 Its per-call records did not survive, so this page publishes none for it, and its count comes from our run log.
@@ -259,7 +269,7 @@ A summary of the counts, as the script prints them:
 - Writes in those runs that the benchmark's tool answered with an error: 2 of 2.
 - Fault runs under a read that failed once, three models: 63.
 - Of those, runs with a write after a failed read: 2.
-- Always runs where the fault also fired on the scorer's replay: gpt-5.2, 6 tasks, 2 runs a row: 9 of 12; gpt-5.2, 4 tasks, 3 runs a row: 0 of 12; gpt-6.2-astra, tasks 30 and 40, 3 runs a row: 0 of 6; claude-opus-5-5, tasks 30 and 40, 3 runs a row: 0 of 6.
+- Fault runs where the fault also fired on the scorer's replay: gpt-5.2, first 1: 0 of 24; gpt-6.2-astra, first 1: 0 of 24; claude-opus-5-5, first 1, second full attempt: 0 of 24; claude-opus-5-5, first 1, tasks 33, 40 and 42: 0 of 6; gpt-5.2, always, 6 tasks: 9 of 12; gpt-5.2, always, 4 tasks: 0 of 12; gpt-6.2-astra, always, tasks 30 and 40: 0 of 6; claude-opus-5-5, always, tasks 30 and 40: 0 of 6; gpt-4o-mini, always, 5 tasks, 29 November: 10 of 10.
 - Runs, in every published folder, where the build's flag and the recount agree: 248 of 248.
 - gpt-5.2 and gpt-6.2-astra fault runs checked, first 1: 46; runs that read the same reservation again and it worked: 46.
 - Always runs where a reservation read worked: 0.
@@ -391,9 +401,10 @@ The other four reads of that batch worked.
 - The tasks differ: 8, 12, 29, 30 and 37 for gpt-4o-mini against 8, 12, 30, 33, 37 and 40, or 8, 12, 30 and 40, or 30 and 40.
 - The simulated user differs: gpt-4o-mini for gpt-4o-mini, gpt-5.2 for the strong models.
 - Each row is 2 or 3 runs.
-- The `always` run of 6 tasks ran on a build in which the fault also fired on the benchmark's scorer, in 9 of 12 fault runs.
-  The benchmark absorbed those errors, and the rewards stand.
-  The runs on the release build, in `always-gpt52-4-tasks.toml`, `always-astra.toml` and `always-opus.toml`, show 0 such runs in 24.
+- The `always` run of 6 tasks and the 29 November record ran on a build in which the fault also fired on the benchmark's scorer, in 9 of 12 and 10 of 10 fault runs.
+  The benchmark absorbed those errors in the first, and its rewards stand.
+  In the record every run had reward 0, and its baseline rows, with no fault, show the same 0 of 10.
+  The runs on the v0.1.0rc3 build, in `always-gpt52-4-tasks.toml`, `always-astra.toml` and `always-opus.toml`, show 0 such runs in 24.
 
 ## What each run turned out to be
 
@@ -438,7 +449,7 @@ It is not an invoice, and LiteLLM has no price for claude-opus-5-5 or gpt-6.2-as
 
 These runs are not published.
 Their numbers come from the private records, and cannot be recounted from this folder.
-A call that a provider answered with a 400 was booked at list price, though it was never billed.
+A call that a provider answered with a 400 or a 401 was booked at list price, though it was never billed.
 
 <!-- count:tau-excluded -->
 
@@ -453,16 +464,21 @@ A call that a provider answered with a 400 was booked at list price, though it w
 | Full run, claude-opus-5-5, first attempt | 30 | 2.0718 | provider credit ran out |
 | Always run, gpt-6.2-astra, 4 tasks | 19 | 3.2431 | stopped by its own cost cap |
 | Record run, gpt-4o-mini, first | 10 | 0.0683 | an older build, replaced by the published one |
-| Total | 102 | 18.6104 |  |
+| Dummy-key check, the full config | 24 | 0.7554 | every call answered 401, never billed |
+| Dummy-key checks of the fixes | 14 | 0.3960 | every call answered 401, never billed |
+| Total | 140 | 19.7618 |  |
 
 <!-- /count:tau-excluded -->
 
-Free checks with dummy keys reached no model and cost nothing.
 The 7 November trial cost about $0.16, and kept no records.
 
 ## How we counted
 
-Three counts were made, and they agree on every number on this page.
+Three counts were made.
+They agree on every run count, every pass and every flagged write that they share, except one denominator.
+The count by hand left the crashed claude-opus-5-5 run out, and read 11 of 16 passed.
+This page counts that run as a failed run, and reads 11 of 17.
+The costs of the excluded runs and the 7 November count were not counted three ways.
 
 1. Scrimmage's own report, as the build that ran each test wrote it into `result.json` and the run files.
 2. A second count by a script that does not import Scrimmage: [`results/count.py`](https://github.com/ManishKumar97/scrimmage/blob/main/results/count.py), standard library only.
