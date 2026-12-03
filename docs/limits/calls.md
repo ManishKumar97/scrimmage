@@ -168,6 +168,14 @@ Limits of the tools Scrimmage gates, of MCP tools, and of web requests and recor
   So a refused or mocked HTTPS request through a proxy can still make the proxy open a CONNECT to the target.
   The request itself is never sent.
 
+- **A urllib3 connection with no pool takes no mock.** A program that opens `urllib3.connection.HTTPConnection` itself, as some SDKs do, has its request decided before it is sent: a write the test does not list is refused, and a read runs.
+  A mock for it, or a fault that is a reply, cannot be given to that connection, so the request is refused with a message that says so.
+  A connection fault is raised as the real one would be.
+
+- **A request outside a run is not reported.** A call through requests or urllib3 made while no run is open, such as at import, leaves no notice, as with httpx.
+
+- **A copy of the pool's method made before the gate is installed keeps the old one.** A class that copies `HTTPConnectionPool._make_request` into its own body before the program starts, and so before Scrimmage patches urllib3, sends through the copy and is not gated.
+
 - **SOCKS proxies and urllib3's HTTP/2 connection are untested.** Both send through the same pool method as a plain connection, so the gate should decide them the same way.
   No test of either has run, because PySocks and h2 are not installed where the gate is tested.
   Treat a write through either as not stopped until a test shows it is.
