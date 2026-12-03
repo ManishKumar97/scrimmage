@@ -45,24 +45,30 @@ One fault row gets a 503 and the other a `ReadTimeout`, and in both the code in 
 
 ## What is covered
 
-Scrimmage gates requests sent with httpx and httpx2, sync and async, and with requests and urllib3, from anywhere in the program.
+Scrimmage gates requests sent with httpx and httpx2, sync and async, and with requests, urllib3, urllib.request and http.client, from anywhere in the program.
 The gate sits at the client's single attempt.
 For urllib3, and so for requests and every library built on it, such as the Kubernetes client and the Docker SDK, that is the connection pool's attempt, and it is decided before the pool connects.
 Retries, redirects, cookies and response hooks all sit above it, so they treat an injected reply as a real one.
 `raise_for_status` in a response hook raises the same error on an injected 503 as on a real one.
+For http.client, and so for urllib.request and libraries such as slack_sdk that send with it, the gate is `request` and `getresponse`.
+The request is decided in `request`, before the connection is opened, and a mock or a fault is held on the connection and handed out by `getresponse` as an `http.client.HTTPResponse` that http.client parsed from bytes.
+Each hop of a urllib.request redirect is a request of its own, so it is decided on its own host and method.
 A mock or a refusal opens no connection, so no socket is opened and no TLS handshake starts.
 A connection fault raises the exception the library raises for the real failure, with the same `__cause__` and `__context__` links, so requests turns it into its own `ConnectionError`, `ConnectTimeout` or `ReadTimeout` as it does for a real one.
+On http.client, `refused` and `dns` are raised from `request`, and urllib.request wraps them in `URLError` as it does a real one.
+`reset` and `timeout` are raised from `getresponse`, where a real failure is found, and urllib.request lets them through as they are.
+A `timeout` fault is raised even when the connection has no timeout, as for httpx.
 
-Writes through requests and urllib3 are refused until the test lists them or mocks them, as for httpx.
-A program that sent a POST through requests before, such as a tracing exporter or an OAuth token request, now has that POST refused.
+Writes through requests, urllib3, urllib.request and http.client are refused until the test lists them or mocks them, as for httpx.
+A program that sent a POST through requests or urllib.request before, such as a tracing exporter, a Slack message or an OAuth token request, now has that POST refused.
 List it under `real`, or mock it.
 
-Other HTTP libraries, such as http.client, urllib.request and aiohttp, are not gated. See [Limits](limits/calls.md#web-requests-and-recorded-mocks).
+Other HTTP libraries, such as aiohttp, are not gated. See [Limits](limits/calls.md#web-requests-and-recorded-mocks).
 A write through one of them reaches the real system, and a test does not record or refuse it.
 To make the call safe, move it to httpx or requests.
 Or list the tool that makes it under `tools`: a listed tool that is neither mocked nor under `real` never runs when the agent calls it through its module, so the write inside it never happens; see [Limits](limits/calls.md#tools-and-frameworks).
 
-A model call sent through requests or urllib3 is refused, because only the provider's SDK and httpx are budgeted.
+A model call sent through requests, urllib3, urllib.request or http.client is refused, because only the provider's SDK and httpx are budgeted.
 It is a mistake in the test's setup, so the run stops with exit code 2 and the message names the client.
 Send the call through the provider's SDK or httpx.
 

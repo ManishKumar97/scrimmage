@@ -4,7 +4,7 @@ Limits of the tools Scrimmage gates, of MCP tools, and of web requests and recor
 
 ## Tools and frameworks
 
-- **Tools, web requests and model calls.** Scrimmage gates the tools you list under `tools`, the LangChain tools and the Agents SDK's function tools it finds by itself, requests sent with httpx, httpx2, requests or urllib3, and model calls.
+- **Tools, web requests and model calls.** Scrimmage gates the tools you list under `tools`, the LangChain tools and the Agents SDK's function tools it finds by itself, requests sent with httpx, httpx2, requests, urllib3, urllib.request or http.client, and model calls.
   See [Safety](../safety.md).
 
 - **asyncio only for async agents.** An async model call outside asyncio, such as under trio, is refused and ends its run, because Scrimmage cannot budget it.
@@ -153,12 +153,12 @@ Limits of the tools Scrimmage gates, of MCP tools, and of web requests and recor
 
 ## Web requests and recorded mocks
 
-- **POSTs a library sends by itself.** Everything through httpx, httpx2, requests or urllib3 is gated, so these are refused too until listed: the SDK of another model provider, telemetry exporters, and credential requests such as an OAuth token POST, including one an MCP client sends, even to the MCP server's own host.
-  A release that gates requests and urllib3 refuses writes through them that used to run, so a program that sent a POST through requests, such as a tracing exporter or a Slack webhook, must now list it under `real` or `background_real`, or mock it.
+- **POSTs a library sends by itself.** Everything through httpx, httpx2, requests, urllib3, urllib.request or http.client is gated, so these are refused too until listed: the SDK of another model provider, telemetry exporters, and credential requests such as an OAuth token POST, including one an MCP client sends, even to the MCP server's own host.
+  A release that gates requests, urllib3, urllib.request and http.client refuses writes through them that used to run, so a program that sent a POST through requests or urllib.request, such as a tracing exporter or a Slack webhook, must now list it under `real` or `background_real`, or mock it.
 
-- **Clients that are not gated.** The gates sit in the clients of httpx, httpx2 and urllib3, which requests uses.
-  A request sent with urllib.request, http.client, aiohttp or a raw socket, or handed to a transport object by your own code, is not gated, so nothing refuses or mocks it, and a write there is not stopped.
-  A request through http.client, urllib.request or aiohttp is reported: the report has one warning line per test with the library, the host and the method, `--json` lists it under `notices`, and `scrimmage show` puts it on the run's timeline as `ungated`.
+- **Clients that are not gated.** The gates sit in the clients of httpx, httpx2 and urllib3, which requests uses, and in `http.client`, which urllib.request and slack_sdk use.
+  A request sent with aiohttp or a raw socket, or handed to a transport object by your own code, is not gated, so nothing refuses or mocks it, and a write there is not stopped.
+  A request through aiohttp is reported: the report has one warning line per test with the library, the host and the method, `--json` lists it under `notices`, and `scrimmage show` puts it on the run's timeline as `ungated`.
   A request through a urllib3 pool that belongs to botocore, which is what boto3 uses, is not gated either, and is reported under the name `botocore`.
   Almost every AWS call is a POST, so the method says nothing of read or write there.
   Calls to AWS must be listed as tools.
@@ -167,6 +167,7 @@ Limits of the tools Scrimmage gates, of MCP tools, and of web requests and recor
   For an HTTPS target behind a proxy, urllib3 opens the tunnel, and does the handshake with the target, before it sends anything.
   So a refused or mocked HTTPS request through a proxy can still make the proxy open a CONNECT to the target.
   The request itself is never sent.
+  http.client and urllib.request open no tunnel for a request that is refused or mocked, because the request is decided before the connection is opened.
   A pool counts as going through a proxy only when its socket goes to the proxy it names.
   A `ProxyManager` pointed at a server that is not a proxy cannot be told apart from a proxy, so a request through it is decided on the host in its URL.
 
@@ -175,11 +176,24 @@ Limits of the tools Scrimmage gates, of MCP tools, and of web requests and recor
   A connection fault is raised as the real one would be.
   The gate sits on `urllib3.connection.HTTPConnection.request`, so a connection class of the program's own whose `request` skips urllib3's is not decided.
 
+- **A connection class that skips http.client's methods is not decided.** The gate sits on `http.client.HTTPConnection.request` and `getresponse`.
+  A connection class of the program's own whose `request` or `getresponse` does not call them, or a copy of either made before the gate is installed, is not decided, and a mock or a fault held for it is never given.
+  A request such a class sends with `putrequest` is observed, as below.
+
+- **A proxy set by hand on http.client is refused.** urllib.request names its proxy, so a request through it is decided on the target.
+  A program that opens an `http.client` connection to a proxy itself, and puts the target's whole URL in the request line, cannot be told from a request that names a host the socket does not reach.
+  Such a request is refused as a mistake in the test, with a message that says so, and nothing is sent.
+  Send it through urllib.request, requests or httpx, or use `set_tunnel` for an HTTPS target, which names the target and is decided on it.
+
+- **A mocked http.client reply has no socket behind it.** The reply is an `http.client.HTTPResponse` read from bytes, so code that reaches for the socket through `reply.fp` or `conn.sock`, as a WebSocket upgrade does, finds none.
+  A real reply to a `GET` upgrade is not changed.
+
 - **A request built by hand is not decided.** A request built with `putrequest`, `putheader` and `endheaders` on a urllib3 or `http.client` connection is observed, not decided.
   Scrimmage prints a warning that names the host and the method, and a write sent this way is not stopped.
+  xmlrpc.client sends this way.
   Send it with `request`, or through requests or httpx, to have it decided.
 
-- **A request outside a run is not reported.** A call through requests or urllib3 made while no run is open, such as at import, leaves no notice, as with httpx.
+- **A request outside a run is not reported.** A call through requests, urllib3, urllib.request or http.client made while no run is open, such as at import, is not reported, as with httpx.
 
 - **A copy of the pool's method made before the gate is installed keeps the old one.** A class that copies `HTTPConnectionPool._make_request` into its own body before the program starts, and so before Scrimmage patches urllib3, sends through the copy and is not gated.
 
@@ -187,12 +201,13 @@ Limits of the tools Scrimmage gates, of MCP tools, and of web requests and recor
   No test of either has run, because PySocks and h2 are not installed where the gate is tested.
   Treat a write through either as not stopped until a test shows it is.
 
-- **Model calls through requests or urllib3.** Only the provider's SDK and httpx are budgeted, so a model call through requests or urllib3 to a host listed under `model_hosts`, or to a built-in model host, is refused as a mistake in the test's setup, with exit code 2.
+- **Model calls through requests, urllib3, urllib.request or http.client.** Only the provider's SDK and httpx are budgeted, so a model call through one of them to a host listed under `model_hosts`, or to a built-in model host, is refused as a mistake in the test's setup, with exit code 2.
   Send it through the provider's SDK or httpx.
   A model path on a host that is not listed keeps the notice it has for httpx, and the web rule.
 
 - **Older libraries stop the program.** The urllib3 gate needs urllib3 2.0 or later, which has the pool method it replaces.
   An older urllib3 stops the program with a message, rather than let its writes through.
+  The http.client gate needs the standard library's `request` and `getresponse`, which every Python from 3.11 to 3.14 has; a Python without them stops the program the same way.
 
   The report never shows the path, the query, the headers or the body, and it never changes a row's result or the exit code.
   A request is reported when it is sent, even if the connection then fails.

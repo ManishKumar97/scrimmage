@@ -17,3 +17,6 @@ tests/test_urllib3_gate.py
 tests/test_urllib3_faults.py
 tests/test_urllib3_models.py
 tests/web_corpus/test_corpus.py
+tests/test_http_client_gate.py
+tests/test_http_client_faults.py
+tests/test_http_client_models.py
