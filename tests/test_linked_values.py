@@ -282,7 +282,7 @@ def test_a_walk_that_hits_a_limit_says_it_was_cut() -> None:
     for _ in range(linked_values.MAX_DEPTH + 10):
         deep = {"x": deep}
     assert linked_values.read(deep).cut
-    assert linked_values.read_text("[" * 100000).cut
+    assert linked_values.read_text("[" * 100000 + "]" * 100000).cut
     assert linked_values.read([f"VALUE{i:05d}" for i in range(linked_values.MAX_LEAVES + 5)]).cut
 
 
