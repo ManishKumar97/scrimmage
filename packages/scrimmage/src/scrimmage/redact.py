@@ -743,17 +743,121 @@ def scrub_forms(value: str) -> tuple[str, ...]:
     return tuple(sorted((f for f in forms if len(f) >= SCRUB_MIN), key=len, reverse=True))
 
 
+PERCENT_RUN = re.compile(r"(?:%[0-9A-Fa-f]{2})+")
+
+
+def fold(text: str) -> str:
+    """The text in lower case, one character for each, so a position in it is a position in
+    the text. A character whose lower case is longer stays as it is."""
+    low = text.lower()
+    if len(low) == len(text):
+        return low
+    return "".join(c.lower() if len(c.lower()) == 1 else c for c in text)
+
+
+class View(NamedTuple):
+    """A text with its percent escapes read, and for each character of it where it began and
+    ended in the text it came from."""
+
+    text: str
+    starts: Sequence[int]
+    ends: Sequence[int]
+
+
+def unescaped(view: View) -> View | None:
+    """The view with each run of %XX read as UTF-8, or None if it has no run. Bytes that are
+    not UTF-8 stay as written."""
+    text, starts, ends = view
+    out: list[str] = []
+    new_starts: list[int] = []
+    new_ends: list[int] = []
+    at = 0
+    for run in PERCENT_RUN.finditer(text):
+        a, b = run.span()
+        out.append(text[at:a])
+        new_starts += starts[at:a]
+        new_ends += ends[at:a]
+        data = bytes.fromhex(run.group().replace("%", ""))
+        i = 0
+        while i < len(data):
+            size = 1
+            lead = data[i]
+            if lead >= 0xF0:
+                size = 4
+            elif lead >= 0xE0:
+                size = 3
+            elif lead >= 0xC0:
+                size = 2
+            try:
+                char = data[i : i + size].decode("utf-8")
+            except UnicodeDecodeError:
+                size, char = 1, text[a + 3 * i : a + 3 * i + 3]
+            if len(char) != 1 and size == 1:
+                for k, c in enumerate(char):  # the escape kept as written
+                    out.append(c)
+                    new_starts.append(starts[a + 3 * i + k])
+                    new_ends.append(ends[a + 3 * i + k])
+            else:
+                out.append(char)
+                new_starts.append(starts[a + 3 * i])
+                new_ends.append(ends[a + 3 * (i + size) - 1])
+            i += size
+        at = b
+    if not new_starts and at == 0:
+        return None
+    out.append(text[at:])
+    new_starts += starts[at:]
+    new_ends += ends[at:]
+    return View("".join(out), new_starts, new_ends)
+
+
+def hidden_spans(text: str, values: Sequence[str]) -> list[tuple[int, int]]:
+    """Where in the text a value is, in any case and with any of its characters written as
+    %XX, read once or twice: spans in the text as it is, merged where they touch."""
+    low = fold(text)
+    forms = {fold(form) for value in values for form in scrub_forms(value)}
+    found: list[tuple[int, int]] = []
+    view: View | None = View(low, range(len(text)), range(1, len(text) + 1))
+    for round_ in range(3):
+        if view is None:
+            break
+        for form in forms:
+            at = view.text.find(form)
+            while at != -1:
+                found.append((view.starts[at], view.ends[at + len(form) - 1]))
+                at = view.text.find(form, at + 1)
+        if round_ < 2 and "%" in view.text:
+            view = unescaped(view)
+            if view is not None:
+                view = View(fold(view.text), view.starts, view.ends)
+        else:
+            view = None
+    merged: list[tuple[int, int]] = []
+    for a, b in sorted(found):
+        if merged and a <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(b, merged[-1][1]))
+        else:
+            merged.append((a, b))
+    return merged
+
+
 def remove_values(text: str, scrub: Sequence[str]) -> tuple[str, int]:
     """The text with each of the caller's own values removed, in every form, and how many
-    places were removed. A value under SCRUB_MIN characters is not removed."""
+    places were removed. A value under SCRUB_MIN characters is not removed. A value is also
+    removed in any case, and with any of its characters written as %XX (once or twice over),
+    as a URL path can carry it: the whole of the text that spells it is removed."""
     count = 0
-    for value in scrub:
-        if len(value) < SCRUB_MIN:
-            continue
+    values = [value for value in scrub if len(value) >= SCRUB_MIN]
+    for value in values:
         for form in scrub_forms(value):
             if form in text:
                 count += text.count(form)
                 text = text.replace(form, REMOVED)
+    if values and len(text) >= SCRUB_MIN:
+        spans = hidden_spans(text, values)
+        for a, b in reversed(spans):
+            text = text[:a] + REMOVED + text[b:]
+        count += len(spans)
     return text, count
 
 
