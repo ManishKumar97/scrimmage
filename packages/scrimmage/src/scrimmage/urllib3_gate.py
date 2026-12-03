@@ -198,10 +198,11 @@ def view_of(pool: Any, conn: Any, method: str, url: str, called: dict[str, Any])
 
 def read_timeout(pool: Any, called: dict[str, Any]) -> float | None:
     """The read timeout the call carries, which a slow server would run into."""
-    from urllib3.util.timeout import _DEFAULT_TIMEOUT  # pyright: ignore[reportPrivateUsage]
+    # The library is loaded when a gate runs, so it is read from sys.modules, never imported.
+    default = sys.modules["urllib3.util.timeout"]._DEFAULT_TIMEOUT
 
     try:
-        timeout = pool._get_timeout(called.get("timeout", _DEFAULT_TIMEOUT))
+        timeout = pool._get_timeout(called.get("timeout", default))
         timeout.start_connect()  # as _make_request does, so a total timeout can be split
         value = timeout.read_timeout
     except Exception:  # a timeout object this version does not give: none known
@@ -212,7 +213,7 @@ def read_timeout(pool: Any, called: dict[str, Any]) -> float | None:
 def read_timed_out(pool: Any, url: str, called: dict[str, Any]) -> Exception:
     """urllib3's error for a server that did not answer, built as _raise_timeout builds it: from
     the socket's own timeout, which is also the context the real raise leaves."""
-    from urllib3.exceptions import ReadTimeoutError
+    ReadTimeoutError = sys.modules["urllib3.exceptions"].ReadTimeoutError
 
     asked = read_timeout(pool, called)
     error = ReadTimeoutError(pool, url, f"Read timed out. (read timeout={asked})")
@@ -222,7 +223,9 @@ def read_timed_out(pool: Any, url: str, called: dict[str, Any]) -> Exception:
 
 def connection_failure(conn: Any, word: str) -> Exception:
     """urllib3's error for a connection that failed, chained as a real one is."""
-    from urllib3.exceptions import NameResolutionError, NewConnectionError
+    exceptions = sys.modules["urllib3.exceptions"]
+    NameResolutionError = exceptions.NameResolutionError
+    NewConnectionError = exceptions.NewConnectionError
 
     if word == "dns":
         below = socket.gaierror(socket.EAI_NONAME, "Name or service not known")
@@ -280,7 +283,7 @@ def response_of(
     """A urllib3 reply over bytes, left unread when the caller asked for it unread, so
     stream=True and iter_content work. It holds no connection: the one the pool lent goes back
     unopened."""
-    import urllib3
+    urllib3 = sys.modules["urllib3"]
 
     status, headers, sent = answer
     given = called.get("response_conn")
@@ -455,7 +458,7 @@ def rebuilt(
 ) -> Any:
     """A reply like the real one, with another body and the headers that go with it. The real
     one was read to its end, so it has given its connection back."""
-    import urllib3
+    urllib3 = sys.modules["urllib3"]
 
     wanted = {
         "body": body,

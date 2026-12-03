@@ -27,6 +27,7 @@ from urllib.parse import urlsplit
 from scrimmage import hooks
 from scrimmage.errors import docs_url
 from scrimmage.redact import redact
+from scrimmage.state import carried
 
 if TYPE_CHECKING:
     from scrimmage.state import ProcessState, RunState
@@ -44,7 +45,7 @@ WHERE = docs_url("limits/calls") + "#web-requests-and-recorded-mocks"
 _own = threading.local()
 # True while a request a gate decided is being sent, so the send point it reaches is not
 # reported as a request that went around the gate.
-WEB_DECIDED: ContextVar[bool] = ContextVar("scrimmage_web_decided", default=False)
+WEB_DECIDED: ContextVar[bool] = carried(ContextVar("scrimmage_web_decided", default=False))
 
 
 @contextlib.contextmanager
