@@ -107,6 +107,18 @@ def urllib_post(ask: Ask) -> dict[str, str]:
         return {"reply": f"{type(exc).__name__}: {exc}"}
 
 
+@app.post("/aiohttp-post")
+async def aiohttp_post(ask: Ask) -> dict[str, str]:
+    """A write the endpoint sends with aiohttp to the address in the message."""
+    import aiohttp
+
+    try:
+        async with aiohttp.ClientSession() as session, session.post(ask.message, data=b"{}") as r:
+            return {"reply": f"sent {r.status}"}
+    except Exception as exc:  # a refusal, as the agent would see it
+        return {"reply": f"{type(exc).__name__}: {exc}"}
+
+
 @app.post("/child")
 async def child() -> dict[str, str]:
     """A Python child the endpoint starts, as a tool that shells out would."""

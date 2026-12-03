@@ -88,17 +88,20 @@ def run_agent(control: ControlServer, code: str, **env: str) -> list[dict[str, A
 
 
 ENV = "import os; URL = os.environ['U']; PATHQ = os.environ['Q']\n"
-# The clients Scrimmage does not gate. httpx, requests, urllib3, urllib.request and http.client's
-# own request are gated, so a request through one is decided and never reported as one that went
-# around. A request built by hand on http.client, and aiohttp, are what is left.
+# The clients Scrimmage does not gate. httpx, httpx2, requests, urllib3, urllib.request, aiohttp
+# and http.client's own request are gated, so a request through one is decided and never reported
+# as one that went around. A request built by hand on http.client is what is left.
 CLIENTS = {
-    "aiohttp": (
-        "import aiohttp, asyncio\n"
-        "async def go():\n"
-        "    async with aiohttp.ClientSession() as s:\n"
-        "        async with s.post(URL + PATHQ, data='x') as r:\n"
-        "            print(await r.text())\n"
-        "asyncio.run(go())",
+    "http.client": (
+        "import http.client as c\n"
+        "from urllib.parse import urlsplit\n"
+        "u = urlsplit(URL)\n"
+        "conn = c.HTTPConnection(u.hostname, u.port)\n"
+        "conn.putrequest('POST', PATHQ)\n"
+        "conn.putheader('Content-Length', '1')\n"
+        "conn.endheaders(b'x')\n"
+        "print(conn.getresponse().read().decode())\n"
+        "conn.close()",
         "POST",
     ),
 }
@@ -161,12 +164,12 @@ def test_no_part_of_the_path_or_query_reaches_the_record(
 @pytest.mark.slow
 def test_a_get_says_it_was_not_gated(control: ControlServer, web: str) -> None:
     code = (
-        "import aiohttp, asyncio\n"
-        "async def go():\n"
-        "    async with aiohttp.ClientSession() as s:\n"
-        f"        async with s.get({web!r} + '/a') as r:\n"
-        "            await r.read()\n"
-        "asyncio.run(go())"
+        "import http.client as c\n"
+        f"conn = c.HTTPConnection({web.removeprefix('http://')!r})\n"
+        "conn.putrequest('GET', '/a')\n"
+        "conn.endheaders()\n"
+        "conn.getresponse().read()\n"
+        "conn.close()\n"
     )
     [notice] = run_agent(control, code)
     assert notice["method"] == "GET"
@@ -178,15 +181,14 @@ def test_a_repeated_request_is_one_notice_and_a_new_method_is_another(
     control: ControlServer, web: str
 ) -> None:
     code = (
-        "import aiohttp, asyncio\n"
-        "async def go():\n"
-        "    async with aiohttp.ClientSession() as s:\n"
-        "        for _ in range(5):\n"
-        f"            async with s.get({web!r}) as r:\n"
-        "                await r.read()\n"
-        f"        async with s.post({web!r}, data='x') as r:\n"
-        "            await r.read()\n"
-        "asyncio.run(go())"
+        "import http.client as c\n"
+        f"conn = c.HTTPConnection({web.removeprefix('http://')!r})\n"
+        "for method in ['GET'] * 5 + ['POST']:\n"
+        "    conn.putrequest(method, '/')\n"
+        "    conn.putheader('Content-Length', '1' if method == 'POST' else '0')\n"
+        "    conn.endheaders(b'x' if method == 'POST' else None)\n"
+        "    conn.getresponse().read()\n"
+        "conn.close()\n"
     )
     found = run_agent(control, code)
     assert [n["method"] for n in found] == ["GET", "POST"]
@@ -475,11 +477,12 @@ def calls(control: ControlServer) -> list[dict[str, Any]]:
 
 
 @pytest.mark.slow
-def test_one_request_through_each_of_six_gated_clients_is_one_decided_line_and_no_notice(
+def test_one_request_through_each_of_seven_gated_clients_is_one_decided_line_and_no_notice(
     control: ControlServer, web: str
 ) -> None:
     code = (
-        "import os, http.client, httpx, httpx2, requests, urllib3, urllib.request\n"
+        "import os, asyncio, aiohttp, http.client, httpx, httpx2, requests, urllib3\n"
+        "import urllib.request\n"
         "u = os.environ['U']\n"
         "httpx.get(u + '/a')\n"
         "httpx2.get(u + '/b')\n"
@@ -490,6 +493,11 @@ def test_one_request_through_each_of_six_gated_clients_is_one_decided_line_and_n
         "conn.request('GET', '/f')\n"
         "conn.getresponse().read()\n"
         "conn.close()\n"
+        "async def go():\n"
+        "    async with aiohttp.ClientSession() as s:\n"
+        "        async with s.get(u + '/g') as r:\n"
+        "            await r.read()\n"
+        "asyncio.run(go())\n"
     )
     assert run_agent(control, code, U=web) == []
     assert [(x["path"], x["action"]) for x in calls(control)] == [
@@ -499,6 +507,7 @@ def test_one_request_through_each_of_six_gated_clients_is_one_decided_line_and_n
         ("/d", "real"),
         ("/e", "real"),
         ("/f", "real"),
+        ("/g", "real"),
     ]
 
 
@@ -540,6 +549,70 @@ def test_a_write_through_urllib_with_no_listing_is_refused_in_a_real_run(
     code = (
         "import urllib.request\n"
         f"urllib.request.urlopen(urllib.request.Request({web!r} + '/w', b'x', method='DELETE'))\n"
+    )
+    done = python(code, joined(control))
+    assert done.returncode != 0 and "ScrimmageRefused" in done.stderr
+    assert notices(control) == []
+    assert [(x["method"], x["action"], x["reason"]) for x in calls(control)] == [
+        ("DELETE", "refused", "web_write")
+    ]
+
+
+@pytest.mark.slow
+def test_a_listed_write_through_aiohttp_is_decided_once_and_not_reported(
+    control: ControlServer, web: str
+) -> None:
+    control.open_run("run-1", "baseline", plan(real=["http:127.0.0.1 POST /w"]))
+    code = (
+        "import asyncio, aiohttp\n"
+        "async def go():\n"
+        "    async with aiohttp.ClientSession() as s:\n"
+        f"        async with s.post({web!r} + '/w', data='x') as r:\n"
+        "            await r.read()\n"
+        "asyncio.run(go())\n"
+    )
+    assert python(code, joined(control)).returncode == 0
+    assert notices(control) == []
+    assert [(x["method"], x["action"]) for x in calls(control)] == [("POST", "real")]
+
+
+@pytest.mark.slow
+def test_an_httpx_client_on_an_aiohttp_transport_is_one_decided_line(
+    control: ControlServer, web: str
+) -> None:
+    """The openai SDK's aiohttp client is httpx on a transport that sends with aiohttp. The httpx
+    gate decided the request, so the aiohttp gate must not decide it again."""
+    control.open_run("run-1", "baseline", plan(real=["http:127.0.0.1 POST /w"]))
+    code = (
+        "import asyncio, aiohttp, httpx\n"
+        "class Transport(httpx.AsyncBaseTransport):\n"
+        "    async def handle_async_request(self, request):\n"
+        "        async with aiohttp.ClientSession() as s:\n"
+        "            args = (request.method, str(request.url))\n"
+        "            async with s.request(*args, data=request.content) as r:\n"
+        "                return httpx.Response(r.status, content=await r.read())\n"
+        "async def go():\n"
+        "    async with httpx.AsyncClient(transport=Transport()) as c:\n"
+        f"        print((await c.post({web!r} + '/w', content=b'x')).status_code)\n"
+        "asyncio.run(go())\n"
+    )
+    done = python(code, joined(control))
+    assert done.returncode == 0 and done.stdout.strip() == "200", done.stderr
+    assert notices(control) == []
+    assert [(x["method"], x["action"]) for x in calls(control)] == [("POST", "real")]
+
+
+@pytest.mark.slow
+def test_a_write_through_aiohttp_with_no_listing_is_refused_in_a_real_run(
+    control: ControlServer, web: str
+) -> None:
+    control.open_run("run-1", "baseline", plan())
+    code = (
+        "import asyncio, aiohttp\n"
+        "async def go():\n"
+        "    async with aiohttp.ClientSession() as s:\n"
+        f"        await s.delete({web!r} + '/w')\n"
+        "asyncio.run(go())\n"
     )
     done = python(code, joined(control))
     assert done.returncode != 0 and "ScrimmageRefused" in done.stderr

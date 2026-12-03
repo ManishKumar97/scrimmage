@@ -231,3 +231,8 @@ _.address_string  # tests/fakes/web_server.py: http.server asks it for a log lin
 _._new_conn  # tests/web_corpus/corpus_agents.py: urllib3's pool calls it to make a connection
 _.total_spend  # tests/test_docs_examples_real.py: pytest runs an autouse fixture by itself
 _.list_prompts  # tests/example/acme/agents_bot.py: abstract in the SDK's MCPServer
+_.pause_reading  # aiohttp_gate.py: aiohttp's StreamReader calls its protocol's methods by name
+_.resume_reading  # aiohttp_gate.py: aiohttp's StreamReader calls its protocol's methods by name
+_.upgraded  # aiohttp_gate.py: aiohttp's ClientResponse reads it on the connection's protocol
+_.add_callback  # aiohttp_gate.py: aiohttp's _request calls it on a reply's connection
+_.__class__  # aiohttp_gate.py: the reply's stream takes the class that watches its reads

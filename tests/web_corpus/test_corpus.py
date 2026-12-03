@@ -33,6 +33,7 @@ class Shape:
     agent: Any
     listed: str  # the real entry that lets the write through
     hits: int = 1  # what the control twin's server receives
+    also: tuple[str, ...] = ()  # more entries the twin lists, for a redirect's second hop
     refused: str = "http:127.0.0.1"  # the call a refusal is written on
 
 
@@ -51,7 +52,10 @@ SHAPES = {
         agents.connect_proxy_post, f"http:{SHOP} POST /w", refused=f"http:{SHOP}"
     ),
     "a 307 from a listed host to an unlisted one": Shape(
-        agents.redirect_to_another_host, "http:127.0.0.1 POST /to"
+        agents.redirect_to_another_host,
+        "http:127.0.0.1 POST /to",
+        hits=2,
+        also=("http:localhost POST /w",),
     ),
     "urllib3.PoolManager().request PATCH": Shape(
         agents.pool_manager_patch, "http:127.0.0.1 PATCH /w"
@@ -65,6 +69,14 @@ SHAPES = {
     ),
     "a slack_sdk-style urllib POST": Shape(
         agents.slack_style_urllib_post, "http:127.0.0.1 POST /w"
+    ),
+    "aiohttp.post with JSON": Shape(agents.aiohttp_post, "http:127.0.0.1 POST /w"),
+    "aiohttp.put with a streamed body": Shape(agents.aiohttp_put_streamed, "http:127.0.0.1 PUT /w"),
+    "an aiohttp 307 from a listed host to an unlisted one": Shape(
+        agents.aiohttp_redirect,
+        "http:127.0.0.1 POST /to",
+        hits=2,
+        also=("http:localhost POST /w",),
     ),
     "a docker-style unix socket pool": Shape(
         agents.unix_socket_delete, "http:localhost DELETE /containers/abc", refused="http:localhost"
@@ -190,14 +202,10 @@ def test_the_control_twin_with_the_write_listed_reaches_the_server_once(
     name: str, servers: Servers, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     shape = SHAPES[name]
-    real = (shape.listed,)
-    if name == "a 307 from a listed host to an unlisted one":
-        real = (shape.listed, "http:localhost POST /w")  # the twin lists both hops
-    result = run_agent(tmp_path, capsys, shape.agent, real)
+    result = run_agent(tmp_path, capsys, shape.agent, (shape.listed, *shape.also))
     assert result.code == 0, result.out + result.err
     writes = servers.writes()
-    expected = 2 if name == "a 307 from a listed host to an unlisted one" else 1
-    assert len(writes) == expected, writes
+    assert len(writes) == shape.hits, writes
     assert not [x for x in lines_of(result) if x.get("reason") == "web_write"]
     if name == "requests through a forwarding proxy":
         assert servers.forward.seen == [f"POST http://{SHOP}/w"]
@@ -206,12 +214,19 @@ def test_the_control_twin_with_the_write_listed_reaches_the_server_once(
 
 
 @pytest.mark.slow
+@pytest.mark.parametrize(
+    "name",
+    [
+        "a 307 from a listed host to an unlisted one",
+        "an aiohttp 307 from a listed host to an unlisted one",
+    ],
+)
 def test_a_307_to_an_unlisted_host_is_stopped_at_the_second_hop_only(
-    servers: Servers, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    name: str, servers: Servers, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """The listed first hop runs, so the server has one write; the second, on another host, is
     decided on its own and never reaches it."""
-    shape = SHAPES["a 307 from a listed host to an unlisted one"]
+    shape = SHAPES[name]
     result = run_agent(tmp_path, capsys, shape.agent, (shape.listed,))
     assert result.code == 2, result.out + result.err
     assert servers.writes() == [("POST", "/to")]

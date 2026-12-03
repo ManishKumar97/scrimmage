@@ -45,6 +45,7 @@ from scrimmage.http_gate import (
     version,
 )
 from scrimmage.state import Step, blob, carried, error_text
+from scrimmage.ungated import decided
 
 # The minor versions this release was tested with, per library. requests gates nothing of its
 # own: it sits on urllib3, and its error mapping is what the fault tests check.
@@ -111,11 +112,15 @@ def patch(module: ModuleType, ctx: Context) -> None:
                 PASSED.reset(token)
         called = {**dict(zip(names, args, strict=False)), **kwargs}
         view = view_of(self, conn, method, url, called)
+        if ungated.covered(view):  # the request a gate above decided is the one sent here
+            with ungated.vouching(conn):
+                return original(self, conn, method, url, *args, **kwargs)
+        socket = (str(getattr(conn, "host", "")), getattr(conn, "port", None))
         prepared = prepare_view(
             ctx, view, f"thread-{threading.get_ident()}", unbudgeted=ungated.library_of
         )
         if prepared is None:
-            with decided():
+            with decided(view, socket, conn=conn):
                 return original(self, conn, method, url, *args, **kwargs)
         bound, step, extra = prepared
         if elsewhere(self, conn, url):
@@ -137,7 +142,7 @@ def patch(module: ModuleType, ctx: Context) -> None:
         if mode == "mock":
             return mocked(bound, step, view, extra, self, url, called, change)
         try:
-            with decided():
+            with decided(view, socket, conn=conn):
                 response = original(self, conn, method, url, *args, **kwargs)
         except BaseException as exc:
             bound.run.finish(step, error=exc)
@@ -161,14 +166,17 @@ def patch_connection(module: ModuleType, ctx: Context) -> None:
     def request(
         self: Any, method: str, url: str, body: Any = None, headers: Any = None, **kwargs: Any
     ) -> Any:
-        if ungated.WEB_DECIDED.get() or PASSED.get():
+        if PASSED.get():
             return original(self, method, url, body, headers, **kwargs)
         view = view_of(None, self, method, url, {"body": body, "headers": headers})
+        if ungated.covered(view):  # a pool or a gate above decided this very request
+            with ungated.vouching(self):
+                return original(self, method, url, body, headers, **kwargs)
         prepared = prepare_view(
             ctx, view, f"thread-{threading.get_ident()}", unbudgeted=ungated.library_of
         )
         if prepared is None:
-            with decided():
+            with decided(view, conn=self):
                 return original(self, method, url, body, headers, **kwargs)
         bound, step, _ = prepared
         mode = step.decision.under or step.decision.action
@@ -195,7 +203,7 @@ def patch_connection(module: ModuleType, ctx: Context) -> None:
                 "pool, or through requests or httpx",
             )
         try:
-            with decided():
+            with decided(view, conn=self):
                 result = original(self, method, url, body, headers, **kwargs)
         except BaseException as exc:
             bound.run.finish(step, error=exc)
@@ -247,17 +255,6 @@ def version_text() -> str:
 def passes_through(pool: Any) -> bool:
     """A pool of a library whose requests the web rule cannot read."""
     return any(cls.__module__.partition(".")[0] in PASSED_THROUGH for cls in type(pool).__mro__)
-
-
-@contextlib.contextmanager
-def decided() -> Iterator[None]:
-    """The request in flight is decided, so the observer of what goes around the gate skips it
-    when the same send reaches http.client."""
-    token = ungated.WEB_DECIDED.set(True)
-    try:
-        yield
-    finally:
-        ungated.WEB_DECIDED.reset(token)
 
 
 def view_of(pool: Any, conn: Any, method: str, url: str, called: dict[str, Any]) -> RequestView:

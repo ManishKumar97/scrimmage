@@ -44,7 +44,8 @@ from scrimmage.http_gate import (
     settle_reply,
 )
 from scrimmage.state import Step, blob, carried, error_text
-from scrimmage.urllib3_gate import decided, elsewhere, view_of, web_answer
+from scrimmage.ungated import decided
+from scrimmage.urllib3_gate import elsewhere, view_of, web_answer
 
 CHUNK = 64 * 1024
 # The names the gate calls the replaced functions with. A release that drops one stops the program.
@@ -153,7 +154,7 @@ def patch(module: ModuleType, ctx: Context) -> None:
         def go() -> Any:
             return original(self, method, url, body, sent, encode_chunked=encode_chunked)
 
-        if ungated.owned() or ungated.WEB_DECIDED.get() or urllib3_gate.PASSED.get():
+        if ungated.owned() or urllib3_gate.PASSED.get():
             return go()
         if getattr(self, HELD, None) is not None:  # as http.client says it, before anything
             raise module.CannotSendRequest("Request-sent")
@@ -162,11 +163,14 @@ def patch(module: ModuleType, ctx: Context) -> None:
         carried = {"body": text_body(body), "headers": sent}
         via = Via("https" if isinstance(self, https) else "http", forwarding_proxy())
         view = view_of(via, self, str(method), str(url), carried)
+        if ungated.covered(view):  # the request a gate above decided is the one sent here
+            with ungated.vouching(self):
+                return go()
         prepared = prepare_view(
             ctx, view, f"thread-{threading.get_ident()}", unbudgeted=ungated.library_of
         )
         if prepared is None:
-            with decided():
+            with decided(view, conn=self):
                 return go()
         bound, step, extra = prepared
         if elsewhere(via, self, str(url)):
@@ -213,7 +217,7 @@ def patch(module: ModuleType, ctx: Context) -> None:
             return None
         pending = Sent(bound, step, view, extra, change)
         try:
-            with decided():
+            with decided(view, conn=self):
                 result = go()
         except BaseException as exc:
             bound.run.finish(step, error=exc)

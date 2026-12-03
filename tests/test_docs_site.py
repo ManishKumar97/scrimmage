@@ -121,7 +121,7 @@ CONTEXT_BLOCKS = {
         "The fix is the same: call the tool through its module when t",
         "What neither check finds is on Limits.",
         "What else a model request carries is checked as follows:",
-        "aiohttp and raw sockets are not gated.",
+        "A raw socket is not gated.",
         "A raw socket, pycurl or grpc is not reported at all. See Lim",
         "Some of the requests that pass can still do harm. `resources",
         "If a stray one would do real harm, point the test at a serve",

@@ -409,7 +409,7 @@ def test_init_its_probe_and_the_probe_s_limits_are_documented() -> None:
         "never runs its own guess",
         "`urllib` or a `curl` subprocess",
         "A script entry point is never probed",
-        "such as `aiohttp`, runs, and so does a subprocess",
+        "such as `pycurl`, runs, and so does a subprocess",
         "on any host",
         "labelled as a heuristic",
         "costs $0",
@@ -1043,11 +1043,11 @@ def test_the_first_use_of_gated_on_a_page_links_to_its_definition(name: str) -> 
 
 
 def test_no_page_calls_a_gated_client_reported() -> None:
-    """The requests a notice is written for are aiohttp's, a botocore pool's and one built by hand
-    with putrequest. httpx, httpx2, requests, urllib3, urllib.request and http.client's own
-    request are decided, so a line that calls urllib.request or an http.client request reported,
-    or says it leaves an `ungated` notice, is wrong. The changelog keeps past releases as they
-    were."""
+    """The requests a notice is written for are a botocore pool's and one built by hand with
+    putrequest. httpx, httpx2, requests, urllib3, urllib.request, aiohttp and http.client's own
+    request are decided, so a line that calls urllib.request, aiohttp or an http.client request
+    reported, or says it leaves an `ungated` notice, is wrong. The changelog keeps past releases
+    as they were."""
     says = re.compile(r"\breported\b|ungated|only a notice|notice line")
     safe = re.compile(r"not reported|built by hand|putrequest|xmlrpc")
     bad: list[str] = []
@@ -1055,7 +1055,7 @@ def test_no_page_calls_a_gated_client_reported() -> None:
         if path.name == "changelog.md":
             continue
         for number, line in enumerate(path.read_text().splitlines(), 1):
-            names = "urllib.request" in line or "`http.client`" in line
+            names = "urllib.request" in line or "`http.client`" in line or "aiohttp" in line
             if names and says.search(line) and not safe.search(line):
                 bad.append(f"{path.relative_to(DOCS)}:{number}")
     assert not bad, f"these lines call a gated client reported: {bad}"

@@ -50,9 +50,9 @@ dev = [
     "fastapi==0.162.5",
     "uvicorn==0.54.0",
     "joblib==1.6.0",
-    # tests/test_ungated.py sends a request through each client the web gate does not cover.
+    # The aiohttp gate tests and tests/test_ungated.py send through these clients.
     "requests>=2.32",
-    "aiohttp>=3.10",
+    "aiohttp>=3.12",
     # tests/test_docs_site.py builds the site, so a plain pytest needs mkdocs.
     {include-group = "docs"},
 ]
