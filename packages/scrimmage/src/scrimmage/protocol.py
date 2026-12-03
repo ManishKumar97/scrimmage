@@ -74,12 +74,12 @@ def run_mac(token: str, name: str) -> str:
 UNDIGESTED = ("elapsed_s", "scrub", "ids_key")
 # The digested text is Plan.to_json() without UNDIGESTED, as sorted compact JSON. A key added
 # to Plan.to_json() is digested unless it joins UNDIGESTED, as it should if it is like
-# elapsed_s and scrub. tests/test_plan_digest.py pins the key set, so the suite fails when a
-# Plan field is added without that choice.
+# elapsed_s, scrub and ids_key. tests/test_plan_digest.py pins the key set, so the suite fails
+# when a Plan field is added without that choice.
 
 
 def plan_digest(token: str, plan: dict[str, object]) -> str:
-    """HMAC-SHA256, keyed by the token, of a plan's to_json() without elapsed_s and scrub.
+    """HMAC-SHA256, keyed by the token, of a plan's to_json() without elapsed_s, scrub and ids_key.
 
     Keyed, because the plan holds mock values and other text from the test file: a plain
     hash stored in a record would let anyone who reads it test a guess offline."""
