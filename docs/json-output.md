@@ -119,6 +119,7 @@ For `show`, the envelope's `build` is that of the Scrimmage that ran `show`, not
 | `stopped_by` | The reason a refusal stopped the whole test, such as `budget`, or `null`. `interrupted` when SIGINT or SIGTERM stopped it after some runs had ended: the rows count only those runs, and `result.json` is written. |
 | `mock_misses` | The calls that had a mock on their label and matched none, one object per distinct call, below. Absent in `scrimmage record --json`. At most 200, real calls first. |
 | `mock_misses_left_out` | How many more misses than the 200 listed. |
+| `output_held_calls` | Only when above 0: how many model calls `[agent] hold_output_tokens` held for fewer output tokens than their request could bill. A longer reply costs more than its hold; see [Holding less without changing the request](budget.md#holding-less-without-changing-the-request). |
 | `over_hold` | Every model call that cost more than was held for it: `run`, `call`, `seq` (the call's number in its run, as its record line has it; 0 with `after_record_closed` true, for a call whose cost arrived after its run's record closed), `held_usd` and `cost_usd`. One call is named in `warnings`; two or more are counted in one `warnings` line that names the largest. See [A call can cost more than its hold](limits/budget.md#the-budget). |
 | `notices` | Web requests the runs sent through a client Scrimmage does not gate, one object per library and host: `kind` (`ungated`), `library`, `host`, `methods` and `runs`. A request that went this way was sent around the gate. It never changes a row's result or the exit code. It is a different shape from `service.notices` in `scrimmage check --service --json`, which holds the service's startup notices. See [Limits](limits/calls.md#web-requests-and-recorded-mocks). |
 | `runs_sent` | With a service: the requests the runner sent to it, the setup request and every run. Absent for a function or a script. |
@@ -326,6 +327,7 @@ With `--runs` above 1, the line the text form prints before the first run, how m
 | `adapter_tools` | Tools a framework's adapter sees, which need no `tools` list: `name` and `found_by`. |
 | `unresolved` | Each name that could not be mapped to one path: `name`, `candidates`, every path it could be, and `problem`. |
 | `model_hosts` | Each host to name under `model_hosts`: `host`, `provider` and `found_by`. The built-in hosts of OpenAI and Anthropic are left out. |
+| `example` | Only with `scrimmage init --example`: the `folder` written and its `files`, as paths under it, `scrimmage.toml` first. Absent otherwise. `out` is then the `scrimmage.toml` written, and every other field is empty. |
 
 ## scrimmage show --json
 

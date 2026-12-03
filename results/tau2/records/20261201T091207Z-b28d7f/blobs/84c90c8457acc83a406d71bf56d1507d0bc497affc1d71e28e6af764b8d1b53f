@@ -1,0 +1,35 @@
+{
+  "id": "chatcmpl-EqEHehXkqGWRmmoxtGiBHI9LUCvv5",
+  "object": "chat.completion",
+  "created": 1796116670,
+  "model": "gpt-5.2-2025-12-11",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "Hi—I’d like to book a **one-way** flight from **Chicago (ORD) to Philadelphia (PHL) on May 26**, and I want it to be **the exact same flight I took on May 10** on that route.  \n\nIt should be for **me (Sophia Silva)** plus **one additional passenger: Kevin Smith (DOB 2001-04-12)**. I’m fine with **economy**, and we’d like an **aisle + middle seat together**. No checked bags, and I don’t need travel insurance.  \n\nAlso, I want to pay using **one of my certificates only**.",
+        "refusal": null,
+        "annotations": []
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 555,
+    "completion_tokens": 182,
+    "total_tokens": 737,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 41,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": null
+}

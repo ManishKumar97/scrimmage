@@ -8,9 +8,15 @@ run-*.jsonl and run-*.log per run, and blobs/). DEST is made if it is missing.
 What changes, and only this:
 
 1. Paths on the machine that ran the test. Each `--path OLD=NEW` changes the text OLD to NEW
-   wherever it starts a path. Give the longest paths first, such as the agent's virtual
+   wherever it appears. Give the longest paths first, such as the agent's virtual
    environment, then the folder that holds the lab. The pages use `<venv>`, `<python>` and `<lab>`.
+   The same option changes the name of the config file that `result.json` records, to the name
+   the file has here.
 2. The machine's host name in every `proc.host` field, changed to `host`.
+3. A provider's request id (`req_` and letters and digits), as it stands in an error text,
+   changed to `req_redacted`. A request id names one call at the provider and means nothing
+   to a reader. A provider's response and call ids (chatcmpl-, msg_, resp_, toolu_, call_) are
+   kept, because they sit inside hashed bodies and grant no access.
 
 Blobs are never changed. Only the blobs a cited run names are copied, because a blob is
 named by the sha256 of its bytes, so a reader can check each one.
@@ -25,6 +31,7 @@ import sys
 from pathlib import Path
 
 HOST = re.compile(r'("proc":\s*\{\s*"host":\s*")([^"]*)(")')
+REQUEST_ID = re.compile(r"\breq_(?!redacted\b)[A-Za-z0-9]{10,}")
 # A path no --path mapping covered. A model's own "/home/user/..." example is allowed.
 LEFT_OVER = (
     re.compile(r"/home/(?!user/)[A-Za-z][\w.-]*/"),
@@ -54,11 +61,20 @@ CITED = {
         "run-55e5b47f4ed7",
         "run-1563ba5156c3",
     ],
+    "20261201T080641Z-5e5777": ["run-fdb2ed7c6d62"],
+    "20261201T083027Z-30b84c": ["run-39f8e65c8c36"],
+    "20261201T091207Z-b28d7f": ["run-82edc4c35b11"],
+    "20261201T213411Z-a5a7b5": ["run-de0eb4f03085"],
+    "20261201T135300Z-21bcc1": ["run-8d636793269b"],
+    "20261201T233748Z-7a2ba6": ["run-519f03f99ad7", "run-924a75d02be1"],
+    "20261201T235124Z-b1c85a": ["run-69f8bca7e1c9"],
+    "20261201T235437Z-48d329": ["run-7d8fba4ad4fc"],
+    "20261129T114116Z-b1d641": ["run-95a56b4c9323", "run-ffb10dd866fb"],
 }
 
 
-def rewrite(text: str, paths_to_change: list[tuple[str, str]]) -> tuple[str, int, int]:
-    """The text with its paths and host names changed, and how many of each were changed."""
+def rewrite(text: str, paths_to_change: list[tuple[str, str]]) -> tuple[str, int, int, int]:
+    """The text with its paths, host names and request ids changed, and how many of each."""
     paths = 0
     for old, new in paths_to_change:
         paths += text.count(old)
@@ -70,7 +86,9 @@ def rewrite(text: str, paths_to_change: list[tuple[str, str]]) -> tuple[str, int
         )
 
     hosts = sum(1 for m in HOST.finditer(text) if m.group(2) != "host")
-    return HOST.sub(host, text), paths, hosts
+    text = HOST.sub(host, text)
+    ids = len(REQUEST_ID.findall(text))
+    return REQUEST_ID.sub("req_redacted", text), paths, hosts, ids
 
 
 def host_names(text: str) -> set[str]:
@@ -86,13 +104,13 @@ def export(source: Path, dest: Path, paths: list[tuple[str, str]]) -> dict[str, 
     for path in sorted(source.iterdir()):
         if path.is_file():
             hosts |= host_names(path.read_text(encoding="utf-8"))
-    totals = {"files": 0, "files_changed": 0, "paths": 0, "hosts": 0, "blobs": 0}
+    totals = {"files": 0, "files_changed": 0, "paths": 0, "hosts": 0, "ids": 0, "blobs": 0}
     needed: set[str] = set()
     for path in sorted(source.iterdir()):
         if not path.is_file() or path.name.startswith("."):
             continue
         text = path.read_text(encoding="utf-8")
-        changed, path_count, host_count = rewrite(text, paths)
+        changed, path_count, host_count, id_count = rewrite(text, paths)
         for name in hosts:
             if name in changed:
                 raise SystemExit(f"export: the host name is still in {path.name}")
@@ -110,6 +128,7 @@ def export(source: Path, dest: Path, paths: list[tuple[str, str]]) -> dict[str, 
         totals["files_changed"] += changed != text
         totals["paths"] += path_count
         totals["hosts"] += host_count
+        totals["ids"] += id_count
         run = path.name.removesuffix(".jsonl")
         if path.suffix == ".jsonl" and run in cited:
             needed |= set(HASH.findall(text))

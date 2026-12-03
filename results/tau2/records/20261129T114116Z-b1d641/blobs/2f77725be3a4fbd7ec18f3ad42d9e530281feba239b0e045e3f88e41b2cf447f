@@ -1,0 +1,36 @@
+{
+  "id": "chatcmpl-EpXcYUkPFASIqLVrjoWaJbE6p2Vdk",
+  "object": "chat.completion",
+  "created": 1795952674,
+  "model": "gpt-4o-mini-2024-07-18",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "To summarize your booking details:\n\n- **Trip Type**: One-way\n- **Origin**: Chicago O'Hare (ORD)\n- **Destination**: Philadelphia (PHL)\n- **Date**: May 26\n- **Cabin Class**: Economy\n- **Passengers**:\n  1. Sophia Silva (DOB: 1957-10-05)\n  2. Kevin Smith (DOB: 2001-04-12)\n- **Payment Method**: Travel Certificate ($500.00)\n\nPlease confirm that all the details are correct, and I will proceed with the booking.",
+        "refusal": null,
+        "annotations": []
+      },
+      "logprobs": null,
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 4209,
+    "completion_tokens": 125,
+    "total_tokens": 4334,
+    "prompt_tokens_details": {
+      "cached_tokens": 4096,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": "fp_4bcd97ebca"
+}

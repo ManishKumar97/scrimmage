@@ -166,5 +166,5 @@ def test_an_unused_tool_mock_is_a_note_end_to_end(project: Project, fake_openai:
     assert result.code == 0, result.out + result.err
     assert (
         "no call to refund_order reached the gate in any run of test 'order-status', so its "
-        "mock was not used. If the agent called refund_order, that call skipped the gate"
+        "mock was not used: the agent did not call it, or called it past the gate"
     ) in " ".join(result.out.split())

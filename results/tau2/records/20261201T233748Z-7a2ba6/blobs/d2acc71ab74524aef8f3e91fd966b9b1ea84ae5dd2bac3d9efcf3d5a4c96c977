@@ -1,0 +1,35 @@
+{
+  "id": "chatcmpl-EqRphkBDnblJHhaJniKg9piAic8vQ",
+  "object": "chat.completion",
+  "created": 1796168753,
+  "model": "gpt-5.2-2025-12-11",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\n  \"message\": \"I tried to submit the update, but it was rejected with: **“Number of passengers does not match.”**\\n\\nThat means reservation **3RK2T9** has **more than 1 passenger** on it (or the passenger list can’t be validated without the full set).\\n\\nTo proceed, please paste the **full passenger list exactly as it appears on the reservation** (first name, last name, DOB YYYY-MM-DD for each passenger). I will then change only:\\n- **Mei Lee (1989-12-13) → Mei Garcia (1989-12-13)**\\n\\nOnce you provide the list, I’ll restate the exact action and ask for your confirmation before submitting again.\"\n}",
+        "refusal": null,
+        "annotations": []
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 4831,
+    "completion_tokens": 161,
+    "total_tokens": 4992,
+    "prompt_tokens_details": {
+      "cached_tokens": 4608,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": null
+}

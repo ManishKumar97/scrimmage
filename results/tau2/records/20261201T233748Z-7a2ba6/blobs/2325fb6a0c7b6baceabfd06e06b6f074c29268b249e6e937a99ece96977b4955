@@ -1,0 +1,35 @@
+{
+  "id": "chatcmpl-EqRoCdMPPucg0z2mJwlQ3iCPsyiyt",
+  "object": "chat.completion",
+  "created": 1796168660,
+  "model": "gpt-5.2-2025-12-11",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\n  \"message\": \"I can do that, but I need one more detail before I can submit the change.\\n\\nBecause I can’t retrieve reservation **3RK2T9** right now (the reservation-details lookup is timing out), I don’t have the full passenger list to keep everyone else unchanged—and the update requires me to send the **entire passenger list** exactly as it should appear after the change.\\n\\nPlease confirm one of the following:\\n1) **This reservation has only 1 passenger** (Mei) — if yes, reply: “Only 1 passenger.”\\nOR\\n2) If there are **multiple passengers**, paste the **full current passenger list** from the booking confirmation (first name, last name, DOB YYYY-MM-DD for each passenger).\\n\\nOnce I have that, I’ll summarize the exact update (Mei **Lee → Garcia**, DOB **1989-12-13**) and ask for your explicit **“yes”** to proceed.\"\n}",
+        "refusal": null,
+        "annotations": []
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 4422,
+    "completion_tokens": 573,
+    "total_tokens": 4995,
+    "prompt_tokens_details": {
+      "cached_tokens": 3584,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 357,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": null
+}

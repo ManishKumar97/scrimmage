@@ -336,6 +336,10 @@
           "type": "integer",
           "minimum": 1
         },
+        "hold_output_tokens": {
+          "type": "integer",
+          "minimum": 1
+        },
         "prices": {
           "type": "object",
           "additionalProperties": {

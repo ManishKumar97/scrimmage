@@ -1,0 +1,35 @@
+{
+  "id": "chatcmpl-EqRmMMBIO3UzLYG8VIwZiy09CYxw1",
+  "object": "chat.completion",
+  "created": 1796168546,
+  "model": "gpt-5.2-2025-12-11",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "To update the passenger name, I’ll need a bit more info first:\n\n1) Your **user id** (e.g., `sara_doe_496`)  \n2) Your **reservation id** (e.g., `8JX2WO`) — if you don’t know it, tell me and I can help look it up using your user id  \n3) **Mei Lee’s date of birth (YYYY-MM-DD)** (so I update the correct passenger)\n\nAlso, please confirm: is this just a **last-name change** from **Mei Lee → Mei Garcia**, with the **same first name (Mei)** and **same number of passengers** on the reservation?",
+        "refusal": null,
+        "annotations": []
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 3420,
+    "completion_tokens": 298,
+    "total_tokens": 3718,
+    "prompt_tokens_details": {
+      "cached_tokens": 2560,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 147,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": null
+}

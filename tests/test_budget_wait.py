@@ -375,11 +375,13 @@ def test_the_gate_pauses_as_long_as_the_runners_hint_says(
     real = budget.reserve
     calls: list[int] = []
 
-    def five_asks(run: str, usd: float, label: str = "", ticket: int | None = None) -> object:
+    def five_asks(
+        run: str, usd: float, label: str = "", ticket: int | None = None, *rest: bool
+    ) -> object:
         calls.append(1)
         if len(calls) > 5:
             raise ControlError("enough")  # ends the call: the pauses are what is measured
-        return real(run, usd, label, ticket)
+        return real(run, usd, label, ticket, *rest)
 
     budget.reserve = five_asks  # type: ignore[method-assign, assignment]
     with pytest.raises(ScrimmageRefused):
@@ -691,9 +693,11 @@ def test_a_wait_asks_again_every_step_with_one_ticket(
     asked: list[int | None] = []
     real = budget.reserve
 
-    def watch(run: str, usd: float, label: str = "", ticket: int | None = None) -> object:
+    def watch(
+        run: str, usd: float, label: str = "", ticket: int | None = None, *rest: bool
+    ) -> object:
         asked.append(ticket)
-        return real(run, usd, label, ticket)
+        return real(run, usd, label, ticket, *rest)
 
     budget.reserve = watch  # type: ignore[method-assign, assignment]
     with pytest.raises(ScrimmageRefused, match=r"waited [01]s"):
@@ -783,9 +787,11 @@ def test_a_task_cancelled_while_it_waits_stops_and_gives_up_its_ticket(gated: No
     asks: list[int | None] = []
     real = budget.reserve
 
-    def watch(run: str, usd: float, label: str = "", ticket: int | None = None) -> object:
+    def watch(
+        run: str, usd: float, label: str = "", ticket: int | None = None, *rest: bool
+    ) -> object:
         asks.append(ticket)
-        return real(run, usd, label, ticket)
+        return real(run, usd, label, ticket, *rest)
 
     budget.reserve = watch  # type: ignore[method-assign, assignment]
     at_cancel: list[int] = []
@@ -1242,7 +1248,8 @@ def test_a_hold_above_the_limit_names_max_tokens_when_the_request_set_it() -> No
             "one call's hold, $0.0589, is above the whole budget, $0.05, so it can never fit"
             in text
         )
-        assert "the request's max_tokens (100) sets its output hold: lower max_tokens or " in text
+        assert "the request's max_tokens (100) sets its output hold: lower max_tokens, " in text
+        assert "[agent] max_reply_tokens" in text and "[agent] hold_output_tokens" in text
         assert "--max-cost-usd" in text and "reserve_output_tokens" not in text
     no_limit = shortfall_text(short, 0.0, plan, False, 0)
     assert "reserve_output_tokens (4096)" in no_limit and "max_tokens (" not in no_limit

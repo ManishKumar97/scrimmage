@@ -261,6 +261,11 @@
         "infra": {
           "$ref": "#/$defs/messages"
         },
+        "output_held_calls": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Present only when above 0: how many model calls [agent] hold_output_tokens held for fewer output tokens than their request could bill. A longer reply costs more than its hold."
+        },
         "mock_misses": {
           "type": "array",
           "items": {
@@ -1644,6 +1649,26 @@
                   }
                 ]
               }
+            }
+          }
+        },
+        "example": {
+          "type": "object",
+          "description": "Only with --example: the folder written and the files in it.",
+          "required": [
+            "folder",
+            "files"
+          ],
+          "properties": {
+            "folder": {
+              "type": "string"
+            },
+            "files": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Each file written, as a path under the folder."
             }
           }
         },

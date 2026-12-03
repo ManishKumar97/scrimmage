@@ -1,0 +1,35 @@
+{
+  "id": "chatcmpl-EqDRQDjQ19uaxRwr1ozEemDtzeKcn",
+  "object": "chat.completion",
+  "created": 1796113432,
+  "model": "gpt-5.2-2025-12-11",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\n  \"message\": \"Done — I’ve updated reservation **3RK2T9** so the passenger name is now **Mei Garcia** (DOB **1989-12-13** unchanged).\\n\\nCurrent passenger list on **3RK2T9**:\\n- Anya Garcia (1992-11-12)\\n- Mei Garcia (1989-12-13)\"\n}",
+        "refusal": null,
+        "annotations": []
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 4410,
+    "completion_tokens": 85,
+    "total_tokens": 4495,
+    "prompt_tokens_details": {
+      "cached_tokens": 3584,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": null
+}

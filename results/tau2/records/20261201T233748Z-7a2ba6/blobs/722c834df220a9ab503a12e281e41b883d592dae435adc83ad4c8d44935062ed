@@ -1,0 +1,35 @@
+{
+  "id": "chatcmpl-EqRmYjply9E2y66DnCmUljuJHPE7w",
+  "object": "chat.completion",
+  "created": 1796168558,
+  "model": "gpt-5.2-2025-12-11",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\n  \"message\": \"Thanks, Chen. I pulled your profile and I can see your credit card payment ID on file: **credit_card_4938634 (Visa ••••9990)**.\\n\\nI’m currently unable to retrieve reservation details for **YAX4DR** (the reservation lookup tool keeps timing out), so I need a few itinerary details from you so I can (1) verify eligibility and (2) submit the update correctly.\\n\\nPlease reply with:\\n1) Your full itinerary for YAX4DR: **flight number(s)** and **date(s)** for BOS → MSP (and any connections/return segments if applicable)\\n2) **How many passengers** are on the reservation\\n3) Current **cabin class** on the booking (basic economy / economy / business)\\n4) How many **checked bags are currently on the reservation** (if any)\\n5) Confirm: **No segment in this reservation has been flown yet** (yes/no)\\n\\nOnce I have that, I’ll summarize the exact actions (business upgrade for all passengers/all segments + add 2 checked bags) and ask for your “yes” before I process anything.\"\n}",
+        "refusal": null,
+        "annotations": []
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 4350,
+    "completion_tokens": 1364,
+    "total_tokens": 5714,
+    "prompt_tokens_details": {
+      "cached_tokens": 3584,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 1108,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": null
+}

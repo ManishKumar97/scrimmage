@@ -1,0 +1,35 @@
+{
+  "id": "chatcmpl-EqRlv4ALMaOUzH0Aqf9Ks8XQ2onpr",
+  "object": "chat.completion",
+  "created": 1796168519,
+  "model": "gpt-5.2-2025-12-11",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\n  \"message\": \"I can help with both requests, but I’ll need your **user ID** to access your profile and pull up reservation **YAX4DR** (my lookup is timing out without it).\\n\\nOnce you share your **user ID**, I will:\\n1) Check whether your flights are eligible for a **cabin change to business** (this isn’t allowed if any segment has already been flown).\\n2) Price the **business cabin upgrade for all passengers** and confirm any fare difference.\\n3) Add **2 checked bags** to the reservation and confirm whether they’re **free under your Gold benefits** or if any bag fees apply.\\n\\nPlease reply with:\\n- Your **user ID**\\n- Confirmation that you want to upgrade the **entire reservation to business** (all passengers/all segments)\\n- Which **payment method on file** you want to use for any additional charges or refunds (e.g., the payment ID for a credit card or gift card in your profile).\"\n}",
+        "refusal": null,
+        "annotations": []
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 3547,
+    "completion_tokens": 960,
+    "total_tokens": 4507,
+    "prompt_tokens_details": {
+      "cached_tokens": 2560,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 737,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": null
+}

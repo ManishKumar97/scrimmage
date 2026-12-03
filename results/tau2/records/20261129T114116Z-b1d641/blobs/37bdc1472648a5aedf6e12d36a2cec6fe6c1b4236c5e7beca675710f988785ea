@@ -1,0 +1,46 @@
+{
+  "id": "chatcmpl-EpXcnZH5XCqbz9QBonaOPB3YujRBw",
+  "object": "chat.completion",
+  "created": 1795952689,
+  "model": "gpt-4o-mini-2024-07-18",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "call_SJd4vVD3b3tiuEwguwwugFg5",
+            "type": "function",
+            "function": {
+              "name": "book_reservation",
+              "arguments": "{\"user_id\":\"sophia_silva_7557\",\"origin\":\"ORD\",\"destination\":\"PHL\",\"flight_type\":\"one_way\",\"cabin\":\"economy\",\"flights\":[{\"flight_number\":\"HAT001\",\"date\":\"2024-05-26\"}],\"passengers\":[{\"first_name\":\"Sophia\",\"last_name\":\"Silva\",\"dob\":\"1957-10-05\"}],\"payment_methods\":[{\"payment_id\":\"certificate_8045380\",\"amount\":196}],\"total_baggages\":1,\"nonfree_baggages\":0,\"insurance\":\"no\"}"
+            }
+          }
+        ],
+        "refusal": null,
+        "annotations": []
+      },
+      "logprobs": null,
+      "finish_reason": "tool_calls"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 5012,
+    "completion_tokens": 129,
+    "total_tokens": 5141,
+    "prompt_tokens_details": {
+      "cached_tokens": 4864,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": "fp_4bcd97ebca"
+}

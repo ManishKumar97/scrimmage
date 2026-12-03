@@ -71,7 +71,16 @@ def child_env() -> dict[str, str]:
 
 
 def run_page(name: str, example: Example, root: Path) -> float:
-    if example.start:
+    if example.written:
+        written = subprocess.run(
+            [sys.executable, "-m", "scrimmage", "init", "--example", str(root)],
+            env=child_env(),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert written.returncode == 0, written.stdout + written.stderr
+    elif example.start:
         shutil.copytree(example.start, root, ignore=shutil.ignore_patterns("__pycache__"))
         toml = root / "scrimmage.toml"
         # The fake model's host is for the repository's tests; a real key needs no such line.

@@ -1,0 +1,45 @@
+{
+  "id": "chatcmpl-EqIfXX0NeL0lkJKwdrbJuydwgh5YR",
+  "object": "chat.completion",
+  "created": 1796133527,
+  "model": "gpt-5.2-2025-12-11",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "call_hn6sMsWX84KzHnpLDvkfcHE2",
+            "type": "function",
+            "function": {
+              "name": "transfer_to_human_agents",
+              "arguments": "{\"summary\":\"User requests passenger name change on reservation 3RK2T9 from Mei Lee to Mei Garcia (DOB 1989-12-13). update_reservation_passengers failed: 'Number of passengers does not match'. get_reservation_details repeatedly timed out so passenger list cannot be confirmed. User cannot provide passenger list and requests escalation to complete name change.\"}"
+            }
+          }
+        ],
+        "refusal": null,
+        "annotations": []
+      },
+      "finish_reason": "tool_calls"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 5038,
+    "completion_tokens": 185,
+    "total_tokens": 5223,
+    "prompt_tokens_details": {
+      "cached_tokens": 4608,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 89,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": null
+}

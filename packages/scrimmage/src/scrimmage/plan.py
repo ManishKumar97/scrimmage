@@ -66,6 +66,7 @@ class Plan:
     budget_usd: float | None = None  # None: no budget, so no reservations
     reserve_output_tokens: int = DEFAULT_RESERVE_OUTPUT_TOKENS
     max_reply_tokens: int | None = None  # set: every model call is limited to this output
+    hold_output_tokens: int | None = None  # set: a call is held for at most this output
     prices: tuple[tuple[str, Rates], ...] = ()  # [agent.prices]: flat, by model name
     # The team's scrimmage-runs/prices.toml, as (provider, rows) for each of its sections.
     file_prices: tuple[tuple[str, tuple[tuple[str, Rates], ...]], ...] = ()
@@ -146,6 +147,9 @@ class Plan:
         if self.max_reply_tokens is not None:
             budget = cast(dict[str, object], doc["budget"])
             budget["max_reply_tokens"] = self.max_reply_tokens
+        if self.hold_output_tokens is not None:
+            budget = cast(dict[str, object], doc["budget"])
+            budget["hold_output_tokens"] = self.hold_output_tokens
         if self.service_tier is not None:
             budget = cast(dict[str, object], doc["budget"])
             budget["service_tier"] = self.service_tier
@@ -230,6 +234,9 @@ class Plan:
             max_reply_tokens=None
             if budget.get("max_reply_tokens") is None
             else int(number(budget, "max_reply_tokens")),
+            hold_output_tokens=None
+            if budget.get("hold_output_tokens") is None
+            else int(number(budget, "hold_output_tokens")),
             prices=prices,
             file_prices=file_prices,
             file_fees=file_fees,
@@ -468,6 +475,7 @@ def plan_for(config: Config, row: Row, run: str) -> Plan:
         budget_usd=config.agent.max_cost_usd,
         reserve_output_tokens=config.agent.reserve_output_tokens,
         max_reply_tokens=config.agent.max_reply_tokens,
+        hold_output_tokens=config.agent.hold_output_tokens,
         prices=config.agent.prices,
         file_prices=()
         if config.team_prices is None

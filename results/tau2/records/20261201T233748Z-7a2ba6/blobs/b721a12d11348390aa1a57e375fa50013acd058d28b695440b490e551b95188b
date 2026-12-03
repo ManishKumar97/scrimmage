@@ -1,0 +1,35 @@
+{
+  "id": "chatcmpl-EqRlnOzRAz9b4ZPUX8HjndXFgQUIn",
+  "object": "chat.completion",
+  "created": 1796168511,
+  "model": "gpt-5.2-2025-12-11",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "Hi there—I'm calling about an upcoming flight from Boston to Minneapolis. My reservation ID is **YAX4DR**.\n\nI’d like to **change the class to business for all passengers** if possible, and I also want to **add 2 checked bags under my name** using my **Gold membership**, even if the upgrade can’t be done.",
+        "refusal": null,
+        "annotations": []
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 429,
+    "completion_tokens": 89,
+    "total_tokens": 518,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 8,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": null
+}
