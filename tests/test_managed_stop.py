@@ -27,6 +27,8 @@ import pytest
 
 from scrimmage import managed, runner, service_client
 from test_managed_start import (
+    EVENT_S,
+    TWO_WORKERS,
     UVICORN,
     NotFound,
     Shop,
@@ -38,7 +40,7 @@ from test_managed_start import (
 )
 
 pytestmark = pytest.mark.slow
-__all__ = ["shop", "time_limit"]  # the fixtures, used by name; time_limit keeps 120 s a test
+__all__ = ["shop", "time_limit"]  # the fixtures, used by name; time_limit ends a hung test
 # An app's load, longer than the 3 s that a copy without /proc was once given to exit: CI's
 # 3.12 runner, measuring coverage in every process, took longer than that to load uvicorn.
 SLOW_LOAD_S = 4.0
@@ -98,7 +100,7 @@ class Holder:
         self.sock = socket.socket(socket.AF_UNIX)
         self.sock.bind(str(self.folder / "hold.sock"))
         self.sock.listen(8)
-        self.sock.settimeout(60)
+        self.sock.settimeout(EVENT_S)  # a service on a starved machine takes long to load
         self.held: list[socket.socket] = []
         monkeypatch.setenv("HOLD_SOCKET", str(self.folder / "hold.sock"))
 
@@ -147,7 +149,7 @@ def gone(pid: int) -> bool:
 
 
 def test_ctrl_c_during_the_ready_wait_stops_the_child(shop: Shop) -> None:
-    path = shop.write(f"{UVICORN} sleepy:app --port {{port}} --workers 2")
+    path = shop.write(f"{UVICORN} sleepy:app --port {{port}} {TWO_WORKERS}")
     spawned = shop.spawn("test", str(path))
     wait_until(spawned.found_copy)
     wait_until(lambda: len(group(spawned.copy)) >= 3)  # the supervisor and both workers
@@ -165,7 +167,7 @@ def test_ctrl_c_during_the_ready_wait_stops_the_child(shop: Shop) -> None:
 def test_sigterm_mid_test_stops_the_child_and_removes_the_token_file(
     shop: Shop, holder: Holder
 ) -> None:
-    start = f"{UVICORN} acme.service:app --port {{port}} --loop asyncio --workers 2"
+    start = f"{UVICORN} acme.service:app --port {{port}} --loop asyncio {TWO_WORKERS}"
     spawned = shop.spawn("test", str(held_file(shop, start)))
     holder.take()  # the setup request
     holder.go()
@@ -218,7 +220,7 @@ def test_workers_2_both_serve_runs_and_both_stop(
     reached, which then accepts nothing, so the second reaches the other worker: a worker that
     wakes for one connection can accept two. Both workers are in the copy's process group
     while it runs, so its stop reaches them, and neither is left after."""
-    start = f"{UVICORN} acme.service:app --port {{port}} --loop asyncio --workers 2"
+    start = f"{UVICORN} acme.service:app --port {{port}} --loop asyncio {TWO_WORKERS}"
     path = held_file(shop, start, extra="parallel = 2", second=True)
     took: list[int] = []
     failed: list[BaseException] = []
@@ -277,18 +279,18 @@ def test_workers_2_both_serve_runs_and_both_stop(
 def test_a_runner_killed_with_sigkill_takes_the_supervisor_and_its_workers(
     shop: Shop, holder: Holder
 ) -> None:
-    start = f"{UVICORN} acme.service:app --port {{port}} --loop asyncio --workers 2"
+    start = f"{UVICORN} acme.service:app --port {{port}} --loop asyncio {TWO_WORKERS}"
     spawned = shop.spawn("test", str(held_file(shop, start)))
     holder.take()  # the setup request
     holder.go()
     holder.take()  # the first run, held: the test is mid-run
     wait_until(spawned.found_copy)
     # One worker holds the run; the other may still be loading the app on a loaded machine.
-    wait_until(lambda: shop.log().read_text().count("active in service mode") == 2, within=60)
+    wait_until(lambda: shop.log().read_text().count("active in service mode") == 2, within=EVENT_S)
     workers = [pid for pid in group(spawned.copy) if pid != spawned.copy]
     spawned.proc.kill()
     spawned.proc.wait()
-    wait_until(lambda: group(spawned.copy) == [], within=2.0)
+    wait_until(lambda: group(spawned.copy) == [], within=EVENT_S)
     assert all(gone(pid) for pid in workers), workers
 
 
