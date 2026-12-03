@@ -13,6 +13,7 @@ import requests
 import urllib3
 import urllib3.connection
 import urllib3.connectionpool
+import urllib3.util
 from requests.adapters import HTTPAdapter
 
 from fakes.web_server import Web
@@ -186,3 +187,84 @@ def test_a_session_whose_pool_holds_one_blocking_connection_does_not_hang_on_moc
     assert not worker.is_alive(), "the second mocked request waits for a connection that is out"
     assert done == [200, 200]
     assert web.hits == []
+
+
+def proxy_named(host: str) -> Any:
+    return urllib3.util.parse_url(f"http://{host}:8080")
+
+
+def test_a_pool_that_names_a_proxy_it_does_not_use_is_not_a_forwarding_proxy(web: Web) -> None:
+    """pool.proxy is a public attribute. It is believed only when the socket goes there."""
+    sink = gate(real=("http:allowed.example POST /w", "http:127.0.0.1 POST /w"))
+    pool = urllib3.HTTPConnectionPool("127.0.0.1", web.port, retries=False)
+    pool.proxy = proxy_named("allowed.example")
+    with pytest.raises(ScrimmageRefused):
+        pool.urlopen("POST", "http://allowed.example/w", body=b"x", assert_same_host=False)
+    assert web.hits == []
+    assert [(x["call"], x["reason"]) for x in sink.calls()] == [
+        ("http:127.0.0.1", "unsupported_request")
+    ]
+
+
+def test_a_pool_built_with_a_false_proxy_is_refused_the_same_way(web: Web) -> None:
+    sink = gate(real=("http:allowed.example POST /w", "http:127.0.0.1 POST /w"))
+    pool = urllib3.HTTPConnectionPool(
+        "127.0.0.1", web.port, retries=False, _proxy=proxy_named("allowed.example")
+    )
+    with pytest.raises(ScrimmageRefused):
+        pool.urlopen("POST", "http://allowed.example/w", body=b"x", assert_same_host=False)
+    assert web.hits == []
+    assert [x["call"] for x in sink.calls()] == ["http:127.0.0.1"]
+
+
+def test_a_pool_whose_proxy_is_the_socket_it_goes_to_is_a_forwarding_proxy(web: Web) -> None:
+    gate(real=("http:allowed.example POST /w",))
+    pool = urllib3.HTTPConnectionPool("127.0.0.1", web.port, retries=False)
+    pool.proxy = urllib3.util.parse_url(f"http://127.0.0.1:{web.port}")
+    pool.urlopen("POST", "http://allowed.example/w", body=b"x", assert_same_host=False)
+    assert [h.method for h in web.hits] == ["POST"]
+
+
+@pytest.mark.parametrize("word", ["slow 1s", "garble", "append", "truncate"])
+def test_a_carried_fault_on_a_connection_with_no_pool_is_refused_and_not_claimed(
+    web: Web, word: str
+) -> None:
+    sink = gate(faults=(Fault("http:127.0.0.1", word, "always"),))
+    with pytest.raises(ScrimmageRefused):
+        bare(web).request("GET", "/r")
+    assert web.hits == []
+    (line,) = sink.calls()
+    assert line["action"] == "refused" and line["reason"] == "unsupported_request"
+    assert "fault" not in line and "fired" not in line
+
+
+def test_a_refusal_for_a_request_that_cannot_be_decided_is_a_mistake_in_the_test(
+    web: Web,
+) -> None:
+    sink = gate(mocks=(mock_of(json={"ok": 1}),))
+    with pytest.raises(ScrimmageRefused):
+        bare(web).request("GET", "/r")
+    (line,) = sink.calls()
+    assert line["by_config"] is True
+    assert line["mistake"].startswith("GET /r is sent on a connection with no pool")
+
+
+def test_a_url_naming_another_host_on_a_connection_with_no_pool_says_which(web: Web) -> None:
+    sink = gate(real=("http:allowed.example POST /w", "http:127.0.0.1 POST /w"))
+    with pytest.raises(ScrimmageRefused) as caught:
+        bare(web).request("POST", "http://allowed.example/w", body=b"x")
+    assert web.hits == []
+    assert "names allowed.example while the socket goes to 127.0.0.1" in str(caught.value)
+    assert [x["call"] for x in sink.calls()] == ["http:127.0.0.1"]
+
+
+def test_a_dot_at_the_end_of_a_host_is_the_same_host(web: Web) -> None:
+    gate(real=("http:localhost POST /w",))
+    connection = urllib3.connection.HTTPConnection("localhost", web.port, timeout=5)
+    connection.request("POST", "http://localhost./w", body=b"x")
+    connection.getresponse().read()
+    connection.close()
+    assert [h.method for h in web.hits] == ["POST"]
+    with pytest.raises(ScrimmageRefused):
+        bare(web).request("POST", "http://localhost/w", body=b"x")
+    assert len(web.hits) == 1

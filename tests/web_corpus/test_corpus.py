@@ -138,6 +138,7 @@ def run_agent(
     function: Any,
     real: tuple[str, ...] = (),
     extra: str = "",
+    tail: str = "",
 ) -> Result:
     """Run one corpus agent as a test of its own, with these calls listed as real."""
     shutil.copy(HERE / "corpus_agents.py", tmp_path / "corpus_agents.py")
@@ -145,7 +146,7 @@ def run_agent(
     (tmp_path / "scrimmage.toml").write_text(
         f'[agent]\nfunction = "corpus_agents:{function.__name__}"\nruns = 1\n'
         f'max_cost_usd = "none"\nreal = [{listed}]\n{extra}\n'
-        '[[test]]\nname = "write"\nquestion = "go"\nexpect = ["done"]\n'
+        '[[test]]\nname = "write"\nquestion = "go"\nexpect = ["done"]\n' + tail
     )
     capsys.readouterr()
     code = main(["test", str(tmp_path / "scrimmage.toml")])
@@ -223,3 +224,17 @@ def test_a_model_call_through_requests_is_a_setup_mistake_and_exits_2(
     assert [x["reason"] for x in lines_of(result)] == ["unbudgeted_client"]
     assert "provider's SDK or httpx" in result.out
     assert servers.web.hits == []
+
+
+@pytest.mark.slow
+def test_a_mock_for_a_connection_with_no_pool_is_a_setup_mistake_in_the_table(
+    servers: Servers, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The request cannot be given its mock, so the run says the test's setup is at fault."""
+    mock = '[[test.mock]]\ncall = "http:127.0.0.1"\nmethod = "POST"\npath = "/w"\njson = {ok = 1}\n'
+    result = run_agent(tmp_path, capsys, agents.bare_connection_post, tail=mock)
+    assert result.code == 2, result.out + result.err
+    (line,) = lines_of(result)
+    assert line["reason"] == "unsupported_request" and line["by_config"] is True
+    assert "is sent on a connection with no pool" in result.out
+    assert servers.writes() == []

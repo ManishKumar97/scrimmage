@@ -167,10 +167,13 @@ Limits of the tools Scrimmage gates, of MCP tools, and of web requests and recor
   For an HTTPS target behind a proxy, urllib3 opens the tunnel, and does the handshake with the target, before it sends anything.
   So a refused or mocked HTTPS request through a proxy can still make the proxy open a CONNECT to the target.
   The request itself is never sent.
+  A pool counts as going through a proxy only when its socket goes to the proxy it names.
+  A `ProxyManager` pointed at a server that is not a proxy cannot be told apart from a proxy, so a request through it is decided on the host in its URL.
 
 - **A urllib3 connection with no pool takes no mock.** A program that opens `urllib3.connection.HTTPConnection` itself, as some SDKs do, has its request decided before it is sent: a write the test does not list is refused, and a read runs.
-  A mock for it, or a fault that is a reply, cannot be given to that connection, so the request is refused with a message that says so.
+  A mock for it, a fault that is a reply, or a change that rides on the real call (`append`, `replace`, `slow`, `garble`, `truncate`) cannot be given to that connection, so the request is refused with a message that says so, and the run is not judged as if the fault had fired.
   A connection fault is raised as the real one would be.
+  The gate sits on `urllib3.connection.HTTPConnection.request`, so a connection class of the program's own whose `request` skips urllib3's is not decided.
 
 - **A request built by hand is not decided.** A request built with `putrequest`, `putheader` and `endheaders` on a urllib3 or `http.client` connection is observed, not decided.
   Scrimmage prints a warning that names the host and the method, and a write sent this way is not stopped.
