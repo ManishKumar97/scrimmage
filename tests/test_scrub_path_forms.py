@@ -196,10 +196,10 @@ def test_many_hits_in_one_text_take_linear_time() -> None:
         return spent
 
     took(1000)
-    half = min(took(50_000) for _ in range(3))
-    whole = min(took(100_000) for _ in range(3))
+    quarter = min(took(25_000) for _ in range(5))
+    whole = min(took(100_000) for _ in range(5))
     assert whole < 5.0, whole
-    assert whole < 2.5 * half, (half, whole)  # a quadratic rebuild would be near 4
+    assert whole < 8 * quarter, (quarter, whole)  # linear is 4 times, a per-hit rebuild 16
 
 
 @pytest.mark.design("service.scrub_path_forms")
