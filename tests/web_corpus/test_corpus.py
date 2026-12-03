@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import agents
+import corpus_agents as agents
 import pytest
 
 from conftest import Result
@@ -137,7 +137,7 @@ def run_agent(
     extra: str = "",
 ) -> Result:
     """Run one corpus agent as a test of its own, with these calls listed as real."""
-    shutil.copy(HERE / "agents.py", tmp_path / "corpus_agents.py")
+    shutil.copy(HERE / "corpus_agents.py", tmp_path / "corpus_agents.py")
     listed = ", ".join(f'"{entry}"' for entry in real)
     (tmp_path / "scrimmage.toml").write_text(
         f'[agent]\nfunction = "corpus_agents:{function.__name__}"\nruns = 1\n'
