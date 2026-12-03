@@ -9,15 +9,20 @@ from typing import Any
 import httpx2
 import jsonschema
 import pytest
+import requests
+import urllib3.connection
+import urllib3.connectionpool
 
 import test_agents_gate as agents_tests
 import test_langgraph as langgraph_tests
 from conftest import ACME, Project
-from scrimmage import http_gate, linked_values, mcp_gate, state, tool_gate
+from fakes.web_server import Web
+from scrimmage import http_gate, linked_values, mcp_gate, state, tool_gate, urllib3_gate
 from scrimmage.config import Fault, ModelHost
 from scrimmage.decide import Call
 from scrimmage.plan import Plan
 from test_schemas import validator
+from test_urllib3_gate import CONN, POOL
 
 KEY = "run-key-one"
 ORDER = linked_values.digest("1234", KEY)
@@ -126,6 +131,31 @@ def test_a_web_line_carries_the_path_segments_that_hold_a_digit(sink: Sink) -> N
     (line,) = sink.lines
     assert line["ids"] == [{"key": "path", "h": linked_values.digest("a1234", KEY)}]
     assert "a1234" not in json.dumps(line["ids"])  # a hash only
+
+
+@pytest.mark.design("write_ids.web")
+def test_a_urllib3_line_carries_the_same_path_ids_as_an_httpx_one(sink: Sink) -> None:
+    """A write through requests, urllib3 or a connection with no pool is hashed from the same
+    scrubbed path, so the check for a write after a failed read sees it as it sees httpx."""
+    server = Web()
+    try:
+        run = installed(sink, a_plan("http:127.0.0.1", real=("http:127.0.0.1 *",)))
+        ctx = http_gate.Context(run, _Budget(), sink, lambda _: None)  # type: ignore[arg-type]
+        saved = (POOL._make_request, CONN.request)
+        urllib3_gate.patch(urllib3.connectionpool, ctx)
+        urllib3_gate.patch_connection(urllib3.connection, ctx)
+        try:
+            requests.get(server.url("/v2/orders/A1234/items"), timeout=5)
+            connection = urllib3.connection.HTTPConnection("127.0.0.1", server.port, timeout=5)
+            connection.request("GET", "/v2/orders/A1234/items")
+            connection.getresponse().read()
+            connection.close()
+        finally:
+            POOL._make_request, CONN.request = saved  # type: ignore[method-assign]
+    finally:
+        server.stop()
+    expected = [{"key": "path", "h": linked_values.digest("a1234", KEY)}]
+    assert [x["ids"] for x in sink.lines if "call" in x] == [expected, expected]
 
 
 class _Budget:
