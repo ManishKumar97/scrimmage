@@ -457,3 +457,16 @@ def test_a_reply_the_caller_never_reads_is_recorded_as_incomplete_when_it_is_clo
     reply.close()
     (line,) = sink.calls()
     assert line["reply_incomplete"] is True
+
+
+def test_a_refused_write_over_https_opens_no_socket_and_starts_no_handshake(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def no_connection(*args: Any, **kwargs: Any) -> socket.socket:
+        raise AssertionError("a refusal opened a socket")
+
+    monkeypatch.setattr(urllib3.util.connection, "create_connection", no_connection)
+    sink = gate()
+    with pytest.raises(ScrimmageRefused):
+        requests.post("https://payments.acme.invalid/refunds", json={}, timeout=5)
+    assert [x["reason"] for x in sink.calls()] == ["web_write"]

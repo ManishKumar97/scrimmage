@@ -147,7 +147,7 @@ class Web:
     def port(self) -> int:
         return int(self.address[1])
 
-    def url(self, path: str = "/", host: str = "127.0.0.1") -> str:
+    def url(self, path: str = "", host: str = "127.0.0.1") -> str:
         return f"{self.scheme}://{host}:{self.port}{path}"
 
     def writes(self) -> list[Hit]:
