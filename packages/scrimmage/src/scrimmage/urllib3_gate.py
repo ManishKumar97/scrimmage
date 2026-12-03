@@ -440,6 +440,19 @@ def mocked(
 ) -> Any:
     """Build the test's fixed reply, or a fault's. Nothing is sent. change: the fault that
     changes the reply on its way to the agent, while the line records the mock's own."""
+    made = mock_reply(ctx, step, view, extra, change)
+    return response_of(pool, url, view, called, made)
+
+
+def mock_reply(
+    ctx: Bound,
+    step: Step,
+    view: RequestView,
+    extra: dict[str, object],
+    change: Fault | None = None,
+) -> tuple[int, dict[str, str], bytes]:
+    """The test's fixed reply as (status, headers, body), recorded on the line. Every client
+    that is gated builds its own reply type from it."""
     mock = ctx.run.plan.mocks[step.decision.mock or 0]
     headers = dict(mock.headers)
     kind = None
@@ -461,8 +474,7 @@ def mocked(
         else:
             ctx.run.changed(step, Changed(None, done.count, done.parts))
             answer, original = (mock.status, dict(done.headers), done.body), body
-    made = settle_reply(ctx, step, view.method, extra, answer, original)
-    return response_of(pool, url, view, called, made)
+    return settle_reply(ctx, step, view.method, extra, answer, original)
 
 
 def slowed(ctx: Bound, step: Step, pool: Any, url: str, called: dict[str, Any]) -> Fault | None:
