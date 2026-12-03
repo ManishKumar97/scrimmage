@@ -111,6 +111,7 @@ MISTAKE_REASONS = (
     "redirect_off_host",
     "unsupported_loop",
     "unbudgeted_client",
+    "unsupported_request",
     "unlisted",
     "ambiguous_label",
 )
@@ -123,6 +124,7 @@ SETUP_REASONS = (
     "redirect_off_host",
     "unsupported_loop",
     "unbudgeted_client",
+    "unsupported_request",
 )
 # The MCP endpoint a transport is sending to, set only while it sends. Those messages were
 # decided at the MCP gate or are the connection's own, so the web gate does not decide them

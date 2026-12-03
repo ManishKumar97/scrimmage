@@ -176,7 +176,16 @@ def patch_connection(module: ModuleType, ctx: Context) -> None:
             planned = bound.run.plan.faults[step.decision.fault or 0]
             if planned.do in CONNECTION:
                 bound.run.fail(step, connection_failure(self, planned.do))
-        if mode in ("fault", "mock") or elsewhere(None, self, url):
+        if elsewhere(None, self, url):
+            bound.run.refuse(step, "unsupported_request")
+            refuse(
+                bound.run,
+                step,
+                f"{view.method} {view.raw_path} is sent on a connection with no pool, and its "
+                f"URL names {urlsplit(url).hostname} while the socket goes to {self.host}, so "
+                "what the test decided is not what would be sent; send it through a pool",
+            )
+        if mode in ("fault", "mock") or step.decision.under is not None:
             bound.run.refuse(step, "unsupported_request")
             refuse(
                 bound.run,
@@ -203,10 +212,26 @@ def elsewhere(pool: Any, conn: Any, url: str) -> bool:
     there. The request line would say one host and the socket would reach another."""
     if not url.startswith(("http://", "https://")) or getattr(conn, "_tunnel_host", None):
         return False
-    if getattr(pool, "proxy", None) is not None:
+    if proxied(pool, conn):
         return False
-    named = (urlsplit(url).hostname or "").lower()
-    return named != str(getattr(conn, "host", "")).lower()
+    return bare_host(urlsplit(url).hostname) != bare_host(getattr(conn, "host", ""))
+
+
+def bare_host(value: Any) -> str:
+    """A host as compared: lower case, with no dot at its end."""
+    return str(value or "").lower().rstrip(".")
+
+
+def proxied(pool: Any, conn: Any) -> bool:
+    """A forwarding proxy: the pool names one, and the connection really goes to it. A pool's
+    `proxy` is a public attribute anyone can set, so it is believed only when the socket matches."""
+    proxy = getattr(pool, "proxy", None)
+    if proxy is None or getattr(conn, "_tunnel_host", None):
+        return False
+    port = getattr(proxy, "port", None) or (443 if getattr(proxy, "scheme", "") == "https" else 80)
+    return bare_host(getattr(proxy, "host", None)) == bare_host(
+        getattr(conn, "host", None)
+    ) and port == getattr(conn, "port", None)
 
 
 def urllib3_version() -> tuple[int, int] | None:
@@ -242,14 +267,18 @@ def view_of(pool: Any, conn: Any, method: str, url: str, called: dict[str, Any])
     # Only a forwarding proxy is given the target in the URL. Anywhere else the socket goes to
     # the connection's host, whatever the URL says.
     tunnel = getattr(conn, "_tunnel_host", None)
-    forwarding = split is not None and getattr(pool, "proxy", None) is not None and not tunnel
+    forwarding = split is not None and proxied(pool, conn)
     host = (
-        str(tunnel)
-        if tunnel
-        else (split.hostname or "")
-        if forwarding and split is not None
-        else str(getattr(conn, "host", ""))
-    ).lower()
+        (
+            str(tunnel)
+            if tunnel
+            else (split.hostname or "")
+            if forwarding and split is not None
+            else str(getattr(conn, "host", ""))
+        )
+        .lower()
+        .rstrip(".")
+    )
     with contextlib.suppress(UnicodeError):
         host = host.encode("ascii").decode() if host.isascii() else host.encode("idna").decode()
     raw = (split.path if split is not None else url.partition("?")[0]) or "/"
