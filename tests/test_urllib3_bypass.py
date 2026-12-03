@@ -3,6 +3,7 @@
 Each test is judged by what the server received: a refused request leaves its list empty.
 """
 
+import socket
 import threading
 import types
 from collections.abc import Iterator
@@ -204,6 +205,34 @@ def test_a_pool_that_names_a_proxy_it_does_not_use_is_not_a_forwarding_proxy(web
     assert [(x["call"], x["reason"]) for x in sink.calls()] == [
         ("http:127.0.0.1", "unsupported_request")
     ]
+
+
+def test_a_real_ipv6_forwarding_proxy_is_decided_on_the_target_host_and_goes_through() -> None:
+    """The pool names the proxy as [::1] and its connection says ::1: the same host."""
+    listener = socket.socket(socket.AF_INET6)
+    listener.bind(("::1", 0))
+    listener.listen(1)
+    seen: list[str] = []
+
+    def proxy() -> None:
+        peer, _ = listener.accept()
+        with peer:
+            data = b""
+            while b"\r\n\r\n" not in data:
+                data += peer.recv(4096)
+            seen.append(data.split(b"\r\n")[0].decode())
+            peer.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
+
+    worker = threading.Thread(target=proxy, daemon=True)
+    worker.start()
+    sink = gate(real=("http:shop.example GET /x",))
+    manager = urllib3.ProxyManager(f"http://[::1]:{listener.getsockname()[1]}", retries=False)
+    reply = manager.request("GET", "http://shop.example/x", timeout=5)
+    worker.join(5)
+    listener.close()
+    assert reply.status == 200
+    assert seen == ["GET http://shop.example/x HTTP/1.1"]
+    assert [(x["call"], x["action"]) for x in sink.calls()] == [("http:shop.example", "real")]
 
 
 def test_a_pool_built_with_a_false_proxy_is_refused_the_same_way(web: Web) -> None:

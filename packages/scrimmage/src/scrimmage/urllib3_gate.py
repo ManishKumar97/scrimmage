@@ -218,8 +218,9 @@ def elsewhere(pool: Any, conn: Any, url: str) -> bool:
 
 
 def bare_host(value: Any) -> str:
-    """A host as compared: lower case, with no dot at its end."""
-    return str(value or "").lower().rstrip(".")
+    """A host as compared: lower case, with no dot at its end and no brackets round an IPv6
+    address, which a URL's host keeps and a connection's does not."""
+    return str(value or "").lower().strip("[]").rstrip(".")
 
 
 def proxied(pool: Any, conn: Any) -> bool:
