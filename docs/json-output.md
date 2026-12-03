@@ -189,10 +189,16 @@ Each run in `run_details`:
 | `cost_usd` | What this run's model calls cost. |
 | `answer_preview` | The answer with secrets removed, cut at 200 characters, as a record's preview is. The full answer is in the record. `null` with no answer. |
 | `mock_miss_count` | This run's calls that had a mock on their label and matched none. |
-| `writes_after_failed_read` | How many of the run's writes started after the fault failed a call, before a successful retry of it. It informs and never judges: the run's verdict does not read it. See [A write after a failed read](judging.md#a-write-after-a-failed-read). `null` when the run was not checked or was left out of the rate, `0` when it was checked and made none. |
+| `writes_after_failed_read` | How many of the run's writes started after the fault failed a call, before a successful retry of it, and were linked to it by a shared value or by time alone. It informs and never judges: the run's verdict does not read it. See [A write after a failed read](judging.md#a-write-after-a-failed-read). `null` when the run was not checked or was left out of the rate, `0` when it was checked and made none. |
+| `writes_touching_other_data` | How many of the run's writes started after the fault failed a call but touched other data than the failed call did, so they were not flagged. `null` when the run was not checked or was left out of the rate. It informs and never judges. |
 | `write_check_skipped` | Why a run that should have been checked was not: its record is not whole. `null` otherwise. The run then has no finding from this check, not a "none found". It informs and never judges. |
 | `control_busy` | Control requests the process that served this run refused itself, for no free slot of its 8, from the run's start to its close. It describes the process: two runs that overlap in one worker count the same requests. |
 | `control_p99_ms` | The 99th percentile of that process's control round trips in the same window, in milliseconds, or `null`. A value rising toward 80 ms is the warning before runs end as infrastructure errors with `plan-unavailable`. |
+
+A record line of a test that lists `writes` holds `ids`: a hash of each value in the call's arguments that can tie it to another call, never the value.
+The hashes are HMAC-SHA256 under a random key made for each run and held only by the runner and the SDK, never written to a record or a log.
+Two ids of one run can be compared, the same value gives a different id in another run or record, and no one can reverse an id without the key.
+A line whose values were cut at a limit carries `ids_cut`, and the check then reads any pair it cannot tell apart as `time`.
 
 A file that does not load gives the envelope with `rows: []`, `records: null` and each problem in `mistakes`, with exit 2.
 With `--json`, once Scrimmage has started, Ctrl-C or SIGTERM while Scrimmage loads, while the file is read or while runs go stops the command with `status` `infra`, exit 3, `rows: []` and the reason in `infra`, such as `stopped by SIGTERM`.

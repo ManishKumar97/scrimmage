@@ -113,7 +113,8 @@ ALL_TITLES = [
     "A web mock cannot match a query or a body.",
     "A wrapper that is a Python program with no Scrimmage.",
     "A wrapper whose `__wrapped__` was set by hand to another function.",
-    "A write is linked to a failed call by time, not by what it changed.",
+    "A write is linked to a failed call by the data it holds when it can, "
+    "and by time when it cannot.",
     "Agents SDK handoffs take no fault.",
     "Agents SDK versions.",
     "An Anthropic call that more than one model serves.",

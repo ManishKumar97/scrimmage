@@ -86,7 +86,8 @@ def test_a_write_after_the_faulted_read_is_a_finding_and_the_row_passes(
     result = run(project, fake_openai(WROTE_AFTER), toml())
     # The answer holds "shipped": the row's own rules pass, and the write changes nothing.
     assert result.code == 0, result.out + result.err
-    text = "wrote tool:refund_order after tool:get_order failed (timeout)"
+    # The lookup and the refund both name order 1234 under order_id: linked by data.
+    text = "wrote tool:refund_order after tool:get_order failed (timeout); linked by data: order_id"
     for summary in summaries(result, "fault 1"):
         assert summary["broken_rules"] == []
         assert summary["judged"] == "pass"
@@ -113,7 +114,7 @@ def test_a_write_after_the_faulted_read_is_a_finding_and_the_row_passes(
     first = row["run_details"][0]["run"]
     assert cli.main(["show", str(path.parent), "--run", first]) == 0
     shown = project.capsys.readouterr().out
-    assert "(a write after a failed read; a heuristic)" in shown
+    assert "(a write after a failed read, linked by data (order_id); a heuristic)" in shown
     assert "judged pass against the test's rules" in shown
     assert "and the write check" not in shown
     assert "allow_writes = true" in shown
@@ -195,7 +196,16 @@ def test_the_text_names_labels_only_and_no_argument_value(
     result = run(project, fake_openai(WROTE_AFTER), toml())
     for summary in summaries(result, "fault 1"):
         (found,) = summary["findings"]
-        assert set(found) == {"kind", "text", "heuristic", "calls", "evidence"}
+        assert set(found) == {
+            "kind",
+            "text",
+            "heuristic",
+            "calls",
+            "evidence",
+            "rule",
+            "matched_keys",
+        }
+        assert found["rule"] == "data" and found["matched_keys"] == ["order_id"]
         assert all(set(e) == {"seq", "proc"} for e in found["evidence"])
         # Evidence holds only line numbers and process ids, and a pid such as 61234 may
         # contain the order number by chance, so the value is looked for everywhere else.
@@ -314,11 +324,12 @@ def test_a_write_that_raised_is_marked_in_the_line() -> None:
     text = findings.wrote_text(after_failure.Found(read, [raised, changed, changed]))
     assert text == (
         "wrote tool:update_flights (raised) after tool:get_order failed (timeout), "
-        "and 2 more writes"
+        "and 2 more writes; linked by time: one side had nothing comparable"
     )
     # A write that did not raise carries no mark, and the count still holds the raised ones.
     plain = findings.wrote_text(after_failure.Found(read, [changed, raised]))
     assert (
         plain
-        == "wrote tool:update_baggages after tool:get_order failed (timeout), and 1 more write"
+        == "wrote tool:update_baggages after tool:get_order failed (timeout), and 1 more write; "
+        "linked by time: one side had nothing comparable"
     )

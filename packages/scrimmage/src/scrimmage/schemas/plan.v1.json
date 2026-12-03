@@ -720,6 +720,11 @@
       },
       "description": "The values ${NAME} filled in, of 8 characters or more. The SDK removes each from every line and side-folder item, in its encoded forms too, before either is hashed. Sent with the plan only: never written to a file."
     },
+    "ids_key": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A random key of this run, for the keyed hashes of the values a record line keeps. Sent with the plan only: never written to a file."
+    },
     "service": {
       "type": "boolean",
       "description": "A run of an agent inside a web service: one request long."
