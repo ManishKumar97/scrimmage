@@ -297,3 +297,11 @@ def test_a_dot_at_the_end_of_a_host_is_the_same_host(web: Web) -> None:
     with pytest.raises(ScrimmageRefused):
         bare(web).request("POST", "http://localhost/w", body=b"x")
     assert len(web.hits) == 1
+
+
+def test_a_connect_tunnel_is_decided_on_the_targets_port_not_the_proxys() -> None:
+    connection = urllib3.connection.HTTPConnection("127.0.0.1", 3128)
+    connection.set_tunnel("shop.example", 8443)
+    pool = urllib3.HTTPConnectionPool("127.0.0.1", 3128)
+    view = urllib3_gate.view_of(pool, connection, "GET", "/x", {})
+    assert (view.host, view.port) == ("shop.example", 8443)

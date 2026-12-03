@@ -94,6 +94,19 @@ async def spawn() -> dict[str, Any]:
         )
 
 
+@app.post("/urllib-post")
+def urllib_post(ask: Ask) -> dict[str, str]:
+    """A write the endpoint sends with urllib.request to the address in the message."""
+    import urllib.request
+
+    request = urllib.request.Request(ask.message, data=b"{}", method="POST")
+    try:
+        with urllib.request.urlopen(request, timeout=5) as reply:
+            return {"reply": f"sent {reply.status}"}
+    except Exception as exc:  # a refusal, as the agent would see it
+        return {"reply": f"{type(exc).__name__}: {exc}"}
+
+
 @app.post("/child")
 async def child() -> dict[str, str]:
     """A Python child the endpoint starts, as a tool that shells out would."""
@@ -177,13 +190,16 @@ async def late_request(ask: Ask) -> dict[str, str]:
     started at import, so no thread or task is started in the run and left running, which would
     be a structure error of its own. The setup request hands over no job, so nothing the worker
     does reaches a later run."""
+    import http.client
     import sys
-    import urllib.request
 
     def later() -> None:
         time.sleep(1.0)
         with contextlib.suppress(Exception):  # nothing listens there: the notice is the point
-            urllib.request.urlopen("http://127.0.0.1:9/late", timeout=2)
+            # Built by hand, which is a request no gate decides: only the observer names it.
+            conn = http.client.HTTPConnection("127.0.0.1", 9, timeout=2)
+            conn.putrequest("GET", "/late")
+            conn.endheaders()
         print("late-request-sent", file=sys.stderr, flush=True)
 
     LATE_ASKED.append(ask.message)
@@ -199,13 +215,16 @@ async def late_background(ask: Ask, tasks: BackgroundTasks) -> dict[str, str]:
     started in the request sends a web request around the gate a second after the reply,
     long past the run's record, then says it has done so. The run holds a task that outlived
     it, which is a structure error on 3.12 and later; the notice must still reach stderr."""
+    import http.client
     import sys
-    import urllib.request
 
     def later() -> None:
         time.sleep(1.0)
         with contextlib.suppress(Exception):  # nothing listens there: the notice is the point
-            urllib.request.urlopen("http://127.0.0.1:9/late", timeout=2)
+            # Built by hand, which is a request no gate decides: only the observer names it.
+            conn = http.client.HTTPConnection("127.0.0.1", 9, timeout=2)
+            conn.putrequest("GET", "/late")
+            conn.endheaders()
         print("late-background-sent", file=sys.stderr, flush=True)
 
     LATE_BACKGROUND_ASKED.append(ask.message)

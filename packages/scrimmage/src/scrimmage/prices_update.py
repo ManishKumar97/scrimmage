@@ -18,6 +18,7 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from scrimmage import ungated
 from scrimmage.errors import ConfigError
 from scrimmage.outcomes import INFRA, MISTAKE, OK
 from scrimmage.prices import RUNS, SHIPPED, PriceFile, Rates, Section, parse, shipped, team
@@ -189,7 +190,8 @@ def fetch(url: str) -> str:
     timer.start()
     chunks: list[bytes] = []
     try:
-        with opener.open(url, timeout=min(READ_S, TIMEOUT_S)) as reply:
+        # Scrimmage's own fetch: never a request of the agent's, so no gate decides it.
+        with ungated.own(), opener.open(url, timeout=min(READ_S, TIMEOUT_S)) as reply:
             size = 0
             while chunk := reply.read1(65536):
                 chunks.append(chunk)

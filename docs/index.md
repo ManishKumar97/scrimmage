@@ -127,7 +127,7 @@ The whole project is on the [function agent](examples/function-agent.md) page.
 
 - An agent that is a Python function, with its own loop or on LangGraph, or a Python script and the child processes it starts.
   LangGraph is LangChain's library for agents built as a graph of steps; teams use it to run tool-calling agents.
-- Its own Python tools, and the web requests inside them sent with httpx, httpx2, requests or urllib3.
+- Its own Python tools, and the web requests inside them sent with httpx, httpx2, requests, urllib3, urllib.request or http.client.
   httpx is a widely used Python HTTP client.
   httpx2 is its successor from the Pydantic team; the `openai` and `mcp` libraries send their requests with it.
 - Tools on MCP servers.
@@ -157,7 +157,7 @@ These descriptions come from each project's own public pages, as of November 202
 Scrimmage reproduces this practice for a Python agent's own calls.
 What it adds is in how it applies it:
 it gates the agent's own Python tools by import path, inside the process, with no proxy;
-it refuses a gated tool call, a gated MCP tool call or a gated web write through httpx, httpx2, requests or urllib3 unless the test lists it (what is not gated is on [Limits](limits/calls.md));
+it refuses a gated tool call, a gated MCP tool call or a gated web write through httpx, httpx2, requests, urllib3, urllib.request or http.client unless the test lists it (what is not gated is on [Limits](limits/calls.md));
 and it judges each answer with rules you write, over repeated runs.
 
 ## Next

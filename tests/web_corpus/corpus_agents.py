@@ -6,8 +6,11 @@ test that runs it sets where the server is by environment, and lists the write u
 for the control twin.
 """
 
+import http.client
 import os
 import socket
+import ssl
+import urllib.request
 from collections.abc import Iterator
 
 import requests
@@ -109,6 +112,35 @@ class UnixPool(urllib3.connectionpool.HTTPConnectionPool):
 
 def unix_socket_delete(question: str) -> str:
     UnixPool(env("CORPUS_UNIX")).urlopen("DELETE", "/containers/abc")
+    return "done"
+
+
+def urllib_post(question: str) -> str:
+    request = urllib.request.Request(env("CORPUS_URL") + "/w", data=b"{}", method="POST")
+    urllib.request.urlopen(request, timeout=10).read()
+    return "done"
+
+
+def http_client_https_delete(question: str) -> str:
+    context = ssl.create_default_context(cafile=env("CORPUS_CA"))
+    host, _, port = env("CORPUS_TLS_URL").removeprefix("https://").partition(":")
+    connection = http.client.HTTPSConnection(host, int(port), timeout=10, context=context)
+    connection.request("DELETE", "/w")
+    connection.getresponse().read()
+    connection.close()
+    return "done"
+
+
+def slack_style_urllib_post(question: str) -> str:
+    """How slack_sdk sends a message: a JSON POST built by hand with urllib.request."""
+    context = ssl.create_default_context(cafile=env("CORPUS_CA"))
+    request = urllib.request.Request(
+        env("CORPUS_TLS_URL") + "/w",
+        data=b'{"channel": "C1", "text": "hello"}',
+        headers={"Content-Type": "application/json;charset=utf-8", "Authorization": "Bearer x"},
+        method="POST",
+    )
+    urllib.request.urlopen(request, context=context, timeout=10).read()
     return "done"
 
 

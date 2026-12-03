@@ -1,11 +1,11 @@
 """The write corpus: what each client's writes do under Scrimmage, counted at the server.
 
-Every shape is a small agent that sends one write through requests or urllib3, run by the real
-command against a fake server that records everything it receives. The number that counts is
-the server's: with the write unlisted it receives none of them, and every run's record has a
-refused line with the reason web_write. Each shape has a control twin, the same agent with the
-write listed under real, that reaches the server exactly once, so the corpus cannot pass by
-refusing everything.
+Every shape is a small agent that sends one write through requests, urllib3, urllib.request or
+http.client, run by the real command against a fake server that records everything it
+receives. The number that counts is the server's: with the write unlisted it receives none of
+them, and every run's record has a refused line with the reason web_write. Each shape has a
+control twin, the same agent with the write listed under real, that reaches the server exactly
+once, so the corpus cannot pass by refusing everything.
 """
 
 import shutil
@@ -58,6 +58,13 @@ SHAPES = {
     ),
     "urllib3.connection.HTTPConnection with no pool": Shape(
         agents.bare_connection_post, "http:127.0.0.1 POST /w"
+    ),
+    "urllib.request.urlopen with a POST": Shape(agents.urllib_post, "http:127.0.0.1 POST /w"),
+    "http.client.HTTPSConnection.request DELETE": Shape(
+        agents.http_client_https_delete, "http:127.0.0.1 DELETE /w"
+    ),
+    "a slack_sdk-style urllib POST": Shape(
+        agents.slack_style_urllib_post, "http:127.0.0.1 POST /w"
     ),
     "a docker-style unix socket pool": Shape(
         agents.unix_socket_delete, "http:localhost DELETE /containers/abc", refused="http:localhost"
