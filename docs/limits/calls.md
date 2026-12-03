@@ -57,7 +57,7 @@ Limits of the tools Scrimmage gates, of MCP tools, and of web requests and recor
 
 - **A wrapper whose `__wrapped__` was set by hand to another function.** On Python 3.14, beside an annotation that cannot be resolved, Scrimmage reads the names of the function `__wrapped__` points to, so a `config` argument can be recorded.
 
-- **LangChain versions.** Tested with langchain-core 1.8.
+- **LangChain versions.** Tested with langchain-core 1.8 to 1.9.
   A newer one gets a notice; an older one gets none.
 
 - **Agents SDK versions.** Tested with openai-agents 0.20 to 0.26.
@@ -292,7 +292,7 @@ CI also runs the gate tests every day against the newest release of each library
 | aiohttp | 3.12 | 3.14 |
 | httpx | 0.28 | 0.29 |
 | httpx2 | 2.16 | 2.17 |
-| langchain-core | 1.8 | 1.8 |
+| langchain-core | 1.8 | 1.9 |
 | mcp | 2.3 | 2.3 |
 | openai-agents | 0.20 | 0.26 |
 | requests | 2.32 | 2.34 |
