@@ -147,19 +147,25 @@ def test_the_only_processes_scrimmage_starts_are_its_runs() -> None:
     scan is what checks it: no product module but the runner, the copy of a service that
     [agent] start names, and scrimmage-run starts anything, and the Scrimmage MCP server, a
     command of its own that never loads into the agent, which starts each scrimmage command it
-    runs. A service starts Python's resource tracker, once, at its startup, before any
-    request."""
+    runs, and build.py, which the runner calls for `git` in an editable checkout. A service
+    starts Python's resource tracker, once, at its startup, before any request."""
     found = {
         (path.name, " ".join(call.split()))
         for path in PACKAGES.rglob("*.py")
         for call in STARTS.findall(path.read_text())
     }
+    assert (SDK / "build.py").read_text().count("subprocess.run(") == 1  # one call, one place
     assert found == {
         ("runner.py", "subprocess.Popen("),
         # The test copy of a service that [agent] start names, through scrimmage-run.
         ("managed.py", "subprocess.Popen("),
         ("run_command.py", "os.execvpe("),
         ("mcp_server.py", "open_process("),
+        # The one git: the runner's read of an editable checkout's commit, in build.py.
+        ("build.py", "subprocess.run("),
+        # The same git, at build time: the hatchling hook that writes the commit stamp. It is
+        # not part of the installed package.
+        ("hatch_build.py", "subprocess.run("),
         # It names the module to patch its thread pool when the agent imports it; it never
         # makes a pool or starts a process itself.
         ("threadctx.py", "multiprocessing.pool"),
@@ -190,6 +196,8 @@ def test_the_only_processes_scrimmage_starts_are_its_runs() -> None:
         ("runner.py", "subprocess"),
         ("runner.py", "concurrent"),
         ("managed.py", "subprocess"),
+        ("build.py", "subprocess"),
+        ("hatch_build.py", "subprocess"),
         ("http_gate.py", "asyncio"),
         ("mcp_gate.py", "asyncio"),
         ("start.py", "asyncio"),

@@ -195,6 +195,10 @@ def test_a_tool_a_container_still_holds_stops_the_test_before_it_runs(
     # The registry in another module is named under both modules that hold it.
     assert where in text and ", so a call made through" in text
     assert "held.refund_order(...)" in text
+    refusals = [x for run in result.records() for x in run if x.get("call") == "tool:refund_order"]
+    assert refusals and all(x["action"] == "refused" for x in refusals)
+    assert all(x["by_config"] is True and x["reason"] == "held" for x in refusals)
+    assert all("is listed under [agent] tools" in str(x["mistake"]) for x in refusals)
 
 
 @pytest.mark.design("tools.held_in_a_container_stops")

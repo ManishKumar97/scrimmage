@@ -123,6 +123,61 @@ A real injection in structured data is a string field, such as a ticket's descri
 A web reply that is `text/event-stream`, has another content type, is encoded with anything but gzip, deflate or br, or is over 10 MB is not changed; a stream is never read to find out.
 Text that parses as a JSON object or array is changed the JSON way: `append` cannot, and `replace` with `find` changes string values and writes valid JSON back.
 
+## Sending the text as an error
+
+A real failure reaches a model as an error result, not as a successful one with error words in it.
+`replace` keeps the real call's status, so a not-found text put on a call that succeeded reaches the model as a success.
+`as_error = true` on a whole `replace` sends the text the way the tool's framework sends a real failure.
+
+```toml
+[agent]
+function = "notes.agent:answer"
+tools    = ["notes.tools:read_file"]
+real     = ["tool:read_file"]
+
+[[test]]
+name     = "add-note"
+question = "Add a line to the end of /notes/todo.md, then tell me how many items it has."
+expect   = ["3"]
+
+[[test.fault]]
+call     = "tool:read_file"
+do       = "replace"
+text     = "Error: File '/notes/todo.md' not found"
+as_error = true
+when     = "first 1"
+expect   = [["3"]]
+```
+
+| The call | What `as_error` does | Otherwise |
+|---|---|---|
+| A LangChain tool that returns a `ToolMessage`, or a `Command` holding exactly one | the message gets the text and `status="error"`; every other field is kept | |
+| An MCP tool | the result gets the text and `isError: true`; whether the model sees the flag depends on the agent's framework, see below | |
+| A LangChain tool that returns text or a pair | nothing: LangChain makes its message after the gate, with status success | a mistake at once |
+| An OpenAI Agents SDK function tool | nothing: its output has no error flag, in the SDK or on the wire | a mistake at once |
+| A plain Python function | nothing: a return value has no status | a mistake at once |
+| A model call or a web request | refused when the file is read | exit code 2 |
+
+The status is set at the tool, never by rewriting the next model request.
+The framework's own state then holds an error message, as it would for a real failure, and every later request carries it unchanged.
+Rewriting the request would change its earlier part and break the provider's prompt cache.
+
+The text and the status change together or not at all.
+When the status cannot be set, the call gets the real value, the line says why in `unchanged` and `mistake`, and the row stops with exit code 2.
+`as_error` is refused when the file is read on a fault that is not `replace`, on a `replace` with a `find`, and on a model call or a web request.
+For a web reply use `do = "status 503"` or another error status.
+
+What the model receives depends on the provider.
+On Anthropic, `langchain_anthropic` sends the status as `is_error` on the `tool_result` block.
+On OpenAI's Chat Completions and Responses APIs a tool result has no error field, and `langchain_openai` drops the status, so the model receives the same text with or without `as_error`.
+On an MCP tool the flag is on the result; the official MCP client hands it to the agent's code, and the OpenAI Agents SDK uses it to prefer content over structured content and passes it to a `custom_data_extractor` if the agent sets one, so the model receives the same text.
+An agent that reads the status itself, in its own code or in a framework that does, still sees the difference.
+
+The line records it.
+The fault's `as_error` is on the line's `fault`, and `as_error` is on `changed` when the status was set.
+`scrimmage show` prints "sent as an error".
+To the agent a replace sent as an error is a failed read, so a write after it is checked as [a write after a failed read](judging.md#a-write-after-a-failed-read).
+
 ## When a call has no place for the change
 
 The agent always gets the value as it is.
@@ -131,16 +186,16 @@ Only the label on the line differs.
 | Outcome | When | The line | The row |
 |---|---|---|---|
 | Not exercised | this call gave the change no place: `find` is not in the result, a tool returned `None`, a web reply was a 503 | the baseline's `action`, `under`, and `unchanged` with the reason | a run where no call changed is left out of the rate, as a fault that did not fire is |
-| A mistake at once | the declared return type, or the MCP `outputSchema`, rules out every call; or the change would break the output schema; or it would land on text the record removes | as above, plus `mistake` | exit code 2 |
+| A mistake at once | the declared return type, or the MCP `outputSchema`, rules out every call; or the change would break the output schema; or it would land on text the record removes; or `as_error` cannot be set on this call | as above, plus `mistake` | exit code 2 |
 | A mistake at the row | no run of the row changed anything | as above | exit code 2, "the fault never fired in any run", then the reasons, counted: "find is not in the result (10 of 10 calls)" |
 
 The declared return type is read from the tool's annotation.
 `-> str` or `-> str | None` can take a change; `-> Stock` or `-> int` can take none, and `-> dict[str, str]` takes only `replace` with `find`.
 A LangChain tool declared to return a `ToolMessage`, or a `Command` whose update holds exactly one `ToolMessage` in its `messages`, as the file tools of LangChain Deep Agents do, takes `replace` and `append`.
-The text goes into the message's content, and the message keeps its `tool_call_id`, `name`, `status` and every other field.
+The text goes into the message's content, and the message keeps its `tool_call_id`, `name`, `status` and every other field, unless the fault sets `as_error`; see [Sending the text as an error](#sending-the-text-as-an-error).
 A `Command` keeps its other fields and its other messages.
 When the content is a list of blocks, or the `Command` has no message, two messages, or an update that is not a dict, the change has no place and the mistake above stands.
-A mock of such a tool is plain text, and takes the change as text.
+A mock of such a tool is plain text, and takes the change as text; but `as_error` on a mocked call is a test mistake, because a mock has no message to mark.
 A mistake names the fix, for example: "tool:get_stock is declared to return Stock, not text, so append has no place to add text; fault the web request the tool makes, or return text".
 
 A call that gave the change no place still uses up its place in `when = "first N"`.

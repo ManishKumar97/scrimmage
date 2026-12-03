@@ -203,6 +203,10 @@ LangChain then sends the model a tool message with that content, as it does for 
 See [Faults](concepts.md#faults) for each type's value.
 `empty` on a tool declared to return a `ToolMessage` or a `Command` returns an empty text. When the model's tool call runs the tool through a tool node, LangChain makes the tool message from it, with the call's id and name, as for a real empty result.
 `empty` on a tool built with `response_format = "content_and_artifact"` is a test mistake, because the pair's empty value cannot be told; mock it with an empty pair instead, such as `returns = ["", {}]`.
+`replace` with `as_error = true` works on a tool that returns a `ToolMessage`, or a `Command` holding exactly one: the message gets the text and `status="error"`.
+On a tool that returns text, or a pair, LangChain makes the message after the gate with status success, so the row stops as a test mistake.
+The OpenAI Agents SDK has no error flag on a function tool's output, so `as_error` stops the row there too; use `do = "error"`.
+See [Sending the text as an error](changing-results.md#sending-the-text-as-an-error).
 
 ## Tools that cannot be gated
 

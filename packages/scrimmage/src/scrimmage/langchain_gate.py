@@ -509,6 +509,53 @@ def message_content(value: object) -> tuple[object, Callable[[object], object]]:
     return message.content, lambda new: put(message.model_copy(update={"content": new}))
 
 
+FIX = (
+    "as_error needs a ToolMessage with text. "
+    'Remove as_error, or use do = "error" to make the call raise'
+)
+
+
+def command_problem(value: object) -> str | None:
+    """Why a Command is not one holding exactly one ToolMessage, or None for any other value."""
+    command_type = loaded("langgraph.types", "Command")
+    tool_message = loaded("langchain_core.messages", "ToolMessage")
+    if command_type is None or tool_message is None or not isinstance(value, command_type):
+        return None
+    update = cast("object", cast("Any", value).update)
+    if not isinstance(update, dict):
+        return "returns a Command whose update is not a dict with a messages list"
+    held = cast("dict[str, object]", update).get("messages")
+    if not isinstance(held, list):
+        return "returns a Command whose update has no messages list"
+    count = sum(isinstance(m, tool_message) for m in cast("list[object]", held))
+    return f"returns a Command holding {count} ToolMessages, not exactly one"
+
+
+def message_error(value: object) -> tuple[object, Callable[[object], object]] | str | None:
+    """For as_error: the text of the one ToolMessage a tool returns, or a Command carries, and
+    how to put new text back with status "error". Every other field is kept. A text, a pair or
+    any other return is None; a message or Command that cannot take it is the reason, as the
+    start of a sentence after the call's label."""
+    found = tool_message_in(value)
+    if found is None:
+        if (why := command_problem(value)) is not None:
+            return f"{why}; {FIX}"
+        return None
+    message, put = found
+    if type(message.content) is not str:
+        return f"returns a ToolMessage whose content is a list of blocks, not text; {FIX}"
+    return message.content, lambda new: put(
+        message.model_copy(update={"content": new, "status": "error"})
+    )
+
+
+NO_ERROR = (
+    "returns text or a pair, not a ToolMessage, and LangChain makes its message with status "
+    "success after the gate. as_error needs a tool that returns a ToolMessage, or a Command "
+    'holding one. Remove as_error, or use do = "error" to make the call raise'
+)
+
+
 def makes_message(declared: object) -> bool:
     """Whether every type a declared return allows is a ToolMessage or a Command."""
     kinds = tuple(
@@ -571,6 +618,8 @@ def gate(method: Callable[..., Any], failure: type[Exception]) -> Callable[..., 
             NO_EMPTY_PAIR if paired else None,
             None if paired else empties,
             None if paired else functools.partial(message_declared, function),
+            error_content=message_error,
+            no_error=NO_ERROR,
         )
 
     return tool_gate.gate_with(method, describe)

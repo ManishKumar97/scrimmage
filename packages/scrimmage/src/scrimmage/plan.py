@@ -41,6 +41,7 @@ PLAN_FAULT_KEYS = frozenset(
         "retry_after",
         "form",
         "tool",
+        "as_error",
     }
 )
 
@@ -395,6 +396,8 @@ def fault_json(fault: Fault) -> dict[str, object]:
     ):
         if value is not None:
             doc[key] = value
+    if fault.as_error:
+        doc["as_error"] = True
     return doc
 
 
@@ -430,7 +433,15 @@ def fault_from(doc: dict[str, object]) -> Fault:
         retry_after=cast(int | None, retry),
         form=cast(str | None, form),
         tool=cast(str | None, tool),
+        as_error=as_error_in(doc),
     )
+
+
+def as_error_in(doc: dict[str, object]) -> bool:
+    value = doc.get("as_error", False)
+    if not isinstance(value, bool):
+        raise ValueError("plan fault as_error is not true or false")
+    return value
 
 
 def rows(config: Config) -> list[Row]:

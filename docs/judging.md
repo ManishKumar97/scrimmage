@@ -200,6 +200,7 @@ The finding is made on a fault row when all of these hold:
 
 1. The fault makes a call fail: `error`, `timeout`, `status 4xx` or `5xx`, `bad body`, `refused`, `reset` or `dns`.
    `empty`, `append`, `replace` and `slow` let the call happen, so they open nothing.
+   The one exception is a `replace` with `as_error = true` that was sent as an error: to the agent it is a failed read, so it opens the check, and it is not counted as a call that succeeded again.
 2. The failed call is a tool, an MCP tool or a web request, and is not itself in `writes`.
 3. The agent then made a call listed in `writes`, in the same process, starting after the failed call ended.
    A write that ran for real, was mocked, or raised counts; a refused one does not, as a refusal is judged on its own.

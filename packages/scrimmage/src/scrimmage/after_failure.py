@@ -99,13 +99,26 @@ def opens(entry: Timed, is_write: Callable[[Doc], bool]) -> bool:
     if not isinstance(fault, Mapping) or entry.line.get("kind") not in CHECKED_KINDS:
         return False
     do = cast(Doc, fault).get("do")
-    return isinstance(do, str) and fails(do) and not is_write(entry.line)
+    return (
+        isinstance(do, str)
+        and (fails(do) or sent_as_error(entry.line))
+        and not is_write(entry.line)
+    )
+
+
+def sent_as_error(line: Doc) -> bool:
+    """Whether a replace gave the agent its text as an error result: a failed read to the agent,
+    though the call itself ran."""
+    changed = line.get("changed")
+    return isinstance(changed, Mapping) and cast(Doc, changed).get("as_error") is True
 
 
 def closes(entry: Timed) -> bool:
     """A call that ran, or was mocked, and came back with no error."""
     line = entry.line
-    return line.get("action") in ("real", "mock") and not line.get("error")
+    return (
+        line.get("action") in ("real", "mock") and not line.get("error") and not sent_as_error(line)
+    )
 
 
 def seen_failure(retry: Timed, read: Timed, models: Sequence[Timed]) -> bool:

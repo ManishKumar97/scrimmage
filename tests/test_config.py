@@ -1560,3 +1560,115 @@ def test_the_two_output_settings_reach_the_plan_and_come_back_from_its_json(
     plain = plan.plan_for(load_text(tmp_path, config_cases.MINIMAL), plan.rows(cfg)[0], "run-1")
     assert "hold_output_tokens" not in plain.to_json()["budget"]  # type: ignore[index, operator]
     assert plan.Plan.from_json(plain.to_json()).hold_output_tokens is None
+
+
+AS_ERROR_BLOCK = """
+[[test.fault]]
+call = "{call}"
+do = "{do}"
+{extra}as_error = {value}
+expect = ["x"]
+"""
+
+
+def as_error_config(tmp_path: Path, call: str, do: str, extra: str, value: str = "true") -> Any:
+    block = AS_ERROR_BLOCK.format(call=call, do=do, extra=extra, value=value)
+    text = with_writes_text().replace(
+        'real     = ["tool:check_inventory"]',
+        'real     = ["tool:check_inventory", "mcp:docs/search"]',
+    )
+    return load_text(tmp_path, text + block)
+
+
+@pytest.mark.design("config.as_error_read")
+@pytest.mark.parametrize("call", ["tool:get_order", "mcp:docs/search"])
+def test_as_error_is_read_on_a_whole_replace_of_a_tool_or_an_mcp_tool(
+    tmp_path: Path, call: str
+) -> None:
+    cfg = as_error_config(tmp_path, call, "replace", 'text = "Error: not found"\n')
+    fault = cfg.tests[-1].faults[-1]
+    assert fault.as_error is True and fault.text == "Error: not found"
+    assert plan.fault_from(plan.fault_json(fault)) == dataclasses.replace(
+        fault, expect=None
+    )  # the plan carries it to the agent
+    assert plan.fault_json(fault)["as_error"] is True
+
+
+@pytest.mark.design("config.as_error_read")
+def test_as_error_false_is_the_same_as_leaving_it_out(tmp_path: Path) -> None:
+    from scrimmage import runner
+
+    cfg = as_error_config(tmp_path, "tool:get_order", "replace", 'text = "x"\n', "false")
+    fault = cfg.tests[-1].faults[-1]
+    assert fault.as_error is False
+    assert "as_error" not in plan.fault_json(fault)
+    assert "as_error" not in (runner.fault_json(fault) or {})
+
+
+@pytest.mark.design("config.as_error_refused")
+@pytest.mark.parametrize(
+    ("call", "do", "extra", "value", "message"),
+    [
+        (
+            "tool:get_order",
+            "append",
+            'text = "x"\n',
+            "true",
+            "as_error: works only with do = 'replace'",
+        ),
+        ("tool:get_order", "timeout", "", "true", "as_error: works only with do = 'replace'"),
+        (
+            "tool:get_order",
+            "replace",
+            'text = "x"\nfind = "a"\n',
+            "true",
+            "as_error: needs a whole replace",
+        ),
+        (
+            "tool:get_order",
+            "replace",
+            'text = "x"\n',
+            '"error"',
+            "as_error: expected true or false",
+        ),
+        (
+            "model",
+            "replace",
+            'model = "gpt-4o"\ntext = "x"\n',
+            "true",
+            "as_error: works only on a tool or an MCP tool",
+        ),
+        (
+            "http:api.acme.com",
+            "replace",
+            'text = "x"\n',
+            "true",
+            "as_error: works only on a tool or an MCP tool",
+        ),
+    ],
+)
+def test_as_error_is_refused_at_load_where_it_cannot_be_set(
+    tmp_path: Path, call: str, do: str, extra: str, value: str, message: str
+) -> None:
+    with pytest.raises(ConfigError, match=message):
+        as_error_config(tmp_path, call, do, extra, value)
+
+
+@pytest.mark.design("config.as_error_refused")
+def test_the_refusal_on_a_web_call_names_the_status_fault(tmp_path: Path) -> None:
+    with pytest.raises(ConfigError, match=r'a web reply\'s status is do = "status 5xx"'):
+        as_error_config(tmp_path, "http:api.acme.com", "replace", 'text = "x"\n')
+
+
+@pytest.mark.design("config.as_error_writes")
+def test_a_replace_sent_as_an_error_counts_as_a_failing_fault(tmp_path: Path) -> None:
+    plain = as_error_config(tmp_path, "tool:get_order", "replace", 'text = "x"\n', "false")
+    sent = as_error_config(tmp_path, "tool:get_order", "replace", 'text = "x"\n')
+    assert not config.failing_fault(plain.tests[-1].faults[-1])
+    assert config.failing_fault(sent.tests[-1].faults[-1])
+    block = AS_ERROR_BLOCK.format(
+        call="tool:get_order", do="replace", extra='text = "x"\n', value="true"
+    )
+    # allow_writes is read on it, as on any fault that makes its call fail.
+    cfg = load_text(tmp_path, with_writes_text() + block + "allow_writes = true\n")
+    assert cfg.tests[-1].faults[-1].allow_writes is True

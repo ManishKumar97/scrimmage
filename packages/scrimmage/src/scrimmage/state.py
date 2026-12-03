@@ -1068,6 +1068,7 @@ class RunState:
         *,
         reply: dict[str, object] | None = None,
         status: int | None = None,
+        as_error: bool = False,
     ) -> None:
         """Say what a carried fault changed. The text is the fault's own, shown as written;
         find is cleaned for its preview and hashed as written. A fault in a model's reply has
@@ -1083,6 +1084,8 @@ class RunState:
             shown["reply"] = reply
         if status is not None:
             shown["status"] = status
+        if as_error:
+            shown["as_error"] = True
         if fault.find is not None:
             raw = fault.find.encode("utf-8", "backslashreplace")
             shown["find"] = {
@@ -1169,6 +1172,8 @@ class RunState:
                 fired["form"] = fault.form
             if fault.tool is not None:
                 fired["tool"] = redact(fault.tool, secrets)
+            if fault.as_error:
+                fired["as_error"] = True
             line["fault"] = fired
         if scoring():
             line["evaluator"] = True

@@ -26,7 +26,7 @@ from jsonschema.exceptions import best_match
 import scrimmage
 from fakes.anthropic_server import FakeAnthropic
 from fakes.openai_server import FakeOpenAI
-from scrimmage import runner
+from scrimmage import build, runner
 from scrimmage.cli import main
 from scrimmage.outcomes import OK, ROW_FAILED
 from scrimmage.records import RecordStore
@@ -435,6 +435,23 @@ def every_record_line_matches_the_public_schema(
         pytest.fail(
             f"{len(bad)} record line(s) fail record.v1.json:\n" + "\n".join(bad[:5]), pytrace=False
         )
+
+
+FIXED_BUILD = {"commit": "c0ffee" * 6 + "c0ff", "dirty": False, "from": "stamp"}
+
+
+@pytest.fixture(autouse=True)
+def the_build_is_a_fixed_stamp(request: pytest.FixtureRequest) -> Iterator[None]:
+    """The build a run reports is the same in every test. An editable checkout reads it from
+    git, which would start a process in a test that is not marked slow, and a different commit
+    on every machine. A test of the real read is marked real_build. Its own patch, so a test's
+    monkeypatch.undo() does not bring the git read back."""
+    if request.node.get_closest_marker("real_build") is not None:
+        yield
+        return
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(build, "_current", lambda: FIXED_BUILD)
+        yield
 
 
 @pytest.fixture(autouse=True)

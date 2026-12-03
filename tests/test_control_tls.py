@@ -640,6 +640,32 @@ def test_every_control_request_kind_goes_through_the_tls_connection(
     assert {kind for kind, _, _ in sent} == {"HTTPSConnection"}
 
 
+@pytest.mark.design("service.tls_every_request")
+def test_over_tls_the_hmac_stays_on_the_request_and_on_the_reply(
+    tmp_path: Path, servers: list[ControlServer]
+) -> None:
+    files = pki(tmp_path)
+    server = serve(servers, tmp_path, files)
+    server.open_run(RUN, "baseline", {"run": RUN}, service=True)
+    # A request signed with another token is refused, though the connection is TLS.
+    conn = http.client.HTTPSConnection(
+        HOST, port_of(server), timeout=10, context=tls.client_context(files.ca)
+    )
+    forged = protocol.request_headers("x" * 64, "GET", f"/v1/plans/{RUN}", b"", time.time())
+    conn.request("GET", f"/v1/plans/{RUN}", headers=forged)
+    reply = conn.getresponse()
+    assert reply.status == 401 and json.loads(reply.read())["error"] == "bad_signature"
+    conn.close()
+    # A client holding another token does not accept the reply: it is not signed for it.
+    stranger = ControlClient(
+        f"https://{HOST}:{port_of(server)}", secrets.token_hex(32), tls.client_context(files.ca)
+    )
+    with pytest.raises(ControlError, match="not signed for this request"):
+        stranger.fetch_plan(RUN)
+    # The same TLS connection with the right token works.
+    assert sdk(server, files.ca).claim(RUN, {"pid": 1}) is not None
+
+
 # --- a stalled or slow client cannot hold the server -------------------------------------
 
 

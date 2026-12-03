@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Any, TextIO, cast
 
 from scrimmage import (
+    build,
     findings,
     judge,
     labels,
@@ -751,6 +752,8 @@ class Runner:
             "judged": result.judgement.verdict,
             "broken_rules": [broken_json(b) for b in result.judgement.broken],
             "left_out": result.judgement.left_out,
+            # The build that ran this test, read once when the command started.
+            "build": build.current(),
         }
         if write_check.skipped is not None:
             summary["write_check_skipped"] = write_check.skipped
@@ -2563,6 +2566,7 @@ def fault_json(fault: Fault | None) -> dict[str, object] | None:
         "expect": None if fault.expect is None else [list(item) for item in fault.expect],
         "forbid": None if fault.forbid is None else list(fault.forbid),
         "pass_rate": fault.pass_rate,
+        **({"as_error": True} if fault.as_error else {}),
     }
 
 

@@ -43,15 +43,21 @@ It is the only place Scrimmage reads from the network, and its module is loaded 
 
 *Checked by: `tests/test_security_claims.py::test_the_only_connections_are_to_the_control_server_and_the_service`, `tests/test_security_claims.py::test_loading_the_command_and_a_test_runs_modules_never_loads_the_fetch`*
 
-The only processes it starts are the runs of your agent, the test copy of a service that `start` names, and, in a service, Python's own resource tracker, once, in the process that serves the app or supervises its workers, before any request.
+The only processes it starts are the runs of your agent, the `git` described below, the test copy of a service that `start` names, and, in a service, Python's own resource tracker, once, in the process that serves the app or supervises its workers, before any request.
 The Scrimmage MCP server, a command of its own, also starts the `scrimmage` command each of its tool calls runs; see [Driving Scrimmage from a coding agent](mcp-server.md).
 
 *Checked by: `tests/test_security_claims.py::test_the_only_processes_scrimmage_starts_are_its_runs`, `tests/test_security_audit.py::test_a_watched_run_talks_only_to_loopback_starts_only_its_program_and_never_sends_the_token`*
 
-Scrimmage's start-up inside the agent is checked by a source scan, not watched.
-It runs before any watcher in that process could be installed, so the scan checks that no product module but the runner, its start of a service's test copy, `scrimmage-run` and the Scrimmage MCP server, a command of its own, starts a process, and that only the SDK's client opens a connection.
+The runner starts `git` only when Scrimmage runs from an editable checkout of its own source, to read the commit it runs from.
+That `git` has a fixed argument list, no shell and none of your `GIT_` variables, and is cut off after 5 seconds.
+It applies the checkout's own configured git filters, which are as trusted as the source you installed from.
 
-*Checked by: `tests/test_security_claims.py::test_the_only_processes_scrimmage_starts_are_its_runs`, `tests/test_security_claims.py::test_the_only_connections_are_to_the_control_server_and_the_service`*
+*Checked by: `tests/test_build.py::test_the_git_it_runs_has_a_fixed_argument_list_and_no_inherited_repository`, `tests/test_build.py::test_a_git_that_hangs_is_cut_at_the_deadline`, `tests/test_security_audit.py::test_a_watched_run_talks_only_to_loopback_starts_only_its_program_and_never_sends_the_token`*
+
+Scrimmage's start-up inside the agent is checked by a source scan, not watched.
+It runs before any watcher in that process could be installed, so the scan checks that no product module but the runner, its start of a service's test copy, `scrimmage-run`, the Scrimmage MCP server, a command of its own, and the one call that reads the commit, starts a process, and that only the SDK's client opens a connection.
+
+*Checked by: `tests/test_security_claims.py::test_the_only_processes_scrimmage_starts_are_its_runs`, `tests/test_security_claims.py::test_the_only_connections_are_to_the_control_server_and_the_service`, `tests/test_build.py::test_the_git_it_runs_has_a_fixed_argument_list_and_no_inherited_repository`*
 
 The runner and the code inside your agent talk over one local connection, to a control server that listens on `127.0.0.1` only, on a port chosen for each test.
 A [service in a container](docker.md#a-service-in-a-container) or in a [Kubernetes cluster](kubernetes.md) is the exception: there `control` names the address the runner listens on, and the channel runs over TLS.
@@ -150,7 +156,7 @@ A control server that listens beyond loopback carries plans and record lines, wh
 - That check includes the time.
   A header the token made is good for 60 seconds, so one captured earlier and sent again, with a declared 14 MB body, is refused with `401 clock` before the body is parsed.
 
-  *Checked by: `tests/test_service_versions.py::test_a_signed_header_older_than_60_s_is_refused_before_any_body_is_read`*
+  *Checked by: `tests/test_service_versions.py::test_a_signed_header_older_than_60_s_is_refused_before_the_body_is_parsed`*
 
 - Before it answers such a request, the server takes at most 8 KiB (8,192 bytes) off the socket, the headers included, on every Python version.
 
@@ -178,8 +184,14 @@ A control server that listens beyond loopback carries plans and record lines, wh
 
 <!-- context -->
 TLS protects what crosses the control channel against a reader on the network.
-It adds nothing against someone who holds the token, and the HMAC stays on every request and reply.
-The runner's requests to the service stay `http://`, and what that exposes is on [A service in Docker Compose](docker.md#a-service-in-a-container).
+It adds nothing against someone who holds the token.
+
+The HMAC stays on every request and reply.
+
+*Checked by: `tests/test_control_tls.py::test_over_tls_the_hmac_stays_on_the_request_and_on_the_reply`*
+
+<!-- context -->
+What the runner's requests to the service expose is on [A service in Docker Compose](docker.md#a-service-in-a-container).
 
 ## A web service's token and run header
 
@@ -189,7 +201,7 @@ It is in a mode `600` file in a mode `700` folder the runner made, never in an e
 *Checked by: `tests/test_managed_start.py::test_the_token_file_is_private_and_gone_after`*
 
 <!-- context -->
-A runner killed with SIGKILL cannot delete the folder, so it stays in the temporary folder until you remove it.
+SIGKILL gives a runner no chance to clean up, so after one, look for a leftover folder in the temporary folder and remove it.
 
 The copy's environment holds none of the runner's own `SCRIMMAGE_` variables, only the settings it needs.
 On this path the control server listens on `127.0.0.1` only, over `http://`.
@@ -344,7 +356,7 @@ With the policies, the agent's pods can reach port 7700, and a pod with another 
 *Checked by: `tests/test_k8s_security.py::test_only_the_agents_pods_reach_the_control_port`*
 
 <!-- context -->
-The processes on the node itself can reach port 7700 as well, because Calico lets a node reach its own pods, which the kubelet's probes need.
+Keep untrusted processes off the nodes that run these pods: the table below says what root on a node can do, and the processes on the node itself can reach port 7700, as [Limits](limits/agents.md#in-a-kubernetes-cluster) says.
 
 Without a policy, a pod's connection to another pod in the namespace goes through.
 
@@ -432,9 +444,15 @@ The top level of a call's arguments is named, as those keys are your tool's own 
 *Checked by: `tests/test_capture.py::test_an_unsavable_reason_names_a_real_dict_key_by_position_never_by_name`, `tests/test_capture.py::test_an_argument_is_named_at_the_top_and_by_position_below_it`*
 
 <!-- context -->
-Besides that mistake, three places in a recording can still name a key from a real reply.
-`capture.differ` says where a rebuilt mock differs from the reply, and its text can reach the terminal.
+Besides that mistake, a recording can still name a key from a real reply in the places below.
+
+`capture.differ` says where a rebuilt mock differs from the reply, and the place it gives can name a key, such as `returns.password`.
+
+*Checked by: `tests/test_capture.py::test_the_place_a_difference_is_found_can_name_a_key_but_never_a_value`*
+
 The reason for a JSON text inside a reply that holds a secret names the secret-shaped key, such as `password`.
+
+*Checked by: `tests/test_capture.py::test_the_reason_for_a_json_text_that_holds_a_secret_names_its_key_and_never_its_value`*
 
 ## A fault sends nothing
 
@@ -558,8 +576,11 @@ A raw quote after a field name that sits inside a quote, as in a JSON fragment c
 
 *Checked by: `tests/test_redact.py::test_a_lookalike_letter_never_matches_a_lowercase_pattern_the_pre_check_misses`, `tests/test_redact.py::test_the_new_secrets_leave_what_the_other_passes_remove_as_it_was`, `tests/test_redact.py::test_a_quote_in_a_string_read_out_of_json_is_in_the_value`*
 
-<!-- context -->
 `Authorization=Basic%20...`, a double-encoded `password%253D`, and a multipart body with `name="password"` on one line and the value on another are not cleaned.
+
+*Checked by: `tests/test_redact.py::test_the_three_shapes_the_security_page_says_are_not_cleaned_are_kept_as_they_are`*
+
+<!-- context -->
 JSON inside other text, as in `Result: {...}`, or across NDJSON lines, is not read as JSON: it goes through the patterns, which cut at a quote, and the result can come out broken.
 
 Only a text that is JSON as a whole is kept valid.

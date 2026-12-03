@@ -177,6 +177,10 @@
             "tool": {
               "type": "string",
               "description": "The tool name an unknown tool fault was asked to call; absent when the row names none."
+            },
+            "as_error": {
+              "const": true,
+              "description": "The replace fault was set to send its text as an error result; absent when it was not."
             }
           }
         },
@@ -570,6 +574,10 @@
               "$ref": "#/$defs/content",
               "description": "The find text: its preview is redacted, its sha256 is of the raw text."
             },
+            "as_error": {
+              "const": true,
+              "description": "The tool's result was sent as an error, in the form its framework uses for a real failure."
+            },
             "count": {
               "type": "integer",
               "minimum": 1
@@ -898,6 +906,41 @@
                     "integer",
                     "null"
                   ]
+                }
+              }
+            },
+            "build": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "commit",
+                "dirty",
+                "from"
+              ],
+              "description": "The build of Scrimmage that ran this test: its git commit, and whether the package source differed from it. Optional: a record from a release before this field has none, and a record cut short before its summary has none. null means unknown, never clean.",
+              "properties": {
+                "commit": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$",
+                  "description": "The git commit the package was built from, or null when it is not known."
+                },
+                "dirty": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ],
+                  "description": "True when the package source differed from the commit, false when it matched, null when not known."
+                },
+                "from": {
+                  "enum": [
+                    "stamp",
+                    "checkout",
+                    "none"
+                  ],
+                  "description": "How the commit was learned: stamp is a file written when the package was built, checkout is a git read of an editable install when the command started, none is neither."
                 }
               }
             }

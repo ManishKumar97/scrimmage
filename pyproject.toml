@@ -31,6 +31,8 @@ dev = [
     "langgraph>=1.2",
     "langchain-core>=1.7",
     "langchain-openai>=1.7",
+    # tests/test_langgraph_messages.py feeds a changed ToolMessage to its message conversion.
+    "langchain-anthropic>=1.7",
     "openai-agents>=0.26",
     # tests/test_langgraph_toolnode.py builds the agent as deepagents does, with create_agent.
     "langchain>=1.5",
@@ -83,6 +85,7 @@ markers = [
     "needs_system_python: needs Ubuntu's own Python; the startup job runs it with SCRIMMAGE_SYSTEM_PYTHON=1",
     "needs_inherit_context: needs Python 3.14 with -X thread_inherit_context=1; CI runs it with SCRIMMAGE_INHERIT_CONTEXT=1",
     "with_inherit_context_flag: cannot run under -X thread_inherit_context=1; its skip there is expected",
+    "real_build: reads the build as the package gives it, from git for an editable checkout, not the fixed one every other test gets",
     "stub_record_lines: posts hand-made record lines on purpose, so the record-line schema check skips the store",
     "kind: makes a kind cluster; runs only with SCRIMMAGE_KIND=1 and -n 0",
     "real: calls a real model and costs money; runs only with SCRIMMAGE_REAL=1 and -n 0",
@@ -92,6 +95,8 @@ markers = [
 target-version = "py311"
 line-length = 100
 src = ["packages/scrimmage/src", "tests"]
+# The agents' adapters under results/ are published as they ran, not formatted to this style.
+extend-exclude = ["results/*/*.py"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
@@ -99,6 +104,8 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
 [tool.ruff.lint.per-file-ignores]
 # The allowlist is a list of names for vulture; each line is a bare attribute access.
 "vulture_allowlist.py" = ["B018"]
+# The test quotes what agents answered, character for character, curly quotes and long lines.
+"tests/test_real_runs.py" = ["E501", "RUF001"]
 
 [tool.pyright]
 include = ["packages/scrimmage/src", "tools", "tests"]

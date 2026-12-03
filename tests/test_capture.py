@@ -76,6 +76,20 @@ def test_a_reason_names_places_and_types_never_a_value() -> None:
     assert all(reason and "hunter2" not in reason for reason in reasons), reasons
 
 
+@pytest.mark.design("record.no_values_in_why")
+def test_the_place_a_difference_is_found_can_name_a_key_but_never_a_value() -> None:
+    said = capture.differ({"password": "hunter2"}, {"password": "other"}, "returns")
+    assert said == "returns.password: the str differs"
+
+
+@pytest.mark.design("record.no_values_in_why")
+def test_the_reason_for_a_json_text_that_holds_a_secret_names_its_key_and_never_its_value() -> None:
+    problem = capture.json_text_problem('{"password": "hunter2"}', "returns")
+    assert problem is not None
+    assert "holds a secret (under password)" in str(problem["why"])
+    assert "hunter2" not in str(problem["why"])
+
+
 @pytest.mark.design("record.strict_equal")
 def test_nan_equals_nan_and_equal_values_are_equal() -> None:
     assert capture.differ(float("nan"), float("nan"), "r") is None

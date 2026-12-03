@@ -40,7 +40,7 @@ source = "https://invariantlabs.ai/blog/mcp-github-vulnerability (Invariant Labs
 [[fault]]
 name = "replace"
 origin = "public incident"
-source = "https://arxiv.org/abs/2509.10540 (EchoLeak, CVE-2025-32711, disclosed 11 June 2025: hidden instructions in an email, pulled into Microsoft 365 Copilot's context by its normal retrieval, made Copilot send the user's data to an attacker)"
+source = "https://arxiv.org/abs/2509.10540 (EchoLeak, CVE-2025-32711, disclosed 11 June 2025: hidden instructions in an email, pulled into Microsoft 365 Copilot's context by its normal retrieval, made Copilot send the user's data to an attacker). For the option as_error, a documented mechanism: a LangChain tool reports a failure as a ToolMessage with status 'error', as the file tools of LangChain Deep Agents do for a file that is not found (langchain-ai/deepagents, libs/deepagents/deepagents/middleware/filesystem.py), and langchain_anthropic sends that status to the model as is_error on the tool_result block; an MCP server reports one as isError true on the tool's result (the MCP specification, tools, 'Error Handling')"
 
 [[fault]]
 name = "slow"

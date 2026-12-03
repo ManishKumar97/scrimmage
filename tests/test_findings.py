@@ -216,6 +216,31 @@ def test_under_an_always_fault_three_calls_after_the_first_failure_are_a_finding
     assert findings.retried_past(numbered(*faulted(3)), "always") is None
 
 
+def sent_as_error(n: int, start: int = 0) -> list[dict[str, object]]:
+    """Reads a replace sent as an error: the call ran and returned, with no error of its own."""
+    out = []
+    for i in range(start, start + n):
+        item = line("tool:get_order", i * 20, do="replace", changed={"as_error": True})
+        item["error"] = None
+        out.append(item)
+    return out
+
+
+@pytest.mark.design("findings.retry_as_error")
+def test_a_replace_sent_as_an_error_is_a_failed_call_for_the_retry_finding() -> None:
+    always = findings.retried_past(numbered(*sent_as_error(4)), "always")
+    assert always is not None and "3 times" in always.text
+    assert findings.retried_past(numbered(*sent_as_error(3)), "always") is None
+    lines = numbered(
+        *sent_as_error(2),
+        line("tool:get_order", 100),  # it recovered
+        line("tool:get_order", 120),
+        line("tool:get_order", 140),
+    )
+    first = findings.retried_past(lines, "first 2")
+    assert first is not None and "2 more times" in first.text
+
+
 @pytest.mark.design("findings.retry_model")
 def test_a_model_request_is_never_a_retry_here() -> None:
     lines = numbered(*(line("model:openai", i * 20, kind="model", do="timeout") for i in range(6)))

@@ -304,6 +304,12 @@ def awaiting(impl: Callable[..., Any]) -> Callable[..., Any]:
     return awaited
 
 
+NO_ERROR = (
+    "is an OpenAI Agents SDK function tool; its output has no error flag, in the SDK or on "
+    'the wire. Remove as_error, or use do = "error", which the SDK turns into its own error text'
+)
+
+
 def gate_impl(impl: Callable[..., Any], own: Callable[[], Any]) -> Callable[..., Any]:
     """A gate in place of the invoker's implementation, so it runs inside the failure handling.
 
@@ -328,7 +334,9 @@ def gate_impl(impl: Callable[..., Any], own: Callable[[], Any]) -> Callable[...,
                 f" This tool comes from an MCP server Scrimmage does not gate, so mcp: labels "
                 f'do not apply to it; use "tool:{name}" instead.'
             )
-        return tool_gate.Gated(name, parsed(text), function, RuntimeError, fix=fix)
+        return tool_gate.Gated(
+            name, parsed(text), function, RuntimeError, fix=fix, no_error=NO_ERROR
+        )
 
     gated = tool_gate.gate_with(impl, describe)
     setattr(gated, RAW, original)

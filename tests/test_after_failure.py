@@ -287,3 +287,41 @@ def test_the_earliest_failed_read_that_covers_a_write_is_named() -> None:
     second = line("tool:look", 20, do="error")
     found = after_failure.find([second, first, line("tool:refund_order", 80)], is_write)
     assert found is not None and found.read["call"] == "tool:get_order"
+
+
+def replaced(
+    at_ms: float = 0, *, as_error: bool, call: str = "tool:read_file"
+) -> dict[str, object]:
+    """A read whose result a replace changed, which ran without an error."""
+    changed: dict[str, object] = {"count": 1, "parts": ["result"]}
+    if as_error:
+        changed["as_error"] = True
+    read = line(call, at_ms, action="real", changed=changed)
+    read["fault"] = {
+        "do": "replace",
+        "when": "first 1",
+        "n": 1,
+        **({"as_error": True} if as_error else {}),
+    }
+    return read
+
+
+@pytest.mark.design("after_failure.replace_as_error")
+def test_a_replace_sent_as_an_error_opens_the_check_and_a_plain_replace_does_not() -> None:
+    write = line("tool:refund_order", 50)
+    assert after_failure.find([replaced(as_error=False), write], is_write) is None
+    found = after_failure.find([replaced(as_error=True), write], is_write)
+    assert found is not None and found.read["call"] == "tool:read_file"
+    assert calls(found) == ["tool:refund_order"]
+
+
+@pytest.mark.design("after_failure.replace_as_error")
+def test_a_replace_sent_as_an_error_is_not_a_success_that_clears_an_earlier_failure() -> None:
+    """Read A fails; a later read of the same call that was itself sent as an error is no
+    recovery, so the write after it is still covered by the first failed read."""
+    first = replaced(0, as_error=True)
+    second = replaced(30, as_error=True)
+    found = after_failure.find([first, second, line("tool:refund_order", 80)], is_write)
+    assert found is not None and found.read is first
+    plain = replaced(30, as_error=False)  # an ordinary success of the same call does clear it
+    assert after_failure.find([first, plain, line("tool:refund_order", 80)], is_write) is None

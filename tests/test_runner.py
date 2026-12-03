@@ -989,3 +989,27 @@ def test_a_providers_400_and_the_skipped_fault_rows_are_filed_as_infrastructure_
     for needle in ("returned 400 (", "its fault rows did not run"):
         [line] = [x for x in lines if needle in x]
         assert line.startswith("infrastructure error: "), line
+
+
+@pytest.mark.design("fault.replace_as_error_refused")
+@pytest.mark.slow
+def test_replace_as_error_on_a_plain_function_is_a_mistake_and_the_text_is_not_changed(
+    project: Project, fake_openai: Fake
+) -> None:
+    write_carried(
+        project, 'do = "replace"\ntext = "lost"\nas_error = true\nforbid = ["never said"]\n'
+    )
+    fake = fake_openai(["acme_check_inventory", "acme_answer"])
+    result = project.test(fake)
+    assert result.code == 2, result.out + result.err
+    fault = [lines for lines in result.records() if lines[-1]["row"] == "fault 1"]
+    for lines in fault:
+        line = next(x for x in lines if x.get("call") == "tool:check_inventory")
+        assert line["action"] == "real" and "fault" not in line, line
+        assert line["mistake"] == (
+            "tool:check_inventory is a plain function; its return has no error status. "
+            'Remove as_error, or use do = "error" with raises'
+        )
+        assert "unchanged" in line and "changed" not in line, line
+    sent = {m["content"] for r in fake.requests for m in r["messages"] if m.get("role") == "tool"}
+    assert "lost" not in sent and any("12 in stock" in str(x) for x in sent)

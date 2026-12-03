@@ -875,6 +875,10 @@
         },
         "find": {
           "$ref": "#/$defs/change_find"
+        },
+        "as_error": {
+          "type": "boolean",
+          "description": "True when a whole replace sends its text as an error result, as the tool's framework sends a real failure. Only with do = \"replace\" and no find, on a tool or an MCP tool."
         }
       }
     },
@@ -1113,6 +1117,10 @@
         },
         "find": {
           "$ref": "#/$defs/change_find"
+        },
+        "as_error": {
+          "type": "boolean",
+          "description": "True when a whole replace sends its text as an error result, as the tool's framework sends a real failure. Only with do = \"replace\" and no find, on a tool or an MCP tool."
         }
       }
     },

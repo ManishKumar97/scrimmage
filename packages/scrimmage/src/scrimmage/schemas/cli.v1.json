@@ -92,6 +92,34 @@
       "minLength": 1,
       "description": "The installed Scrimmage version."
     },
+    "build": {
+      "type": "object",
+      "description": "The build of Scrimmage that wrote this document. Optional: a document from a release before this field has none. null means unknown, never clean.",
+      "required": ["commit", "dirty", "from"],
+      "properties": {
+        "commit": {
+          "type": ["string", "null"],
+          "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$",
+          "description": "The git commit the package was built from, or null when it is not known."
+        },
+        "dirty": {
+          "type": ["boolean", "null"],
+          "description": "True when the package source differed from the commit, false when it matched, null when not known."
+        },
+        "from": {
+          "anyOf": [
+            {
+              "enum": ["stamp", "checkout", "none"]
+            },
+            {
+              "type": "string",
+              "$comment": "open: a value this release does not know; read as other"
+            }
+          ],
+          "description": "How the commit was learned: stamp is a file written when the package was built, checkout is a git read of an editable install when the command started, none is neither."
+        }
+      }
+    },
     "exit": {
       "type": "integer",
       "minimum": 0,
@@ -129,6 +157,9 @@
         },
         "scrimmage": {
           "$ref": "#/$defs/scrimmage"
+        },
+        "build": {
+          "$ref": "#/$defs/build"
         },
         "command": {
           "enum": [
@@ -494,6 +525,10 @@
                     "null"
                   ],
                   "description": "The tool name an unknown tool fault calls, or null when the row names none and Scrimmage picks one."
+                },
+                "as_error": {
+                  "const": true,
+                  "description": "Present only when a replace sends its text as an error result."
                 }
               }
             }
@@ -824,6 +859,9 @@
         },
         "scrimmage": {
           "$ref": "#/$defs/scrimmage"
+        },
+        "build": {
+          "$ref": "#/$defs/build"
         },
         "command": {
           "enum": [
@@ -1167,6 +1205,9 @@
         "scrimmage": {
           "$ref": "#/$defs/scrimmage"
         },
+        "build": {
+          "$ref": "#/$defs/build"
+        },
         "command": {
           "enum": [
             "record"
@@ -1337,6 +1378,9 @@
         },
         "scrimmage": {
           "$ref": "#/$defs/scrimmage"
+        },
+        "build": {
+          "$ref": "#/$defs/build"
         },
         "command": {
           "enum": [
@@ -1639,6 +1683,9 @@
         "scrimmage": {
           "$ref": "#/$defs/scrimmage"
         },
+        "build": {
+          "$ref": "#/$defs/build"
+        },
         "command": {
           "enum": [
             "show"
@@ -1734,6 +1781,9 @@
         },
         "scrimmage": {
           "$ref": "#/$defs/scrimmage"
+        },
+        "build": {
+          "$ref": "#/$defs/build"
         },
         "command": {
           "anyOf": [
