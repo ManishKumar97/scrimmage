@@ -244,6 +244,29 @@ def test_uvicorn_workers_start_in_service_mode_not_as_children(lab: Lab) -> None
     assert not any(x.get("notice") == "process" for x in lines)  # no worker joined as a child
 
 
+@pytest.mark.design("service.web_gate")
+def test_a_service_endpoint_posting_with_urllib_is_refused_and_the_server_sees_nothing(
+    lab: Lab,
+) -> None:
+    from fakes.web_server import Web
+
+    server = Web()
+    try:
+        service = lab.start()
+        name, headers = lab.open()
+        status, reply = service.post("/urllib-post", {"message": server.url("/w")}, headers)
+        lines = lab.lines(name)
+        hits = list(server.hits)
+    finally:
+        server.stop()
+    assert status == 200 and "ScrimmageRefused" in reply["reply"], (reply, service.text[-3000:])
+    refused = [x for x in lines if x.get("reason") == "web_write"]
+    assert [(x["call"], x["action"], x["method"]) for x in refused] == [
+        ("http:127.0.0.1", "refused", "POST")
+    ]
+    assert hits == []
+
+
 def trackers_in(folder: Path) -> list[int]:
     """The resource trackers running with this folder as their working folder."""
     found: list[int] = []

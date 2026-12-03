@@ -94,6 +94,19 @@ async def spawn() -> dict[str, Any]:
         )
 
 
+@app.post("/urllib-post")
+def urllib_post(ask: Ask) -> dict[str, str]:
+    """A write the endpoint sends with urllib.request to the address in the message."""
+    import urllib.request
+
+    request = urllib.request.Request(ask.message, data=b"{}", method="POST")
+    try:
+        with urllib.request.urlopen(request, timeout=5) as reply:
+            return {"reply": f"sent {reply.status}"}
+    except Exception as exc:  # a refusal, as the agent would see it
+        return {"reply": f"{type(exc).__name__}: {exc}"}
+
+
 @app.post("/child")
 async def child() -> dict[str, str]:
     """A Python child the endpoint starts, as a tool that shells out would."""
