@@ -16,6 +16,7 @@ import sys
 import threading
 import weakref
 from collections.abc import Generator
+from contextvars import ContextVar
 from datetime import UTC, datetime
 from types import ModuleType
 from typing import TYPE_CHECKING, Any
@@ -39,6 +40,9 @@ READS = ("GET", "HEAD")
 WHERE = docs_url("limits/calls") + "#web-requests-and-recorded-mocks"
 
 _own = threading.local()
+# True while a request a gate decided is being sent, so the send point it reaches is not
+# reported as a request that went around the gate.
+WEB_DECIDED: ContextVar[bool] = ContextVar("scrimmage_web_decided", default=False)
 
 
 @contextlib.contextmanager
