@@ -339,6 +339,7 @@ def decided(gate: Gate, run: RunState, call: Call, arguments: object) -> Step:
     if forwarding is not None:  # its real says only that it was passed on, so the line says so
         forwarding.extra["forwarded_to"] = call.label
     step.extra["args"] = record(gate, run, arguments)
+    run.note_ids(step, arguments)
     if step.decision.action == "refused":
         refuse(run, step, read_only_note(gate, call))
     why = gate.ambiguous(call, run)

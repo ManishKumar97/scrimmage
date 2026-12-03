@@ -249,9 +249,20 @@ So a genuine header replayed, or forwarded by a proxy to another service, gets `
 *Checked by: `tests/test_service_gate.py::test_a_second_claim_of_a_run_gets_503_claimed`, `tests/test_service_gate.py::test_lines_from_a_process_that_did_not_claim_are_refused`*
 
 The claiming process's last batch names the plan its run state used, as a digest.
-The digest is HMAC-SHA256 keyed by the service token, over the plan without its `elapsed_s` and `scrub`, so a record on a volume does not let a reader test a guess at a mock's value.
+The digest is HMAC-SHA256 keyed by the service token, over the plan without its `elapsed_s`, `scrub` and `ids_key`, so a record on a volume does not let a reader test a guess at a mock's value.
 
 *Checked by: `tests/test_plan_digest.py::test_the_stored_digest_does_not_reveal_a_scrubbed_value`*
+
+A record line of a test that lists `writes` holds a hash of each value that can tie one call to another, never the value.
+The hash is HMAC-SHA256 under `ids_key`, a random key made for each run, which lives in the runner's memory and in that run's plan and is not in a record, `result.json`, a side folder, a log or the terminal.
+It shares the boundary of `scrub`: it travels with the plan only, over the connection the service token guards, and is left out of the digest.
+
+*Checked by: `tests/test_ids_key.py::test_the_run_key_is_in_no_file_and_not_on_the_terminal`, `tests/test_ids_key.py::test_each_plan_gets_its_own_random_key`*
+
+A reader of a records folder cannot reverse an id by trying guesses, and cannot compare the ids of two runs.
+The same value has another hash in each run.
+
+*Checked by: `tests/test_write_ids.py::test_a_value_has_one_hash_in_a_run_and_another_in_the_next`*
 
 A run whose digest differs from the runner's own is an infrastructure error, and a claimed run's last batch with no digest is refused, so that run is an infrastructure error too.
 

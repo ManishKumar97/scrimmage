@@ -82,7 +82,9 @@ from scrimmage.run_findings import (
     RowReport,
     check_writes,
     find_in_run,
+    other_data_note,
     row_reports,
+    unlinked_count,
     unread_reason,
     wrote_count,
 )
@@ -223,6 +225,8 @@ class RunResult:
     control_p99_ms: float | None = None
     # Writes after the failed call the fault made: None when the run was not checked.
     wrote_after: int | None = None
+    # Writes after a failed read that touched other data than the read did: not flagged.
+    wrote_other: int | None = None
     # Why a run that should have been checked was not: its record is not whole.
     write_skipped: str | None = None
     # The run's record holds a call made inside [agent] evaluator.
@@ -728,6 +732,7 @@ class Runner:
             refused[0] if chose and outcome == "refused call" else None,
         )
         result.wrote_after = wrote_count(write_check, result.judgement.left_out)
+        result.wrote_other = unlinked_count(write_check, result.judgement.left_out)
         result.write_skipped = write_check.skipped
         result.scored = len(agent_lines) != len(lines)
         result.found, result.called, result.findings_skipped = find_in_run(
@@ -2122,6 +2127,7 @@ def build_report(
             for r in mine
             if r.write_skipped
         ]
+        notes += other_data_note(where, [r.wrote_other or 0 for r in mine])
         ended = Counter(r.outcome for r in mine if not r.exercised and not r.scorer_skipped)
         if ended:
             notes.append(f"{where}: not exercised, the fault did not fire: {counts(ended)}")
@@ -2625,6 +2631,7 @@ def run_json(result: RunResult) -> dict[str, object]:
         "answer_preview": answer,
         "mock_miss_count": result.miss_count,
         "writes_after_failed_read": result.wrote_after,
+        "writes_touching_other_data": result.wrote_other,
         "write_check_skipped": result.write_skipped,
         "control_busy": result.control_busy,
         "control_p99_ms": result.control_p99_ms,

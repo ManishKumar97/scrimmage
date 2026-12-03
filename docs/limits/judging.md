@@ -30,8 +30,11 @@ Limits of judging an answer, and of what a record keeps and removes.
 
 - **One `runs` for every row.** A row cannot run more times than another.
 
-- **A write is linked to a failed call by time, not by what it changed.** The finding for [a write after a failed read](../judging.md#a-write-after-a-failed-read) does not compare arguments or entities, so it is a heuristic and never fails a row.
-  A write to another record than the one that failed is flagged.
+- **A write is linked to a failed call by the data it holds when it can, and by time when it cannot.** The finding for [a write after a failed read](../judging.md#a-write-after-a-failed-read) compares the ids, reference numbers and paths in the arguments of the two calls, so it is a heuristic and never fails a row.
+  A write that holds a value the failed read held is linked by `data`.
+  A pair that has nothing to compare, or that the check cannot tell apart, is linked by `time`, and is flagged as before.
+  A write whose values were all read and none is the read's is unlinked: it is not flagged, and the report counts it in one note.
+  The check misses, and is wrong about, what it cannot see: a letters-only locator under keys that do not match, an id inside a JSON string argument, a percent-encoded tool argument, an id split across two arguments, an id that is a mapping key, and an id in a URL's query string are all called unlinked.
   A later success clears the failed read at once when it is the same call with the same arguments, and also when it is the same label with any arguments and a model call came between.
   So the check can miss a write after a failed read when a successful read of another object, on the same label, came after a model call: that read clears it.
   That is a choice of precision over recall, so it gives fewer false alarms and can miss a write.

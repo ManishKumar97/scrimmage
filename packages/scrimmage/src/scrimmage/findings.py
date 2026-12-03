@@ -12,7 +12,9 @@ Five checks:
 - a call a fault row made that no baseline run of the test made;
 - a listed write that started after the fault failed a call, with no later successful call of
   the same label (any arguments), issued after a model call that saw the failure, between.
-  The link is by time and process, not by what either touched.
+  The finding says which rule linked the two: data, when they share a value such as an id or
+  a path (the text names the key, never the value), or time, when one side had nothing to
+  compare. A write that touched other data than the failed read did is not a finding.
 
 Standard library only, so that `show` can read it without the runner. It never raises on a line
 it cannot read; it skips it. It skips a line marked "evaluator": a scorer that replays the
@@ -53,7 +55,8 @@ HEADS = {
     NEW_CALL: "a call the baseline runs never made",
     WRITE_AFTER_FAILED_READ: "a listed write started after the fault failed a call, with no "
     "later successful call of the same label, issued after a model call that saw the failure, "
-    "between; the two are linked by time, not by what either touched",
+    "between; the finding says which rule linked the two: data, a value both calls hold, named "
+    "by its key, or time, when one side had nothing to compare",
 }
 CALLS_KINDS = ("tool", "mcp", "http", "process")  # what the baseline comparison reads
 
@@ -69,17 +72,25 @@ class Finding:
     # The same-call groups it covers, as repeat_key gives them, so another finding can leave
     # exactly those lines out. Not in the record.
     keys: tuple[tuple[str | None, ...], ...] = ()
+    # For a write after a failed read: the rule that linked it, "data" or "time", and for data
+    # the key names that matched. Never a value.
+    rule: str | None = None
+    matched: tuple[str, ...] = ()
 
     @property
     def doc(self) -> dict[str, object]:
         """As the run's summary line holds it."""
-        return {
+        doc: dict[str, object] = {
             "kind": self.kind,
             "text": self.text,
             "heuristic": True,
             "calls": list(self.calls),
             "evidence": [{"seq": seq, "proc": proc} for seq, proc in self.evidence],
         }
+        if self.rule is not None:
+            doc["rule"] = self.rule
+            doc["matched_keys"] = list(self.matched)
+        return doc
 
 
 def from_doc(doc: object) -> Finding | None:
@@ -99,7 +110,16 @@ def from_doc(doc: object) -> Finding | None:
             if isinstance(seq, int) and not isinstance(seq, bool):
                 cited.append((seq, cast(Doc, entry).get("proc")))
     names = tuple(str(c) for c in cast("list[object]", calls))
-    return Finding(str(kind), text, names, tuple(cited))
+    rule, matched = item.get("rule"), item.get("matched_keys")
+    keys = tuple(str(k) for k in cast("list[object]", matched)) if isinstance(matched, list) else ()
+    return Finding(
+        str(kind),
+        text,
+        names,
+        tuple(cited),
+        rule=rule if isinstance(rule, str) else None,
+        matched=keys,
+    )
 
 
 def cut(label: str) -> str:
@@ -342,12 +362,27 @@ def wrote_text(found: after_failure.Found) -> str:
     raised = " (raised)" if found.writes[0].get("error") else ""
     text = f"wrote {first}{raised} after {found.read.get('call')} failed ({fault.get('do')})"
     more = len(found.writes) - 1
-    return text if not more else f"{text}, and {more} more write{'s' if more != 1 else ''}"
+    text = text if not more else f"{text}, and {more} more write{'s' if more != 1 else ''}"
+    return f"{text}; {rule_text(found)}"
+
+
+def matched_keys(found: after_failure.Found) -> tuple[str, ...]:
+    """The key names that tied the writes to the read by data, each once."""
+    return tuple(
+        sorted({k for link in found.links if link.rule == after_failure.DATA for k in link.keys})
+    )
+
+
+def rule_text(found: after_failure.Found) -> str:
+    """Which rule fired: the key names for data, never a value."""
+    if found.rule == after_failure.DATA:
+        return f"linked by data: {', '.join(matched_keys(found))}"
+    return "linked by time: one side had nothing comparable"
 
 
 def write_after_failed_read(found: after_failure.Found | None) -> Finding | None:
     """The write after a failed read that after_failure found, as a finding."""
-    if found is None:
+    if found is None or not found.writes:
         return None
     calls = unique([label_of(found.read), *(label_of(w) for w in found.writes)])
     return Finding(
@@ -355,6 +390,8 @@ def write_after_failed_read(found: after_failure.Found | None) -> Finding | None
         wrote_text(found),
         calls,
         evidence_of(found.writes),  # the writes only: show marks these lines, and not the read
+        rule=found.rule,
+        matched=matched_keys(found),
     )
 
 

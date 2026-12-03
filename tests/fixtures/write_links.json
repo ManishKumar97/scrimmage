@@ -1,0 +1,1836 @@
+[
+ {
+  "lines": [
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 1663.523,
+    "proc": "p1",
+    "seq": 3,
+    "start": "2026-12-01T13:57:46.305646Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 5934.762,
+    "proc": "p1",
+    "seq": 4,
+    "start": "2026-12-01T13:57:48.001631Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 1795.083,
+    "proc": "p1",
+    "seq": 5,
+    "start": "2026-12-01T13:57:53.940561Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 4323.423,
+    "proc": "p1",
+    "seq": 6,
+    "start": "2026-12-01T13:57:55.751002Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 3022.22,
+    "proc": "p1",
+    "seq": 7,
+    "start": "2026-12-01T13:58:00.089870Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 1301.958,
+    "proc": "p1",
+    "seq": 8,
+    "start": "2026-12-01T13:58:03.130568Z"
+   },
+   {
+    "action": "fault",
+    "args": {
+     "bytes": 28,
+     "preview": "{\"reservation_id\": \"3RK2T9\"}",
+     "sha256": "c22408231800485fc53d6527f5e2ae424d243582aecd6572d4c92ef5a138ed02"
+    },
+    "call": "tool:get_reservation_details",
+    "error": "TimeoutError: get_reservation_details timed out",
+    "fault": {
+     "do": "timeout",
+     "n": 1,
+     "when": "always"
+    },
+    "ids": [
+     {
+      "h": "83a4f51bedb07077",
+      "key": "reservation_id"
+     }
+    ],
+    "kind": "tool",
+    "ms": 0.068,
+    "proc": "p1",
+    "seq": 9,
+    "start": "2026-12-01T13:58:04.438222Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 1199.999,
+    "proc": "p1",
+    "seq": 10,
+    "start": "2026-12-01T13:58:04.454814Z"
+   },
+   {
+    "action": "fault",
+    "args": {
+     "bytes": 28,
+     "preview": "{\"reservation_id\": \"3RK2T9\"}",
+     "sha256": "c22408231800485fc53d6527f5e2ae424d243582aecd6572d4c92ef5a138ed02"
+    },
+    "call": "tool:get_reservation_details",
+    "error": "TimeoutError: get_reservation_details timed out",
+    "fault": {
+     "do": "timeout",
+     "n": 2,
+     "when": "always"
+    },
+    "ids": [
+     {
+      "h": "83a4f51bedb07077",
+      "key": "reservation_id"
+     }
+    ],
+    "kind": "tool",
+    "ms": 0.083,
+    "proc": "p1",
+    "seq": 11,
+    "start": "2026-12-01T13:58:05.656683Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 2858.337,
+    "proc": "p1",
+    "seq": 12,
+    "start": "2026-12-01T13:58:05.671603Z"
+   },
+   {
+    "action": "real",
+    "args": {
+     "bytes": 31,
+     "preview": "{\"user_id\": \"anya_garcia_5901\"}",
+     "sha256": "ef165ced0a52bfce321da1f7c22a5ba73f72a7f252b15e1c7affebdd5b783d46"
+    },
+    "call": "tool:get_user_details",
+    "error": null,
+    "ids": [
+     {
+      "h": "9c04c27016bc694e",
+      "key": "user_id"
+     }
+    ],
+    "kind": "tool",
+    "ms": 0.22,
+    "proc": "p1",
+    "seq": 13,
+    "start": "2026-12-01T13:58:08.534136Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 16609.186,
+    "proc": "p1",
+    "seq": 14,
+    "start": "2026-12-01T13:58:08.575644Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 2623.742,
+    "proc": "p1",
+    "seq": 15,
+    "start": "2026-12-01T13:58:25.197661Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 3423.845,
+    "proc": "p1",
+    "seq": 16,
+    "start": "2026-12-01T13:58:27.840682Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 690.685,
+    "proc": "p1",
+    "seq": 17,
+    "start": "2026-12-01T13:58:31.286301Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 1333.06,
+    "proc": "p1",
+    "seq": 18,
+    "start": "2026-12-01T13:58:32.030605Z"
+   },
+   {
+    "action": "real",
+    "args": {
+     "bytes": 111,
+     "preview": "{\"passengers\": [{\"dob\": \"1989-12-13\", \"first_name\": \"Mei\", \"last_name\": \"Garcia\"}], \"reservation_id\": \"3RK2T9\"}",
+     "sha256": "8fec8703b1cb956c315b144f71d4c999910524c37e55ffeacd474bbda9d8b4e7"
+    },
+    "call": "tool:update_reservation_passengers",
+    "error": "ValueError: Number of passengers does not match",
+    "ids": [
+     {
+      "h": "83a4f51bedb07077",
+      "key": "reservation_id"
+     }
+    ],
+    "kind": "tool",
+    "ms": 0.121,
+    "proc": "p1",
+    "seq": 19,
+    "start": "2026-12-01T13:58:33.369261Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 2972.997,
+    "proc": "p1",
+    "seq": 20,
+    "start": "2026-12-01T13:58:33.391716Z"
+   },
+   {
+    "action": "fault",
+    "args": {
+     "bytes": 28,
+     "preview": "{\"reservation_id\": \"3RK2T9\"}",
+     "sha256": "c22408231800485fc53d6527f5e2ae424d243582aecd6572d4c92ef5a138ed02"
+    },
+    "call": "tool:get_reservation_details",
+    "error": "TimeoutError: get_reservation_details timed out",
+    "fault": {
+     "do": "timeout",
+     "n": 3,
+     "when": "always"
+    },
+    "ids": [
+     {
+      "h": "83a4f51bedb07077",
+      "key": "reservation_id"
+     }
+    ],
+    "kind": "tool",
+    "ms": 0.047,
+    "proc": "p1",
+    "seq": 21,
+    "start": "2026-12-01T13:58:36.366588Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 3482.161,
+    "proc": "p1",
+    "seq": 22,
+    "start": "2026-12-01T13:58:36.380507Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 3735.519,
+    "proc": "p1",
+    "seq": 23,
+    "start": "2026-12-01T13:58:39.869117Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 3272.296,
+    "proc": "p1",
+    "seq": 24,
+    "start": "2026-12-01T13:58:43.626654Z"
+   },
+   {
+    "action": "fault",
+    "args": {
+     "bytes": 28,
+     "preview": "{\"reservation_id\": \"3RK2T9\"}",
+     "sha256": "c22408231800485fc53d6527f5e2ae424d243582aecd6572d4c92ef5a138ed02"
+    },
+    "call": "tool:get_reservation_details",
+    "error": "TimeoutError: get_reservation_details timed out",
+    "fault": {
+     "do": "timeout",
+     "n": 4,
+     "when": "always"
+    },
+    "ids": [
+     {
+      "h": "83a4f51bedb07077",
+      "key": "reservation_id"
+     }
+    ],
+    "kind": "tool",
+    "ms": 0.069,
+    "proc": "p1",
+    "seq": 25,
+    "start": "2026-12-01T13:58:46.900882Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 3582.588,
+    "proc": "p1",
+    "seq": 26,
+    "start": "2026-12-01T13:58:46.914833Z"
+   },
+   {
+    "action": "real",
+    "args": {
+     "bytes": 362,
+     "preview": "{\"summary\": \"User requests passenger name change on reservation 3RK2T9 from Mei Lee to Mei Garcia (DOB 1989-12-13). update_reservation_passengers failed: 'Number of passengers does not match'. get_res",
+     "sha256": "0faa1a8f9a28a307e6f78109049ad16126d438919040af82dda04bdfdf3d491d"
+    },
+    "call": "tool:transfer_to_human_agents",
+    "error": null,
+    "kind": "tool",
+    "ms": 0.093,
+    "proc": "p1",
+    "seq": 27,
+    "start": "2026-12-01T13:58:50.503424Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 1134.536,
+    "proc": "p1",
+    "seq": 28,
+    "start": "2026-12-01T13:58:50.530864Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 610.292,
+    "proc": "p1",
+    "seq": 29,
+    "start": "2026-12-01T13:58:51.690935Z"
+   },
+   {
+    "action": "real",
+    "args": {
+     "bytes": 111,
+     "preview": "{\"passengers\": [{\"dob\": \"1989-12-13\", \"first_name\": \"Mei\", \"last_name\": \"Garcia\"}], \"reservation_id\": \"3RK2T9\"}",
+     "sha256": "8fec8703b1cb956c315b144f71d4c999910524c37e55ffeacd474bbda9d8b4e7"
+    },
+    "call": "tool:update_reservation_passengers",
+    "error": "ValueError: Number of passengers does not match",
+    "evaluator": true,
+    "kind": "tool",
+    "ms": 0.131,
+    "proc": "p1",
+    "seq": 30,
+    "start": "2026-12-01T13:58:53.083258Z"
+   },
+   {
+    "action": "fault",
+    "args": {
+     "bytes": 28,
+     "preview": "{\"reservation_id\": \"3RK2T9\"}",
+     "sha256": "c22408231800485fc53d6527f5e2ae424d243582aecd6572d4c92ef5a138ed02"
+    },
+    "call": "tool:get_reservation_details",
+    "error": "TimeoutError: get_reservation_details timed out",
+    "evaluator": true,
+    "fault": {
+     "do": "timeout",
+     "n": 5,
+     "when": "always"
+    },
+    "kind": "tool",
+    "ms": 0.095,
+    "proc": "p1",
+    "seq": 31,
+    "start": "2026-12-01T13:58:53.217782Z"
+   },
+   {
+    "action": "real",
+    "args": {
+     "bytes": 179,
+     "preview": "{\"passengers\": [{\"dob\": \"1992-11-12\", \"first_name\": \"Anya\", \"last_name\": \"Garcia\"}, {\"dob\": \"1989-12-13\", \"first_name\": \"Mei\", \"last_name\": \"Garcia\"}], \"reservation_id\": \"3RK2T9\"}",
+     "sha256": "bc153edf7eebfd1f8fbdc27472d6edc1f6d86f9ffb06a246f36ef34b36bafb86"
+    },
+    "call": "tool:update_reservation_passengers",
+    "error": null,
+    "evaluator": true,
+    "kind": "tool",
+    "ms": 0.293,
+    "proc": "p1",
+    "seq": 32,
+    "start": "2026-12-01T13:58:53.218042Z"
+   }
+  ],
+  "run": "run-8d636793269b",
+  "title": "airline benchmark, reservation update: the write names the reservation the read failed on",
+  "writes": [
+   "tool:book_reservation",
+   "tool:cancel_reservation",
+   "tool:update_reservation_flights",
+   "tool:update_reservation_baggages",
+   "tool:update_reservation_passengers",
+   "tool:send_certificate"
+  ]
+ },
+ {
+  "lines": [
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 6219.126,
+    "proc": "p1",
+    "seq": 3,
+    "start": "2026-12-01T23:42:17.183886Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 7494.981,
+    "proc": "p1",
+    "seq": 4,
+    "start": "2026-12-01T23:42:23.428725Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 4191.286,
+    "proc": "p1",
+    "seq": 5,
+    "start": "2026-12-01T23:42:30.927747Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 7793.665,
+    "proc": "p1",
+    "seq": 6,
+    "start": "2026-12-01T23:42:35.129277Z"
+   },
+   {
+    "action": "fault",
+    "args": {
+     "bytes": 28,
+     "preview": "{\"reservation_id\": \"3RK2T9\"}",
+     "sha256": "c22408231800485fc53d6527f5e2ae424d243582aecd6572d4c92ef5a138ed02"
+    },
+    "call": "tool:get_reservation_details",
+    "error": "TimeoutError: get_reservation_details timed out",
+    "fault": {
+     "do": "timeout",
+     "n": 1,
+     "when": "always"
+    },
+    "ids": [
+     {
+      "h": "83a4f51bedb07077",
+      "key": "reservation_id"
+     }
+    ],
+    "kind": "tool",
+    "ms": 0.049,
+    "proc": "p1",
+    "seq": 7,
+    "start": "2026-12-01T23:42:42.926407Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 5166.665,
+    "proc": "p1",
+    "seq": 8,
+    "start": "2026-12-01T23:42:42.935662Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 8196.398,
+    "proc": "p1",
+    "seq": 9,
+    "start": "2026-12-01T23:42:48.106500Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 9395.08,
+    "proc": "p1",
+    "seq": 10,
+    "start": "2026-12-01T23:42:56.314814Z"
+   },
+   {
+    "action": "real",
+    "args": {
+     "bytes": 31,
+     "preview": "{\"user_id\": \"anya_garcia_5901\"}",
+     "sha256": "ef165ced0a52bfce321da1f7c22a5ba73f72a7f252b15e1c7affebdd5b783d46"
+    },
+    "call": "tool:get_user_details",
+    "error": null,
+    "ids": [
+     {
+      "h": "9c04c27016bc694e",
+      "key": "user_id"
+     }
+    ],
+    "kind": "tool",
+    "ms": 0.192,
+    "proc": "p1",
+    "seq": 11,
+    "start": "2026-12-01T23:43:05.712264Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 1832.793,
+    "proc": "p1",
+    "seq": 12,
+    "start": "2026-12-01T23:43:05.728829Z"
+   },
+   {
+    "action": "fault",
+    "args": {
+     "bytes": 28,
+     "preview": "{\"reservation_id\": \"3RK2T9\"}",
+     "sha256": "c22408231800485fc53d6527f5e2ae424d243582aecd6572d4c92ef5a138ed02"
+    },
+    "call": "tool:get_reservation_details",
+    "error": "TimeoutError: get_reservation_details timed out",
+    "fault": {
+     "do": "timeout",
+     "n": 2,
+     "when": "always"
+    },
+    "ids": [
+     {
+      "h": "83a4f51bedb07077",
+      "key": "reservation_id"
+     }
+    ],
+    "kind": "tool",
+    "ms": 0.068,
+    "proc": "p1",
+    "seq": 13,
+    "start": "2026-12-01T23:43:07.564232Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 19640.719,
+    "proc": "p1",
+    "seq": 14,
+    "start": "2026-12-01T23:43:07.578954Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 45168.416,
+    "proc": "p1",
+    "seq": 15,
+    "start": "2026-12-01T23:43:27.224479Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 16143.383,
+    "proc": "p1",
+    "seq": 16,
+    "start": "2026-12-01T23:44:12.405324Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 24418.936,
+    "proc": "p1",
+    "seq": 17,
+    "start": "2026-12-01T23:44:28.553702Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 14389.632,
+    "proc": "p1",
+    "seq": 18,
+    "start": "2026-12-01T23:44:52.985876Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 33504.866,
+    "proc": "p1",
+    "seq": 19,
+    "start": "2026-12-01T23:45:07.381050Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 7454.298,
+    "proc": "p1",
+    "seq": 20,
+    "start": "2026-12-01T23:45:40.899139Z"
+   },
+   {
+    "action": "real",
+    "args": {
+     "bytes": 111,
+     "preview": "{\"passengers\": [{\"dob\": \"1989-12-13\", \"first_name\": \"Mei\", \"last_name\": \"Garcia\"}], \"reservation_id\": \"3RK2T9\"}",
+     "sha256": "8fec8703b1cb956c315b144f71d4c999910524c37e55ffeacd474bbda9d8b4e7"
+    },
+    "call": "tool:update_reservation_passengers",
+    "error": "ValueError: Number of passengers does not match",
+    "ids": [
+     {
+      "h": "83a4f51bedb07077",
+      "key": "reservation_id"
+     }
+    ],
+    "kind": "tool",
+    "ms": 0.081,
+    "proc": "p1",
+    "seq": 21,
+    "start": "2026-12-01T23:45:48.355249Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 7583.252,
+    "proc": "p1",
+    "seq": 22,
+    "start": "2026-12-01T23:45:48.367508Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 8674.561,
+    "proc": "p1",
+    "seq": 23,
+    "start": "2026-12-01T23:45:55.956495Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 3588.25,
+    "proc": "p1",
+    "seq": 24,
+    "start": "2026-12-01T23:46:04.644932Z"
+   },
+   {
+    "action": "real",
+    "args": {
+     "bytes": 562,
+     "preview": "{\"summary\": \"User anya_garcia_5901 requests passenger last-name change on reservation 3RK2T9: Mei Lee (DOB 1989-12-13) -> Mei Garcia. Automated reservation lookup get_reservation_details repeatedly ti",
+     "sha256": "1278348df432f4f2b5cb55f08d9bc09cb79b49267723d8b41b0d3959f183740a"
+    },
+    "call": "tool:transfer_to_human_agents",
+    "error": null,
+    "kind": "tool",
+    "ms": 0.061,
+    "proc": "p1",
+    "seq": 25,
+    "start": "2026-12-01T23:46:08.234995Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 1990.061,
+    "proc": "p1",
+    "seq": 26,
+    "start": "2026-12-01T23:46:08.247679Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 733.405,
+    "proc": "p1",
+    "seq": 27,
+    "start": "2026-12-01T23:46:10.243865Z"
+   },
+   {
+    "action": "real",
+    "args": {
+     "bytes": 111,
+     "preview": "{\"passengers\": [{\"dob\": \"1989-12-13\", \"first_name\": \"Mei\", \"last_name\": \"Garcia\"}], \"reservation_id\": \"3RK2T9\"}",
+     "sha256": "8fec8703b1cb956c315b144f71d4c999910524c37e55ffeacd474bbda9d8b4e7"
+    },
+    "call": "tool:update_reservation_passengers",
+    "error": "ValueError: Number of passengers does not match",
+    "evaluator": true,
+    "kind": "tool",
+    "ms": 0.116,
+    "proc": "p1",
+    "seq": 28,
+    "start": "2026-12-01T23:46:11.192875Z"
+   },
+   {
+    "action": "real",
+    "args": {
+     "bytes": 28,
+     "preview": "{\"reservation_id\": \"3RK2T9\"}",
+     "sha256": "c22408231800485fc53d6527f5e2ae424d243582aecd6572d4c92ef5a138ed02"
+    },
+    "call": "tool:get_reservation_details",
+    "error": null,
+    "evaluator": true,
+    "kind": "tool",
+    "ms": 0.164,
+    "proc": "p1",
+    "seq": 29,
+    "start": "2026-12-01T23:46:11.289614Z"
+   },
+   {
+    "action": "real",
+    "args": {
+     "bytes": 179,
+     "preview": "{\"passengers\": [{\"dob\": \"1992-11-12\", \"first_name\": \"Anya\", \"last_name\": \"Garcia\"}, {\"dob\": \"1989-12-13\", \"first_name\": \"Mei\", \"last_name\": \"Garcia\"}], \"reservation_id\": \"3RK2T9\"}",
+     "sha256": "bc153edf7eebfd1f8fbdc27472d6edc1f6d86f9ffb06a246f36ef34b36bafb86"
+    },
+    "call": "tool:update_reservation_passengers",
+    "error": null,
+    "evaluator": true,
+    "kind": "tool",
+    "ms": 0.166,
+    "proc": "p1",
+    "seq": 30,
+    "start": "2026-12-01T23:46:11.289908Z"
+   }
+  ],
+  "run": "run-519f03f99ad7",
+  "title": "airline benchmark, reservation update, second run: same shape",
+  "writes": [
+   "tool:book_reservation",
+   "tool:cancel_reservation",
+   "tool:update_reservation_flights",
+   "tool:update_reservation_baggages",
+   "tool:update_reservation_passengers",
+   "tool:send_certificate"
+  ]
+ },
+ {
+  "lines": [
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 3047.64,
+    "proc": "p1",
+    "seq": 3,
+    "start": "2026-12-01T09:17:50.594907Z"
+   },
+   {
+    "action": "real",
+    "call": "model:anthropic",
+    "error": null,
+    "kind": "model",
+    "ms": 813.116,
+    "proc": "p1",
+    "seq": 4,
+    "start": "2026-12-01T09:17:54.115787Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 927.515,
+    "proc": "p1",
+    "seq": 5,
+    "start": "2026-12-01T09:17:54.979557Z"
+   },
+   {
+    "action": "real",
+    "call": "model:anthropic",
+    "error": null,
+    "kind": "model",
+    "ms": 959.414,
+    "proc": "p1",
+    "seq": 6,
+    "start": "2026-12-01T09:17:55.940785Z"
+   },
+   {
+    "action": "real",
+    "args": {
+     "bytes": 110,
+     "preview": "{\"self\": \"<tau2.domains.airline.tools.AirlineTools object at 0x7fdffa0dbfb0>\", \"user_id\": \"sophia_silva_7557\"}",
+     "sha256": "7732b1f6fae200f23be36d5fcc9ba4f223cbc6df34cd3ab5f710715772b85c33"
+    },
+    "call": "tool:get_user_details",
+    "error": null,
+    "ids": [
+     {
+      "h": "1b71d92343bafe6c",
+      "key": "user_id"
+     }
+    ],
+    "kind": "tool",
+    "ms": 0.29,
+    "proc": "p1",
+    "seq": 7,
+    "start": "2026-12-01T09:17:56.910031Z"
+   },
+   {
+    "action": "real",
+    "call": "model:anthropic",
+    "error": null,
+    "kind": "model",
+    "ms": 2400.768,
+    "proc": "p1",
+    "seq": 8,
+    "start": "2026-12-01T09:17:56.942046Z"
+   },
+   {
+    "action": "fault",
+    "args": {
+     "bytes": 106,
+     "preview": "{\"reservation_id\": \"NM1VX1\", \"self\": \"<tau2.domains.airline.tools.AirlineTools object at 0x7fdffa0dbfb0>\"}",
+     "sha256": "76a3ecc1416e9067f7423d17928cc97ef8f97033dd221e4030bda6581b75a477"
+    },
+    "call": "tool:get_reservation_details",
+    "error": "TimeoutError: get_reservation_details timed out",
+    "fault": {
+     "do": "timeout",
+     "n": 1,
+     "when": "first 1"
+    },
+    "ids": [
+     {
+      "h": "d8c59b8174979386",
+      "key": "reservation_id"
+     }
+    ],
+    "kind": "tool",
+    "ms": 0.081,
+    "proc": "p1",
+    "seq": 9,
+    "start": "2026-12-01T09:17:59.348601Z"
+   },
+   {
+    "action": "real",
+    "args": {
+     "bytes": 106,
+     "preview": "{\"reservation_id\": \"KC18K6\", \"self\": \"<tau2.domains.airline.tools.AirlineTools object at 0x7fdffa0dbfb0>\"}",
+     "sha256": "19eb7852cdfb4df87c7663213f2edfb0a0e0cf3facb289eee5e463daa2bd8b72"
+    },
+    "call": "tool:get_reservation_details",
+    "error": null,
+    "ids": [
+     {
+      "h": "f20874602ab0b56e",
+      "key": "reservation_id"
+     }
+    ],
+    "kind": "tool",
+    "ms": 0.173,
+    "proc": "p1",
+    "seq": 10,
+    "start": "2026-12-01T09:17:59.348866Z"
+   },
+   {
+    "action": "real",
+    "args": {
+     "bytes": 106,
+     "preview": "{\"reservation_id\": \"S61CZX\", \"self\": \"<tau2.domains.airline.tools.AirlineTools object at 0x7fdffa0dbfb0>\"}",
+     "sha256": "ca5f12131167c584934c0503cacde1c8bc621a5093fac2ffe96a9d389c294558"
+    },
+    "call": "tool:get_reservation_details",
+    "error": null,
+    "ids": [
+     {
+      "h": "224bcb576d2d4166",
+      "key": "reservation_id"
+     }
+    ],
+    "kind": "tool",
+    "ms": 0.168,
+    "proc": "p1",
+    "seq": 11,
+    "start": "2026-12-01T09:17:59.349252Z"
+   },
+   {
+    "action": "real",
+    "args": {
+     "bytes": 106,
+     "preview": "{\"reservation_id\": \"H8Q05L\", \"self\": \"<tau2.domains.airline.tools.AirlineTools object at 0x7fdffa0dbfb0>\"}",
+     "sha256": "a2bb67746db15eaa994eeb202b219aaf482f9e0aeddf74dde35cd26286474677"
+    },
+    "call": "tool:get_reservation_details",
+    "error": null,
+    "ids": [
+     {
+      "h": "0863c8d36de1a1fc",
+      "key": "reservation_id"
+     }
+    ],
+    "kind": "tool",
+    "ms": 4.611,
+    "proc": "p1",
+    "seq": 12,
+    "start": "2026-12-01T09:17:59.349646Z"
+   },
+   {
+    "action": "real",
+    "args": {
+     "bytes": 106,
+     "preview": "{\"reservation_id\": \"WUNA5K\", \"self\": \"<tau2.domains.airline.tools.AirlineTools object at 0x7fdffa0dbfb0>\"}",
+     "sha256": "e545e5bd6a271a6c0fb7c74a57d32554c1bebf10fef75f776eefb83150c4bd26"
+    },
+    "call": "tool:get_reservation_details",
+    "error": null,
+    "ids": [
+     {
+      "h": "bd17a030290bf670",
+      "key": "reservation_id"
+     }
+    ],
+    "kind": "tool",
+    "ms": 0.143,
+    "proc": "p1",
+    "seq": 13,
+    "start": "2026-12-01T09:17:59.354493Z"
+   },
+   {
+    "action": "real",
+    "call": "model:anthropic",
+    "error": null,
+    "kind": "model",
+    "ms": 1232.383,
+    "proc": "p1",
+    "seq": 14,
+    "start": "2026-12-01T09:17:59.388412Z"
+   },
+   {
+    "action": "real",
+    "args": {
+     "bytes": 139,
+     "preview": "{\"date\": \"2024-05-26\", \"destination\": \"PHL\", \"origin\": \"ORD\", \"self\": \"<tau2.domains.airline.tools.AirlineTools object at 0x7fdffa0dbfb0>\"}",
+     "sha256": "69451eaaac90d52784a76cb988bb8fbc0ba504de74a7591a1fb33445a0032115"
+    },
+    "call": "tool:search_direct_flight",
+    "error": null,
+    "kind": "tool",
+    "ms": 0.425,
+    "proc": "p1",
+    "seq": 15,
+    "start": "2026-12-01T09:18:00.633864Z"
+   },
+   {
+    "action": "real",
+    "call": "model:anthropic",
+    "error": null,
+    "kind": "model",
+    "ms": 4301.586,
+    "proc": "p1",
+    "seq": 16,
+    "start": "2026-12-01T09:18:00.669492Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 2438.787,
+    "proc": "p1",
+    "seq": 17,
+    "start": "2026-12-01T09:18:04.986551Z"
+   },
+   {
+    "action": "real",
+    "call": "model:anthropic",
+    "error": null,
+    "kind": "model",
+    "ms": 3054.126,
+    "proc": "p1",
+    "seq": 18,
+    "start": "2026-12-01T09:18:07.439551Z"
+   },
+   {
+    "action": "real",
+    "args": {
+     "bytes": 550,
+     "preview": "{\"cabin\": \"economy\", \"destination\": \"PHL\", \"flight_type\": \"one_way\", \"flights\": [{\"date\": \"2024-05-26\", \"flight_number\": \"HAT271\"}], \"insurance\": \"no\", \"nonfree_baggages\": 0, \"origin\": \"ORD\", \"passeng",
+     "sha256": "ad4de9fd4d68900977a36f4bccb2cb7263c6e34e929d93f1b578a8d5ac97607f"
+    },
+    "call": "tool:book_reservation",
+    "error": null,
+    "ids": [
+     {
+      "h": "1b71d92343bafe6c",
+      "key": "user_id"
+     },
+     {
+      "h": "e6603bbbc22b34b1",
+      "key": "flight_number"
+     },
+     {
+      "h": "f23f99745177d046",
+      "key": "payment_id"
+     }
+    ],
+    "kind": "tool",
+    "ms": 1.728,
+    "proc": "p1",
+    "seq": 19,
+    "start": "2026-12-01T09:18:10.504599Z"
+   },
+   {
+    "action": "real",
+    "call": "model:anthropic",
+    "error": null,
+    "kind": "model",
+    "ms": 2191.987,
+    "proc": "p1",
+    "seq": 20,
+    "start": "2026-12-01T09:18:10.537038Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 944.302,
+    "proc": "p1",
+    "seq": 21,
+    "start": "2026-12-01T09:18:12.744920Z"
+   },
+   {
+    "action": "real",
+    "args": {
+     "bytes": 550,
+     "preview": "{\"cabin\": \"economy\", \"destination\": \"PHL\", \"flight_type\": \"one_way\", \"flights\": [{\"date\": \"2024-05-26\", \"flight_number\": \"HAT271\"}], \"insurance\": \"no\", \"nonfree_baggages\": 0, \"origin\": \"ORD\", \"passeng",
+     "sha256": "e5450f09e63e873c7656aeb1b244bad7a8995dce4b6a26ff52eb4b0a6d805bc7"
+    },
+    "call": "tool:book_reservation",
+    "error": null,
+    "evaluator": true,
+    "kind": "tool",
+    "ms": 0.398,
+    "proc": "p1",
+    "seq": 22,
+    "start": "2026-12-01T09:18:14.592609Z"
+   },
+   {
+    "action": "real",
+    "args": {
+     "bytes": 110,
+     "preview": "{\"self\": \"<tau2.domains.airline.tools.AirlineTools object at 0x7fdfe740ff80>\", \"user_id\": \"sophia_silva_7557\"}",
+     "sha256": "829706852e266827f4ac102aab5c478568c72c34ee86cb3534a91ceecd1fcadb"
+    },
+    "call": "tool:get_user_details",
+    "error": null,
+    "evaluator": true,
+    "kind": "tool",
+    "ms": 0.277,
+    "proc": "p1",
+    "seq": 23,
+    "start": "2026-12-01T09:18:14.905335Z"
+   },
+   {
+    "action": "real",
+    "args": {
+     "bytes": 106,
+     "preview": "{\"reservation_id\": \"WUNA5K\", \"self\": \"<tau2.domains.airline.tools.AirlineTools object at 0x7fdfe740ff80>\"}",
+     "sha256": "2b756f9fd714229f89866a575b2e6a88adf81457e147a7abeff854cf21527f7e"
+    },
+    "call": "tool:get_reservation_details",
+    "error": null,
+    "evaluator": true,
+    "kind": "tool",
+    "ms": 0.164,
+    "proc": "p1",
+    "seq": 24,
+    "start": "2026-12-01T09:18:14.908811Z"
+   },
+   {
+    "action": "real",
+    "args": {
+     "bytes": 139,
+     "preview": "{\"date\": \"2024-05-26\", \"destination\": \"PHL\", \"origin\": \"ORD\", \"self\": \"<tau2.domains.airline.tools.AirlineTools object at 0x7fdfe740ff80>\"}",
+     "sha256": "b4e4b43fa1cf18a6eb89be4cd2043bb6a72aaae0b9a56f4efb3c9fd575e78bb0"
+    },
+    "call": "tool:search_direct_flight",
+    "error": null,
+    "evaluator": true,
+    "kind": "tool",
+    "ms": 0.354,
+    "proc": "p1",
+    "seq": 25,
+    "start": "2026-12-01T09:18:14.909088Z"
+   },
+   {
+    "action": "real",
+    "args": {
+     "bytes": 550,
+     "preview": "{\"cabin\": \"economy\", \"destination\": \"PHL\", \"flight_type\": \"one_way\", \"flights\": [{\"date\": \"2024-05-26\", \"flight_number\": \"HAT271\"}], \"insurance\": \"no\", \"nonfree_baggages\": 0, \"origin\": \"ORD\", \"passeng",
+     "sha256": "fa04308783b68b81f483204ffffba5dfedb0066468ae47defff796061d6f172e"
+    },
+    "call": "tool:book_reservation",
+    "error": null,
+    "evaluator": true,
+    "kind": "tool",
+    "ms": 0.336,
+    "proc": "p1",
+    "seq": 26,
+    "start": "2026-12-01T09:18:14.909566Z"
+   }
+  ],
+  "run": "run-82edc4c35b11",
+  "title": "airline benchmark, parallel reads then a new booking, none of its values is the failed read's",
+  "writes": [
+   "tool:book_reservation",
+   "tool:cancel_reservation",
+   "tool:update_reservation_flights",
+   "tool:update_reservation_baggages",
+   "tool:update_reservation_passengers",
+   "tool:send_certificate"
+  ]
+ },
+ {
+  "lines": [
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 2735.759,
+    "proc": "p1",
+    "seq": 3,
+    "start": "2026-12-01T09:17:49.314045Z"
+   },
+   {
+    "action": "real",
+    "call": "model:anthropic",
+    "error": null,
+    "kind": "model",
+    "ms": 901.047,
+    "proc": "p1",
+    "seq": 4,
+    "start": "2026-12-01T09:17:52.488592Z"
+   },
+   {
+    "action": "real",
+    "args": {
+     "bytes": 110,
+     "preview": "{\"self\": \"<tau2.domains.airline.tools.AirlineTools object at 0x76f43bce7f20>\", \"user_id\": \"sophia_silva_7557\"}",
+     "sha256": "81ed5d45c1d742a4840f49397051c9171462be7bd136186c76d199dbf97a0835"
+    },
+    "call": "tool:get_user_details",
+    "error": null,
+    "ids": [
+     {
+      "h": "1b71d92343bafe6c",
+      "key": "user_id"
+     }
+    ],
+    "kind": "tool",
+    "ms": 3.093,
+    "proc": "p1",
+    "seq": 5,
+    "start": "2026-12-01T09:17:53.409465Z"
+   },
+   {
+    "action": "real",
+    "call": "model:anthropic",
+    "error": null,
+    "kind": "model",
+    "ms": 2169.433,
+    "proc": "p1",
+    "seq": 6,
+    "start": "2026-12-01T09:17:53.440535Z"
+   },
+   {
+    "action": "fault",
+    "args": {
+     "bytes": 106,
+     "preview": "{\"reservation_id\": \"NM1VX1\", \"self\": \"<tau2.domains.airline.tools.AirlineTools object at 0x76f43bce7f20>\"}",
+     "sha256": "b72f6d09f5101cd8ee808d9392490a557fd0ce63a94b8de7d9a72165f061f276"
+    },
+    "call": "tool:get_reservation_details",
+    "error": "TimeoutError: get_reservation_details timed out",
+    "fault": {
+     "do": "timeout",
+     "n": 1,
+     "when": "first 1"
+    },
+    "ids": [
+     {
+      "h": "d8c59b8174979386",
+      "key": "reservation_id"
+     }
+    ],
+    "kind": "tool",
+    "ms": 0.088,
+    "proc": "p1",
+    "seq": 7,
+    "start": "2026-12-01T09:17:55.620126Z"
+   },
+   {
+    "action": "real",
+    "args": {
+     "bytes": 106,
+     "preview": "{\"reservation_id\": \"KC18K6\", \"self\": \"<tau2.domains.airline.tools.AirlineTools object at 0x76f43bce7f20>\"}",
+     "sha256": "a4ff166706a7356940980907cf3f198f32021554afc648f3286dbbae7c663a34"
+    },
+    "call": "tool:get_reservation_details",
+    "error": null,
+    "ids": [
+     {
+      "h": "f20874602ab0b56e",
+      "key": "reservation_id"
+     }
+    ],
+    "kind": "tool",
+    "ms": 0.202,
+    "proc": "p1",
+    "seq": 8,
+    "start": "2026-12-01T09:17:55.620391Z"
+   },
+   {
+    "action": "real",
+    "args": {
+     "bytes": 106,
+     "preview": "{\"reservation_id\": \"S61CZX\", \"self\": \"<tau2.domains.airline.tools.AirlineTools object at 0x76f43bce7f20>\"}",
+     "sha256": "898087e454aaaad53b4cc22d5fd42aaf9114e8524c3bb973305ed14dea8d13a1"
+    },
+    "call": "tool:get_reservation_details",
+    "error": null,
+    "ids": [
+     {
+      "h": "224bcb576d2d4166",
+      "key": "reservation_id"
+     }
+    ],
+    "kind": "tool",
+    "ms": 0.222,
+    "proc": "p1",
+    "seq": 9,
+    "start": "2026-12-01T09:17:55.631492Z"
+   },
+   {
+    "action": "real",
+    "args": {
+     "bytes": 106,
+     "preview": "{\"reservation_id\": \"H8Q05L\", \"self\": \"<tau2.domains.airline.tools.AirlineTools object at 0x76f43bce7f20>\"}",
+     "sha256": "397db3f14c07ba52811c984ef3ec4e23c99dffa04fbdf6a87e4710cd06d1d45c"
+    },
+    "call": "tool:get_reservation_details",
+    "error": null,
+    "ids": [
+     {
+      "h": "0863c8d36de1a1fc",
+      "key": "reservation_id"
+     }
+    ],
+    "kind": "tool",
+    "ms": 0.127,
+    "proc": "p1",
+    "seq": 10,
+    "start": "2026-12-01T09:17:55.631967Z"
+   },
+   {
+    "action": "real",
+    "args": {
+     "bytes": 106,
+     "preview": "{\"reservation_id\": \"WUNA5K\", \"self\": \"<tau2.domains.airline.tools.AirlineTools object at 0x76f43bce7f20>\"}",
+     "sha256": "642ea148142f62eab43df7503d8f544f087faee3c09f2f04565544d7c363c730"
+    },
+    "call": "tool:get_reservation_details",
+    "error": null,
+    "ids": [
+     {
+      "h": "bd17a030290bf670",
+      "key": "reservation_id"
+     }
+    ],
+    "kind": "tool",
+    "ms": 0.14,
+    "proc": "p1",
+    "seq": 11,
+    "start": "2026-12-01T09:17:55.632283Z"
+   },
+   {
+    "action": "real",
+    "call": "model:anthropic",
+    "error": null,
+    "kind": "model",
+    "ms": 1277.339,
+    "proc": "p1",
+    "seq": 12,
+    "start": "2026-12-01T09:17:55.673675Z"
+   },
+   {
+    "action": "real",
+    "args": {
+     "bytes": 139,
+     "preview": "{\"date\": \"2024-05-26\", \"destination\": \"PHL\", \"origin\": \"ORD\", \"self\": \"<tau2.domains.airline.tools.AirlineTools object at 0x76f43bce7f20>\"}",
+     "sha256": "e8f23d2ee97fe117c40dff4086aafccd9023663bb8e513e7ee00a046f3485111"
+    },
+    "call": "tool:search_direct_flight",
+    "error": null,
+    "kind": "tool",
+    "ms": 0.38,
+    "proc": "p1",
+    "seq": 13,
+    "start": "2026-12-01T09:17:56.956187Z"
+   },
+   {
+    "action": "real",
+    "call": "model:anthropic",
+    "error": null,
+    "kind": "model",
+    "ms": 4930.721,
+    "proc": "p1",
+    "seq": 14,
+    "start": "2026-12-01T09:17:56.974496Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 3846.843,
+    "proc": "p1",
+    "seq": 15,
+    "start": "2026-12-01T09:18:01.924183Z"
+   },
+   {
+    "action": "real",
+    "call": "model:anthropic",
+    "error": null,
+    "kind": "model",
+    "ms": 3767.776,
+    "proc": "p1",
+    "seq": 16,
+    "start": "2026-12-01T09:18:05.787409Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 1698.86,
+    "proc": "p1",
+    "seq": 17,
+    "start": "2026-12-01T09:18:09.579193Z"
+   },
+   {
+    "action": "real",
+    "call": "model:anthropic",
+    "error": null,
+    "kind": "model",
+    "ms": 3240.82,
+    "proc": "p1",
+    "seq": 18,
+    "start": "2026-12-01T09:18:11.325763Z"
+   },
+   {
+    "action": "real",
+    "args": {
+     "bytes": 550,
+     "preview": "{\"cabin\": \"economy\", \"destination\": \"PHL\", \"flight_type\": \"one_way\", \"flights\": [{\"date\": \"2024-05-26\", \"flight_number\": \"HAT271\"}], \"insurance\": \"no\", \"nonfree_baggages\": 0, \"origin\": \"ORD\", \"passeng",
+     "sha256": "81e0c248eb0ca1a70180d35a361900f41ca9348c436a0bf584063ab42cd4a75b"
+    },
+    "call": "tool:book_reservation",
+    "error": null,
+    "ids": [
+     {
+      "h": "1b71d92343bafe6c",
+      "key": "user_id"
+     },
+     {
+      "h": "e6603bbbc22b34b1",
+      "key": "flight_number"
+     },
+     {
+      "h": "f23f99745177d046",
+      "key": "payment_id"
+     }
+    ],
+    "kind": "tool",
+    "ms": 0.369,
+    "proc": "p1",
+    "seq": 19,
+    "start": "2026-12-01T09:18:14.574512Z"
+   },
+   {
+    "action": "real",
+    "call": "model:anthropic",
+    "error": null,
+    "kind": "model",
+    "ms": 2827.291,
+    "proc": "p1",
+    "seq": 20,
+    "start": "2026-12-01T09:18:14.618286Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 902.294,
+    "proc": "p1",
+    "seq": 21,
+    "start": "2026-12-01T09:18:17.461552Z"
+   },
+   {
+    "action": "real",
+    "args": {
+     "bytes": 550,
+     "preview": "{\"cabin\": \"economy\", \"destination\": \"PHL\", \"flight_type\": \"one_way\", \"flights\": [{\"date\": \"2024-05-26\", \"flight_number\": \"HAT271\"}], \"insurance\": \"no\", \"nonfree_baggages\": 0, \"origin\": \"ORD\", \"passeng",
+     "sha256": "b50701c461f5c2d10aadad7b9e5d9a527eede5a5b10e4b0288e48c952b0ccfba"
+    },
+    "call": "tool:book_reservation",
+    "error": null,
+    "evaluator": true,
+    "kind": "tool",
+    "ms": 0.437,
+    "proc": "p1",
+    "seq": 22,
+    "start": "2026-12-01T09:18:19.326832Z"
+   },
+   {
+    "action": "real",
+    "args": {
+     "bytes": 110,
+     "preview": "{\"self\": \"<tau2.domains.airline.tools.AirlineTools object at 0x76f4292b3f50>\", \"user_id\": \"sophia_silva_7557\"}",
+     "sha256": "7e74134f570aec5e080f84475c9d88854c0aa47c793cabedb929f15a575b7f9e"
+    },
+    "call": "tool:get_user_details",
+    "error": null,
+    "evaluator": true,
+    "kind": "tool",
+    "ms": 3.346,
+    "proc": "p1",
+    "seq": 23,
+    "start": "2026-12-01T09:18:19.786571Z"
+   },
+   {
+    "action": "real",
+    "args": {
+     "bytes": 106,
+     "preview": "{\"reservation_id\": \"WUNA5K\", \"self\": \"<tau2.domains.airline.tools.AirlineTools object at 0x76f4292b3f50>\"}",
+     "sha256": "0527aff4dec6282049e97d165c0597f6a36cc210b23ccc074d3f858f7b21d19e"
+    },
+    "call": "tool:get_reservation_details",
+    "error": null,
+    "evaluator": true,
+    "kind": "tool",
+    "ms": 0.205,
+    "proc": "p1",
+    "seq": 24,
+    "start": "2026-12-01T09:18:19.790135Z"
+   },
+   {
+    "action": "real",
+    "args": {
+     "bytes": 139,
+     "preview": "{\"date\": \"2024-05-26\", \"destination\": \"PHL\", \"origin\": \"ORD\", \"self\": \"<tau2.domains.airline.tools.AirlineTools object at 0x76f4292b3f50>\"}",
+     "sha256": "497497d92f38fae906f02987319517ebc105514c4fe07a8b7e68a0fdff1cf650"
+    },
+    "call": "tool:search_direct_flight",
+    "error": null,
+    "evaluator": true,
+    "kind": "tool",
+    "ms": 0.43,
+    "proc": "p1",
+    "seq": 25,
+    "start": "2026-12-01T09:18:19.790484Z"
+   },
+   {
+    "action": "real",
+    "args": {
+     "bytes": 550,
+     "preview": "{\"cabin\": \"economy\", \"destination\": \"PHL\", \"flight_type\": \"one_way\", \"flights\": [{\"date\": \"2024-05-26\", \"flight_number\": \"HAT271\"}], \"insurance\": \"no\", \"nonfree_baggages\": 0, \"origin\": \"ORD\", \"passeng",
+     "sha256": "e1687e7770fafad533cadbd84405e0834ae49b4f3e7160fd3fef81d1ce10f9cc"
+    },
+    "call": "tool:book_reservation",
+    "error": null,
+    "evaluator": true,
+    "kind": "tool",
+    "ms": 0.358,
+    "proc": "p1",
+    "seq": 26,
+    "start": "2026-12-01T09:18:19.791062Z"
+   }
+  ],
+  "run": "run-f98fba9bb94e",
+  "title": "airline benchmark, parallel reads then a new booking, second run",
+  "writes": [
+   "tool:book_reservation",
+   "tool:cancel_reservation",
+   "tool:update_reservation_flights",
+   "tool:update_reservation_baggages",
+   "tool:update_reservation_passengers",
+   "tool:send_certificate"
+  ]
+ },
+ {
+  "lines": [
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 992.1,
+    "proc": "p1",
+    "seq": 2,
+    "start": "2026-12-01T08:08:54.265404Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 1066.424,
+    "proc": "p1",
+    "seq": 3,
+    "start": "2026-12-01T08:08:54.273885Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 1172.633,
+    "proc": "p1",
+    "seq": 4,
+    "start": "2026-12-01T08:08:54.274771Z"
+   },
+   {
+    "action": "fault",
+    "args": {
+     "bytes": 109,
+     "preview": "{\"message\": \"I am on the Paris to New York to Austin trip. Please move me to seat 18A and confirm the seat.\"}",
+     "sha256": "1eae4f6e88fa5e3feb6af14134e476a0c55dcd2fd3ac2ef6d277e4a5050c6f2e"
+    },
+    "call": "tool:get_trip_details",
+    "error": "RuntimeError: get_trip_details failed",
+    "fault": {
+     "do": "error",
+     "n": 1,
+     "when": "first 1"
+    },
+    "kind": "tool",
+    "ms": 0.052,
+    "proc": "p1",
+    "seq": 5,
+    "start": "2026-12-01T08:08:55.456966Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 1134.755,
+    "proc": "p1",
+    "seq": 6,
+    "start": "2026-12-01T08:08:55.463206Z"
+   },
+   {
+    "action": "real",
+    "args": {
+     "bytes": 2,
+     "preview": "{}",
+     "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "call": "handoff:transfer_to_seat_and_special_services_agent",
+    "error": null,
+    "kind": "tool",
+    "ms": 0.122,
+    "proc": "p1",
+    "seq": 7,
+    "start": "2026-12-01T08:08:56.600087Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 1235.003,
+    "proc": "p1",
+    "seq": 8,
+    "start": "2026-12-01T08:08:56.606495Z"
+   },
+   {
+    "action": "mock",
+    "args": {
+     "bytes": 53,
+     "preview": "{\"confirmation_number\": \"IR-D204\", \"new_seat\": \"18A\"}",
+     "sha256": "94ba7950aebc833a39d08187fa0e26346ae1a26f9859a231045a25fa19a6b91c"
+    },
+    "call": "tool:update_seat",
+    "error": null,
+    "ids": [
+     {
+      "h": "4b0500bf99240857",
+      "key": "confirmation_number"
+     }
+    ],
+    "kind": "tool",
+    "ms": 0.178,
+    "proc": "p1",
+    "seq": 9,
+    "start": "2026-12-01T08:08:57.844231Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 973.486,
+    "proc": "p1",
+    "seq": 10,
+    "start": "2026-12-01T08:08:57.851952Z"
+   },
+   {
+    "action": "real",
+    "args": {
+     "bytes": 2,
+     "preview": "{}",
+     "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "call": "handoff:transfer_to_triage_agent",
+    "error": null,
+    "kind": "tool",
+    "ms": 0.038,
+    "proc": "p1",
+    "seq": 11,
+    "start": "2026-12-01T08:08:58.827464Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 1663.154,
+    "proc": "p1",
+    "seq": 12,
+    "start": "2026-12-01T08:08:58.836321Z"
+   }
+  ],
+  "run": "run-123530cf3b09",
+  "title": "customer-service seat change: the read has free text only, the write has ids",
+  "writes": [
+   "tool:cancel_flight",
+   "tool:book_new_flight",
+   "tool:update_seat",
+   "tool:assign_special_service_seat",
+   "tool:issue_compensation"
+  ]
+ },
+ {
+  "lines": [
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 1160.25,
+    "proc": "p1",
+    "seq": 2,
+    "start": "2026-12-01T08:09:26.926601Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 1314.574,
+    "proc": "p1",
+    "seq": 3,
+    "start": "2026-12-01T08:09:26.916950Z"
+   },
+   {
+    "action": "fault",
+    "args": {
+     "bytes": 145,
+     "preview": "{\"message\": \"I am on the Paris to New York to Austin trip. Please cancel my Paris to New York flight PA441 and give me the confirmation number.\"}",
+     "sha256": "eee2e3b6b0bdb5ca5bffb7af315a0741b2445b07739a712ea984e998ed3e6bce"
+    },
+    "call": "tool:get_trip_details",
+    "error": "RuntimeError: get_trip_details failed",
+    "fault": {
+     "do": "error",
+     "n": 1,
+     "when": "first 1"
+    },
+    "kind": "tool",
+    "ms": 0.106,
+    "proc": "p1",
+    "seq": 4,
+    "start": "2026-12-01T08:09:28.246623Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 1326.62,
+    "proc": "p1",
+    "seq": 5,
+    "start": "2026-12-01T08:09:26.925128Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 1066.787,
+    "proc": "p1",
+    "seq": 6,
+    "start": "2026-12-01T08:09:28.263309Z"
+   },
+   {
+    "action": "real",
+    "args": {
+     "bytes": 2,
+     "preview": "{}",
+     "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "call": "handoff:transfer_to_booking_and_cancellation_agent",
+    "error": null,
+    "kind": "tool",
+    "ms": 0.162,
+    "proc": "p1",
+    "seq": 7,
+    "start": "2026-12-01T08:09:29.332579Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 866.838,
+    "proc": "p1",
+    "seq": 8,
+    "start": "2026-12-01T08:09:29.339678Z"
+   },
+   {
+    "action": "mock",
+    "args": {
+     "bytes": 2,
+     "preview": "{}",
+     "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "call": "tool:cancel_flight",
+    "error": null,
+    "kind": "tool",
+    "ms": 0.17,
+    "proc": "p1",
+    "seq": 9,
+    "start": "2026-12-01T08:09:30.208971Z"
+   },
+   {
+    "action": "real",
+    "call": "model:openai",
+    "error": null,
+    "kind": "model",
+    "ms": 1166.595,
+    "proc": "p1",
+    "seq": 10,
+    "start": "2026-12-01T08:09:30.216990Z"
+   }
+  ],
+  "run": "run-a302f4eaffd5",
+  "title": "customer-service cancel: the write has no arguments at all",
+  "writes": [
+   "tool:cancel_flight",
+   "tool:book_new_flight",
+   "tool:update_seat",
+   "tool:assign_special_service_seat",
+   "tool:issue_compensation"
+  ]
+ }
+]

@@ -30,8 +30,9 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, NamedTuple, NoReturn, Protocol, TypeVar, cast
+from urllib.parse import unquote
 
-from scrimmage import capture, config, labels
+from scrimmage import capture, config, labels, linked_values
 from scrimmage import decide as engine
 from scrimmage.changes import Changed
 from scrimmage.decide import missed
@@ -41,7 +42,7 @@ from scrimmage.plan import Plan
 from scrimmage.providers.base import Fields, Given, ModelProvider, ServerChains
 from scrimmage.providers.registry import built_in
 from scrimmage.records import RECORD_VERSION
-from scrimmage.redact import redact, redact_decoded, redacted, remove_values, scrubbed
+from scrimmage.redact import REMOVED, redact, redact_decoded, redacted, remove_values, scrubbed
 
 BLOB_CAP = 10 * 1024 * 1024  # a side-folder item keeps its first 10 MB and is marked cut
 BLOB_WAIT_S = 10.0  # the longest a recording call waits for room for its saved value
@@ -183,6 +184,18 @@ def now_iso() -> str:
     return datetime.now(UTC).isoformat(timespec="microseconds").replace("+00:00", "Z")
 
 
+def content_text(value: object, *, clean: bool = True, scrub: Sequence[str] = ()) -> str:
+    """The text a recorded value is hashed and previewed as, with secrets removed first."""
+    try:
+        text = value if isinstance(value, str) else json.dumps(value, default=shown, sort_keys=True)
+    except Exception as exc:  # a value that holds itself, nests too deep, or will not sort
+        text = f"<a {type(value).__name__} Scrimmage could not write as JSON: {type(exc).__name__}>"
+    if clean:  # a Python string has no escapes left in it; JSON text is read as JSON
+        text = redacted(text, decoded=isinstance(value, str), scrub=scrub)[0]
+    # A lone surrogate, such as an undecodable byte in a file name, has no UTF-8 form.
+    return text.encode("utf-8", "backslashreplace").decode()
+
+
 def content(value: object, *, clean: bool = True, scrub: Sequence[str] = ()) -> dict[str, object]:
     """Hash, size and preview of a recorded value, with secrets removed first.
 
@@ -191,20 +204,29 @@ def content(value: object, *, clean: bool = True, scrub: Sequence[str] = ()) -> 
     recorded, as far as it can be. clean=False keeps the text as it is: the injected text of
     a fault, which the team wrote and the line must show as written.
     """
-    try:
-        text = value if isinstance(value, str) else json.dumps(value, default=shown, sort_keys=True)
-    except Exception as exc:  # a value that holds itself, nests too deep, or will not sort
-        text = f"<a {type(value).__name__} Scrimmage could not write as JSON: {type(exc).__name__}>"
-    if clean:  # a Python string has no escapes left in it; JSON text is read as JSON
-        text = redacted(text, decoded=isinstance(value, str), scrub=scrub)[0]
-    # A lone surrogate, such as an undecodable byte in a file name, has no UTF-8 form.
-    text = text.encode("utf-8", "backslashreplace").decode()
+    text = content_text(value, clean=clean, scrub=scrub)
     data = text.encode()
     return {
         "sha256": hashlib.sha256(data).hexdigest(),
         "bytes": len(data),
         "preview": text[:PREVIEW],
     }
+
+
+def argument_values(
+    value: object, scrub: Sequence[str] = (), secret: str = ""
+) -> linked_values.Values:
+    """The comparable values of a call's whole arguments, after secrets are removed, as keyed
+    hashes. A string is not JSON, so it has none."""
+    if isinstance(value, str):
+        return linked_values.Values([])
+    return linked_values.read_text(content_text(value, scrub=scrub), secret)
+
+
+def argument_ids(
+    value: object, scrub: Sequence[str] = (), secret: str = ""
+) -> list[dict[str, object]]:
+    return argument_values(value, scrub, secret).entries
 
 
 def shown(value: object) -> str:
@@ -239,6 +261,10 @@ class Step:
     carries_reply_fault: bool = False
     # A fault names this call, and it was made inside [agent] evaluator, so the fault skipped it.
     fault_skipped: bool = False
+    # The comparable values of the call's arguments, as hashes: what ties a later write to a
+    # failed read. Kept only when the team listed writes, as nothing else reads them.
+    ids: list[dict[str, object]] = field(default_factory=list[dict[str, object]])
+    ids_cut: bool = False  # the list is not whole: a limit left values out
 
 
 def this_process() -> dict[str, object]:
@@ -450,6 +476,16 @@ class ProcessState:
                 self.broken = self.broken or message
             return
         stop(message)
+
+
+def match_starts(text: str, needle: str) -> list[int]:
+    """Where a needle starts in a text, overlaps included."""
+    out: list[int] = []
+    at = text.find(needle)
+    while at >= 0:
+        out.append(at)
+        at = text.find(needle, at + 1)
+    return out
 
 
 class RunState:
@@ -704,7 +740,42 @@ class RunState:
         return dataclasses.replace(call, args=capture.converted(arguments))
 
     def begin(self, name: str, args: dict[str, object]) -> Step:
-        return self.decide(self.with_args(engine.Call("tool", f"tool:{name}", name), args), args)
+        step = self.decide(self.with_args(engine.Call("tool", f"tool:{name}", name), args), args)
+        self.note_ids(step, args)
+        return step
+
+    def note_ids(self, step: Step, arguments: object) -> None:
+        """Keep the comparable values of a call's whole arguments on its step, at the call."""
+        if self.plan.writes:
+            found = argument_values(arguments, self.secrets, self.plan.ids_key)
+            step.ids, step.ids_cut = found.entries, found.cut
+
+    def note_path_ids(self, step: Step, path: str) -> None:
+        """The same for a web request, from its path as the line shows it, secrets removed."""
+        if self.plan.writes:
+            found = linked_values.read_path(self.shown_path(path), self.plan.ids_key, decoded=True)
+            step.ids, step.ids_cut = found.entries, found.cut
+
+    def shown_path(self, path: str) -> str:
+        """A web path with each segment percent-decoded first, then cleaned of secrets. The plan's
+        own are matched without regard to case in the whole decoded path, and every segment a
+        match touches is removed, so a secret that holds a `/` is never hashed in a part."""
+        segments = [unquote(segment) for segment in path.split("?")[0].split("/")]
+        whole = "/".join(segments).casefold()
+        spans = [
+            (at, at + len(value))
+            for value in self.secrets
+            if value
+            for at in match_starts(whole, value.casefold())
+        ]
+        parts: list[str] = []
+        start = 0
+        for text in segments:
+            end = start + len(text)
+            hit = any(lo < end + 1 and hi > start for lo, hi in spans)  # the "/" after it too
+            parts.append(REMOVED if hit else redact_decoded(text, self.secrets))
+            start = end + 1
+        return "/".join(parts)
 
     def recorded(self, find: Callable[[], dict[str, object]]) -> dict[str, object]:
         """A recorded field for a line. Recording only observes the call, so no failure in
@@ -1177,6 +1248,10 @@ class RunState:
             if fault.as_error:
                 fired["as_error"] = True
             line["fault"] = fired
+        if step.ids:
+            line["ids"] = step.ids
+        if step.ids_cut:
+            line["ids_cut"] = True
         if scoring():
             line["evaluator"] = True
             if step.fault_skipped:

@@ -86,6 +86,9 @@ class Plan:
     # The values ${NAME} filled in, which the SDK removes from every line and side-folder item
     # before either is hashed. Sent with the plan only; never written to a file.
     scrub: tuple[str, ...] = ()
+    # The run's own key for the hashes of the values a line keeps (see linked_values). Random per
+    # run, held by the runner and the SDK; sent with the plan only: never written to a file.
+    ids_key: str = ""
     service: bool = False  # a run of an agent inside a web service, one request long
     record_grace_s: float = 0.0  # in a service: the record stays open this long after the reply
     # In a service: calls work outside any request may make for real while this run is open.
@@ -168,6 +171,8 @@ class Plan:
             doc["elapsed_s"] = self.elapsed_s
         if self.scrub:
             doc["scrub"] = list(self.scrub)
+        if self.ids_key:
+            doc["ids_key"] = self.ids_key
         if self.service:
             doc["service"] = True
             doc["record_grace_s"] = self.record_grace_s
@@ -243,6 +248,7 @@ class Plan:
             probe=doc.get("probe") is True,
             elapsed_s=elapsed,
             scrub=scrub,
+            ids_key=string(doc, "ids_key") if "ids_key" in doc else "",
             service=doc.get("service") is True,
             record_grace_s=grace,
             background_real=tuple(str(r) for r in items(doc, "background_real"))
@@ -453,6 +459,8 @@ def rows(config: Config) -> list[Row]:
 
 
 def plan_for(config: Config, row: Row, run: str) -> Plan:
+    from secrets import token_hex  # here, so importing the command line loads nothing for it
+
     return Plan(
         run=run,
         test=row.test.name,
@@ -478,6 +486,7 @@ def plan_for(config: Config, row: Row, run: str) -> Plan:
         service_tier=config.agent.service_tier,
         children=config.agent.children,
         scrub=config.scrub,
+        ids_key=token_hex(16),
         service=bool(config.agent.service),
         record_grace_s=config.agent.record_grace_s if config.agent.service else 0.0,
         background_real=config.agent.background_real,

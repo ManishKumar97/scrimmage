@@ -554,6 +554,8 @@ def prepare_view(
             "Scrimmage does not budget or check, so it is refused; send it through the "
             "provider's SDK or httpx",
         )
+    if call.kind != "model":  # the path only: the body is not kept whole
+        run.note_path_ids(step, str(extra["path"]))
     if call.kind == "model" and not call.marked and counts_requests(run.plan, call):
         extra["mistake"] = UNMARKED
     if not ctx.faults and step.decision.action in ("fault", "mock"):

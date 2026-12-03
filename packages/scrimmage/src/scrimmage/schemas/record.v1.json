@@ -187,6 +187,54 @@
         "args": {
           "$ref": "#/$defs/content"
         },
+        "ids": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "description": "On a tool, MCP or web line of a test that lists writes: a keyed hash of each value in the call's arguments that can tie it to another call (an id, a reference number, a path), read from the whole arguments after secrets were removed. A web request holds its path segments that hold a digit. The check for a write after a failed read compares them. Never a value. The hash is an HMAC-SHA256 under a random key of the run that only the runner and the SDK hold and no record or log carries: two ids of one run compare, ids of two runs or records never do, and none can be reversed without the key.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "key",
+              "h"
+            ],
+            "properties": {
+              "key": {
+                "type": "string",
+                "description": "The name of the argument that held the value."
+              },
+              "h": {
+                "type": "string",
+                "description": "The first 16 hex digits of the run-keyed HMAC-SHA256 of the value, normalized."
+              },
+              "up": {
+                "type": "array",
+                "maxItems": 8,
+                "description": "For a path: the same hash of each folder above it, so a read of a folder links a write to a file in it.",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "tails": {
+                "type": "array",
+                "maxItems": 64,
+                "description": "For an absolute path: the same hash of each run of segments that ends it or a folder above it, so a relative path can be matched with it.",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "rel": {
+                "const": true,
+                "description": "A relative path."
+              },
+              "open": {
+                "const": true,
+                "description": "A path the check cannot place, as it is relative, starts at a home folder, or is deeper than the entry keeps: it may be the same place as a value it does not show, so the check reads the pair as time."
+              }
+            }
+          }
+        },
         "result": {
           "anyOf": [
             {
@@ -645,6 +693,10 @@
         "unpriced_tier": {
           "type": "string",
           "description": "On a model call whose reply named a service tier the price row does not list: that tier. The call is settled at the dearest rates the row does list, and cost_estimated is true."
+        },
+        "ids_cut": {
+          "const": true,
+          "description": "The list in ids is not whole: more values were found than a line keeps, a limit stopped the read, or a leaf under an id-like or path-like key gave no usable value (a float, a short integer, a date, a value with a space, one that is too long, a removed secret). The check reads a pair with this line as time unless a value is shared."
         }
       }
     },
@@ -824,6 +876,20 @@
                   },
                   "heuristic": {
                     "const": true
+                  },
+                  "rule": {
+                    "enum": [
+                      "data",
+                      "time"
+                    ],
+                    "description": "On a write after a failed read: data when the write and the failed read share a value, time when one side had nothing comparable."
+                  },
+                  "matched_keys": {
+                    "type": "array",
+                    "description": "On a write after a failed read: the names of the arguments that matched, never a value. Empty for time.",
+                    "items": {
+                      "type": "string"
+                    }
                   },
                   "calls": {
                     "type": "array",
