@@ -321,6 +321,7 @@ With `--runs` above 1, the line the text form prints before the first run, how m
 | `adapter_tools` | Tools a framework's adapter sees, which need no `tools` list: `name` and `found_by`. |
 | `unresolved` | Each name that could not be mapped to one path: `name`, `candidates`, every path it could be, and `problem`. |
 | `model_hosts` | Each host to name under `model_hosts`: `host`, `provider` and `found_by`. The built-in hosts of OpenAI and Anthropic are left out. |
+| `example` | Only with `scrimmage init --example`: the `folder` written and its `files`, as paths under it, `scrimmage.toml` first. Absent otherwise. `out` is then the `scrimmage.toml` written, and every other field is empty. |
 
 ## scrimmage show --json
 

@@ -21,7 +21,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, TextIO, cast
 
-from scrimmage import build, entry, prices, redact, shadow, versions
+from scrimmage import build, entry, example, prices, redact, shadow, versions
 from scrimmage import compare as comparing
 from scrimmage import config as settings
 from scrimmage import plan as planner
@@ -151,13 +151,25 @@ def main(argv: list[str] | None = None, *, process: bool = False) -> int:
     init = commands.add_parser(
         "init", help="draft a scrimmage.toml by reading the code", allow_abbrev=False
     )
-    init.add_argument("folder", nargs="?", default=Path(), type=Path)
+    init.add_argument(
+        "folder",
+        nargs="?",
+        type=Path,
+        help="the folder to read; with --example, the new folder to write, default "
+        f"{example.DEFAULT_FOLDER}",
+    )
     init.add_argument("--out", type=Path, help="the file to write; default scrimmage.toml there")
     init.add_argument(
         "--probe",
         metavar="MODULE:FUNCTION",
         help="run this function up to the first model request that offers tools (passing up to 5 "
         "that offer none), to read the tools it offers",
+    )
+    init.add_argument(
+        "--example",
+        action="store_true",
+        help="write the example order bot and its scrimmage.toml into a new or empty folder, "
+        "instead of reading code",
     )
     init.add_argument("--json", action="store_true", help="print one JSON document")
     show = commands.add_parser(
@@ -212,6 +224,8 @@ def main(argv: list[str] | None = None, *, process: bool = False) -> int:
     if args.command == "path":
         return path_command()
     if args.command == "init":
+        if args.example and (args.out is not None or args.probe is not None):
+            init.error("--example writes its own files: it takes no --out and no --probe")
         return init_command(args, process)
     if args.command == "show":
         return show_command(args, process)
@@ -1030,13 +1044,47 @@ def cert_command(args: argparse.Namespace) -> int:
 
 
 def init_command(args: argparse.Namespace, process: bool) -> int:
-    folder, probe = args.folder, args.probe
+    if args.example:
+        return example_command(args.folder or example.DEFAULT_FOLDER, args.json, process)
+    folder, probe = args.folder or Path(), args.probe
     out = args.out if args.out is not None else folder / "scrimmage.toml"
 
     def run(path: Path, found: Found | None) -> int:
         return run_init(folder, path, probe, found)
 
     return as_json("init", out, run, process) if args.json else run(out, None)
+
+
+def example_command(folder: Path, as_document: bool, process: bool) -> int:
+    def run(path: Path, found: Found | None) -> int:
+        del path
+        return run_example(folder, found)
+
+    out = folder / "scrimmage.toml"
+    return as_json("init", out, run, process) if as_document else run(out, None)
+
+
+def run_example(folder: Path, found: Found | None) -> int:
+    """Write the example order bot into a new or empty folder, or refuse and write nothing."""
+    written = example.write(folder)
+    shown = shlex.quote(str(folder))
+    if found is not None:
+        if written.problems:
+            found.messages += [(MISTAKES, p) for p in written.problems]
+        else:
+            found.fields.update(
+                out=str(folder / "scrimmage.toml"),
+                example={"folder": str(folder), "files": written.files},
+            )
+        return MISTAKE if written.problems else OK
+    if written.problems:
+        say(written.problems, sys.stderr)
+        return MISTAKE
+    print(plain(f"scrimmage init --example: wrote {len(written.files)} files in {folder}"))
+    for name in written.files:
+        print(plain(f"  {folder / name}"))
+    print(plain(f"next: cd {shown}, then run scrimmage check"))
+    return OK
 
 
 def show_command(args: argparse.Namespace, process: bool) -> int:

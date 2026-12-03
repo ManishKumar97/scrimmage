@@ -270,3 +270,22 @@ def test_the_wheel_record_lists_only_scrimmage_and_its_dist_info(
         record = archive.read(f"scrimmage-{version}.dist-info/RECORD").decode()
     tops = {line.split(",")[0].split("/")[0] for line in record.splitlines() if line}
     assert tops == {"scrimmage", f"scrimmage-{version}.dist-info"}, tops
+
+
+@pytest.mark.slow
+def test_a_clean_venv_writes_the_example_from_the_wheel(
+    built: dict[str, Path], tmp_path: Path
+) -> None:
+    """`scrimmage init --example` needs nothing of this repository: the files ship in the wheel."""
+    assert "scrimmage/templates/quickstart/scrimmage.toml.tmpl" in wheel_names(built["wheel"])
+    python = venv(tmp_path / "env", "3.11")
+    run("uv", "pip", "install", "--python", python, "--no-index", built["wheel"], cwd=tmp_path)
+    work = tmp_path / "work"
+    work.mkdir()
+    scrimmage = python.parent / "scrimmage"
+    run(scrimmage, "init", "--example", "order-bot", cwd=work)
+    folder = work / "order-bot"
+    written = {str(p.relative_to(folder)) for p in folder.rglob("*.*")}
+    assert written == {"scrimmage.toml", "acme/__init__.py", "acme/agent.py", "acme/tools.py"}
+    again = quiet(scrimmage, "init", "--example", "order-bot", cwd=work)
+    assert again.returncode == 2, again.stdout + again.stderr
