@@ -1110,6 +1110,27 @@ def reason_phrase(status: int) -> str:
         return f"Error {status}"
 
 
+def settle_reply(
+    ctx: Bound,
+    step: Step,
+    method: str,
+    extra: dict[str, object],
+    answer: tuple[int, dict[str, str], bytes],
+    original: bytes | None = None,
+) -> tuple[int, dict[str, str], bytes]:
+    """Record a reply the gate made, and say what the library is given: the status, the headers
+    and the body sent. Like a real server's, a HEAD reply states its length and has no body.
+    original: the body the line records, when the agent gets another, a changed one."""
+    status, headers, body = answer
+    sent = b"" if method == "HEAD" else body
+    recorded = sent if original is None or method == "HEAD" else original
+    extra.update(status=status, result=blob(recorded, ctx.sender, scrub=ctx.run.secrets))
+    ctx.run.finish(step)
+    if status >= 200 and status not in (204, 304):
+        headers = {**headers, "content-length": str(len(body))}
+    return status, headers, sent
+
+
 def reply(
     ctx: Bound,
     module: ModuleType,
@@ -1121,15 +1142,8 @@ def reply(
     original: bytes | None = None,
 ) -> Any:
     """Record and build a reply the gate made, left unread as a real one is, so iter_raw
-    works on it. Like a real server's, a HEAD reply states its length and has no body.
-    original: the body the line records, when the agent gets another, a changed one."""
-    status, headers, body = answer
-    sent = b"" if request.method == "HEAD" else body
-    recorded = sent if original is None or request.method == "HEAD" else original
-    extra.update(status=status, result=blob(recorded, ctx.sender, scrub=ctx.run.secrets))
-    ctx.run.finish(step)
-    if status >= 200 and status not in (204, 304):
-        headers = {**headers, "content-length": str(len(body))}
+    works on it."""
+    status, headers, sent = settle_reply(ctx, step, str(request.method), extra, answer, original)
     response = module.Response(
         status,
         headers=headers,
@@ -2071,16 +2085,13 @@ def record(
     size: int,
 ) -> float:
     """Put the reply, its tokens and its cost on the line. Returns the cost to settle."""
+    if step.call.kind != "model":
+        record_web(
+            ctx, step, view_of(request), response.status_code, response.headers, extra, raw, size
+        )
+        return 0.0
     encoding = str(response.headers.get("content-encoding", ""))
     body = decoded(raw, encoding)
-    if step.call.kind != "model":
-        saved = blob(body, ctx.sender, total=size, wait=ctx.run.recording, scrub=ctx.run.secrets)
-        extra.update(status=response.status_code, result=saved)
-        if ctx.run.recording and step.call.provider is None:  # a model host is never recorded
-            extra["recorded"] = ctx.run.recorded(
-                lambda: web_recorded(request, response, body, encoding)
-            )
-        return 0.0
     provider = provider_for(ctx.run, step)
     asked = provider.request_fields(body_of(request) or b"") or NO_FIELDS
     if step.call.name == "chat" and step.decision.action == "real" and response.status_code == 200:
@@ -2155,16 +2166,43 @@ def rejected(ctx: Bound, request: Any, provider: ModelProvider, status: int, bod
     return provider.refused_before_model(status, body)
 
 
+def record_web(
+    ctx: Bound,
+    step: Step,
+    view: RequestView,
+    status: int,
+    headers: Mapping[str, str],
+    extra: dict[str, object],
+    raw: bytes,
+    size: int,
+) -> None:
+    """Put a web reply's status and body on the line, and what a recording needs."""
+    encoding = str(headers.get("content-encoding", ""))
+    body = decoded(raw, encoding)
+    saved = blob(body, ctx.sender, total=size, wait=ctx.run.recording, scrub=ctx.run.secrets)
+    extra.update(status=status, result=saved)
+    if ctx.run.recording and step.call.provider is None:  # a model host is never recorded
+        kind = headers.get("content-type")
+        extra["recorded"] = ctx.run.recorded(lambda: web_recorded_view(view, kind, body, encoding))
+
+
 def web_recorded(request: Any, response: Any, body: bytes, encoding: str) -> dict[str, object]:
+    """web_recorded_view for an httpx request and its reply."""
+    return web_recorded_view(view_of(request), response.headers.get("content-type"), body, encoding)
+
+
+def web_recorded_view(
+    view: RequestView, kind: str | None, body: bytes, encoding: str
+) -> dict[str, object]:
     """What a mock of a real web request needs beyond its line, in a recording run.
 
     The body is the line's result. The query string is never recorded, only its hash, so
     two requests that differ by query alone can be told apart. A path the patterns change
     could never match the real request again.
     """
-    host, path = host_of(request.url), path_of(request.url)
+    host, path = view.host, view.raw_path
     what = credentials.credential(host, path)
-    if what is None and credentials.carries_vault_token(request.headers):
+    if what is None and credentials.carries_vault_token(view.headers):
         what = "HashiCorp Vault's API, as its token header says"
     if what is None and credentials.vault_reply(body):
         what = "HashiCorp Vault's API, as its reply's envelope says"
@@ -2175,11 +2213,10 @@ def web_recorded(request: Any, response: Any, body: bytes, encoding: str) -> dic
         found = redacted(body.decode("utf-8"))[1]
     except UnicodeDecodeError:
         unpacked, found = False, 0
-    kind = response.headers.get("content-type")
     return {
         "content_type": None if kind is None else redact(str(kind)),
         "utf8": unpacked,
-        "query_sha256": hashlib.sha256(bytes(request.url.query)).hexdigest(),
+        "query_sha256": hashlib.sha256(view.query).hexdigest(),
         "path_changed": redact(path) != path,
         "removed": [{"key": None, "rule": "pattern"} for _ in range(found)],
     }
