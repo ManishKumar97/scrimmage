@@ -173,6 +173,8 @@ SHOP_KEY = "shop-key-5a1d9c0e7b"
 # The CLI as a user's shell runs it, but with the probe's wait (READY_S, 30 s) as long as a
 # wait for an event here: a service that is slow to load on a starved machine is not a
 # service that never answers, and the tests that want the second one set READY_S themselves.
+# Not for a --json signal test: this imports the runner before entry.main installs its
+# early signal handlers, so the window entry.py guards is not the console script's.
 SCRIMMAGE = [
     sys.executable,
     "-c",
