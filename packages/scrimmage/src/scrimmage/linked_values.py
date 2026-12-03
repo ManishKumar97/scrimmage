@@ -43,7 +43,19 @@ DATE = re.compile(
 )
 CLOCK = re.compile(r"\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:z|[+-]\d{2}:?\d{2})?")
 VERSION = re.compile(r"v\d+")
-ID_ENDS = ("_id", "_number", "_path", "path", "_key", "uuid", "_ref", "locator")
+ID_ENDS = (
+    "_id",
+    "_ids",
+    "-id",
+    "-ids",
+    "_number",
+    "_path",
+    "path",
+    "_key",
+    "uuid",
+    "_ref",
+    "locator",
+)
 MIME = re.compile(
     r"(?:application|text|image|audio|video|font|multipart|message|model|example)/[a-z0-9][a-z0-9.+_-]*"
 )
@@ -66,8 +78,8 @@ def id_like(key: str, value: str | None = None) -> bool:
     `code` (lang_code, status_code) needs a digit in the value, when the value is given."""
     low = key.lower()
     if (
-        key in ("id", "ID")
-        or key.endswith("Id")
+        key in ("id", "ID", "ids")
+        or key.endswith(("Id", "ID", "Ids", "IDs"))
         or low.endswith(ID_ENDS)
         or low.startswith("confirmation")
     ):
@@ -75,9 +87,10 @@ def id_like(key: str, value: str | None = None) -> bool:
     return low.endswith("code") and (value is None or any(c.isdigit() for c in value))
 
 
-def relevant(key: str, value: str | None = None) -> bool:
-    """Whether a leaf under this key must give a value, or else the line is cut."""
-    return path_like(key) or id_like(key, value)
+def relevant(key: str) -> bool:
+    """Whether a leaf under this key must give a value, or else the line is cut. A key ending in
+    `code` counts here with no digit needed: a value there that is dropped may be the shared one."""
+    return path_like(key) or id_like(key)
 
 
 def path_like(key: str) -> bool:
@@ -232,12 +245,12 @@ class Walk:
             items, rejected = read_leaf(node, key)
             for name, value, on_disk in items:
                 self.entries.append(entry(name, value, self.secret, on_disk))
-            if rejected and relevant(key, normal(node)):
+            if rejected and relevant(key):
                 self.cut = True  # a value there that was not read: another may be hidden
         elif isinstance(node, (int, float)) and not isinstance(node, bool):
             self.leaves += 1
             text = str(node)
-            if not relevant(key, text):
+            if not relevant(key):
                 return
             if isinstance(node, int) and len(text) >= MIN_LENGTH:
                 self.entries.append(entry(key, text, self.secret))

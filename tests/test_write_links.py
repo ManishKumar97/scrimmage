@@ -408,12 +408,18 @@ def test_two_different_files_are_unlinked() -> None:
             {"content_type": "application/json", "doc_id": "B5678"},
         ),
         ({"url": "https://api.x.com", "q": "a1b2c3"}, {"url": "https://api.x.com", "n": "z9z9z9"}),
-        ({"lang_code": "en-us", "q": "abcd1"}, {"lang_code": "en-us", "n": "zz-9"}),
         ({"mime": "text/plain", "ref_id": "A1234"}, {"mime": "text/plain", "ref_id": "B5678"}),
     ],
 )
 def test_a_value_that_names_no_thing_does_not_link_two_calls(read: object, write: object) -> None:
     assert rule_of(read, write) == "unlinked"
+
+
+@pytest.mark.design("after_failure.invariant")
+def test_a_value_dropped_under_a_code_key_makes_the_pair_time() -> None:
+    read = {"lang_code": "en-us", "q": "abcd1"}
+    assert rule_of(read, {"lang_code": "en-us", "n": "zz-9"}) == "time"
+    assert rule_of({"zip_code": "[secret removed]"}, {"zip_code": "90210"}) == "time"
 
 
 @pytest.mark.design("after_failure.web")
@@ -508,12 +514,15 @@ def test_a_relative_path_is_never_called_a_different_place(read: object, write: 
 
 
 @pytest.mark.design("after_failure.invariant")
-def test_random_objects_that_share_a_leaf_under_an_id_or_path_key_are_never_unlinked() -> None:
+@pytest.mark.parametrize("seed", [20261203, 1, 2, 3, 4])
+def test_random_objects_that_share_a_leaf_under_an_id_or_path_key_are_never_unlinked(
+    seed: int,
+) -> None:
     """Property: put the same leaf under the same id-like or path-like key on both sides, among
     any other leaves, and the pair is data or time, whatever the leaf looks like."""
     import random
 
-    rng = random.Random(20261203)
+    rng = random.Random(seed)
     keys = [
         "order_id",
         "ticketId",
@@ -521,8 +530,12 @@ def test_random_objects_that_share_a_leaf_under_an_id_or_path_key_are_never_unli
         "doc_uri",
         "page_number",
         "zip_code",
+        "lang_code",
         "path",
         "uuid",
+        "userID",
+        "item_ids",
+        "doc-id",
     ]
     others = ["message", "note", "user_id", "q", "amount", "dir"]
     leaves: list[object] = [

@@ -360,7 +360,6 @@ def test_a_rejected_leaf_under_an_id_or_path_key_cuts_the_line(doc: object) -> N
     [
         {"content_type": "application/json"},
         {"url": "https://api.x.com", "message": "hello there"},
-        {"lang_code": "en-us"},  # a key that is id-like only by `code` needs a digit
         {"order_id": None, "flag_id": True, "note_id": ""},  # no value is no rejected value
     ],
 )
@@ -369,10 +368,21 @@ def test_a_rejected_leaf_elsewhere_does_not_cut_the_line(doc: object) -> None:
 
 
 @pytest.mark.design("linked_values.strings")
-def test_a_code_key_needs_a_digit_in_the_value() -> None:
+def test_a_code_key_gives_a_value_only_with_a_digit_and_cuts_the_line_without() -> None:
     assert of_document({"lang_code": "en-us"}) == []
+    assert linked_values.read({"lang_code": "en-us"}).cut  # dropped, so the line is not whole
     assert keys_and_hashes({"zip_code": "90210"}) == {"zip_code": [digest("90210")]}
+    assert not linked_values.read({"zip_code": "90210"}).cut
     assert linked_values.id_like("zip_code") and not linked_values.id_like("lang_code", "en-us")
+    assert linked_values.read({"zip_code": "[secret removed]"}).cut  # a removed secret too
+
+
+@pytest.mark.design("linked_values.id_like")
+@pytest.mark.parametrize(
+    "key", ["ids", "item_ids", "userIds", "userID", "orderID", "doc-id", "doc-ids"]
+)
+def test_the_plural_and_the_capital_and_the_dashed_spellings_are_id_like(key: str) -> None:
+    assert linked_values.id_like(key)
 
 
 @pytest.mark.design("linked_values.web")

@@ -478,6 +478,16 @@ class ProcessState:
         stop(message)
 
 
+def match_starts(text: str, needle: str) -> list[int]:
+    """Where a needle starts in a text, overlaps included."""
+    out: list[int] = []
+    at = text.find(needle)
+    while at >= 0:
+        out.append(at)
+        at = text.find(needle, at + 1)
+    return out
+
+
 class RunState:
     counters: engine.Counters
 
@@ -747,15 +757,24 @@ class RunState:
             step.ids, step.ids_cut = found.entries, found.cut
 
     def shown_path(self, path: str) -> str:
-        """A web path with each segment percent-decoded first, then cleaned of secrets, the plan's
-        own matched without regard to case, so an encoded or recased secret is never hashed."""
+        """A web path with each segment percent-decoded first, then cleaned of secrets. The plan's
+        own are matched without regard to case in the whole decoded path, and every segment a
+        match touches is removed, so a secret that holds a `/` is never hashed in a part."""
+        segments = [unquote(segment) for segment in path.split("?")[0].split("/")]
+        whole = "/".join(segments).casefold()
+        spans = [
+            (at, at + len(value))
+            for value in self.secrets
+            if value
+            for at in match_starts(whole, value.casefold())
+        ]
         parts: list[str] = []
-        for segment in path.split("?")[0].split("/"):
-            text = unquote(segment)
-            folded = text.casefold()
-            if any(value.casefold() in folded for value in self.secrets if value):
-                text = REMOVED
-            parts.append(redact_decoded(text, self.secrets))
+        start = 0
+        for text in segments:
+            end = start + len(text)
+            hit = any(lo < end + 1 and hi > start for lo, hi in spans)  # the "/" after it too
+            parts.append(REMOVED if hit else redact_decoded(text, self.secrets))
+            start = end + 1
         return "/".join(parts)
 
     def recorded(self, find: Callable[[], dict[str, object]]) -> dict[str, object]:

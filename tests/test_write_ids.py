@@ -254,3 +254,19 @@ def test_an_encoded_or_recased_secret_in_a_web_path_is_never_hashed(
     shown = {i["h"] for i in line["ids"]}  # type: ignore[union-attr]
     assert shown == {linked_values.digest("a1234", KEY)}
     assert line["ids_cut"] is True  # a removed segment is a value that is not known
+
+
+@pytest.mark.design("write_ids.web_scrub")
+@pytest.mark.parametrize("spelling", ["team/secret99/value", "TEAM%2Fsecret99%2Fvalue"])
+def test_a_secret_that_holds_a_slash_is_removed_from_every_segment_it_spans(
+    sink: Sink, spelling: str
+) -> None:
+    team = "team/secret99/value"
+    run = installed(sink, a_plan("http:api.acme.com", scrub=(team,)))
+    http_gate.patch(httpx2, http_gate.Context(run, _Budget(), sink, lambda _: None))
+    client = httpx2.Client(transport=httpx2.MockTransport(lambda _: httpx2.Response(200)))
+    client.get(f"https://api.acme.com/orders/A1234/{spelling}/B5678")
+    (line,) = sink.lines
+    shown = {i["h"] for i in line["ids"]}  # type: ignore[union-attr]
+    assert shown == {linked_values.digest("a1234", KEY), linked_values.digest("b5678", KEY)}
+    assert line["ids_cut"] is True
