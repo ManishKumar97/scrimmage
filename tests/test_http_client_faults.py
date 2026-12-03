@@ -170,3 +170,26 @@ def test_the_originals_are_not_the_gated_methods_once_restored() -> None:
     gate()
     restore()
     assert http.client.HTTPConnection.request is ORIGINAL[0]
+
+
+@pytest.mark.parametrize("word", ["refused", "dns"])
+def test_a_failed_connect_leaves_the_connection_as_a_real_one_does(web: Web, word: str) -> None:
+    """After a real failed connect the request counts as sent, so another is refused by
+    http.client until the connection is closed. An injected failure leaves the same state."""
+    target = real_target(word, web)
+    host, _, port = target.split("/")[2].partition(":")
+
+    def second_request(conn: http.client.HTTPConnection) -> type[BaseException]:
+        with pytest.raises(OSError):
+            conn.request("GET", "/x")
+        with pytest.raises(http.client.HTTPException) as caught:
+            conn.request("GET", "/x")
+        conn.close()
+        with pytest.raises(OSError):  # closed, it tries to connect again
+            conn.request("GET", "/x")
+        return type(caught.value)
+
+    real = second_request(http.client.HTTPConnection(host, int(port), timeout=0.5))
+    gate(faults=(Fault(f"http:{host}", word, "always"),))
+    injected = second_request(http.client.HTTPConnection(host, int(port), timeout=0.5))
+    assert injected is real is http.client.CannotSendRequest

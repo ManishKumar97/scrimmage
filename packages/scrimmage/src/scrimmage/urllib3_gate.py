@@ -289,6 +289,8 @@ def view_of(pool: Any, conn: Any, method: str, url: str, called: dict[str, Any])
     port = (
         (split.port or (443 if scheme == "https" else 80))
         if forwarding and split is not None
+        else getattr(conn, "_tunnel_port", None) or getattr(conn, "port", None)
+        if tunnel
         else getattr(conn, "port", None)
     )
     body = called.get("body")

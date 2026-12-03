@@ -8,7 +8,9 @@ anything else is refused unless the test lists it or mocks it. A mock or a fault
 connection and handed out by `getresponse`, as a reply the library parsed itself, so a mock
 opens no socket. urllib3 has its own `request` and is gated at its pool; a request that gate
 decided is left alone here. The SDK never imports a client: the hook patches the module when
-the agent imports it.
+the agent imports it. A request built by hand, with putrequest and endheaders as xmlrpc.client
+builds one, never reaches `request`: it is left to the observer, which names it and decides
+nothing.
 """
 
 import contextlib
@@ -155,11 +157,11 @@ def patch(module: ModuleType, ctx: Context) -> None:
             return go()
         if getattr(self, HELD, None) is not None:  # as http.client says it, before anything
             raise module.CannotSendRequest("Request-sent")
+        if vars(self).get("_HTTPConnection__state", "Idle") != "Idle":
+            return go()  # not ready for a request: http.client says so, and nothing is sent
         carried = {"body": text_body(body), "headers": sent}
         via = Via("https" if isinstance(self, https) else "http", forwarding_proxy())
         view = view_of(via, self, str(method), str(url), carried)
-        if getattr(self, "_tunnel_host", None):  # the target's port, not the proxy's
-            view = dataclasses.replace(view, port=getattr(self, "_tunnel_port", None))
         prepared = prepare_view(
             ctx, view, f"thread-{threading.get_ident()}", unbudgeted=ungated.library_of
         )
@@ -188,6 +190,10 @@ def patch(module: ModuleType, ctx: Context) -> None:
         if mode == "fault":
             planned = bound.run.plan.faults[step.decision.fault or 0]
             if planned.do in ("refused", "dns"):  # raised where the connect would fail
+                # A real failed connect leaves the connection with its request sent and no reply
+                # coming: another request on it is refused as http.client refuses it.
+                if "_HTTPConnection__state" in vars(self):
+                    vars(self)["_HTTPConnection__state"] = "Request-sent"
                 bound.run.fail(step, connection_failure(planned.do))
             if planned.do in ("reset", "timeout"):  # raised where the reply is waited for
                 failure = (
@@ -275,7 +281,10 @@ def patch_urllib(module: ModuleType) -> None:
         with contextlib.suppress(Exception):
             if str(req.selector).startswith(("http://", "https://")) and req.host:
                 found = urlsplit("//" + str(req.host))
-                proxy = Proxy(found.hostname or "", found.port or 80, "http")
+                # set_proxy gave the request the proxy's scheme as its type.
+                scheme = str(req.type)
+                port = found.port or (443 if scheme == "https" else 80)
+                proxy = Proxy(found.hostname or "", port, scheme)
         token = PROXY.set(proxy)
         try:
             return original(self, http_class, req, **kwargs)

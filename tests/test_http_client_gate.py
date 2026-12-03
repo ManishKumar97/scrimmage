@@ -921,3 +921,16 @@ def test_a_refused_write_through_urllib3_is_one_line_with_both_gates_installed(
     with pytest.raises(ScrimmageRefused):
         urllib3.PoolManager().request("POST", web.url("/w"), body=b"x")
     assert [x["reason"] for x in sink.calls()] == ["web_write"]
+
+
+def test_an_https_proxy_url_with_no_port_is_a_proxy_on_443_and_the_target_is_decided() -> None:
+    """The proxy is named, so the request is decided on its target and not refused as one that
+    names a host the socket does not reach. Nothing listens on 443 here, so it fails to connect."""
+    sink = gate(real=(f"http:{SHOP} POST /w",))
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({"http": "https://127.0.0.1"}))
+    request = urllib.request.Request(f"http://{SHOP}/w", b"{}", method="POST")
+    with pytest.raises(OSError):
+        opener.open(request, timeout=2)
+    (line,) = sink.calls()
+    assert (line["call"], line["action"]) == (f"http:{SHOP}", "real")
+    assert "reason" not in line
