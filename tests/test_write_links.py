@@ -395,7 +395,7 @@ def test_a_pair_the_rule_cannot_place_is_time_never_unlinked(read: object, write
 @pytest.mark.design("after_failure.paths")
 def test_two_different_files_are_unlinked() -> None:
     assert rule_of({"file_path": "/notes/a.md"}, {"file_path": "/notes/b.md"}) == "unlinked"
-    assert rule_of({"file_path": "a.md"}, {"file_path": "/notes/b.md"}) == "unlinked"
+    assert rule_of({"file_path": "a.md"}, {"file_path": "/notes/b.md"}) == "time"  # relative
     assert rule_of({"path": "/repo/a/b"}, {"file_path": "/repo/a/b/c/d/e/f/g/h/x.py"}) == "data"
 
 
@@ -408,8 +408,8 @@ def test_two_different_files_are_unlinked() -> None:
             {"content_type": "application/json", "doc_id": "B5678"},
         ),
         ({"url": "https://api.x.com", "q": "a1b2c3"}, {"url": "https://api.x.com", "n": "z9z9z9"}),
-        ({"page_number": 1, "q": "x1y2z3"}, {"page_number": 1, "doc_id": "zz-99"}),
-        ({"status_code": 200, "ref_id": "A1234"}, {"status_code": 200, "ref_id": "B5678"}),
+        ({"lang_code": "en-us", "q": "abcd1"}, {"lang_code": "en-us", "n": "zz-9"}),
+        ({"mime": "text/plain", "ref_id": "A1234"}, {"mime": "text/plain", "ref_id": "B5678"}),
     ],
 )
 def test_a_value_that_names_no_thing_does_not_link_two_calls(read: object, write: object) -> None:
@@ -434,3 +434,113 @@ def test_ids_of_two_runs_are_never_compared_as_one() -> None:
     other = {"ids": state.argument_ids({"order_id": "A1234"}, secret="key-b")}
     assert after_failure.link_of(one, one).rule == "data"
     assert after_failure.link_of(one, other).rule == "unlinked"
+
+
+def line_of(args: object, key: str = KEY) -> dict[str, object]:
+    found = state.argument_values(args, secret=key)
+    return {"ids": found.entries, **({"ids_cut": True} if found.cut else {})}
+
+
+def never_unlinked(read: object, write: object) -> str:
+    rule = after_failure.link_of(line_of(read), line_of(write)).rule
+    assert rule in ("data", "time"), (read, write)
+    return rule
+
+
+R2_TABLE = [
+    ({"ticket_id": 512, "x_id": "a1b2"}, {"ticket_id": 512, "y_id": "c3d4"}),
+    (
+        {"url": "https://api.x.com/orders/12345", "u_id": "u_1234"},
+        {"order_id": "12345", "u_id": "u_5678"},
+    ),
+    ({"target": "notes/todo.md", "r_id": "r-1001"}, {"target": "notes/todo.md", "r_id": "r-1002"}),
+    ({"repo": "acme/app", "r_id": "r-1001"}, {"repo": "acme/app", "r_id": "r-1002"}),
+    ({"order_id": 123456.0, "u_id": "u_1234"}, {"order_id": 123456.0, "u_id": "u_5678"}),
+    ({"ticket_id": "512", "u_id": "u_1234"}, {"ticket_id": "512", "u_id": "u_5678"}),
+    (
+        {"invoice_id": "2024-01-15", "u_id": "u_1234"},
+        {"invoice_id": "2024-01-15", "u_id": "u_5678"},
+    ),
+    ({"slot_id": "10:30", "u_id": "u_1234"}, {"slot_id": "10:30", "u_id": "u_5678"}),
+    (
+        {"doc_uri": "s3://bkt/k1.pdf", "u_id": "u_1234"},
+        {"doc_uri": "s3://bkt/k1.pdf", "u_id": "u_5678"},
+    ),
+    ({"order_id": "ORD 55123", "u_id": "u_1234"}, {"order_id": "ORD 55123", "u_id": "u_5678"}),
+    ({"doc_id": "D" + "9" * 220, "u_id": "u_1234"}, {"doc_id": "D" + "9" * 220, "u_id": "u_5678"}),
+    (
+        {"order_id": "[secret removed]", "u_id": "u_1"},
+        {"order_id": "[secret removed]", "u_id": "u_2"},
+    ),
+    (
+        {"file_path": "C:\\notes\\todo.md", "r_id": "r-1001"},
+        {"file_path": "C:/notes/todo.md", "r_id": "r-1002"},
+    ),
+]
+
+
+@pytest.mark.design("after_failure.invariant")
+@pytest.mark.parametrize(("read", "write"), R2_TABLE)
+def test_a_pair_that_shares_a_value_the_rule_could_not_read_is_data_or_time(
+    read: object, write: object
+) -> None:
+    never_unlinked(read, write)
+
+
+@pytest.mark.design("after_failure.invariant")
+def test_a_web_address_read_links_to_the_id_in_its_path() -> None:
+    read = {"url": "https://api.x.com/orders/12345", "u_id": "u_1234"}
+    assert never_unlinked(read, {"order_id": "12345", "u_id": "u_5678"}) == "data"
+
+
+@pytest.mark.design("after_failure.paths")
+@pytest.mark.parametrize(
+    ("read", "write"),
+    [
+        ({"file_path": "notes/todo.md", "r": "r-1001"}, {"file_path": "todo.md", "r": "r-1002"}),
+        ({"dir": "src", "r_id": "r-1001"}, {"file_path": "app/src/x.py", "r_id": "r-1002"}),
+        ({"file_path": "notes/todo.md"}, {"dir_path": "/w/notes"}),
+        ({"file_path": "/w/notes/todo.md", "r_id": "r-1001"}, {"path": "notes", "r_id": "r-1002"}),
+    ],
+)
+def test_a_relative_path_is_never_called_a_different_place(read: object, write: object) -> None:
+    never_unlinked(read, write)
+
+
+@pytest.mark.design("after_failure.invariant")
+def test_random_objects_that_share_a_leaf_under_an_id_or_path_key_are_never_unlinked() -> None:
+    """Property: put the same leaf under the same id-like or path-like key on both sides, among
+    any other leaves, and the pair is data or time, whatever the leaf looks like."""
+    import random
+
+    rng = random.Random(20261203)
+    keys = [
+        "order_id",
+        "ticketId",
+        "file_path",
+        "doc_uri",
+        "page_number",
+        "zip_code",
+        "path",
+        "uuid",
+    ]
+    others = ["message", "note", "user_id", "q", "amount", "dir"]
+    leaves: list[object] = [
+        512, 123456, 123456.0, "512", "A1234", "abc", "ORD 55123", "2024-01-15", "10:30",
+        "2024-01-15T10:30:00Z", "s3://b/k1.pdf", "https://x.com/o/12345", "/a/b/c.md",
+        "a/b.md", "./a.md", "~/a.md", "../a.md", "C:\\a\\b.md", "x" * 230, "[secret removed]",
+        "%41%31", "#3RK2T9", "00123456", "file:///a/b.md", "application/json", "T-7",
+    ]  # fmt: skip
+
+    def noise() -> dict[str, object]:
+        return {
+            rng.choice(others) + str(i): rng.choice([*leaves, rng.randint(0, 10**7)])
+            for i in range(rng.randint(0, 40))
+        }
+
+    for _ in range(400):
+        key, leaf = rng.choice(keys), rng.choice(leaves)
+        read = {**noise(), key: leaf}
+        write = {key: leaf, **noise()}
+        never_unlinked(read, write)
+        never_unlinked({"wrap": [{"items": [read]}]}, {"wrap": write})

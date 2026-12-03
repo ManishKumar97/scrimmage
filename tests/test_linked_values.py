@@ -245,11 +245,12 @@ def test_a_relative_path_has_its_folders_and_an_absolute_one_its_suffixes() -> N
 
 
 @pytest.mark.design("linked_values.paths")
-def test_a_value_with_a_slash_is_a_path_only_under_a_path_key_or_at_the_root() -> None:
+def test_a_value_with_a_slash_is_a_path_unless_it_is_a_media_type() -> None:
     assert of_document({"content_type": "application/json"}) == []
     assert "up" in one({"file_path": "notes/todo.md"})
     assert "up" in one({"note": "/notes/todo.md"})
-    assert "up" not in one({"order_ref": "ab/1234"})
+    assert "up" in one({"repo": "acme/app"})  # a slash makes a path under any key
+    assert of_document({"mime": "text/plain"}) == []  # but a media type is not one
 
 
 @pytest.mark.design("linked_values.paths")
@@ -263,7 +264,7 @@ def test_a_path_the_rule_cannot_place_is_open(path: str) -> None:
 @pytest.mark.design("linked_values.paths")
 def test_a_path_that_fits_is_not_open() -> None:
     assert "open" not in one({"file_path": "/a/b/c/d/e/f/g/x.py"})
-    assert "open" not in one({"file_path": "notes/todo.md"})
+    assert one({"file_path": "notes/todo.md"})["open"] is True  # a relative path is no one place
 
 
 @pytest.mark.design("linked_values.cut")
@@ -323,3 +324,65 @@ def test_the_hash_is_an_hmac_under_the_runs_key() -> None:
     assert a[0]["h"] != digest("a1234")  # not the plain hash, so a guess cannot be tested
     assert len(str(a[0]["h"])) == linked_values.HASH_CHARS
     assert state.argument_ids({"order_id": "A1234"}, secret="key-a") == a
+
+
+@pytest.mark.design("linked_values.paths")
+def test_a_backslash_path_is_the_same_path_with_slashes() -> None:
+    assert (
+        one({"file_path": "C:\\notes\\todo.md"})["h"] == one({"file_path": "c:/notes/todo.md"})["h"]
+    )
+
+
+@pytest.mark.design("linked_values.cut")
+@pytest.mark.parametrize(
+    "doc",
+    [
+        {"ticket_id": 512},  # a short integer
+        {"ticket_id": "512"},
+        {"order_id": 123456.0},  # a float
+        {"invoice_id": "2024-01-15"},  # a date
+        {"slot_id": "10:30"},  # a time
+        {"doc_uri": "s3://bkt/report.pdf"},  # a web address with nothing to compare
+        {"order_id": "ORD 55123"},  # a space
+        {"doc_id": "D" + "9" * 220},  # over the length limit
+        {"file_path": "/srv/" + "a" * 210 + "/x.md"},
+        {"order_id": "[secret removed]"},  # a removed secret is an id that is not known
+        {"page_number": 1},
+    ],
+)
+def test_a_rejected_leaf_under_an_id_or_path_key_cuts_the_line(doc: object) -> None:
+    assert linked_values.read(doc).cut
+
+
+@pytest.mark.design("linked_values.cut")
+@pytest.mark.parametrize(
+    "doc",
+    [
+        {"content_type": "application/json"},
+        {"url": "https://api.x.com", "message": "hello there"},
+        {"lang_code": "en-us"},  # a key that is id-like only by `code` needs a digit
+        {"order_id": None, "flag_id": True, "note_id": ""},  # no value is no rejected value
+    ],
+)
+def test_a_rejected_leaf_elsewhere_does_not_cut_the_line(doc: object) -> None:
+    assert not linked_values.read(doc).cut
+
+
+@pytest.mark.design("linked_values.strings")
+def test_a_code_key_needs_a_digit_in_the_value() -> None:
+    assert of_document({"lang_code": "en-us"}) == []
+    assert keys_and_hashes({"zip_code": "90210"}) == {"zip_code": [digest("90210")]}
+    assert linked_values.id_like("zip_code") and not linked_values.id_like("lang_code", "en-us")
+
+
+@pytest.mark.design("linked_values.web")
+def test_a_web_address_is_read_by_its_path_segments_that_hold_a_digit() -> None:
+    (item,) = of_document({"url": "https://api.x.com/v2/orders/12345?page=2"})
+    assert item == {"key": "path", "h": digest("12345")}
+    assert item == of_path("/orders/12345")[0]
+
+
+@pytest.mark.design("linked_values.web")
+def test_a_removed_web_segment_cuts_the_line() -> None:
+    assert linked_values.read_path("/orders/A1234/[secret removed]").cut
+    assert not linked_values.read_path("/orders/A1234").cut

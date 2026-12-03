@@ -6,8 +6,12 @@ and the SDK only), so a value never goes past the preview, two calls of one run 
 exactly, and no one holding the record alone can reverse or compare them. `after_failure`
 compares the hashes of a failed read with those of a later write.
 
-When the rule cannot be sure that two values differ, the line says so (`ids_cut` on the line,
-`open` on an entry) and the check falls back to time: it never calls such a pair unlinked.
+One invariant keeps the check honest: a line is complete only if every leaf under an id-like
+or path-like key gave a usable value. A leaf there that was rejected (a float, a short integer,
+a date, a value with a space, one over the length limit, a removed secret, a web address with
+nothing to compare) marks the line `ids_cut`, and a pair with a cut line that shares no value
+is read as time. The same holds for an entry the rule cannot place (`open`) and for values
+left out by a limit. A pair is called unlinked only when every value was seen.
 
 A value is comparable when it looks like a name for one thing: a reference number, an id, a
 path. Free text is never split into words, as a word the user typed is not data from the
@@ -39,7 +43,10 @@ DATE = re.compile(
 )
 CLOCK = re.compile(r"\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:z|[+-]\d{2}:?\d{2})?")
 VERSION = re.compile(r"v\d+")
-ID_ENDS = ("_id", "_number", "_path", "path", "_key", "uuid", "_ref", "code", "locator")
+ID_ENDS = ("_id", "_number", "_path", "path", "_key", "uuid", "_ref", "locator")
+MIME = re.compile(
+    r"(?:application|text|image|audio|video|font|multipart|message|model|example)/[a-z0-9][a-z0-9.+_-]*"
+)
 PATH_ENDS = ("path", "dir", "directory", "file", "filename", "folder", "uri")
 SKIPPED_KEYS = ("self",)  # a bound method's own object, never an argument of the call
 
@@ -54,15 +61,23 @@ class Values(NamedTuple):
     cut: bool = False
 
 
-def id_like(key: str) -> bool:
-    """Whether a key name says its value names one thing."""
+def id_like(key: str, value: str | None = None) -> bool:
+    """Whether a key name says its value names one thing. A key that says so only by ending in
+    `code` (lang_code, status_code) needs a digit in the value, when the value is given."""
     low = key.lower()
-    return (
+    if (
         key in ("id", "ID")
         or key.endswith("Id")
         or low.endswith(ID_ENDS)
         or low.startswith("confirmation")
-    )
+    ):
+        return True
+    return low.endswith("code") and (value is None or any(c.isdigit() for c in value))
+
+
+def relevant(key: str, value: str | None = None) -> bool:
+    """Whether a leaf under this key must give a value, or else the line is cut."""
+    return path_like(key) or id_like(key, value)
 
 
 def path_like(key: str) -> bool:
@@ -77,7 +92,7 @@ def normal(text: str) -> str:
 def cleaned(text: str) -> str | None:
     """The value as it is compared: a leading #, file:// and ./ taken off, leading zeros of a
     number dropped. None for a web address, which names a service and not a thing."""
-    value = normal(text).lstrip("#")
+    value = normal(text).lstrip("#").replace("\\", "/")
     if value.startswith("file://"):
         value = value[len("file://") :]
         value = value[value.find("/") :] if "/" in value else ""
@@ -99,10 +114,50 @@ def comparable_text(text: str, key: str) -> tuple[str, bool] | None:
         return None
     if any(c.isspace() for c in value) or DATE.fullmatch(value) or CLOCK.fullmatch(value):
         return None
-    on_disk = value[:1] in ("/", "~") or (path_like(key) and not VERSION.fullmatch(value))
-    if on_disk or any(c.isdigit() for c in value) or id_like(key):
+    on_disk = (
+        value[:1] in ("/", "~")
+        or ("/" in value and not MIME.fullmatch(value))
+        or (path_like(key) and not VERSION.fullmatch(value))
+    )
+    if on_disk or any(c.isdigit() for c in value) or id_like(key, value):
         return value, on_disk
     return None
+
+
+def segment_values(path: str, decoded: bool = False) -> tuple[list[str], bool]:
+    """The path segments of a web address that hold a digit, percent-decoded first, and whether
+    a segment held a removed secret. A version segment such as v2 names the API, not a thing."""
+    out: list[str] = []
+    removed = False
+    for segment in path.split("?")[0].split("#")[0].split("/"):
+        text = segment if decoded else unquote(segment)
+        if REMOVED in text or URL_PART_REMOVED in text:
+            removed = True
+            continue
+        found = comparable_text(text, "")
+        if found is None or found[1] or VERSION.fullmatch(found[0]):
+            continue
+        if any(c.isdigit() for c in found[0]) and found[0] not in out:
+            out.append(found[0])
+    return out, removed
+
+
+def read_leaf(text: str, key: str) -> tuple[list[tuple[str, str, bool]], bool]:
+    """What a string leaf gives, as (key, value, is a path), and whether it was rejected. A web
+    address is read by its path segments that hold a digit, under the key `path`."""
+    if not text.strip():
+        return [], False
+    if REMOVED in text or URL_PART_REMOVED in text:
+        return [], True
+    norm = normal(text).lstrip("#")
+    if "://" in norm and not norm.startswith("file://"):
+        rest = norm.split("://", 1)[1].split("?")[0].split("#")[0]
+        values, removed = segment_values(rest[rest.find("/") :] if "/" in rest else "")
+        return [("path", v, False) for v in values], removed or not values
+    found = comparable_text(text, key)
+    if found is None:
+        return [], True
+    return [(key, found[0], found[1])], False
 
 
 def digest(value: str, secret: str = "") -> str:
@@ -130,9 +185,9 @@ def suffixes(path: str) -> list[str]:
 def entry(key: str, value: str, secret: str = "", on_disk: bool = False) -> Entry:
     """The line's entry for a comparable value. A path also names the folders above it, so a
     failed read of a folder links a write to a file in it, and an absolute path names its
-    suffixes, so a relative path can be matched with it. A path the rule cannot place, one that
-    starts at a home folder or above its own start, or is deeper than the entry keeps, is
-    `open`: it may be the same place as a value it does not show."""
+    suffixes, so a relative path can be matched with it. A path the rule cannot place, a relative
+    one, one at a home folder, or one deeper than the entry keeps, is `open`: it may be the same
+    place as a value it does not show."""
     if not on_disk:
         return {"key": key, "h": digest(value, secret)}
     home = value.startswith("~")
@@ -147,7 +202,7 @@ def entry(key: str, value: str, secret: str = "", on_disk: bool = False) -> Entr
         found["tails"] = [digest(t, secret) for t in tails[:MAX_TAILS]]
     if relative:
         found["rel"] = True
-    if home or value.startswith("..") or len(above) > MAX_UP or len(tails) > MAX_TAILS:
+    if relative or home or len(above) > MAX_UP or len(tails) > MAX_TAILS:
         found["open"] = True
     return found
 
@@ -174,14 +229,20 @@ class Walk:
                 self.go(child, key, depth + 1)
         elif isinstance(node, str):
             self.leaves += 1
-            found = comparable_text(node, key)
-            if found is not None:
-                self.entries.append(entry(key, found[0], self.secret, found[1]))
-        elif isinstance(node, int) and not isinstance(node, bool) and id_like(key):
+            items, rejected = read_leaf(node, key)
+            for name, value, on_disk in items:
+                self.entries.append(entry(name, value, self.secret, on_disk))
+            if rejected and relevant(key, normal(node)):
+                self.cut = True  # a value there that was not read: another may be hidden
+        elif isinstance(node, (int, float)) and not isinstance(node, bool):
             self.leaves += 1
             text = str(node)
-            if len(text) >= MIN_LENGTH:
+            if not relevant(key, text):
+                return
+            if isinstance(node, int) and len(text) >= MIN_LENGTH:
                 self.entries.append(entry(key, text, self.secret))
+            else:
+                self.cut = True
 
 
 def keep(items: list[Entry], cut: bool) -> Values:
@@ -216,18 +277,12 @@ def read_text(text: str, secret: str = "") -> Values:
         return Values([])
 
 
-def read_path(path: str, secret: str = "") -> Values:
+def read_path(path: str, secret: str = "", decoded: bool = False) -> Values:
     """For a web request: the path segments that hold a digit, under the key `path`, read after
-    percent-decoding. A version segment such as v2 names the API, not a thing. The body is not
-    read, as it is not kept whole."""
-    items: list[Entry] = []
-    for segment in path.split("?")[0].split("/"):
-        found = comparable_text(unquote(segment), "")
-        if found is None or found[1] or VERSION.fullmatch(found[0]):
-            continue
-        if any(c.isdigit() for c in found[0]):
-            items.append(entry("path", found[0], secret))
-    return keep(items, False)
+    percent-decoding (unless `decoded`). A segment that held a removed secret cuts the line. The
+    body is not read, as it is not kept whole."""
+    values, removed = segment_values(path, decoded)
+    return keep([entry("path", v, secret) for v in values], removed)
 
 
 def of_document(doc: object, secret: str = "") -> list[Entry]:
