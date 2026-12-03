@@ -68,6 +68,8 @@ def test_the_only_connections_are_to_the_control_server_and_the_service() -> Non
         # The observer wraps http.client's putrequest to name a request the web gate does not
         # cover. It opens no connection and sends nothing.
         ("ungated.py", "HTTPConnection"),
+        # The gate wraps urllib3's HTTPConnection.request to decide a request. It opens nothing.
+        ("urllib3_gate.py", "HTTPConnection"),
         # It binds 127.0.0.1 port 0 and closes it, to pick the port of a service it starts.
         ("managed.py", "socket"),
         # The one fetch: `scrimmage prices update` reads prices.toml from the repository's main
