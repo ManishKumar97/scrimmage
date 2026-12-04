@@ -373,6 +373,7 @@ def test_the_maintainers_notes_folder_is_not_built_into_the_site(tmp_path: Path)
     config = config.replace("docs_dir: docs", f"docs_dir: {docs}")
     config = config.replace("site_dir: site", f"site_dir: {tmp_path / 'site'}")
     config = config.replace("docs/hooks/schemas.py", str(ROOT / "docs/hooks/schemas.py"))
+    config = config.replace("base_path: .", f"base_path: {ROOT}")  # the files pages include
     (tmp_path / "mkdocs.yml").write_text(config)
     run = subprocess.run(
         [sys.executable, "-m", "mkdocs", "build", "--strict", "-f", str(tmp_path / "mkdocs.yml")],

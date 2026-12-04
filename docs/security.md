@@ -60,7 +60,7 @@ It runs before any watcher in that process could be installed, so the scan check
 *Checked by: `tests/test_security_claims.py::test_the_only_processes_scrimmage_starts_are_its_runs`, `tests/test_security_claims.py::test_the_only_connections_are_to_the_control_server_and_the_service`, `tests/test_build.py::test_the_git_it_runs_has_a_fixed_argument_list_and_no_inherited_repository`*
 
 The runner and the code inside your agent talk over one local connection, to a control server that listens on `127.0.0.1` only, on a port chosen for each test.
-A [service in a container](docker.md#a-service-in-a-container) or in a [Kubernetes cluster](kubernetes.md) is the exception: there `control` names the address the runner listens on, and the channel runs over TLS.
+A [service in a container](agents/docker.md#a-service-in-a-container) or in a [Kubernetes cluster](agents/kubernetes.md) is the exception: there `control` names the address the runner listens on, and the channel runs over TLS.
 
 *Checked by: `tests/test_security_claims.py::test_the_control_server_listens_on_loopback_only`*
 
@@ -191,7 +191,7 @@ The HMAC stays on every request and reply.
 *Checked by: `tests/test_control_tls.py::test_over_tls_the_hmac_stays_on_the_request_and_on_the_reply`*
 
 <!-- context -->
-What the runner's requests to the service expose is on [A service in Docker Compose](docker.md#a-service-in-a-container).
+What the runner's requests to the service expose is on [A service in Docker Compose](agents/docker.md#a-service-in-a-container).
 
 ## A web service's token and run header
 
@@ -327,7 +327,7 @@ A replay to the same worker within 120 seconds finds its nonce used and reaches 
 ## The control channel in a Kubernetes cluster
 
 <!-- context -->
-In a cluster the runner runs as a Job and the agent as a Deployment, set up as [In Kubernetes](kubernetes.md#in-kubernetes) shows.
+In a cluster the runner runs as a Job and the agent as a Deployment, set up as [In Kubernetes](agents/kubernetes.md#in-kubernetes) shows.
 
 The shipped network policies deny all traffic in the namespace, then allow four paths: the agent's pods to the runner on port 7700, the runner to the agent on port 8000, the agent to its model host, and every pod to cluster DNS.
 
@@ -405,7 +405,7 @@ On one node that path is inside the node; between nodes Calico carries it unencr
 ### With cert-manager
 
 <!-- context -->
-[With cert-manager](kubernetes.md#with-cert-manager), the option for a team that already runs it, the authority keeps its key in `scrimmage-pki` and an Issuer there signs every request it gets.
+[With cert-manager](agents/kubernetes-secrets.md#with-cert-manager), the option for a team that already runs it, the authority keeps its key in `scrimmage-pki` and an Issuer there signs every request it gets.
 
 - The control authority carries a critical name constraint that permits `scrimmage`, `svc` and `cluster.local`, and the names under them, and excludes every IP address.
   The authority's Issuer still signs any name it is asked for, but the SDK refuses a certificate for a name outside the constraint, such as `evil.example.com`, and one for an address, such as `10.96.0.10`.

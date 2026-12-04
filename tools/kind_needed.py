@@ -28,7 +28,8 @@ PREFIXES = (
 )
 FILES = (
     "tests/test_service_k8s.py",
-    "docs/kubernetes.md",
+    "docs/agents/kubernetes.md",
+    "docs/agents/kubernetes-secrets.md",
     "tests/compose/harness.py",
     "tests/conftest.py",
     "packages/scrimmage/src/scrimmage/cert.py",

@@ -294,7 +294,7 @@ Also read the control-path limits under An agent inside a web service.
 
 - **The probe reaches one replica.** A second replica whose control channel is broken is not named before the test; its runs end as infrastructure errors.
 
-- **The default certificate lasts one day.** A runner that starts after it expires exits 2, and a test that outlives it has new handshakes refused; make a new one as [When the certificate expires](../kubernetes.md#when-the-certificate-expires) shows.
+- **The default certificate lasts one day.** A runner that starts after it expires exits 2, and a test that outlives it has new handshakes refused; make a new one as [When the certificate expires](../agents/kubernetes-secrets.md#when-the-certificate-expires) shows.
 
 - **A new certificate needs the agent's pods restarted.** The SDK reads `SCRIMMAGE_CONTROL_CA` once, at its start, and each `scrimmage cert` makes a new authority.
   With cert-manager, a renewed server certificate keeps the same authority, so it needs nothing.

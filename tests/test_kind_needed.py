@@ -43,9 +43,10 @@ def test_a_change_under_tests_k8s_needs_kind() -> None:
     assert kind_needed.needed(paths) == paths[1:]
 
 
-def test_a_change_to_the_kubernetes_page_needs_kind() -> None:
-    assert kind_needed.needed(["docs/kubernetes.md"]) == ["docs/kubernetes.md"]
-    assert kind_needed.needed(["docs/docker.md", "docs/services.md"]) == []
+def test_a_change_to_the_kubernetes_pages_needs_kind() -> None:
+    pages = ["docs/agents/kubernetes.md", "docs/agents/kubernetes-secrets.md"]
+    assert kind_needed.needed(pages) == pages
+    assert kind_needed.needed(["docs/agents/docker.md", "docs/services.md"]) == []
 
 
 def test_a_product_only_change_does_not_need_kind() -> None:

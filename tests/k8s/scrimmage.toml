@@ -1,4 +1,4 @@
-# The Job's file, the ConfigMap scrimmage-config. The tests below it are the example's.
+# The Job's file, the ConfigMap scrimmage-config. The test below it is the example's.
 # POD_IP is the runner pod's own address from the downward API, so the agent's pods reach the
 # control server there. The Service `scrimmage` and the certificate's names point at it.
 [agent]

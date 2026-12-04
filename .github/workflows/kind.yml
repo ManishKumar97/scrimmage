@@ -28,7 +28,8 @@ on:
       - "packages/scrimmage/src/scrimmage/service_client.py"
       - "packages/scrimmage/src/scrimmage/tls.py"
       - "images/runner/**"
-      - "docs/kubernetes.md"
+      - "docs/agents/kubernetes.md"
+      - "docs/agents/kubernetes-secrets.md"
       - "tools/kind_needed.py"
 
 permissions:

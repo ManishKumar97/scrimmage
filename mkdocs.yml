@@ -17,6 +17,8 @@ docs_dir: docs
 site_dir: site
 not_in_nav: |
   scripts.md
+  docker.md
+  kubernetes.md
   frameworks.md
   services.md
   model-faults.md
@@ -79,6 +81,9 @@ markdown_extensions:
       anchor_linenums: true
   - pymdownx.inlinehilite
   - pymdownx.superfences
+  - pymdownx.snippets:
+      base_path: .
+      check_paths: true
 
 nav:
   - Home: index.md
@@ -121,8 +126,9 @@ nav:
           - A Deep Agents agent: agents/deep-agents.md
           - An OpenAI Agents SDK agent: agents/openai-agents.md
           - An agent inside a web service: agents/service.md
-          - A service in Docker Compose: docker.md
-          - A service in Kubernetes: kubernetes.md
+          - A service in Docker Compose: agents/docker.md
+          - A service in Kubernetes: agents/kubernetes.md
+          - Secrets and the certificate in Kubernetes: agents/kubernetes-secrets.md
       - Fail calls:
           - Failing the model: faults/model.md
           - Model names, gateways and guard models: faults/model-calls.md

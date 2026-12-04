@@ -1,4 +1,4 @@
-# The namespace one test runs in. The harness replaces NAMESPACE with s8-<random>.
+# The namespace one test runs in. Replace NAMESPACE with your test's namespace.
 # enforce refuses a pod that breaks the restricted standard. A Deployment or a Job that breaks it
 # is still admitted and only its pods are refused, so warn prints the problem when the workload
 # is applied, and audit records it. The version is the cluster's own minor, pinned.
