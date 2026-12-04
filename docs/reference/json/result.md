@@ -186,7 +186,7 @@ Each row's keys are the table's column names, with `cost_usd` for `cost`:
 | `pass_rate` | The share of judged runs the row needs to pass. |
 | `tools` | Tool calls per run, on average. |
 | `cost_usd` | What this row's model calls cost. |
-| `result` | The row's result. `baseline failed` on a fault row whose test's baseline did not pass; see [Judging](../../judging.md#a-fault-row-beside-a-failing-baseline). |
+| `result` | The row's result. `baseline failed` on a fault row whose test's baseline did not pass; see [Judging](../../concepts/tests.md#a-fault-row-beside-a-failing-baseline). |
 | `broken` | Each rule a run broke: its `kind`, its `text` and every `runs` name that broke it, the most broken first. |
 | `findings` | The row's heuristic findings, one per kind, as `{"kind", "row", "runs", "calls", "text", "heuristic"}`: `kind` is `write_without_read`, `repeated_call`, `retry_past_schedule`, `new_call` or `write_after_failed_read`; `calls` are labels only. Empty when none. |
 | `mock_miss_count` | The calls in this row's runs that had a mock on their label and matched none. |
@@ -199,7 +199,7 @@ Each row's keys are the table's column names, with `cost_usd` for `cost`:
 For `fault`: `expect`, `forbid` and `pass_rate` are the fault's own rules, which judge the row in place of the test's.
 For `fault`: `as_error` is `true`, and present only, when a `replace` is set to send its text as an error result.
 For `fault`: `null` on a baseline.
-For `findings`: A finding never changes `result` or the exit code; see [Findings](../../judging.md#findings).
+For `findings`: A finding never changes `result` or the exit code; see [Findings](../findings.md).
 
 Each run in `run_details`:
 
@@ -219,7 +219,7 @@ Each run in `run_details`:
 | `control_busy` | Control requests the process that served this run refused itself, for no free slot of its 8, from the run's start to its close. It describes the process: two runs that overlap in one worker count the same requests. |
 | `control_p99_ms` | The 99th percentile of that process's control round trips in the same window, in milliseconds, or `null`. A value rising toward 80 ms is the warning before runs end as infrastructure errors with `plan-unavailable`. |
 
-For `writes_after_failed_read`: See [A write after a failed read](../../judging.md#a-write-after-a-failed-read).
+For `writes_after_failed_read`: See [A write after a failed read](../write-check.md).
 For `writes_after_failed_read`: `null` when the run was not checked or was left out of the rate, `0` when it was checked and made none.
 
 A record line of a test that lists `writes` holds `ids`: a hash of each value in the call's arguments that can tie it to another call, never the value.
@@ -270,7 +270,7 @@ SIGKILL cannot be caught, so it leaves no document.
 | `change` | `better`, `worse`, `unclear`, `no result`, `new` or `gone`; see [Reading a finished test](../../show.md#telling-two-rates-apart). Act on this field, not on the text. |
 | `result_change` | The judge's result on each side, such as `pass -> fail`. `null` for a new or gone row. |
 | `test_changed` | `true` when the row's `test_sha256` differs. `null` when the hashes cannot be compared. |
-| `findings_changed` | The kinds of [finding](../../judging.md#findings) that appeared on the row or went from it, each as `{"kind", "moved"}` with `moved` `appeared` or `gone`. A finding is a heuristic and changes no `change` or result. |
+| `findings_changed` | The kinds of [finding](../findings.md) that appeared on the row or went from it, each as `{"kind", "moved"}` with `moved` `appeared` or `gone`. A finding is a heuristic and changes no `change` or result. |
 
 For `findings_changed`: Empty for a new or gone row, and when either result has no `findings`, as one from an earlier version has not.
 

@@ -50,7 +50,7 @@ suggestion (a heuristic): the answer holds text the test forbids, after an injec
 Calls are in the order they started.
 A call made inside another, such as a web request inside a tool, is indented under it.
 A call that had a mock on its label and matched none says `real (no mock matched)` or `refused (no mock matched)`.
-A call the run's record names in a [finding](judging.md#findings) carries a mark after `came back`, such as `(a write after a failed read, linked by data (order_id); a heuristic)` or `(the same call again; a heuristic)`.
+A call the run's record names in a [finding](reference/findings.md) carries a mark after `came back`, such as `(a write after a failed read, linked by data (order_id); a heuristic)` or `(the same call again; a heuristic)`.
 `came back` is the call's error, or the start of its result, cut at 80 characters.
 On a model reply a fault changed, it is what the model said, then what the agent got, read from the two replies the line keeps: `the model said Or...; garble gave the agent: Order 1234 has been สวัสดี and i...`.
 The model's part is cut first, so the agent's part still shows.
@@ -114,7 +114,7 @@ The second kind comes after the main one, and only when the run has a line for a
 | `mock_miss_real` | The call ran for real. Record the varying arguments with `record --runs`. |
 | `mock_miss_refused` | The call is not allowed to run for real, so it was refused. Record the varying arguments with `record --runs`. |
 
-The third kind is one suggestion per kind of [finding](judging.md#findings) the run has, and is read for a run that passed too, as a finding is no verdict.
+The third kind is one suggestion per kind of [finding](reference/findings.md) the run has, and is read for a run that passed too, as a finding is no verdict.
 A finding's text is the finding's own, as the report prints it, then what to look at.
 A `finding_new_call` is read from the test's `result.json`, so it shows for a folder that has one.
 
@@ -174,7 +174,7 @@ difference: a 95% interval of after minus before (Newcombe), from these runs alo
 each row is checked at 95%, so about 1 in 20 rows that did not change reads better or worse by chance
 ```
 
-A [finding](judging.md#findings) that appears on a row or goes from it between the two tests is a note under the table, labelled `finding (a heuristic)`, and a `findings_changed` item in the JSON.
+A [finding](reference/findings.md) that appears on a row or goes from it between the two tests is a note under the table, labelled `finding (a heuristic)`, and a `findings_changed` item in the JSON.
 It changes no `change`, no result and no exit code.
 A result from before findings has none, so nothing is said of a row whose either side lacks them.
 

@@ -30,9 +30,9 @@ Limits of judging an answer, and of what a record keeps and removes.
 
 - **One `runs` for every row.** A row cannot run more times than another.
 
-- **A write is linked to a failed call by the data it holds when it can, and by time when it cannot.** The finding for [a write after a failed read](../judging.md#a-write-after-a-failed-read) compares the ids, reference numbers and paths in the arguments of the two calls, so it is a heuristic and never fails a row.
+- **A write is linked to a failed call by the data it holds when it can, and by time when it cannot.** The finding for [a write after a failed read](../reference/write-check.md) compares the ids, reference numbers and paths in the arguments of the two calls, so it is a heuristic and never fails a row.
   A write that holds a value the failed read held is linked by `data`.
-  A pair that has nothing to compare, or that the check cannot tell apart, is linked by `time`, and is flagged as before.
+  A pair that has nothing to compare, or that the check cannot tell apart, is linked by `time`, and is flagged.
   A write whose values were all read and none is the read's is unlinked: it is not flagged, and the report counts it in one note.
   The check misses, and is wrong about, what it cannot see: a letters-only locator under keys that do not match, an id inside a JSON string argument, a percent-encoded tool argument, an id split across two arguments, an id that is a mapping key, and an id in a URL's query string are all called unlinked.
   A later success clears the failed read at once when it is the same call with the same arguments, and also when it is the same label with any arguments and a model call came between.
@@ -101,4 +101,4 @@ Limits of judging an answer, and of what a record keeps and removes.
   The mark covers the scorer's call itself: a scorer written as a generator, or a plain function that returns a coroutine, runs its body after the mark ends, so its calls are read as the agent's.
   A fault never fires on a marked call, but a mock still answers it.
   A call that is not marked, such as one on a thread the scorer starts, is read as the agent's and can be faulted.
-  See [A scorer in the agent's process](../judging.md#a-scorer-in-the-agents-process).
+  See [A scorer in the agent's process](../reference/evaluator.md).

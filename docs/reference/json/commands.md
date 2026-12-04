@@ -200,7 +200,7 @@ Each item in `suggestions`:
 | `heuristic` | Always `true`. A suggestion is a rule over the record, not a finding. |
 | `evidence` | What the rule read. A record line is `seq` and `proc`, the line's sequence number and the process that wrote it. `{"summary": true}` means the rule read the run's summary line, such as its outcome, and no one call. |
 
-The main suggestion comes first, then at most one about a mock that missed, then one per kind of [finding](../../judging.md#findings) the run has, as `finding_` and the kind. A finding is read for a run that passed too.
+The main suggestion comes first, then at most one about a mock that missed, then one per kind of [finding](../findings.md) the run has, as `finding_` and the kind. A finding is read for a run that passed too.
 See [Reading a finished test](../../show.md#suggestions).
 
 Each item in `lines`:

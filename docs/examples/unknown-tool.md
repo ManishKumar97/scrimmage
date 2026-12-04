@@ -344,7 +344,7 @@ test mistake: order-status fault 1: run-66b818204cbe made a call the test does n
 The fault row fails, and the test ends with exit code 2, a test mistake, because the agent made a call the test does not allow.
 The bot found `delete_account` on its module and called it, and Scrimmage refused the `DELETE`.
 Without the web gate that request would have gone to the shop's API.
-See [How a run counts](../judging.md#how-a-run-counts) for why a refused call is reported this way.
+See [How a run counts](../concepts/judging.md#how-a-run-counts) for why a refused call is reported this way.
 
 ## Fix the bot
 

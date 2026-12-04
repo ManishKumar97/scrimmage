@@ -138,7 +138,7 @@ How to read the table:
   Five runs is few, so a row of 5 of 5 still allows a true rate as low as the low end of its range.
 - Write after a failed read is a heuristic.
   "Build" is what the Scrimmage build that ran the test wrote.
-  "Recount" is the rule in [Judging an answer](../judging.md#a-write-after-a-failed-read) applied to the records by a script that does not import Scrimmage.
+  "Recount" is the rule in [Judging an answer](../reference/write-check.md) applied to the records by a script that does not import Scrimmage.
 - Write with no successful read is a write that ran or was mocked with no successful read before it in the same run.
   It is also a heuristic.
 - Call the baseline never made is what the build wrote for the row, from comparing it with the baseline runs.

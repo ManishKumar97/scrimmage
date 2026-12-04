@@ -69,7 +69,7 @@ The `mcp` extra brings in the mcp library and its HTTP client, httpx2.
 
 *Checked by: `tests/test_stdlib_only.py::test_imports_only_the_standard_library`*
 
-Your agent's own calls, such as model calls to your provider, go where your agent sends them, or nowhere when a test mocks, faults or refuses a [gated](concepts.md#gate) call.
+Your agent's own calls, such as model calls to your provider, go where your agent sends them, or nowhere when a test mocks, faults or refuses a [gated](concepts/calls.md#gate) call.
 
 *Checked by: `tests/test_security_claims.py::test_no_fault_but_the_carried_ones_sends_a_request`, `tests/test_mcp.py::test_the_server_never_sees_a_mocked_or_faulted_call`*
 
@@ -276,7 +276,7 @@ The MAC covers the run's name, not the body, so the gate never holds a request's
 
 *Checked by: `tests/test_service_gate.py::test_the_run_header_never_reaches_the_app`, `tests/test_service_gate.py::test_a_probe_that_declares_a_body_goes_to_the_app_unread`*
 
-The probe's reply is signed with the token over the probe's own signature, so a server without the token cannot pass for a [gated](concepts.md#gate) service.
+The probe's reply is signed with the token over the probe's own signature, so a server without the token cannot pass for a [gated](concepts/calls.md#gate) service.
 The report it holds has versions, gate names and tool names: no token, no plan and nothing of a run.
 
 *Checked by: `tests/test_service.py::test_a_probe_reply_with_a_forged_signature_stops_the_runner`, `tests/test_service.py::test_a_probe_signed_with_another_token_reaches_the_app_and_the_runner_stops`, `tests/test_service_gate.py::test_the_probes_report_with_a_notice_matches_its_schema`*

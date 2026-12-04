@@ -23,6 +23,11 @@ LIMITS = {
     "quickstart.md": 150,
     "init.md": 150,
     "concepts.md": 120,
+    "concepts/tests.md": 120,
+    "concepts/calls.md": 120,
+    "concepts/judging.md": 120,
+    "concepts/budget.md": 100,
+    "concepts/results.md": 100,
     "how-it-works.md": 150,
     "examples/index.md": 50,
     "reference/cli/index.md": 80,
@@ -43,12 +48,15 @@ LIMITS = {
     "reference/config/agent.md": 230,  # one short paragraph for each key under its table
     "reference/config/service.md": 200,
     "reference/config/test.md": 150,
-    "reference/config/mock.md": 170,  # the mock rules keep their full text
+    "reference/config/mock.md": 175,  # the mock rules and how a value is built keep their full text
     "reference/config/fault.md": 150,
     "reference/config/placeholders.md": 100,
     "reference/faults.md": 150,
     "reference/labels.md": 100,
     "reference/exit-codes.md": 60,
+    "reference/write-check.md": 120,
+    "reference/evaluator.md": 80,
+    "reference/findings.md": 120,
     # The envelope, the test document and a comparison are one reader's need, so one page.
     "reference/json/result.md": 280,
     "reference/json/commands.md": 230,
@@ -96,7 +104,6 @@ ALLOWED_LONG_PAGES: dict[str, int] = {
     "guardrails.md": 352,
     "budget.md": 205,
     "prices.md": 234,
-    "judging.md": 406,
     "show.md": 219,
     "recording.md": 212,
     "limits/agents.md": 331,
@@ -118,7 +125,6 @@ ALLOWED_WIDE_LINES: dict[str, int] = {
     "mcp.md": 1,
     "budget.md": 5,
     "prices.md": 1,
-    "judging.md": 5,
     "recording.md": 4,
     "how-it-works.md": 5,
     "limits.md": 3,
@@ -147,12 +153,10 @@ ALLOWED_WORDS: dict[str, set[str]] = {
     "guardrails.md": {"real-model check"},
     "budget.md": {"as before", "no longer"},
     "prices.md": {"no longer"},
-    "judging.md": {"as before"},
     "recording.md": {"used to"},
     "ci.md": {"used to"},
     "limits/calls.md": {"as before", "used to"},
     "limits/model.md": {"no longer"},
-    "limits/judging.md": {"as before"},
 }
 
 
