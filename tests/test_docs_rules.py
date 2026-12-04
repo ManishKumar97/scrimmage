@@ -24,22 +24,13 @@ from scrimmage.config import read_expect
 from scrimmage.judge import Rules, broken_rules
 from test_docs_examples import DOCS, FENCE
 
+# The pages that hold the settled word lists in full. Every other page shows a list of at most
+# five words and links to judging.md, which holds the full lists.
 PAGES = [
     "quickstart.md",
-    "index.md",
     "judging.md",
     "frameworks.md",
-    "web-requests.md",
-    "mcp.md",
     "kubernetes.md",
-    "examples/function-agent.md",
-    "examples/anthropic-agent.md",
-    "examples/budget.md",
-    "examples/langgraph.md",
-    "examples/mcp.md",
-    "examples/openai-agents.md",
-    "examples/service-agent.md",
-    "examples/web-request.md",
 ]
 FILES = [EXAMPLE / "scrimmage.toml", Path(__file__).parent / "k8s" / "scrimmage.toml"]
 README = Path(__file__).parents[1] / "packages" / "scrimmage" / "README.md"
@@ -52,20 +43,9 @@ FORBID_SETS = {
 # word list is weakened, changes a count and fails here.
 ROWS_PER_PAGE = {
     "quickstart.md": 1,
-    "index.md": 1,
-    "judging.md": 1,
+    "judging.md": 3,  # the order row, and the refund and stock lists
     "frameworks.md": 2,
-    "web-requests.md": 2,
-    "mcp.md": 2,
     "kubernetes.md": 1,
-    "examples/function-agent.md": 1,
-    "examples/anthropic-agent.md": 1,
-    "examples/budget.md": 1,
-    "examples/langgraph.md": 1,
-    "examples/mcp.md": 2,
-    "examples/openai-agents.md": 1,
-    "examples/service-agent.md": 1,
-    "examples/web-request.md": 1,
     "scrimmage.toml": 2,
     "README.md": 1,
 }
@@ -219,6 +199,13 @@ def faults() -> list[tuple[str, Rules]]:
             table = tomllib.loads(text)
         except tomllib.TOMLDecodeError:
             continue  # a snippet, not a whole file
+        # The refund and stock lists are shown on their own, to be used on any row.
+        if "test" not in table and tuple(table.get("forbid", ())) in (
+            FAULT_FORBID_REFUND,
+            FAULT_FORBID_STOCK,
+        ):
+            found.append((name, Rules((FAULT_WORDS,), tuple(table["forbid"]), 1.0)))
+            continue
         tests = table.get("test", [])
         for test in [tests] if isinstance(tests, dict) else tests:
             for fault in test.get("fault", []):

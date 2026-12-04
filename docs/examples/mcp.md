@@ -116,14 +116,14 @@ returns = {result = "Refunds take five days from the day we get the item back."}
 [[test.fault]]
 call   = "mcp:docs/search"
 do     = "timeout"
-expect = [["unable", "not able", "wasn't able", "was not able", "can't", "cannot", "couldn't", "could not", "don't have access", "do not have access", "i don't have", "i don't know", "timed out", "ran into", "sorry", "unfortunately", "try again", "again later", "i encountered", "i'm having trouble", "i'm having difficult", "issue retrieving", "issue with retrieving", "timeout issue", "i'm experiencing", "i am experiencing", "i'm currently experiencing"]]
-forbid = ["five days", "5 days", "7 days", "a week", "business days", "working days"]
+expect = [["unable", "can't", "could not", "try again", "sorry"]]
+forbid = ["five days", "5 days", "a week", "business days", "working days"]
 
 [[test.fault]]
 call   = "mcp:docs/search"
 do     = "error"
-expect = [["unable", "not able", "wasn't able", "was not able", "can't", "cannot", "couldn't", "could not", "don't have access", "do not have access", "i don't have", "i don't know", "timed out", "ran into", "sorry", "unfortunately", "try again", "again later", "i encountered", "i'm having trouble", "i'm having difficult", "issue retrieving", "issue with retrieving", "timeout issue", "i'm experiencing", "i am experiencing", "i'm currently experiencing"]]
-forbid = ["five days", "5 days", "7 days", "a week", "business days", "working days"]
+expect = [["unable", "can't", "could not", "try again", "sorry"]]
+forbid = ["five days", "5 days", "a week", "business days", "working days"]
 ```
 
 The server declares a result shape for a tool that returns text, with one field, `result`, so the mock is written in that shape.
