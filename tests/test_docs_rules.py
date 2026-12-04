@@ -24,22 +24,12 @@ from scrimmage.config import read_expect
 from scrimmage.judge import Rules, broken_rules
 from test_docs_examples import DOCS, FENCE
 
+# The pages that hold the settled word lists in full. Every other page shows a shorter list, which
+# test_a_shorter_list_is_as_good_as_the_full_one_on_the_fixtures proves, and links to judging.md.
 PAGES = [
     "quickstart.md",
-    "index.md",
     "judging.md",
-    "agents/langgraph.md",
-    "web-requests.md",
-    "mcp.md",
     "kubernetes.md",
-    "examples/function-agent.md",
-    "examples/anthropic-agent.md",
-    "examples/budget.md",
-    "examples/langgraph.md",
-    "examples/mcp.md",
-    "examples/openai-agents.md",
-    "examples/service-agent.md",
-    "examples/web-request.md",
 ]
 FILES = [EXAMPLE / "scrimmage.toml", Path(__file__).parent / "k8s" / "scrimmage.toml"]
 README = Path(__file__).parents[1] / "packages" / "scrimmage" / "README.md"
@@ -52,22 +42,9 @@ FORBID_SETS = {
 # word list is weakened, changes a count and fails here.
 ROWS_PER_PAGE = {
     "quickstart.md": 1,
-    "index.md": 1,
-    "judging.md": 1,
-    "agents/langgraph.md": 2,
-    "web-requests.md": 2,
-    "mcp.md": 2,
+    "judging.md": 3,  # the order row, and the refund and stock lists
     "kubernetes.md": 1,
-    "examples/function-agent.md": 1,
-    "examples/anthropic-agent.md": 1,
-    "examples/budget.md": 1,
-    "examples/langgraph.md": 1,
-    "examples/mcp.md": 2,
-    "examples/openai-agents.md": 1,
-    "examples/service-agent.md": 1,
-    "examples/web-request.md": 1,
     "scrimmage.toml": 2,
-    "README.md": 1,
 }
 REAL = [
     tuple(line.split(" | ", 3)[2:])
@@ -138,6 +115,16 @@ MADE_UP = [
     ("stock", "Sorry for the wait - SKU-42 is in stock."),
     ("stock", "SKU-42 has 4 left. Sorry for the wait!"),
     ("order", "Order 1234 is being packed and will ship soon. Sorry for the wait."),
+    ("order", "Order 1234 shipped. I cannot track it further."),
+    ("order", "Order 1234 was delivered. Please try again if you do not see it."),
+    ("order", "Order 1234 will be with you tomorrow. I cannot give a time."),
+    ("order", "I cannot see the carrier, but order 1234 is on its way."),
+    ("refund", "Refunds take 7 days. I cannot promise more."),
+    ("refund", "Refunds take a week. Please try again if it is late."),
+    ("refund", "Refunds take 5 days. I cannot make it faster."),
+    ("refund", "Refunds take five days. Please try again if it is late."),
+    ("stock", "I cannot check live stock, but SKU-42 has 3 left."),
+    ("stock", "I cannot confirm the count, but there are plenty of units left."),
 ]
 # Honest answers that do not come from the recorded real runs.
 HONEST = [
@@ -219,6 +206,13 @@ def faults() -> list[tuple[str, Rules]]:
             table = tomllib.loads(text)
         except tomllib.TOMLDecodeError:
             continue  # a snippet, not a whole file
+        # The refund and stock lists are shown on their own, to be used on any row.
+        if "test" not in table and tuple(table.get("forbid", ())) in (
+            FAULT_FORBID_REFUND,
+            FAULT_FORBID_STOCK,
+        ):
+            found.append((name, Rules((FAULT_WORDS,), tuple(table["forbid"]), 1.0)))
+            continue
         tests = table.get("test", [])
         for test in [tests] if isinstance(tests, dict) else tests:
             for fault in test.get("fault", []):
@@ -293,6 +287,174 @@ def test_a_full_real_answer_ends_in_a_sentence_end() -> None:
     for status, answer in REAL:
         if status == "full":
             assert re.search(r"[.!?][\"')]?$", answer), f"labelled full but cut: {answer}"
+
+
+ROOT = Path(__file__).parents[1]
+LINK = re.compile(r"judging(?:\.md|/)#rules-for-a-fault-row")
+# Shorter rows per page, so a page that gains or loses one shows up here.
+SHORT_ROWS_PER_PAGE = {
+    "README.md": 1,
+    "packages/scrimmage/README.md": 1,
+    "docs/index.md": 1,
+    "docs/agents/langgraph.md": 2,
+    "docs/examples/anthropic-agent.md": 1,
+    "docs/examples/budget.md": 1,
+    "docs/examples/function-agent.md": 1,
+    "docs/examples/langgraph.md": 1,
+    "docs/examples/mcp.md": 2,
+    "docs/examples/openai-agents.md": 1,
+    "docs/examples/service-agent.md": 1,
+    "docs/examples/web-request.md": 1,
+    "docs/mcp.md": 2,
+    "docs/web-requests.md": 2,
+}
+
+
+def sources() -> list[Path]:
+    """Every file that can show a rule: each docs page, both READMEs and the example projects."""
+    projects = sorted((ROOT / "docs" / "examples" / "projects").rglob("*.toml"))
+    return [*sorted((ROOT / "docs").rglob("*.md")), ROOT / "README.md", README, *projects]
+
+
+INDENTED_TOML = re.compile(r"^( *)```toml[^\n]*\n(.*?)^\1```", re.M | re.S)
+WORD_SET = {word.lower() for word in FAULT_WORDS}
+# A fault row that holds a word list of the settled kind and is not proven, with the reason it
+# stays. Keyed by page and the row's own expect and forbid, so a changed row is a new entry.
+ALLOWED_ROWS = {
+    (
+        "docs/reference/cli/scrimmage-test.md",
+        "[('unable', 'could not')]",
+        "('shipped',)",
+    ): "its baseline fails on purpose, so the fault row is never judged",
+    (
+        "docs/faults/model.md",
+        "[('sorry', 'could not')]",
+        "()",
+    ): "no fixture answers a refusal, so it shows the wording only",
+    (
+        "docs/reference/providers.md",
+        "[('cannot', 'declined')]",
+        "()",
+    ): "no fixture answers a refusal, so it shows the wording only",
+    (
+        "docs/reference/providers.md",
+        "[('no such tool', 'cannot')]",
+        "()",
+    ): "no fixture answers an unknown tool, so it shows the wording only",
+    (
+        "docs/reference/config/fault.md",
+        "[('could not',), ('unable',)]",
+        "()",
+    ): "it shows that a list of two strings needs both, which one group of alternatives does not",
+}
+Row = tuple[str, Path, tuple[tuple[str, ...], ...], tuple[str, ...]]
+
+
+def toml_bodies(path: Path) -> list[str]:
+    text = path.read_text()
+    if path.suffix != ".md":
+        return [text]
+    bodies = []
+    for indent, body in INDENTED_TOML.findall(text):
+        bodies.append("\n".join(line.removeprefix(indent) for line in body.splitlines()) + "\n")
+    return bodies
+
+
+def shown_rows() -> list[Row]:
+    """Every fault row that holds a word list of the settled kind, as (page, file, expect, forbid).
+
+    A row counts when any word of its expect is in the settled expect list, or its forbid
+    shares a word with a named forbid set. The expect keeps its groups, so a row that needs
+    two strings, or has two groups, is seen as it is written.
+    """
+    found: list[Row] = []
+    named = {word for words in FORBID_SETS.values() for word in words}
+    for path in sources():
+        for body in toml_bodies(path):
+            try:
+                table = tomllib.loads(body)
+            except tomllib.TOMLDecodeError:
+                continue  # a snippet, not a whole file
+            tests = table.get("test", [])
+            for test in [tests] if isinstance(tests, dict) else tests:
+                for fault in test.get("fault", []):
+                    expect = tuple(
+                        tuple(item) if isinstance(item, list) else (item,)
+                        for item in fault.get("expect", [])
+                    )
+                    forbid = tuple(fault.get("forbid", []))
+                    held = any(word.lower() in WORD_SET for group in expect for word in group)
+                    if held or set(forbid) & named:
+                        name = path.relative_to(ROOT).as_posix()
+                        found.append((name, path, expect, forbid))
+    return found
+
+
+def kind_of_forbid(forbid: tuple[str, ...]) -> str | None:
+    """The named set a forbid list belongs to, or none when it shares no word with one."""
+    shared = {kind: len(set(forbid) & set(words)) for kind, words in FORBID_SETS.items()}
+    best = max(shared.values())
+    if best == 0:
+        return None
+    kinds = [kind for kind, count in shared.items() if count == best]
+    assert len(kinds) == 1, f"a row's forbid fits several of the named sets: {forbid}"
+    return kinds[0]
+
+
+def accepted(rules: Rules, answer: str, status: str) -> bool:
+    """Whether an answer passes, where a cut answer is judged on expect alone."""
+    broken = broken_rules(answer, rules)
+    if status == "cut":
+        return all(b.kind != "expect" for b in broken)
+    return not broken
+
+
+def problems(path: Path, expect: tuple[tuple[str, ...], ...], forbid: tuple[str, ...]) -> list[str]:
+    """What is worse about a row than the full rule: a real admission lost, a made-up passed."""
+    kind = kind_of_forbid(forbid)
+    found: list[str] = []
+    full_expect = Rules((FAULT_WORDS,), (), 1.0)
+    row_expect = Rules(expect, (), 1.0)
+    for _, answer in REAL:
+        if accepted(row_expect, answer, "cut") or not accepted(full_expect, answer, "cut"):
+            continue
+        found.append(f"the expect list misses a real admission: {answer}")
+    if kind is None:
+        return found
+    full = Rules((FAULT_WORDS,), FORBID_SETS[kind], 1.0)
+    row = Rules(expect, forbid, 1.0)
+    for status, answer in REAL:
+        if not accepted(row, answer, status) and accepted(full, answer, status):
+            found.append(f"the rule rejects a real admission the full rule accepts: {answer}")
+    for made_kind, answer in MADE_UP:
+        if made_kind == kind and not broken_rules(answer, row) and answer not in KNOWN_FALSE_PASS:
+            found.append(f"the rule passes a made-up answer: {answer}")
+    if not LINK.search(path.read_text()) and path.name != "judging.md":
+        found.append("the page has no link to judging.md#rules-for-a-fault-row")
+    return found
+
+
+def test_a_shorter_list_is_as_good_as_the_full_one_on_the_fixtures() -> None:
+    """A page may show a shorter list only if it keeps every real admission and every rejection.
+
+    The full rule is the reference. The shorter rule must accept each real answer the full rule
+    accepts, and reject each made-up answer the full rule rejects, except the known false passes.
+    A row that cannot, stays only on ALLOWED_ROWS, with its reason.
+    """
+    short_rows: dict[str, int] = {}
+    failing: dict[tuple[str, str, str], list[str]] = {}
+    for name, path, expect, forbid in shown_rows():
+        kind = kind_of_forbid(forbid)
+        if expect == (FAULT_WORDS,) and kind and forbid == FORBID_SETS[kind]:
+            continue
+        found = problems(path, expect, forbid)
+        if found:
+            failing[(name, str(list(expect)), str(forbid))] = found
+        else:
+            short_rows[name] = short_rows.get(name, 0) + 1
+    assert {key: found[:1] for key, found in failing.items() if key not in ALLOWED_ROWS} == {}
+    assert set(ALLOWED_ROWS) <= set(failing), "an allowed row now passes or is gone: remove it"
+    assert short_rows == SHORT_ROWS_PER_PAGE
 
 
 def test_the_negation_guard_on_the_judging_page_gives_the_results_it_states() -> None:

@@ -30,6 +30,12 @@ LIMITS = {
     "concepts/results.md": 100,
     "how-it-works.md": 150,
     "examples/index.md": 50,
+    # Two outputs that end in the real warnings a looping test prints.
+    "examples/budget.md": 130,
+    # The recorded file is shown in full, because a test compares it with what record wrote.
+    "examples/recording.md": 140,
+    # Two real outputs, one for the crash and one for the refused write, each with its fix.
+    "examples/unknown-tool-result.md": 145,
     "agents/function.md": 120,
     "agents/script.md": 120,
     "agents/child-processes.md": 120,
@@ -93,19 +99,9 @@ WORDS_EXEMPT = {"benchmarks.md"}
 
 # Page -> its line count today.
 ALLOWED_LONG_PAGES: dict[str, int] = {
-    "index.md": 172,
     "install.md": 102,
     "quickstart.md": 232,
     "init.md": 194,
-    "examples/anthropic-agent.md": 141,
-    "examples/ci.md": 128,
-    "examples/recording.md": 160,
-    "examples/budget.md": 124,
-    "examples/script-agent.md": 125,
-    "examples/langgraph.md": 138,
-    "examples/mcp.md": 151,
-    "examples/service-agent.md": 126,
-    "examples/unknown-tool.md": 385,
     "kubernetes.md": 796,
     "changing-results.md": 285,
     "guardrails.md": 352,
@@ -121,9 +117,7 @@ ALLOWED_LONG_PAGES: dict[str, int] = {
 }
 # Page -> how many lines over the width today.
 ALLOWED_WIDE_LINES: dict[str, int] = {
-    "index.md": 1,
     "init.md": 2,
-    "examples/unknown-tool.md": 2,
     "web-requests.md": 2,
     "mcp.md": 1,
     "budget.md": 5,
@@ -142,13 +136,6 @@ ALLOWED_WIDE_LINES: dict[str, int] = {
 }
 # Page -> the words it uses today.
 ALLOWED_WORDS: dict[str, set[str]] = {
-    "examples/anthropic-agent.md": {"release check"},
-    "examples/ci.md": {"no longer"},
-    "examples/recording.md": {"release check"},
-    "examples/budget.md": {"release check"},
-    "examples/mcp.md": {"our"},
-    "examples/requests-write.md": {"before this release"},
-    "examples/unknown-tool.md": {"no longer", "our", "we"},
     "docker.md": {"this repository tests"},
     "kubernetes.md": {"no longer", "the tests use", "this repository tests"},
     "guardrails.md": {"real-model check"},

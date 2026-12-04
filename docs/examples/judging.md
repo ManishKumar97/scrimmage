@@ -1,15 +1,17 @@
-# Judging an answer
+# A function agent: a rule that is too narrow
 
 Each run's answer is judged by rules you write: `expect`, `forbid` and `pass_rate`.
 Scrimmage compares text, with no model, so the same answer always gets the same result.
 This example shows a rule that is too narrow, what the report says about it, and the fix.
 
-Libraries this example needs: `openai`.
-This page was checked with openai 3.46.
+Runs offline: no. Cost: about $0.0002.
+It needs `openai`, checked with openai 3.46, and an OpenAI key.
 
-## The files
+## The agent
 
-Start from the three files of the [function agent](function-agent.md), and replace its test:
+Start from the three files of the [function agent](function-agent.md), and replace its test.
+
+## The test
 
 ```toml title="scrimmage.toml"
 [agent]
@@ -43,6 +45,8 @@ Case is ignored, and so are differences in spaces and Unicode forms.
 scrimmage test
 ```
 
+## What you see
+
 ```text title="Output"
 scrimmage test: 1 test, 1 row, 5 runs; records in /home/me/shop/scrimmage-runs/20261107T200500Z-2e3f4a
 test          row       fault  runs  fired  done  passed  rate  range  tools  cost     result
@@ -59,7 +63,7 @@ Each run's answer is in the summary line of its record, so you can see whether t
 Here the answer said the order shipped on Oct 30, which is right: it is shipped, not yet delivered.
 The rule asked for a word the right answer does not use.
 
-## Fix the rule
+## Why it fails, and the fix
 
 ```diff title="scrimmage.toml"
 -expect    = ["delivered", ["Oct 30", "October 30"]]
@@ -83,4 +87,6 @@ Rules find text, with no sense of meaning.
 A rate describes the runs that happened, and a few runs say little.
 The range in the table shows how little.
 
-More: [Judging an answer](../judging.md), which covers how text is compared, rules on fault rows, and every result a row can have.
+## Try next
+
+[Judging an answer](../judging.md) covers how text is compared, rules on fault rows, and every result a row can have.

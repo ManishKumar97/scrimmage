@@ -1075,14 +1075,20 @@ def test_the_three_pages_make_the_same_promise_about_connections() -> None:
     """README, the home page and the security page state the same sentences, word for word,
     and the sentence names each of the three connections."""
     readme = (DOCS.parent / "README.md").read_text()
-    start = "Scrimmage has no telemetry and no hosted service"
+    start = "## Your data stays on your machine"
+    end = "No test run makes that connection, and nothing else in Scrimmage does."
     blocks = []
     for text in (readme, page("index.md"), page("security.md")):
         first = text.index(start)
-        block = text[first : text.index("No test run makes that connection", first)]
-        # The security page puts a "Checked by" line after each statement; the others do not.
-        lines = [x for x in block.splitlines() if x.strip() and not x.startswith("*Checked by:")]
+        section = text[first : text.index(end, first) + len(end)]
+        # The security page puts a "Checked by" line after each statement; the others point to it.
+        lines = [x for x in section.splitlines() if x.strip() and not x.startswith("*Checked by:")]
         blocks.append("\n".join(lines) + "\n")
+    # The README and the home page hold the whole section and nothing more, bar the pointer.
+    for text in (readme, page("index.md")):
+        section = text[text.index(start) :].split("\n## ", 1)[0]
+        extra = [x for x in section.splitlines()[1:] if x.strip() and x not in blocks[2]]
+        assert len(extra) == 1 and extra[0].startswith("Each statement above is on"), extra
     assert blocks[0] == blocks[1] == blocks[2]
     for named in (
         "control server",

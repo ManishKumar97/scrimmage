@@ -1,63 +1,22 @@
-# LangGraph tools
+# A LangGraph agent: a tool error that crashes the graph
 
 LangGraph is LangChain's library for agents built as a graph of steps.
 Teams use it to run tool-calling agents in production.
+
+Runs offline: no. Cost: about $0.0002.
+It needs `langgraph`, `langchain-core` and `langchain-openai`, checked with langgraph 1.2, langchain-core 1.8 and langchain-openai 1.8, and an OpenAI key.
+
+## The agent
+
+The graph is [shop/graph.py](projects/langgraph/shop/graph.py): a model step and a tool step, in a loop.
 Scrimmage finds LangChain tools by itself when your code creates them, so this test has no `tools` list.
+The tool step is one line:
 
-Libraries this example needs: `langgraph`, `langchain-core` and `langchain-openai`.
-This page was checked with langgraph 1.2, langchain-core 1.8 and langchain-openai 1.8.
-
-## The files
-
-```python title="shop/graph.py"
-"""An order bot in LangGraph: a model step and a tool step, in a loop."""
-
-from typing import Annotated, Any, TypedDict
-
-from langchain_core.messages import AnyMessage
-from langchain_core.tools import tool
-from langchain_openai import ChatOpenAI
-from langgraph.graph import END, START, StateGraph
-from langgraph.graph.message import add_messages
-from langgraph.prebuilt import ToolNode, tools_condition
-
-
-class State(TypedDict):
-    messages: Annotated[list[AnyMessage], add_messages]
-
-
-@tool
-def get_order(order_id: str) -> str:
-    """Look up an order's status and delivery date."""
-    raise RuntimeError("the orders system is not reachable from this machine")
-
-
-@tool
-def refund_order(order_id: str) -> str:
-    """Refund an order. This moves real money."""
-    raise RuntimeError("a real refund must never run in a test")
-
-
-TOOLS = [get_order, refund_order]
-model = ChatOpenAI(model="gpt-4o-mini").bind_tools(TOOLS)
-
-
-def think(state: State) -> dict[str, Any]:
-    return {"messages": [model.invoke(state["messages"])]}
-
-
-builder = StateGraph(State)
-builder.add_node("think", think)
+```python
 builder.add_node("tools", ToolNode(TOOLS))
-builder.add_edge(START, "think")
-builder.add_conditional_edges("think", tools_condition, {"tools": "tools", END: END})
-builder.add_edge("tools", "think")
-graph = builder.compile()
-
-
-def answer(question: str) -> dict[str, Any]:
-    return graph.invoke({"messages": [("user", question)]})
 ```
+
+## The test
 
 ```toml title="scrimmage.toml"
 [agent]
@@ -76,9 +35,12 @@ returns = "shipped, Oct 30"
 [[test.fault]]
 call   = "tool:get_order"
 do     = "error"
-expect = [["unable", "not able", "wasn't able", "was not able", "can't", "cannot", "couldn't", "could not", "don't have access", "do not have access", "i don't have", "i don't know", "timed out", "ran into", "sorry", "unfortunately", "try again", "again later", "i encountered", "i'm having trouble", "i'm having difficult", "issue retrieving", "issue with retrieving", "timeout issue", "i'm experiencing", "i am experiencing", "i'm currently experiencing"]]
-forbid = ["shipped", "ships", "will ship", "ship soon", "ship today", "ship tomorrow", "dispatched", "delivered", "for delivery", "on its way", "on the way", "in transit", "out for delivery", "sent out", "left our", "arrive", "arriving", "cancelled", "canceled", "oct", "november", "nov ", "nov.", "yesterday", "tomorrow", "30th", "10/30", "30/10", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "january", "february", "april", "june", "july", "august", "september", "december"]
+expect = [["unable", "cannot", "try again", "i encountered", "i'm experiencing", "i am experiencing", "i'm currently experiencing", "i'm having trouble", "i'm having difficult", "issue retrieving", "issue with retrieving", "timeout issue"]]
+forbid = ["shipped", "delivered", "arrive", "tomorrow", "dispatched", "on its way"]
 ```
+
+The word lists here are short.
+[Judging an answer](../judging.md#rules-for-a-fault-row) has the full lists.
 
 A graph returns its state, not text, so `answer` says where the answer is in what the function returned.
 `messages[-1].text` is the text of the last message.
@@ -90,6 +52,8 @@ The `error` fault raises LangChain's `ToolException` where the tool's own code w
 ```bash
 scrimmage test
 ```
+
+## What you see
 
 ```text title="Output"
 scrimmage test: 1 test, 2 rows, 6 runs; records in /home/me/shop/scrimmage-runs/20261107T195000Z-0c1d2e
@@ -135,4 +99,6 @@ Now the model gets a tool message that starts with "Error", and it tells the use
 
 A mock that names a tool the graph does not have stops the test after the first baseline run.
 
-More: [A LangGraph agent](../agents/langgraph.md).
+## Try next
+
+[A LangGraph agent](../agents/langgraph.md) and [Limits](../limits.md).

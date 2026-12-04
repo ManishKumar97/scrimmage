@@ -20,6 +20,7 @@ not_in_nav: |
   frameworks.md
   services.md
   model-faults.md
+  examples/requests-write.md
 
 exclude_docs: |
   hooks/
@@ -94,24 +95,25 @@ nav:
       - The budget and the hold: concepts/budget.md
       - Results, records and findings: concepts/results.md
       - How it works: how-it-works.md
+      - Compared with other tools: compared.md
   - Examples:
       - examples/index.md
-      - "Example: a function agent": examples/function-agent.md
-      - "Example: an agent written with the anthropic library": examples/anthropic-agent.md
-      - "Example: an agent behind a model gateway": examples/gateway.md
-      - "Example: Scrimmage in CI": examples/ci.md
-      - "Example: recording what a service answers": examples/recording.md
-      - "Example: a budget that stops a looping agent": examples/budget.md
-      - "Example: a script and its child process": examples/script-agent.md
-      - "Example: LangGraph tools": examples/langgraph.md
-      - "Example: MCP tools": examples/mcp.md
-      - "Example: OpenAI Agents SDK tools": examples/openai-agents.md
-      - "Example: a web request inside a tool": examples/web-request.md
-      - "Example: a web request through requests": examples/requests-write.md
-      - "Example: judging an answer": examples/judging.md
-      - "Example: a fault on one model": examples/one-model.md
-      - "Example: the function agent behind FastAPI": examples/service-agent.md
-      - "Example: a tool the agent does not have": examples/unknown-tool.md
+      - "A function agent: a tool that fails": examples/function-agent.md
+      - "An anthropic-library agent: an overloaded model": examples/anthropic-agent.md
+      - "An agent behind a model gateway: a model that returns 429": examples/gateway.md
+      - "A repository in CI: a failed row": examples/ci.md
+      - "A tool that calls a service: recorded replies": examples/recording.md
+      - "A looping agent: a budget that runs out": examples/budget.md
+      - "A script agent: a child process that writes": examples/script-agent.md
+      - "A LangGraph agent: a tool error that crashes the graph": examples/langgraph.md
+      - "An MCP agent: a tool that times out": examples/mcp.md
+      - "An MCP agent: a tool that disappears": examples/unknown-tool.md
+      - "An OpenAI Agents SDK agent: a tool that errors": examples/openai-agents.md
+      - "A tool that makes a web request: a service that returns 503": examples/web-request.md
+      - "A function agent: a rule that is too narrow": examples/judging.md
+      - "A fallback model: one model that returns 429": examples/one-model.md
+      - "A FastAPI service agent: a tool that fails": examples/service-agent.md
+      - "A function agent: a tool result that names a tool": examples/unknown-tool-result.md
   - How-to guides:
       - Connect your agent:
           - A Python function agent: agents/function.md

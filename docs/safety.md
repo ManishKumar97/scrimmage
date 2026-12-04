@@ -21,7 +21,7 @@ Where your data goes, the control channel, records and how to report a problem a
 
 ## A gated tool is refused unless the test allows it
 
-A gated tool call, MCP tool call or web write other than a `GET` or `HEAD` runs for real only if the test lists it under `real`; a call the test mocks does not run at all.
+A gated tool call, MCP tool call or web write other than a `GET` or `HEAD` runs for real only if the test lists it under `real`. A call the test mocks does not run at all.
 
 *Checked by: `tests/test_decide.py::test_a_mock_wins_over_real`, `tests/test_decide.py::test_a_listed_tool_runs_for_real`, `tests/test_decide.py::test_an_unlisted_unmocked_tool_is_refused`, `tests/test_langgraph.py::test_an_unlisted_write_tool_is_refused_and_never_runs`, `tests/test_mcp.py::test_an_unlisted_tool_is_refused_and_never_reaches_the_server`, `tests/test_web_requests.py::test_every_method_but_get_and_head_is_refused`, `tests/test_tool_gate.py::test_a_mocked_tools_body_never_runs`, `tests/test_mcp.py::test_the_server_never_sees_a_mocked_or_faulted_call`, `tests/test_web_requests.py::test_a_mocked_write_is_answered_and_never_sent`, `tests/test_http_gate.py::test_a_mocked_web_request_is_answered_by_the_mock_and_never_sent`*
 

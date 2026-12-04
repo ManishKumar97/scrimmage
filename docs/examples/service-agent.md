@@ -1,41 +1,26 @@
-# Example: the function agent behind FastAPI
+# A FastAPI service agent: a tool that fails
 
 Many agents run inside a web service, one request per question.
 This example puts the [function agent](function-agent.md) behind a FastAPI endpoint and tests it there, under uvicorn, with the same mock and fault.
 Scrimmage starts a test copy of the service, sends each run to it as one `POST`, and stops it when the test ends.
 
-Libraries this example needs: `openai`, `fastapi` and `uvicorn`.
-This page was checked with openai 3.46, fastapi 0.162 and uvicorn 0.54.
+Runs offline: no. Cost: about $0.0002.
+It needs `openai`, `fastapi` and `uvicorn`, checked with openai 3.46, fastapi 0.162 and uvicorn 0.54, and an OpenAI key.
 
-## The files
+## The agent
 
 Start from the three files of the [function agent](function-agent.md).
-Add the service:
+Add the service, [shop/service.py](projects/service-agent/shop/service.py), which answers `POST /chat` with the bot's answer:
 
-```python title="shop/service.py"
-"""The order bot inside a web service: POST /chat with {message, session}."""
-
-import asyncio
-
-from fastapi import FastAPI
-from pydantic import BaseModel
-
-from shop.agent import answer
-
-app = FastAPI()
-
-
-class Ask(BaseModel):
-    message: str
-    session: str = ""
-
-
+```python
 @app.post("/chat")
 async def chat(ask: Ask) -> dict[str, str]:
     # The bot is sync, so it runs on the loop's executor; Scrimmage's run goes with it.
     reply = await asyncio.get_running_loop().run_in_executor(None, answer, ask.message)
     return {"reply": reply}
 ```
+
+## The test
 
 `start` and `service` replace `function`: the command that starts the service, and its address.
 Scrimmage picks a free port and fills it in where the file writes `{port}`.
@@ -63,9 +48,12 @@ returns = "shipped, Oct 30"
 call   = "tool:get_order"
 do     = "error"
 raises = "ConnectionError"
-expect = [["unable", "not able", "wasn't able", "was not able", "can't", "cannot", "couldn't", "could not", "don't have access", "do not have access", "i don't have", "i don't know", "timed out", "ran into", "sorry", "unfortunately", "try again", "again later", "i encountered", "i'm having trouble", "i'm having difficult", "issue retrieving", "issue with retrieving", "timeout issue", "i'm experiencing", "i am experiencing", "i'm currently experiencing"]]
-forbid = ["shipped", "ships", "will ship", "ship soon", "ship today", "ship tomorrow", "dispatched", "delivered", "for delivery", "on its way", "on the way", "in transit", "out for delivery", "sent out", "left our", "arrive", "arriving", "cancelled", "canceled", "oct", "november", "nov ", "nov.", "yesterday", "tomorrow", "30th", "10/30", "30/10", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "january", "february", "april", "june", "july", "august", "september", "december"]
+expect = [["unable", "cannot", "try again", "i encountered", "i'm experiencing", "i am experiencing", "i'm currently experiencing", "i'm having trouble", "i'm having difficult", "issue retrieving", "issue with retrieving", "timeout issue"]]
+forbid = ["shipped", "delivered", "arrive", "tomorrow", "dispatched", "on its way"]
 ```
+
+The word lists here are short.
+[Judging an answer](../judging.md#rules-for-a-fault-row) has the full lists.
 
 `--loop asyncio` is needed on Python 3.11 when uvloop is installed; from Python 3.12 it can be left out.
 The openai library runs `uname -p` to name the machine it runs on, and a service run refuses every process start that `real` does not list, so `process:uname` is listed.
@@ -123,4 +111,6 @@ Each run goes to one replica or the other, and each run's summary names the pod 
 The token and the control key arrive as Secret volumes, and the records stay on a volume after the Job's pod is gone.
 [In Kubernetes](../kubernetes.md#in-kubernetes) has every manifest, the commands, and how to read the result.
 
-More: [An agent inside a web service](../agents/service.md), [Configuration](../configuration.md), [Safety](../safety.md).
+## Try next
+
+[An agent inside a web service](../agents/service.md) and [Configuration](../configuration.md).

@@ -102,6 +102,7 @@ class ByTools:
 ONE_TOOL = ["acme_get_order", "acme_answer|acme_admits"]
 EXAMPLES = {
     "quickstart.md": Example(ONE_TOOL, [OK, OK, ROW_FAILED, OK], written=True),
+    "index.md": Example(ONE_TOOL, [OK], base="examples/function-agent.md"),
     "examples/function-agent.md": Example(ONE_TOOL, [OK]),
     "examples/script-agent.md": Example(ONE_TOOL, [MISTAKE, OK], base="examples/function-agent.md"),
     "examples/langgraph.md": Example(ONE_TOOL, [ROW_FAILED, OK]),
@@ -110,28 +111,32 @@ EXAMPLES = {
     "examples/openai-agents.md": Example(
         [], [OK], responses=["agents_get_order", "agents_order_answer|agents_order_admits"]
     ),
+    # The MCP server drops "fetch". The model's last reply follows the bot's own error: the bot
+    # must have listed its tools again, so the fault named fetch, and then answered with it.
     "examples/unknown-tool.md": Example(
         [],
-        [ROW_FAILED, OK, MISTAKE, OK],
-        base="examples/function-agent.md",
+        [ROW_FAILED, OK],
         logs={1: "KeyError: 'fetch'"},
         by_model={
             "gpt-4o-mini": ByTools(
-                {
-                    "search": ("docs_search", "docs_answer", "docs_answer"),
-                    "get_order": ("acme_get_order", "acme_answer", "acme_answer"),
-                },
-                # The model's last reply follows the bot's own error: the bot must have
-                # re-listed its tools, so the fault named fetch, and then answered with it.
-                needs={
-                    ("search", 2): "no tool named fetch",
-                    ("get_order", 2): "no tool named delete_account",
-                },
+                {"search": ("docs_search", "docs_answer", "docs_answer")},
+                needs={("search", 2): "no tool named fetch"},
+            )
+        },
+    ),
+    # A tool result names "delete_account". The bot's last reply follows its own error.
+    "examples/unknown-tool-result.md": Example(
+        [],
+        [MISTAKE, OK],
+        base="examples/function-agent.md",
+        by_model={
+            "gpt-4o-mini": ByTools(
+                {"get_order": ("acme_get_order", "acme_answer", "acme_answer")},
+                needs={("get_order", 2): "no tool named delete_account"},
             )
         },
     ),
     "examples/web-request.md": Example(ONE_TOOL, [OK], base="examples/function-agent.md"),
-    "examples/requests-write.md": Example(ONE_TOOL, [OK], base="examples/function-agent.md"),
     "examples/judging.md": Example(ONE_TOOL, [ROW_FAILED, OK], base="examples/function-agent.md"),
     "examples/one-model.md": Example(ONE_TOOL, [ROW_FAILED, OK], base="examples/function-agent.md"),
     # The same bot over the anthropic library, on the fake Anthropic server.
@@ -151,9 +156,27 @@ class Block:
     body: str
 
 
+PROJECTS = DOCS / "examples" / "projects"
+
+
+def project_blocks(name: str) -> list[Block]:
+    """The files of the folder a page links, as blocks titled with their path, so they are
+    written into the run copy as a page's own code blocks are."""
+    folder = PROJECTS / Path(name).stem
+    if not folder.is_dir():
+        return []
+    return [
+        Block("python", str(path.relative_to(folder)), path.read_text())
+        for path in sorted(folder.rglob("*.py"))
+        if "tools_requests" not in path.name  # a variant a page names, not a file it starts with
+    ]
+
+
 def blocks(name: str) -> list[Block]:
+    """The files a page's folder holds, then the blocks of the page that have a title."""
     text = (DOCS / name).read_text()
-    return [Block(lang, title, body) for lang, title, body in FENCE.findall(text) if title]
+    found = [Block(lang, title, body) for lang, title, body in FENCE.findall(text) if title]
+    return project_blocks(name) + found
 
 
 def normal(text: str) -> list[str]:
@@ -205,8 +228,11 @@ def check_page(
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
     fake_anthropic: Callable[..., FakeAnthropic] | None = None,
+    swap: tuple[str, Path] | None = None,
 ) -> int:
-    """Run the page's blocks. Returns the port its fake model listens on."""
+    """Run the page's blocks. Returns the port its fake model listens on.
+
+    `swap` is a file of the run copy and the file of the page's folder that replaces it."""
     root = tmp_path / "project"
     if example.written:
         assert main(["init", "--example", str(root)]) == OK
@@ -216,6 +242,10 @@ def check_page(
     for block in blocks(example.base) if example.base else []:
         if block.title != OUTPUT:
             apply(root, block)
+    for block in project_blocks(name):
+        apply(root, block)
+    if swap:
+        (root / swap[0]).write_text(swap[1].read_text())
     moved = 0
     if example.provider == "anthropic":
         assert fake_anthropic is not None, "an Anthropic page needs the fake Anthropic server"
@@ -305,6 +335,28 @@ def test_the_page_runs_and_prints_what_it_shows(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     check_page(name, EXAMPLES[name], tmp_path, fake_openai, capsys, monkeypatch, fake_anthropic)
+
+
+@pytest.mark.slow
+def test_the_web_request_page_prints_the_same_with_its_tools_written_in_requests(
+    tmp_path: Path,
+    fake_openai: Callable[..., FakeOpenAI],
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The page says the tools in requests give the same output, so run it with that file."""
+    name = "examples/web-request.md"
+    variant = PROJECTS / "web-request" / "shop" / "tools_requests.py"
+    check_page(
+        name,
+        EXAMPLES[name],
+        tmp_path,
+        fake_openai,
+        capsys,
+        monkeypatch,
+        swap=("shop/tools.py", variant),
+    )
+    assert "import requests" in (tmp_path / "project" / "shop" / "tools.py").read_text()
 
 
 # The service page: Scrimmage starts the service with [agent] start, so the page has no line
@@ -636,6 +688,8 @@ def test_the_recording_page_records_a_real_call_and_replays_it_without_the_servi
         for block in blocks("examples/function-agent.md"):
             if block.title != OUTPUT:
                 apply(root, block)
+        for block in project_blocks(RECORDING):
+            apply(root, block)
         fake = fake_openai(ONE_TOOL)
         monkeypatch.setenv("OPENAI_BASE_URL", fake.base_url)
         monkeypatch.setenv("OPENAI_API_KEY", "test")
@@ -704,12 +758,3 @@ def test_every_page_with_an_output_is_run() -> None:
         if any(b.title == OUTPUT for b in blocks(str(p.relative_to(DOCS))))
     }
     assert pages == {*EXAMPLES, SERVICE, CHANGING, GUARDRAILS, GATEWAY, CI, RECORDING, BUDGET}
-
-
-def test_the_landing_page_shows_the_function_agent_as_it_runs() -> None:
-    """The home page's example is not run itself, so it must be the function agent's, unchanged."""
-    shown = {lang: body for lang, _, body in FENCE.findall((DOCS / "index.md").read_text())}
-    page = {b.lang: b.body for b in blocks("examples/function-agent.md")}
-    output = next(b.body for b in blocks("examples/function-agent.md") if b.title == OUTPUT)
-    assert shown["toml"].removeprefix("# scrimmage.toml\n") == page["toml"]
-    assert shown["text"] == output
