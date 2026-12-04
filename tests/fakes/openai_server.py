@@ -233,6 +233,9 @@ class FakeOpenAI:
         # program sent to the model host.
         self.received: list[tuple[dict[str, str], bytes]] = []
         self.errors: list[str] = []
+        # Who sent each request that got an error: its peer address, headers and the start
+        # of its body, so a request from another test's client can be told from this one's.
+        self.askers: list[str] = []
         self._server = ThreadingHTTPServer((host, port), self._handler())
         self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
 
@@ -310,6 +313,10 @@ class FakeOpenAI:
                     fake.received.append((dict(self.headers.items()), body))
                 reply = fake._next(self.path, body)
                 if isinstance(reply, str):
+                    with fake._lock:
+                        fake.askers.append(
+                            f"{self.client_address} {dict(self.headers.items())} {body[:200]!r}"
+                        )
                     status, content, kind = (
                         500,
                         json.dumps({"error": {"message": reply, "type": "fake"}}).encode(),
