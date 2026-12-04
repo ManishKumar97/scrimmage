@@ -28,8 +28,7 @@ For an agent inside a web service, a run is one request; see [How it works](../h
 ## How a row counts
 
 A row passes when all its judged runs pass.
-`pass_rate` lowers that line, on a test or on one fault.
-The fault's wins for its row.
+[Set a pass rate](../judging.md#set-a-pass-rate) shows how to lower that line.
 The rate is over the runs that were judged, not the runs planned.
 Scrimmage reads a row in this order:
 

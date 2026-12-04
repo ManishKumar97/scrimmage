@@ -1,7 +1,7 @@
 # Results, records and findings
 
 This page explains what a test leaves behind and how to read it.
-`scrimmage test` writes one record for each run and one `result.json` for the test, in a folder under `scrimmage-runs/`.
+A finished `scrimmage test` writes one record for each run and one `result.json`, in a folder under `scrimmage-runs/`.
 [Reading a finished test](../show.md) opens them.
 
 ## The table

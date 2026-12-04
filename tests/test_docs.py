@@ -1126,7 +1126,7 @@ CLAIM_PAGES = [
     "docs/quickstart.md",
 ]
 CLAIM_WORDS = ("never runs", "is refused", "is held", "never reaches")
-GATE_LINK = re.compile(r"calls(\.md|/)#gate\b")
+GATE_LINK = re.compile(r"concepts/calls(\.md|/)#gate\b|(?<![\w/])calls\.md#gate\b")
 # A sentence that says one of the words about something that is not a gated call, found by
 # a piece of its text and the reason it is not one.
 NOT_A_GATED_CALL = {

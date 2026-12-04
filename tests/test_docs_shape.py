@@ -157,7 +157,6 @@ ALLOWED_WORDS: dict[str, set[str]] = {
     "ci.md": {"used to"},
     "limits/calls.md": {"as before", "used to"},
     "limits/model.md": {"no longer"},
-    "limits/judging.md": {"as before"},
 }
 
 

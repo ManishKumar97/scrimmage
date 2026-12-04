@@ -20,21 +20,13 @@ A hold is only as good as the output limit the call states, so a call can cost m
 
 ## A call that does not fit
 
-A [gated](calls.md#gate) call that does not fit in the money left, with the holds of the calls in flight counted, waits or is refused:
-
-| Money spent plus this call | Spent, held and this call | What happens |
-|---|---|---|
-| over the limit | any | refused at once, as spent money never comes back |
-| within the limit | within the limit | the call goes ahead |
-| within the limit | over the limit | the call waits for calls in flight to give back what they did not use |
-
-A gated call that is still held out when its wait ends is refused, and the test stops with exit code 2.
-[The budget](../budget.md#when-calls-in-flight-hold-the-budget) says how long a call waits.
+A [gated](calls.md#gate) call that does not fit in the money left, with the holds of the calls in flight counted, waits or is refused.
+A gated call that spent money alone cannot cover is refused at once, and one that only the holds in the way block waits for them to be given back.
+[When calls in flight hold the budget](../budget.md#when-calls-in-flight-hold-the-budget) has the table, how long a call waits and each refusal message.
 
 ## Refused for cost
 
 A call refused for cost ends its run as `budget reached` or `not reserved`, and the test stops.
 [How a run ended](results.md#how-a-run-ended) says which is which.
 Neither is a result about your agent, so both are left out of the rate; see [How a run counts](judging.md#how-a-run-counts).
-Each refusal names what the call could cost, what was spent and which calls held the rest.
-The `test mistake:` line under the table says why the test stopped, and each message is in [The budget](../budget.md#when-calls-in-flight-hold-the-budget).
+Each refusal names what the call could cost, what was spent and which calls held the rest, and a `test mistake:` line under the table says why the test stopped.

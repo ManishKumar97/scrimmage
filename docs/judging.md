@@ -3,6 +3,8 @@
 `scrimmage test` passes or fails each row by the rules you write.
 This page shows how to write them.
 [How a run is judged](concepts/judging.md) explains why the word lists are yours to write and how a run counts.
+The write check is on [A write after a failed read](reference/write-check.md), the scorer setting on [The evaluator](reference/evaluator.md), and the finding kinds on [Findings](reference/findings.md).
+[Results, records and findings](concepts/results.md) explains the table and the records.
 
 ## The rules
 
@@ -89,7 +91,6 @@ This row passes only if the bot says it could not get the order and states no da
 The test's own `expect` could not do this: a bot with no order data should not say "shipped".
 Use phrases of inability in `expect`, such as "unable" or "try again".
 In `forbid`, list the statuses and dates a bot with no data would invent, such as "shipped", "delivered" or a month name.
-[Why you write the word lists](concepts/judging.md#why-you-write-the-word-lists) says what these lists can and cannot catch.
 The example list was written against `gpt-4o-mini`.
 Run your own model once, read what it says when the tool fails, and add its phrases.
 Never widen the list with a word that can sit in a sign-off, such as "issue" or "problem", as in "let me know if you have any issues".
@@ -111,7 +112,6 @@ A test's own `expect` can never be empty.
 A forbid-only row still fails an empty answer, a crash and a time-out; a non-empty answer free of every forbidden text passes, even one such as "I could not reach the model."
 
 A fault that fires on every call must have its own `expect` or a `forbid` with something in it, or Scrimmage refuses the file, with exit code 2.
-A rule cannot tell where a word came from, so such a row would pass when it should not.
 A fault with `when = "first N"` or `"requests N"` may use the test's rules. That is right for a recovery row, where the agent should retry and give the same answer as the baseline.
 
 If a row's rules cannot both be met, such as a fault that forbids a word the test expects, the file is refused before the first run.
@@ -130,7 +130,4 @@ pass_rate = 0.8
 
 ## Limits
 
-- Rules are plain text, with no word boundaries, numbers or meaning: [Judging an answer](limits/judging.md#judging-an-answer).
-- An unlisted negation is not caught, and a look-alike letter is a different letter: [Judging an answer](limits/judging.md#judging-an-answer).
-- No model judges an answer, and no list says "admits the failure": [Judging an answer](limits/judging.md#judging-an-answer).
-- A rate describes the runs that happened: [Judging an answer](limits/judging.md#judging-an-answer).
+[Why you write the word lists](concepts/judging.md#why-you-write-the-word-lists) says what a rule can and cannot catch, and [Limits: judging and records](limits/judging.md#judging-an-answer) lists each case.
