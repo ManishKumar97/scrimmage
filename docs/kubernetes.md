@@ -773,10 +773,10 @@ Each case below is tested in the kind cluster with the manifests above and one f
 
 | The fault | What the Job's pod ends with |
 |---|---|
-| The agent's egress policy to the runner allows nothing | exit 3 after 30 s of asking, with the timeout's hint, as in the table above |
-| The Service `scrimmage` has a selector that matches no pod | exit 3 after 30 s of asking, with the same timeout's hint |
-| The same Service, in a namespace with no NetworkPolicy | exit 3 after 30 s of asking, with the refused hint: `nothing listens there, as when a Kubernetes Service has no ready endpoints; check that the Service's selector matches this runner's pod` |
-| No Service named `scrimmage` in the namespace | exit 3 after 30 s of asking, with the name's hint: `the name scrimmage does not resolve where the service runs; check the host in SCRIMMAGE_CONTROL_URL and that the Service is in the service's namespace` |
+| The agent's egress policy to the runner allows nothing | exit 3 after 30 s of asking (the default; `ready_timeout` sets it), with the timeout's hint, as in the table above |
+| The Service `scrimmage` has a selector that matches no pod | exit 3 after 30 s of asking (the default; `ready_timeout` sets it), with the same timeout's hint |
+| The same Service, in a namespace with no NetworkPolicy | exit 3 after 30 s of asking (the default; `ready_timeout` sets it), with the refused hint: `nothing listens there, as when a Kubernetes Service has no ready endpoints; check that the Service's selector matches this runner's pod` |
+| No Service named `scrimmage` in the namespace | exit 3 after 30 s of asking (the default; `ready_timeout` sets it), with the name's hint: `the name scrimmage does not resolve where the service runs; check the host in SCRIMMAGE_CONTROL_URL and that the Service is in the service's namespace` |
 
 A Service with no endpoints shows as a timeout here, not as a refusal.
 With no endpoint, kube-proxy never translates the Service's address to a pod's, so the agent's egress policies, which allow only named pods, drop the packet before kube-proxy can refuse it.

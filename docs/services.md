@@ -31,7 +31,7 @@ What happens:
 2. It writes a new token to a mode `600` file, in a mode `700` folder it makes in the temporary folder.
 3. It starts the command in `start` through `scrimmage-run`, in the folder of the file, with `SCRIMMAGE_SERVICE=1`, the token file, its control server's address, and `SCRIMMAGE_TOOLS` and `SCRIMMAGE_ALLOW_IMPORTS` built from the file.
    Every other `SCRIMMAGE_` variable of your shell is left out, so a value from another test never reaches the copy.
-4. It sends [the probe](#before-the-first-run) until a gated process of the copy answers, for up to 30 seconds.
+4. It sends [the probe](#before-the-first-run) until a gated process of the copy answers, for up to 30 seconds, or `ready_timeout`.
 5. It runs the test.
 6. It stops the copy: SIGTERM to every process of it, workers included, then SIGKILL to any left after 5 seconds.
    Then it deletes the token's folder.
@@ -47,7 +47,7 @@ It has mode `600`, and each value `${NAME}` filled in is removed from it when th
 | When | What the test does |
 |---|---|
 | The copy exits before it is ready | exit 3, with its exit code, its last 20 lines and the path of `service.log` |
-| It does not answer the probe in 30 seconds | exit 3, with its last lines; the copy is stopped |
+| It does not answer the probe in 30 seconds, or `ready_timeout` | exit 3, with its last lines; the copy is stopped |
 | It exits during the test | the run whose request failed is an infrastructure error, no further run is sent, and the test stops with exit 3 and the copy's last lines |
 | The test ends, or Ctrl-C or SIGTERM stops it | the copy is stopped; its exit code is not judged |
 | The runner is killed with SIGKILL | on Linux, the program `start` names and uvicorn's workers under it are killed with it; any other program the copy started keeps running |
@@ -56,7 +56,7 @@ On Ctrl-C or SIGTERM the copy is stopped at once, so a run waiting on its reply 
 
 Another process can take the port in the moment before the copy binds it.
 If the copy then exits before it is ready, and its log says that port is in use, or names no address while another process holds that port, Scrimmage starts it again on a new port, up to 3 starts in all, and prints a line for each new start.
-A service that takes longer than 30 seconds to start is not covered in this version.
+A service that takes longer than 30 seconds to start needs a longer wait: set `ready_timeout` in `[agent]`, in seconds, above 0 and up to 600.
 
 `scrimmage check --service` starts and stops a copy the same way, and sends no run; see [scrimmage check --service](reference/cli/scrimmage-check.md#probe-a-service).
 
@@ -141,6 +141,7 @@ In `scrimmage.toml`, `service` replaces `function` or `command`:
 | `answer` | Where the answer is in the JSON reply, such as `"reply"`. Without it, the reply must be `text/plain` or a JSON string. | none |
 | `record_grace_s` | How long a run's record stays open after its reply, for work the service does after it answers. 0 to 60. | 5 |
 | `record_wait_s` | How much longer the runner waits for a run's last lines after the grace. Above 0, up to 120. | 10 |
+| `ready_timeout` | How long the runner probes the service before the first run. Above 0, up to 600. | 30 |
 | `background_real` | Calls that work outside any request may make for real while a test runs, such as a telemetry exporter. | empty |
 | `parallel` | Runs at the same time, each its own request. | 1 |
 | `control` | The `ip:port` the runner listens on, for a service in a container. | the address of `SCRIMMAGE_CONTROL_URL` |
@@ -170,7 +171,7 @@ The runner checks the service twice before it sends a run.
 
 **The probe.**
 It sends one signed request, marked as a probe, to the service's address.
-While nothing listens at that address, or a connection is taken and then reset or closed with no reply, it asks again for up to 30 seconds, so a script can start the service in the background and run the test at once.
+While nothing listens at that address, or a connection is taken and then reset or closed with no reply, it asks again for up to 30 seconds (`ready_timeout` in `[agent]` sets it), so a script can start the service in the background and run the test at once.
 With `start`, a copy that exits ends the wait at once.
 If nothing listens by then, the test stops with exit 3 and says so.
 Scrimmage in the service answers with a report signed with the same token: its version, its gates and the tools its gates swap.
@@ -204,7 +205,7 @@ The report's `control` object holds `reached`, `tls`, `error`, `detail`, `rtt_ms
 A runner reads `error`, never `tls`, and an older service that sends no `error` is read as having none.
 
 A new pod is not reachable at once: kube-proxy and the network plugin take a moment to route to it.
-When the ping fails with a timeout, a refused connection or a name that does not resolve, the runner probes again every second for up to 30 seconds from its first probe, and prints once `scrimmage: waiting for the service to reach the control server at`, the address and what is missing, such as `(the name does not resolve yet)`.
+When the ping fails with a timeout, a refused connection or a name that does not resolve, the runner probes again every second for up to 30 seconds (`ready_timeout`) from its first probe, and prints once `scrimmage: waiting for the service to reach the control server at`, the address and what is missing, such as `(the name does not resolve yet)`.
 Only the probe is sent again.
 No setup request and no run is sent until a ping succeeds, and a run is never sent twice.
 A certificate that does not verify, a reply from another runner and an error answered by the control server stop the test at once, as does a ping that was never made because every control slot was busy.

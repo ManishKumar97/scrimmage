@@ -55,6 +55,7 @@ AGENT_KEYS = {
     "headers",
     "record_grace_s",
     "record_wait_s",
+    "ready_timeout",
     "background_real",
     "control",
     "control_tls",
@@ -69,6 +70,7 @@ SERVICE_KEYS = (
     "headers",
     "record_grace_s",
     "record_wait_s",
+    "ready_timeout",
     "background_real",
     "control",
     "control_tls",
@@ -163,6 +165,7 @@ HEADER_NAME = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+")  # an HTTP token, RFC 9
 SET_BY_SCRIMMAGE = ("host", "content-length", "content-type", "transfer-encoding", "connection")
 MAX_GRACE_S = 60.0
 MAX_WAIT_S = 120.0
+MAX_READY_S = 600.0
 DEFAULT_GRACE_S = 5.0
 DEFAULT_WAIT_S = 10.0
 
@@ -498,6 +501,7 @@ class Agent:
     body: object = None  # JSON, with a Template in place of every text
     headers: tuple[tuple[str, Template], ...] = ()
     record_grace_s: float = DEFAULT_GRACE_S  # a run's record stays open this long after its reply
+    ready_timeout: float | None = None  # set: how long the probe waits; None: the runner's 30 s
     record_wait_s: float = DEFAULT_WAIT_S  # and the runner waits this much longer for its end
     # Calls work outside any request may make for real while a run is open.
     background_real: tuple[str, ...] = ()
@@ -1233,6 +1237,9 @@ def read_agent(table: dict[str, object], reader: Reader | None = None) -> Agent:
         headers=read_headers(table.get("headers", {}), f"{where} headers", reader),
         record_grace_s=seconds(table, "record_grace_s", DEFAULT_GRACE_S, MAX_GRACE_S, where),
         record_wait_s=seconds(table, "record_wait_s", DEFAULT_WAIT_S, MAX_WAIT_S, where),
+        ready_timeout=seconds(table, "ready_timeout", 0.0, MAX_READY_S, where)
+        if "ready_timeout" in table
+        else None,
         background_real=tuple(background),
         control=read_control(table, where) if "control" in table else "",
         control_tls=read_control_tls(table, where) if "control_tls" in table else None,
@@ -1540,7 +1547,7 @@ def read_headers(value: object, where: str, reader: Reader) -> tuple[tuple[str, 
 
 
 def seconds(table: dict[str, object], key: str, default: float, top: float, where: str) -> float:
-    """record_grace_s from 0, and record_wait_s above 0, each up to its top."""
+    """record_grace_s from 0; record_wait_s and ready_timeout above 0, each up to its top."""
     value = table.get(key, default)
     zero = key == "record_grace_s"  # a grace of 0 closes the record at the reply
     if (

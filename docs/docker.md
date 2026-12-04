@@ -101,8 +101,8 @@ docker compose down -v
 ```
 
 Run `scrimmage check --service` or `scrimmage test` right after `up -d`; no wait is needed.
-Docker's published port takes a connection before the app inside listens and resets or closes it, and the runner asks again for up to 30 seconds.
-A wrong address that accepts a connection and then closes it costs the full 30 second wait before the test stops with exit 3.
+Docker's published port takes a connection before the app inside listens and resets or closes it, and the runner asks again for up to 30 seconds, or `ready_timeout`.
+A wrong address that accepts a connection and then closes it costs the full wait, 30 seconds unless `ready_timeout` is set, before the test stops with exit 3.
 Put the host port from `docker compose port` in `service`, and the same `SCRIMMAGE_CONTROL_PORT` in `control`.
 `scrimmage check --service` asks the service to ping the runner over TLS, so a wrong authority, a wrong address or a wrong user shows there, before any run.
 The runner refuses `control = "0.0.0.0:8766"`, an address that listens on every interface: it must be one address of the host.

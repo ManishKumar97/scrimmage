@@ -253,7 +253,7 @@ Limits of the function, script, web service, Docker and Kubernetes shapes, and o
   A copy that fails on a port its command fixes can then be started again, up to 3 starts; the last message shows the copy's own log lines.
 
 - **Without `/proc`, a copy that answers with no gate is named only after 30 seconds.** On a system with no `/proc`, such as macOS, Scrimmage cannot tell whether the copy or another process answered the probe.
-  So it waits up to the probe's 30 seconds for the copy to exit, as one that lost its port does once it has loaded the app.
+  So it waits up to the probe's wait, 30 seconds unless `ready_timeout` is set, for the copy to exit, as one that lost its port does once it has loaded the app.
   On Linux it names a copy with no gate at once.
 
 - **A process that leaves the copy's group with `setsid` is not stopped.** With `start`, Scrimmage stops the copy of the service by its process group, so a process the service starts in a session of its own keeps running after the test.
