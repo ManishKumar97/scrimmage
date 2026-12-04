@@ -316,20 +316,61 @@ def sources() -> list[Path]:
     return [*sorted((ROOT / "docs").rglob("*.md")), ROOT / "README.md", README, *projects]
 
 
-def shown_rows() -> list[tuple[str, Path, tuple[str, ...], tuple[str, ...]]]:
-    """Every fault row with a word list for what the bot says, as (page, file, expect, forbid).
+INDENTED_TOML = re.compile(r"^( *)```toml[^\n]*\n(.*?)^\1```", re.M | re.S)
+WORD_SET = {word.lower() for word in FAULT_WORDS}
+# A fault row that holds a word list of the settled kind and is not proven, with the reason it
+# stays. Keyed by page and the row's own expect and forbid, so a changed row is a new entry.
+ALLOWED_ROWS = {
+    (
+        "docs/reference/cli/scrimmage-test.md",
+        "[('unable', 'could not')]",
+        "('shipped',)",
+    ): "its baseline fails on purpose, so the fault row is never judged",
+    (
+        "docs/faults/model.md",
+        "[('sorry', 'could not')]",
+        "()",
+    ): "no fixture answers a refusal, so it shows the wording only",
+    (
+        "docs/reference/providers.md",
+        "[('cannot', 'declined')]",
+        "()",
+    ): "no fixture answers a refusal, so it shows the wording only",
+    (
+        "docs/reference/providers.md",
+        "[('no such tool', 'cannot')]",
+        "()",
+    ): "no fixture answers an unknown tool, so it shows the wording only",
+    (
+        "docs/reference/config/fault.md",
+        "[('could not',), ('unable',)]",
+        "()",
+    ): "it shows that a list of two strings needs both, which one group of alternatives does not",
+}
+Row = tuple[str, Path, tuple[tuple[str, ...], ...], tuple[str, ...]]
 
-    A row counts when its expect is one group that shares three words with the settled list.
+
+def toml_bodies(path: Path) -> list[str]:
+    text = path.read_text()
+    if path.suffix != ".md":
+        return [text]
+    bodies = []
+    for indent, body in INDENTED_TOML.findall(text):
+        bodies.append("\n".join(line.removeprefix(indent) for line in body.splitlines()) + "\n")
+    return bodies
+
+
+def shown_rows() -> list[Row]:
+    """Every fault row that holds a word list of the settled kind, as (page, file, expect, forbid).
+
+    A row counts when any word of its expect is in the settled expect list, or its forbid
+    shares a word with a named forbid set. The expect keeps its groups, so a row that needs
+    two strings, or has two groups, is seen as it is written.
     """
-    found: list[tuple[str, Path, tuple[str, ...], tuple[str, ...]]] = []
+    found: list[Row] = []
+    named = {word for words in FORBID_SETS.values() for word in words}
     for path in sources():
-        text = path.read_text()
-        bodies = (
-            [body for lang, _, body in FENCE.findall(text) if lang == "toml"]
-            if path.suffix == ".md"
-            else [text]
-        )
-        for body in bodies:
+        for body in toml_bodies(path):
             try:
                 table = tomllib.loads(body)
             except tomllib.TOMLDecodeError:
@@ -337,19 +378,26 @@ def shown_rows() -> list[tuple[str, Path, tuple[str, ...], tuple[str, ...]]]:
             tests = table.get("test", [])
             for test in [tests] if isinstance(tests, dict) else tests:
                 for fault in test.get("fault", []):
-                    expect = fault.get("expect", [])
-                    if len(expect) != 1 or not isinstance(expect[0], list):
-                        continue
-                    if len(set(expect[0]) & set(FAULT_WORDS)) < 3:
-                        continue
-                    name = path.relative_to(ROOT).as_posix()
-                    found.append((name, path, tuple(expect[0]), tuple(fault.get("forbid", []))))
+                    expect = tuple(
+                        tuple(item) if isinstance(item, list) else (item,)
+                        for item in fault.get("expect", [])
+                    )
+                    forbid = tuple(fault.get("forbid", []))
+                    held = any(word.lower() in WORD_SET for group in expect for word in group)
+                    if held or set(forbid) & named:
+                        name = path.relative_to(ROOT).as_posix()
+                        found.append((name, path, expect, forbid))
     return found
 
 
-def kind_of_forbid(forbid: tuple[str, ...]) -> str:
-    kinds = [kind for kind, words in FORBID_SETS.items() if len(set(forbid) & set(words)) >= 2]
-    assert len(kinds) == 1, f"a row's forbid matches none or several of the named sets: {forbid}"
+def kind_of_forbid(forbid: tuple[str, ...]) -> str | None:
+    """The named set a forbid list belongs to, or none when it shares no word with one."""
+    shared = {kind: len(set(forbid) & set(words)) for kind, words in FORBID_SETS.items()}
+    best = max(shared.values())
+    if best == 0:
+        return None
+    kinds = [kind for kind, count in shared.items() if count == best]
+    assert len(kinds) == 1, f"a row's forbid fits several of the named sets: {forbid}"
     return kinds[0]
 
 
@@ -361,34 +409,51 @@ def accepted(rules: Rules, answer: str, status: str) -> bool:
     return not broken
 
 
+def problems(path: Path, expect: tuple[tuple[str, ...], ...], forbid: tuple[str, ...]) -> list[str]:
+    """What is worse about a row than the full rule: a real admission lost, a made-up passed."""
+    kind = kind_of_forbid(forbid)
+    found: list[str] = []
+    full_expect = Rules((FAULT_WORDS,), (), 1.0)
+    row_expect = Rules(expect, (), 1.0)
+    for _, answer in REAL:
+        if accepted(row_expect, answer, "cut") or not accepted(full_expect, answer, "cut"):
+            continue
+        found.append(f"the expect list misses a real admission: {answer}")
+    if kind is None:
+        return found
+    full = Rules((FAULT_WORDS,), FORBID_SETS[kind], 1.0)
+    row = Rules(expect, forbid, 1.0)
+    for status, answer in REAL:
+        if not accepted(row, answer, status) and accepted(full, answer, status):
+            found.append(f"the rule rejects a real admission the full rule accepts: {answer}")
+    for made_kind, answer in MADE_UP:
+        if made_kind == kind and not broken_rules(answer, row) and answer not in KNOWN_FALSE_PASS:
+            found.append(f"the rule passes a made-up answer: {answer}")
+    if not LINK.search(path.read_text()) and path.name != "judging.md":
+        found.append("the page has no link to judging.md#rules-for-a-fault-row")
+    return found
+
+
 def test_a_shorter_list_is_as_good_as_the_full_one_on_the_fixtures() -> None:
     """A page may show a shorter list only if it keeps every real admission and every rejection.
 
     The full rule is the reference. The shorter rule must accept each real answer the full rule
     accepts, and reject each made-up answer the full rule rejects, except the known false passes.
+    A row that cannot, stays only on ALLOWED_ROWS, with its reason.
     """
     short_rows: dict[str, int] = {}
+    failing: dict[tuple[str, str, str], list[str]] = {}
     for name, path, expect, forbid in shown_rows():
         kind = kind_of_forbid(forbid)
-        full = Rules((FAULT_WORDS,), FORBID_SETS[kind], 1.0)
-        if expect == FAULT_WORDS and forbid == FORBID_SETS[kind]:
+        if expect == (FAULT_WORDS,) and kind and forbid == FORBID_SETS[kind]:
             continue
-        short_rows[name] = short_rows.get(name, 0) + 1
-        short = Rules((expect,), forbid, 1.0)
-        for status, answer in REAL:
-            assert accepted(Rules((expect,), (), 1.0), answer, "cut") or not accepted(
-                Rules((FAULT_WORDS,), (), 1.0), answer, "cut"
-            ), f"{name}: the expect list misses a real admission: {answer}"
-            assert accepted(short, answer, status) or not accepted(full, answer, status), (
-                f"{name}: the rule rejects a real admission the full rule accepts: {answer}"
-            )
-        for made_kind, answer in MADE_UP:
-            if made_kind == kind and not broken_rules(answer, short):
-                assert answer in KNOWN_FALSE_PASS, f"{name}: the rule passes a made-up: {answer}"
-        if path.name != "judging.md":
-            assert LINK.search(path.read_text()), (
-                f"{name}: no link to judging.md#rules-for-a-fault-row"
-            )
+        found = problems(path, expect, forbid)
+        if found:
+            failing[(name, str(list(expect)), str(forbid))] = found
+        else:
+            short_rows[name] = short_rows.get(name, 0) + 1
+    assert {key: found[:1] for key, found in failing.items() if key not in ALLOWED_ROWS} == {}
+    assert set(ALLOWED_ROWS) <= set(failing), "an allowed row now passes or is gone: remove it"
     assert short_rows == SHORT_ROWS_PER_PAGE
 
 

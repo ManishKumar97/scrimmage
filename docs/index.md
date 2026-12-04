@@ -2,10 +2,6 @@
 
 Scrimmage tests what your AI agent does when the things it depends on fail.
 
-Put this `scrimmage.toml` beside [the function agent](examples/function-agent.md).
-`scrimmage check` reads it and runs nothing.
-[Judging an answer](judging.md#rules-for-a-fault-row) has the full word lists.
-
 ```toml title="scrimmage.toml"
 [agent]
 function = "shop.agent:answer"
@@ -39,7 +35,8 @@ model calls cost $0.0002 of a budget of $5
 
 ## What a test can run
 
-A [gated](concepts/calls.md#gate) tool call, MCP tool call or web write other than a `GET` or `HEAD` runs for real only if the test lists it under `real`; a call the test mocks does not run at all.
+A [gated](concepts/calls.md#gate) tool call, MCP tool call or web write other than a `GET` or `HEAD` runs for real only if the test lists it under `real`.
+A call the test mocks does not run at all.
 A web `GET` or `HEAD` runs for real, even when the service changes data on it, so mock a `GET` that writes.
 In a service, a write made outside any request runs only if `background_real` lists it.
 See [Safety](safety.md) for what is gated, and [Limits](limits/calls.md) for what is not.
@@ -56,5 +53,8 @@ Each statement above is on [Safety](safety.md) or [Security](security.md), which
 
 ## Where to go next
 
-[Will Scrimmage work for your agent?](limits.md), [Install](install.md), the [Quickstart](quickstart.md), [Test your own agent](init.md), the [Examples](examples/index.md), [JSON output](json-output.md), [Compared with other tools](compared.md) and [Real runs](real-runs/index.md).
+- [Will Scrimmage work for your agent?](limits.md)
+- [Install](install.md), the [Quickstart](quickstart.md), [Examples](examples/index.md), [Commands](reference/cli/index.md) and [JSON output](json-output.md)
+- [Judging an answer](judging.md#rules-for-a-fault-row), [Compared with other tools](compared.md) and [Real runs](real-runs/index.md)
+
 0.1.0 is on PyPI: `pip install scrimmage`. Apache 2.0.

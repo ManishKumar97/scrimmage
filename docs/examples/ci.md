@@ -54,7 +54,7 @@ The job runs only for a branch in your own repository, reads the code and nothin
 
 ## Run it
 
-Each step shows its own output, so this page has no separate What you see or Why it passes sections.
+This page has no separate The test, What you see or Why it passes sections: the test is the function agent's, and each step shows its own output.
 The second step runs nothing, so it needs no key:
 
 ```bash
