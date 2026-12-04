@@ -54,7 +54,8 @@ The job runs only for a branch in your own repository, reads the code and nothin
 
 ## Run it
 
-The second step, with no key:
+Each step shows its own output, so this page has no separate What you see or Why it passes sections.
+The second step runs nothing, so it needs no key:
 
 ```bash
 uv run scrimmage check
@@ -66,7 +67,6 @@ note: order-status: no row would be checked for a write after a failed read, as 
 ```
 
 It exits 0.
-`scrimmage check` reads the file and runs nothing, so it needs no key.
 
 The third step, with the key from the secret:
 

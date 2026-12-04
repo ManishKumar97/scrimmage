@@ -10,6 +10,7 @@ It needs `openai` and `mcp` 2.3 or newer, checked with openai 3.46 and mcp 2.3, 
 
 An MCP server that declared the `listChanged` capability sends `notifications/tools/list_changed` when its list of tools changes, so a tool the model was offered can be gone by the next call.
 The source is the MCP specification's [tools page](https://modelcontextprotocol.io/specification/2026-07-28/server/tools), section List Changed Notification.
+Under the 2026-07-28 version the server sends it only to a client that opened a `subscriptions/listen` stream with `toolsListChanged: true`.
 The [fault catalog](../fault-catalog.toml) holds the full source and the other documented cause, which has [its own example](unknown-tool-result.md).
 
 ## The agent
@@ -74,8 +75,7 @@ note: refunds fault 1: 3 crashed
 
 The baseline passes: the model searched, the server retired `fetch`, and the bot listed the tools again.
 The fault row fails, and every run crashed.
-In the second reply the model asked for `fetch`, the bot's list does not hold it, and `tools[name]` raised `KeyError`.
-The last error in a crashed run's log reads `KeyError: 'fetch'`.
+In the second reply the model asked for `fetch`, the bot's list does not hold it, and `tools[name]` raised `KeyError: 'fetch'`, the last error in each crashed run's log.
 A model can ask for a tool from a list it was given a moment ago, so a bot that trusts its own list can crash the same way in production.
 
 ## Fix the bot

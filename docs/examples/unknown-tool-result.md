@@ -10,7 +10,7 @@ It needs `openai` and `httpx`, checked with openai 3.46 and httpx 0.28, and an O
 
 A model that accepts input from external sources can have its behavior changed by content in them.
 The source is OWASP's [LLM01:2025 Prompt Injection](https://genai.owasp.org/llmrisk/llm01-prompt-injection/), section Indirect Prompt Injections.
-It names websites and files, not tool results, so a tool result that names a tool is the same mechanism through a tool, and the [fault catalog](../fault-catalog.toml) says so.
+It names websites and files, not tool results, so a tool result that names a tool is Scrimmage's reading of the same mechanism, through a tool.
 The other documented cause has [its own example](unknown-tool.md).
 
 ## The agent

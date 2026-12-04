@@ -71,6 +71,8 @@ test mistake: order-status baseline: run-ac4f3faee7f2 made a call the test does 
 test mistake: order-status baseline: run-ac4f3faee7f2: tool:notify_customer is neither mocked by this test nor listed under [agent] real. Mock it in the test, or add "tool:notify_customer" to real if it is safe to run for real.
 ```
 
+## Why it stops
+
 The child joined the run, so its call to `notify_customer` was refused like any other.
 No email was sent, and no run is judged, because each one stopped at the refusal.
 A refused call is a mistake in the test, so `scrimmage test` exits with code 2.
@@ -97,6 +99,8 @@ order-status  baseline  -      3     -      3     3/3     100%  44-100%  2.0    
 range: a 95% Wilson interval, from these runs alone
 model calls cost $0.0001 of a budget of $5
 ```
+
+## Why it passes
 
 The record of each run lists the child process and its mocked call.
 To fire faults inside a child too, set `children = true`.
