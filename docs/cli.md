@@ -122,7 +122,7 @@ The exit code is that of the first problem, in the order of the lines.
 |---|---|
 | 0 | Every line is good. A warning, such as a notice the service holds, still exits 0 |
 | 2 | A mistake to fix: the tools the service gates are not the file's, or the service's SDK is another version |
-| 3 | The service is not gated, cannot reach the control server, or its clock and this machine's differ by more than 60 seconds; with `start`, the copy exited or did not answer in 30 seconds, or `ready_timeout` |
+| 3 | The service is not gated, cannot reach the control server, or its clock and this machine's differ by more than 60 seconds; with `start`, the copy exited or did not answer in 30 seconds, or in `ready_timeout` seconds if set |
 
 `--json` adds a `service` object to the `check` document; see [JSON output](json-output.md#scrimmage-check-json).
 

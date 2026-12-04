@@ -463,7 +463,7 @@
           "type": "number",
           "exclusiveMinimum": 0,
           "maximum": 600,
-          "description": "How long the runner probes a service before the first run. Default 30."
+          "description": "How many seconds the runner waits for the service to answer its first probe, and for the service to reach the runner's control server, before it gives up. Default 30."
         },
         "background_real": {
           "type": "array",
