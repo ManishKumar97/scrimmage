@@ -66,6 +66,7 @@ nemo = [
 docs = [
     "mkdocs>=1.6.1,<2",
     "mkdocs-material>=9.8.1,<10",
+    "mkdocs-redirects>=1.2.2,<2",
 ]
 
 [tool.pytest.ini_options]
