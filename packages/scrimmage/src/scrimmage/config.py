@@ -235,10 +235,14 @@ class Template:
 
 
 class Reader:
-    """Reads placeholders from one environment. Every value it fills in of SCRUB_MIN
-    characters or more is kept, so the runner and the SDK remove it from every record.
+    """Fills in each ${NAME} in the file with the value of NAME from one environment.
 
-    literal: fill in nothing, so a file reads the same in any environment; $${ is still ${.
+    Each value it fills in that is SCRUB_MIN (8) characters or longer is kept in scrub. The
+    runner and the SDK then remove those values from every record, so a secret such as an API
+    key never lands on disk.
+
+    With literal=True it fills in nothing, so the file reads the same on any machine. $${ still
+    becomes ${ in that case.
     """
 
     def __init__(self, env: Mapping[str, str], *, literal: bool = False) -> None:

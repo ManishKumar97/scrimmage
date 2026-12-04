@@ -28,6 +28,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
+from types import FrameType
 from typing import Any, TextIO, cast
 
 from scrimmage import (
@@ -1416,7 +1417,7 @@ class Runner:
             if known.service:
                 known.ended.set()
 
-    def _interrupted(self, signum: int, frame: object) -> None:
+    def _interrupted(self, signum: int, frame: FrameType | None) -> None:
         """The runner itself was told to stop, such as a cancelled CI job. Only notes it."""
         del frame
         if not self.stop_flag:

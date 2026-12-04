@@ -61,11 +61,10 @@ STOP_SIGNALS = entry.STOP_SIGNALS
 
 
 class Stopped(BaseException):
-    """scrimmage test or check got SIGINT or SIGTERM outside the runs, with --json.
+    """Raised by stop_point when SIGINT or SIGTERM arrived during test or check with --json,
+    outside the runs (the runner handles signals while runs go).
 
-    The signal handler never raises it: it only notes the signal, and stop_point raises it
-    in plain code. An exception raised in a handler that fires inside a __del__, a weakref
-    callback or a generator's close is printed and dropped by Python, and the signal lost.
+    A BaseException, so no `except Exception` in this file can catch it by mistake.
     """
 
 
@@ -89,8 +88,13 @@ class PrintVersion(argparse.Action):
 
 
 def main(argv: list[str] | None = None, *, process: bool = False) -> int:
-    """The scrimmage command. process: this is the scrimmage process itself, which exits on the
-    code returned, so signals stay ignored after the document is printed."""
+    """Run one scrimmage command and return its exit code.
+
+    process=True when this is the scrimmage process itself (entry.py, or `python -m
+    scrimmage.cli`), which exits right after. Signals then stay ignored, so a late Ctrl-C
+    cannot cut the JSON. Tests call main() in their own process and leave it False, so their
+    Ctrl-C handling comes back.
+    """
     # No abbreviations: entry.py looks for --json itself, so --js would skip its handlers.
     parser = argparse.ArgumentParser(prog="scrimmage", allow_abbrev=False)
     parser.add_argument("--version", action=PrintVersion)
@@ -292,7 +296,11 @@ stop = entry.note
 
 
 def stop_point() -> None:
-    """Stop here if a signal was noted. Called in plain code, where nothing can swallow it."""
+    """Stop here if a signal was noted. Called in plain code, where nothing can swallow it.
+
+    The handler only notes the signal. Python prints and drops an exception raised in a
+    handler that fires inside a __del__, a weakref callback or a generator's close.
+    """
     if entry.pending:
         raise Stopped(entry.pending[0])
 
@@ -795,12 +803,15 @@ def run_check(
     found: Found | None,
     hint: bool = True,
 ) -> int:
-    """The checks scrimmage test makes before its first run. It starts nothing.
+    """Check the file at path and report the result. It runs nothing and costs nothing.
 
-    record_runs: --runs, so the runs counted are those scrimmage record --runs N would start.
-    cap: --max-cost-usd, so --runs is checked under the cap that record would run with. The
-    summary's budget_usd stays the file's own, which is what a caller compares a cap with.
-    hint: say how to start a service, which scrimmage check --service has running already.
+    The file is read with the same rules scrimmage test uses before its first run. A valid file
+    prints one summary line, the price sources and any notes, and returns OK. A bad file prints
+    each problem and returns MISTAKE. With found, for --json, all of this goes into found
+    instead of the screen.
+
+    hint is True unless --service was given. It prints how to start the service, which
+    --service does not need because the service is already running.
     """
     try:
         config, problems = read(path)
