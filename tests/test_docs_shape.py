@@ -29,6 +29,12 @@ LIMITS = {
     "concepts/results.md": 100,
     "how-it-works.md": 150,
     "examples/index.md": 50,
+    # Two outputs that end in the real warnings a looping test prints.
+    "examples/budget.md": 130,
+    # The recorded file is shown in full, because a test compares it with what record wrote.
+    "examples/recording.md": 140,
+    # Two real outputs, one for the crash and one for the refused write, each with its fix.
+    "examples/unknown-tool-result.md": 145,
     "agents/function.md": 120,
     "agents/script.md": 120,
     "agents/child-processes.md": 120,

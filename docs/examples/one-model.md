@@ -1,12 +1,12 @@
-# A fault on one model
+# A fallback model: one model that returns 429
 
 An agent often calls more than one model: a large one to answer, and a small one as a fallback, a router or a guardrail.
 A fault with `model` fails calls to one model by name and leaves the others alone.
 
-Libraries this example needs: `openai`.
-This page was checked with openai 3.46.
+Runs offline: no. Cost: about $0.0013.
+It needs `openai`, checked with openai 3.46, and an OpenAI key.
 
-## The files
+## The agent
 
 Start from the three files of the [function agent](function-agent.md).
 Make the bot answer with a larger model:
@@ -16,7 +16,10 @@ Make the bot answer with a larger model:
 +        reply = client.chat.completions.create(model="gpt-4.1", messages=messages, tools=SPECS)
 ```
 
-Then test what happens when that model is busy:
+
+## The test
+
+Test what happens when that model is busy:
 
 ```toml title="scrimmage.toml"
 [agent]
@@ -48,6 +51,8 @@ A fault that fires on every call must have its own rules; here they are the same
 ```bash
 scrimmage test
 ```
+
+## What you see
 
 ```text title="Output"
 scrimmage test: 1 test, 2 rows, 6 runs; records in /home/me/shop/scrimmage-runs/20261107T193901Z-287275
@@ -96,4 +101,6 @@ A fault on the bare `model` label would have hit the fallback too, and the row w
 A name is compared whole: `gpt-4o-mini` does not name `gpt-4o-mini-2024-07-18`.
 If no call sends the name, the fault never fires, and the test stops with exit code 2 and lists the names the calls used.
 
-More: [Failing one model](../faults/model-calls.md#failing-one-model), and its limits in [Limits](../limits/model.md).
+## Try next
+
+[Failing one model](../faults/model-calls.md#failing-one-model) and its limits in [Limits](../limits/model.md).

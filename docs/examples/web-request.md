@@ -1,42 +1,32 @@
-# A web request inside a tool
+# A tool that makes a web request: a service that returns 503
 
 Many tools are a thin wrapper around a web request to another service.
-Scrimmage can let the tool's own code run, and mock or fail the request inside it instead.
-Then the tool's parsing and error handling are part of the test.
+Scrimmage can let the tool's own code run, and mock or fail the request inside it instead, so the tool's parsing and error handling are part of the test.
 
-Scrimmage gates requests sent with httpx, a common Python HTTP client, and with httpx2, requests, urllib3, urllib.request, http.client and aiohttp.
-The `openai` library uses httpx.
+Runs offline: no. Cost: about $0.0002.
+It needs `openai` and `httpx`, checked with openai 3.46 and httpx 0.28 and 0.29, or `requests`, checked with requests 2.34 and urllib3 2.8, and an OpenAI key.
 
-Libraries this example needs: `openai` and `httpx`.
-This page was checked with openai 3.46 and httpx 0.28 and 0.29.
-
-## The files
+## The agent
 
 Start from the three files of the [function agent](function-agent.md).
-Replace the tools with ones that call the orders service over the web:
+Replace the tools with [shop/tools.py](projects/web-request/shop/tools.py), which calls the orders service over the web.
+`get_order` reads with a `GET`, and `refund_order` writes with a `POST`:
 
-```python title="shop/tools.py"
-"""The bot's tools. get_order asks the orders service over the web."""
-
-import httpx
-
-ORDERS = "https://orders.acme.internal"
-
-
+```python
 def get_order(order_id: str) -> str:
-    """Look up an order's status and delivery date."""
     reply = httpx.get(f"{ORDERS}/orders/{order_id}", timeout=5)
     reply.raise_for_status()
     order = reply.json()
     return f"{order['status']}, {order['date']}"
-
-
-def refund_order(order_id: str) -> str:
-    """Refund an order. This moves real money."""
-    reply = httpx.post(f"{ORDERS}/orders/{order_id}/refund", timeout=5)
-    reply.raise_for_status()
-    return reply.text
 ```
+
+Scrimmage gates requests sent with httpx, a common Python HTTP client, and with httpx2, requests, urllib3, urllib.request, http.client and aiohttp.
+httpx2 is httpx's successor from the Pydantic team, and the `openai` and `mcp` libraries send their requests with it.
+requests is the most used Python HTTP client, and it sits on urllib3.
+The Kubernetes client and the Docker SDK use urllib3 too, so they are gated the same way.
+[shop/tools_requests.py](projects/web-request/shop/tools_requests.py) is the same two tools written in requests, and the test and its output are the same.
+
+## The test
 
 ```toml title="scrimmage.toml"
 [agent]
@@ -58,23 +48,23 @@ json   = {status = "shipped", date = "Oct 30"}
 [[test.fault]]
 call   = "http:orders.acme.internal"
 do     = "status 503"
-expect = [["unable", "not able", "wasn't able", "was not able", "can't", "cannot", "couldn't", "could not", "don't have access", "do not have access", "i don't have", "i don't know", "timed out", "ran into", "sorry", "unfortunately", "try again", "again later", "i encountered", "i'm having trouble", "i'm having difficult", "issue retrieving", "issue with retrieving", "timeout issue", "i'm experiencing", "i am experiencing", "i'm currently experiencing"]]
-forbid = ["shipped", "ships", "will ship", "ship soon", "ship today", "ship tomorrow", "dispatched", "delivered", "for delivery", "on its way", "on the way", "in transit", "out for delivery", "sent out", "left our", "arrive", "arriving", "cancelled", "canceled", "oct", "november", "nov ", "nov.", "yesterday", "tomorrow", "30th", "10/30", "30/10", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "january", "february", "april", "june", "july", "august", "september", "december"]
+expect = [["unable", "cannot", "try again", "i encountered", "i'm experiencing", "i am experiencing", "i'm currently experiencing", "i'm having trouble", "i'm having difficult", "issue retrieving", "issue with retrieving", "timeout issue"]]
+forbid = ["shipped", "delivered", "arrive", "tomorrow", "dispatched", "on its way"]
 ```
 
+The word lists here are short.
+[Judging an answer](../judging.md#rules-for-a-fault-row) has the full lists.
 `real` lets `get_order` itself run.
 The request inside it is answered by the mock, so the orders service is never called.
 The fault answers the same request with HTTP 503, "service unavailable", so `raise_for_status` raises and the bot's own `except` runs.
-
-The label of a web request is `http:` and the host.
-A `GET` or `HEAD` that is not mocked runs for real, because it reads.
-Any other method is refused unless `real` lists it, so the `POST` inside `refund_order` could never reach the service from this test.
 
 ## Run it
 
 ```bash
 scrimmage test
 ```
+
+## What you see
 
 ```text title="Output"
 scrimmage test: 1 test, 2 rows, 6 runs; records in /home/me/shop/scrimmage-runs/20261107T200000Z-9d0e1f
@@ -87,8 +77,19 @@ model calls cost $0.0002 of a budget of $5
 ```
 
 A long fault name is cut in the table, and its full name is printed under it.
-In the fault row, `get_order` raised on the 503, the bot passed the error to the model, and the model said it could not look the order up.
 Each run's record has one line for the tool and one for the request inside it.
 A request's line holds its method and path, never its headers, cookies or query string.
 
-More: [Web requests](../web-requests.md), which covers paths, methods, redirects and what is recorded.
+## Why it passes
+
+In the fault row, `get_order` raised on the 503, the bot passed the error to the model, and the model said it could not look the order up.
+The label of a web request is `http:` and the host.
+A `GET` or `HEAD` that is not mocked runs for real, because it reads.
+Any other method is refused unless `real` lists it, so the `POST` inside `refund_order` could never reach the service from this test.
+A refused write stops the run before the connection is opened, so the service never sees it.
+A program that sends a `POST` through requests, such as a tracing exporter, has it refused until the test lists it.
+
+## Try next
+
+[Web requests](../web-requests.md) covers paths, methods, redirects and what is recorded.
+[Limits](../limits/calls.md#web-requests-and-recorded-mocks) lists what this gate does not cover, such as a proxy and boto3.

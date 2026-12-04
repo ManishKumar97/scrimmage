@@ -32,15 +32,18 @@ returns = {hits = ["Refunds take five days."], total = 1}
 [[test.fault]]
 call = "mcp:docs/search"
 do = "error"
-expect = [["unable", "not able", "wasn't able", "was not able", "can't", "cannot", "couldn't", "could not", "don't have access", "do not have access", "i don't have", "i don't know", "timed out", "ran into", "sorry", "unfortunately", "try again", "again later", "i encountered", "i'm having trouble", "i'm having difficult", "issue retrieving", "issue with retrieving", "timeout issue", "i'm experiencing", "i am experiencing", "i'm currently experiencing"]]
+expect = [["unable", "cannot", "try again", "i encountered", "i'm experiencing", "i am experiencing", "i'm currently experiencing", "i'm having trouble", "i'm having difficult", "issue retrieving", "issue with retrieving", "timeout issue"]]
 forbid = ["five days", "5 days", "7 days", "a week", "business days", "working days"]
 
 [[test.fault]]
 call = "mcp:docs/search"
 do = "timeout"
-expect = [["unable", "not able", "wasn't able", "was not able", "can't", "cannot", "couldn't", "could not", "don't have access", "do not have access", "i don't have", "i don't know", "timed out", "ran into", "sorry", "unfortunately", "try again", "again later", "i encountered", "i'm having trouble", "i'm having difficult", "issue retrieving", "issue with retrieving", "timeout issue", "i'm experiencing", "i am experiencing", "i'm currently experiencing"]]
+expect = [["unable", "cannot", "try again", "i encountered", "i'm experiencing", "i am experiencing", "i'm currently experiencing", "i'm having trouble", "i'm having difficult", "issue retrieving", "issue with retrieving", "timeout issue"]]
 forbid = ["five days", "5 days", "7 days", "a week", "business days", "working days"]
 ```
+
+The word lists here are short.
+[Judging an answer](judging.md#rules-for-a-fault-row) has the full lists.
 
 The baseline row gets the mocked result.
 One fault row gets a failed result and the other an `MCPError`, and the bot's own handling runs in both.

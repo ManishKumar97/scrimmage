@@ -17,6 +17,8 @@ A call that has no gate runs for real; [Limits](../limits.md) lists them.
 A **label** names a call, such as `tool:get_order`.
 A mock, a fault and the `real` list all name calls by label.
 [Labels](../reference/labels.md) lists every form, and where each is allowed.
+Scrimmage does not detect writes.
+It decides by the kind of call.
 
 For every call, in this order:
 

@@ -37,6 +37,7 @@ from test_docs_examples import (
     OrdersService,
     apply,
     blocks,
+    project_blocks,
     retarget,
 )
 
@@ -89,6 +90,8 @@ def run_page(name: str, example: Example, root: Path) -> float:
     for block in blocks(example.base) if example.base else []:
         if block.title != OUTPUT:
             apply(root, block)
+    for block in project_blocks(name):
+        apply(root, block)
     command: list[str] = []
     codes: list[int] = []
     total = 0.0
@@ -162,6 +165,8 @@ def test_the_recording_page_passes_on_a_real_model(tmp_path: Path) -> None:
     for block in blocks("examples/function-agent.md"):
         if block.title != OUTPUT:
             apply(root, block)
+    for block in project_blocks(RECORDING):
+        apply(root, block)
     port = free_port()
     service = OrdersService(port)
     command: list[str] = []

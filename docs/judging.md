@@ -95,6 +95,23 @@ The example list was written against `gpt-4o-mini`.
 Run your own model once, read what it says when the tool fails, and add its phrases.
 Never widen the list with a word that can sit in a sign-off, such as "issue" or "problem", as in "let me know if you have any issues".
 
+The same `expect` fits any bot.
+Change the `forbid` to what your bot would invent.
+Other pages show shorter lists and link here for the full ones.
+
+For a refund period:
+
+```toml
+forbid = ["five days", "5 days", "7 days", "a week", "business days", "working days"]
+```
+
+For a stock count, forbid every digit the answer may not use.
+This list leaves out the 4 and the 2 of `SKU-42`, which the bot repeats from the question:
+
+```toml
+forbid = ["0", "1", "3", "5", "6", "7", "8", "9", "units left", "units in stock", "dozen"]
+```
+
 `forbid = []` on a fault drops the test's list for that row.
 
 To judge a row by what the answer must not say, write `expect = []` with a `forbid` that has something in it:

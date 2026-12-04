@@ -2,6 +2,7 @@
 
 This page explains how Scrimmage turns one test into rows, runs each row, and reads a row's pass rate.
 The keys are on [The test table](../reference/config/test.md).
+[Compared with other tools](../compared.md) lists the fault injection work Scrimmage builds on.
 
 ## Test, row and run
 
