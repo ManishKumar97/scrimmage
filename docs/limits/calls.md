@@ -267,7 +267,7 @@ Limits of the tools Scrimmage gates, of MCP tools, and of web requests and recor
   No looser form exists: no subset, no ignored key, no pattern.
   The miss is reported with the arguments sent and the nearest mock, as a warning when the tool is under `real` by name; otherwise the call is refused, as before.
   The evidence is cleaned by a heuristic, and a secret that fits no pattern under an ordinary key name may print.
-  A mock with no `args` answers every call to its tool; see [Mocks that miss](../configuration.md#mocks-that-miss).
+  A mock with no `args` answers every call to its tool; see [Mocks that miss](../reference/config/mock.md#mocks-that-miss).
 
 - **Request bodies that are not in memory.** A web request sent from a generator or as a multipart upload is decided as usual, but its body is recorded as 0 bytes.
 

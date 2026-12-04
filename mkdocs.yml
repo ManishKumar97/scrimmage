@@ -135,8 +135,23 @@ nav:
           - scrimmage path: reference/cli/scrimmage-path.md
           - scrimmage-run: reference/cli/scrimmage-run.md
           - scrimmage-mcp: reference/cli/scrimmage-mcp.md
-      - Configuration: configuration.md
-      - JSON output: json-output.md
+      - Configuration:
+          - Configuration: configuration.md
+          - The file: reference/config/index.md
+          - The agent table: reference/config/agent.md
+          - The test table: reference/config/test.md
+          - The mock table: reference/config/mock.md
+          - The fault table: reference/config/fault.md
+          - The service keys: reference/config/service.md
+          - Placeholders and service settings: reference/config/placeholders.md
+      - Faults: reference/faults.md
+      - Labels: reference/labels.md
+      - Exit codes: reference/exit-codes.md
+      - JSON output:
+          - JSON output: json-output.md
+          - The result: reference/json/result.md
+          - The other commands: reference/json/commands.md
+          - Records and values: reference/json/records.md
       - Schemas: schemas.md
       - How it works: how-it-works.md
   - Limits:

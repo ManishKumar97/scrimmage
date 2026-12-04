@@ -129,15 +129,15 @@ A `Set-Cookie` header reaches the client's cookie jar, as it would from a real r
 
 ## Faults
 
-| Fault | What your code sees |
-|---|---|
-| `status N` | a real reply with that status, from 400 to 599, and a short plain-text body |
-| `timeout` | the library's own `ReadTimeout` |
-| `refused` | the library's own `ConnectError`, caused by a `ConnectionRefusedError`, as when nothing listens on the port |
-| `reset` | the library's own `ReadError`, caused by a `ConnectionResetError`, as when the server drops the connection |
-| `dns` | the library's own `ConnectError`, caused by a `socket.gaierror`, as when the name does not resolve |
-| `empty` | a 200 with no body and no `Content-Type`, as a broken backend or proxy sends |
-| `bad body` | a 200 with `Content-Type: application/json; charset=utf-8` and the body `{"data": [{"id": 1, "name": "`, so reading it as JSON raises `json.JSONDecodeError` |
+A fault on a web request is any of `timeout`, `status N`, `refused`, `reset`, `dns`, `empty`, `bad body`, `append`, `replace` or `slow Ns`.
+[Faults](reference/faults.md) says what your code sees for each.
+`timeout` is the library's own `ReadTimeout`.
+A `status N` reply has a short plain-text body.
+`bad body` is a 200 with `Content-Type: application/json; charset=utf-8` and the body `{"data": [{"id": 1, "name": "`, so reading it as JSON raises `json.JSONDecodeError`.
+`empty` is a 200 with no body and no `Content-Type`, as a broken backend or proxy sends.
+`refused` is the library's own `ConnectError`, caused by a `ConnectionRefusedError`.
+`reset` is its own `ReadError`, caused by a `ConnectionResetError`.
+`dns` is its own `ConnectError`, caused by a `socket.gaierror`.
 
 The message is the one a real failure has on that path.
 The `dns` message is Linux's, from glibc. On macOS a real one reads differently, while the class and the errno constant, `socket.EAI_NONAME`, hold.

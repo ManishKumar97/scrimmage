@@ -93,11 +93,11 @@ So a tool a server answers but does not list cannot be mocked or recorded: list 
 
 ## Faults
 
-| Fault | What the agent sees |
-|---|---|
-| `timeout` | `MCPError` with code -32001, as if the server never answered in time |
-| `error` | a result with `is_error` true, which is how a server reports a tool that failed. FastMCP's `call_tool` turns it into `ToolError` |
-| `empty` | a result with no content. On a tool that declares an output schema the library's check fails, as it does for a real empty reply |
+An MCP tool takes `timeout`, `error` and `empty`.
+[Faults](reference/faults.md) says what the agent sees for each.
+`timeout` is an `MCPError` with code -32001, as if the server never answered in time.
+`error` is a result with `is_error` true, which FastMCP's `call_tool` turns into `ToolError`.
+`empty` is a result with no content, and on a tool that declares an output schema the library's check fails, as it does for a real empty reply.
 
 `when` can be `always`, `first N` or `call N`, the Nth matching call alone.
 

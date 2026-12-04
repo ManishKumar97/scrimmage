@@ -382,7 +382,7 @@ def test_each_fit_limit_links_to_its_detail() -> None:
     bullets = "\n".join(fit_section()).split("\n- ")[1:]
     assert len(bullets) == len(FIT_LIMITS)
     for bullet in bullets:
-        link = re.search(r"\]\(([a-z-]+\.md)(#[a-z0-9-]+)?\)", bullet)
+        link = re.search(r"\]\(([a-z/-]+\.md)(#[a-z0-9-]+)?\)", bullet)
         assert link, f"no link in: {bullet[:40]}"
         target = DOCS / link.group(1)
         assert target.exists(), link.group(1)

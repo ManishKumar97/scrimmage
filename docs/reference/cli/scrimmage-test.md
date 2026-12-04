@@ -24,7 +24,7 @@ Before the first run it checks the file, as [`scrimmage check`](scrimmage-check.
 |---|---|---|
 | `-h`, `--help` | | Print the usage and the options, then exit 0. |
 | `--records DIR` | `scrimmage-runs/` beside the file | Write the records folder inside `DIR`. |
-| `--json` | off | Print one JSON document in place of the table. See [JSON output](../../json-output.md). |
+| `--json` | off | Print one JSON document in place of the table. See [JSON output](../json/result.md#scrimmage-test-json). |
 | `--compare EARLIER` | none | After the table, print how each row changed from an earlier records folder or its `result.json`. |
 | `--max-cost-usd USD` | the file's `max_cost_usd` | Lower the cost cap to `USD` dollars, a number above 0. It never raises the cap. A file with `max_cost_usd = "none"` gets `USD`. |
 

@@ -41,23 +41,8 @@ See [The budget](budget.md).
 ## Labels
 
 A **label** names a call, such as `tool:get_order`.
-This version knows these labels:
-
-| Label | Means |
-|---|---|
-| `tool:<name>` | your agent's own Python tool, by the name the model sees |
-| `tool:*` | every tool (only under `real`) |
-| `model` | every chat call to a model, on any provider. A fault can name one model. See [Failing one model](model-faults.md#failing-one-model) |
-| `model:openai` | chat calls to OpenAI |
-| `model:anthropic` | chat calls to Anthropic's Messages API |
-| `model:openai/embeddings`, `model:*/embeddings` | embedding calls |
-| `model:openai/moderations` | moderation calls, which only OpenAI has |
-| `model:<provider>/input_tokens` | token counts: OpenAI's Responses token counts and Anthropic's |
-| `hosted:mcp/<label>` | a hosted MCP server (only under `real`) |
-| `http:<host>` | a web request to that host. See [Web requests](web-requests.md) |
-| `mcp:<server>/<tool>`, `mcp:<tool>` | a tool on an MCP server. See [MCP tools](mcp.md) |
-| `process:python` | a Python child that would run with no gates (only under `real`). See [An agent run as a script](scripts.md#a-python-child-scrimmage-cannot-reach) |
-| `process:<program>` | a process start in a run that is not this run's own Python, such as `process:uname` or `process:sh`. See [Safety](safety.md#child-processes) |
+A mock, a fault and the `real` list all name calls by label.
+[Labels](reference/labels.md) lists every form, and where each is allowed.
 
 ## What a call can get
 
@@ -88,52 +73,12 @@ Each call gets its own copy of the value, so a change the agent makes to it is n
 
 ## Faults
 
-| Fault | What the agent sees |
-|---|---|
-| `error` | a tool raises an error: `ToolException` under LangChain, `RuntimeError` in a hand-written loop, or the type named by `raises`; an MCP tool returns a failed result, as a real server does |
-| `timeout` | a tool raises `TimeoutError`; a model call, a web request or an MCP tool raises the library's own timeout error, as if the other side never answered |
-| `empty` | a gated tool returns the empty value of its declared return type, and never runs; an MCP tool returns a result with no content; a web request gets a 200 with no body and no `Content-Type` |
-| `bad body` | a model call or a web request gets a complete 200 that says it is JSON, whose JSON does not parse |
-| `append` | the call happens, and the text of the fault is added at the end of what it returns |
-| `replace` | the call happens, and what it returns is replaced by the text of the fault, or the `find` text in it is; on an Anthropic call the text of every `text` block of the reply is, and `thinking` blocks and every other field stay as sent |
-| `slow` | written `slow 8s`: the call happens after that many seconds, so a caller's own deadline can fire first |
-| `status` | written `status 429`: a model call gets a real HTTP error reply, and the library raises its own error, such as `RateLimitError`; a web request gets a reply with that status; on a model call, `status 401` is the provider's own reply to a bad API key, so the library raises `AuthenticationError` |
-| `context too long` | a chat or Responses model call gets the provider's reply to a prompt over the model's context, and the library raises `BadRequestError` (on a streamed Responses call, `APIError` at the stream's error event): with the code `context_length_exceeded` on OpenAI, with the type `invalid_request_error` on Anthropic |
-| `refused` | a web request raises its HTTP library's `ConnectError` and a model call raises the library's `APIConnectionError`, as if nothing listened on the server's port |
-| `reset` | a web request raises its HTTP library's `ReadError` and a model call raises the library's `APIConnectionError`, as if the server dropped the connection |
-| `dns` | a web request raises its HTTP library's `ConnectError` and a model call raises the library's `APIConnectionError`, as if the server's name did not resolve |
-| `refuse` | a chat model call gets a 200 whose answer is a refusal, in the form a real one takes for that request; nothing is sent; on an Anthropic call it is a plain decline with `stop_reason` `end_turn`, or with `form = "classifier"` a reply with `stop_reason` `refusal` and `stop_details` |
-| `unknown tool` | a chat model call that offers tools gets a 200 in which the model calls a tool the agent does not have: the one the row names with `tool`, else one an earlier request of the same conversation offered and this one no longer does, else an offered tool's name with `_v2` added; on OpenAI a tool call on Chat Completions or a `function_call` item on Responses, on Anthropic a `tool_use` block with `stop_reason` `tool_use`; nothing is sent |
-| `garble` | the chat model call happens, and every fifth word of its reply becomes a stray token, as in a real incident; on an Anthropic call every `text` block of the reply is garbled and `thinking` blocks stay as sent |
-| `truncate` | the chat model call happens, and its reply is cut short with `finish_reason` `length`; a reply of tool calls alone becomes the 400 OpenAI sends when the limit lands inside a tool call; on an Anthropic call the first `text` block is cut, the blocks after it go, and `stop_reason` is `max_tokens`, and a reply of tool calls alone keeps its first `tool_use` block with an empty `input`, as a real cut does |
-| `bad tool args` | the chat model call happens, and the arguments of its tool calls no longer parse as JSON; on an Anthropic call it is a test mistake, because in a reply that is not streamed a tool call's input is a JSON object and cannot fail to parse |
-
-!!! warning "`refuse` and `refused` are two faults"
-    `refuse` is a model's refusal: the call gets a 200 whose answer is a refusal.
-    `refused` is a refused connection: a web request raises `ConnectError` and a model call raises `APIConnectionError`.
-    One letter apart, they test different things.
-
-Under `empty` the tool's declared return type gives the value:
-
-| Declared | Value |
-|---|---|
-| `str` | `""` |
-| a `list`, such as `list[dict]` | `[]` |
-| a `dict` | `{}` |
-| a `tuple` | `()` |
-| a type that allows `None`, such as `str \| None`; `Any`, `object` or a type variable; or no annotation | `None` |
-
-The container must be exactly `list`, `dict` or `tuple`; `Sequence`, `Mapping` and `set` are mistakes.
-Any other type, such as a pydantic model, has no empty value, so `empty` on it is a test mistake.
-The message names the fix: mock it with the fields of an empty result, or fault the web request inside the tool.
-Only the return annotation is read.
-A return annotation that cannot be resolved when the tool runs, such as a name imported only under `TYPE_CHECKING`, is a mistake too.
-
-A fault fires on every call it names, unless `when` narrows it to the `first N` attempts, the Nth attempt alone with `call N`, or the first `requests N`.
-See [Failing the model](model-faults.md).
-It fires only in the program Scrimmage started, not in its child processes, unless `children` is set. See [An agent run as a script](scripts.md#faults-in-children).
+A **fault** makes one call fail, or come back wrong.
+A fault fires on every call it names, unless `when` narrows it.
 If the agent never makes that call in a run, the run is **not exercised**: it was really a baseline run, so it is left out of the row's rate.
 A row where the fault never fired tested nothing, and is reported as a test mistake.
+[Faults](reference/faults.md) lists every fault, the calls it works on and what the agent sees.
+See also [Failing the model](model-faults.md).
 
 ## Judging
 
@@ -152,7 +97,7 @@ A model call's line also holds the provider, the model, the status, the retry nu
 A call refused for the budget also holds `budget`: what it could cost, what was spent and held, the limit, and how long it waited, in milliseconds as `waited_ms`.
 Each process that joined a run has one line saying what it is: its interpreter, its command line and its parent's process id.
 The last line is the run's summary: the answer, how the run ended, whether its fault fired, what the run cost, how it was judged, and the build of Scrimmage that ran it.
-The build is the git commit, whether the package source differed from it, and how the commit was learned; [JSON output](json-output.md#the-build) says what each value means.
+The build is the git commit, whether the package source differed from it, and how the commit was learned; [JSON output](reference/json/result.md#the-build) says what each value means.
 A record cut short before its summary has no build, and a record from a release before this field has none.
 
 | How a run ended | Meaning |

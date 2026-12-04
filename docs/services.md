@@ -39,7 +39,7 @@ What happens:
 You make no token file, set no variable and start nothing in the background.
 `--loop asyncio` is needed on Python 3.11 when uvloop is installed, as below.
 Use `127.0.0.1` as the host: uvicorn listens there by default, and `localhost` can name `::1` first.
-The rules for `start` and `{port}` are in [Configuration](configuration.md#a-service-scrimmage-starts).
+The rules for `start` and `{port}` are in [Placeholders and service settings](reference/config/placeholders.md#a-service-scrimmage-starts).
 
 The copy's standard output and standard error go to one file, `service.log`, in the test's records folder.
 It has mode `600`, and each value `${NAME}` filled in is removed from it when the copy stops.
@@ -146,9 +146,9 @@ In `scrimmage.toml`, `service` replaces `function` or `command`:
 | `parallel` | Runs at the same time, each its own request. | 1 |
 | `control` | The `ip:port` the runner listens on, for a service in a container. | the address of `SCRIMMAGE_CONTROL_URL` |
 | `control_tls` | `{cert = "path", key = "path"}`: the certificate and key the runner speaks TLS with. | none |
-| `start` | The command that starts a test copy of the service, with `{port}`; see [A service Scrimmage starts](configuration.md#a-service-scrimmage-starts). | none |
+| `start` | The command that starts a test copy of the service, with `{port}`; see [A service Scrimmage starts](reference/config/placeholders.md#a-service-scrimmage-starts). | none |
 
-[Configuration](configuration.md#agent) has every key, and `real` and `tools` work as they do for a function.
+[The agent table](reference/config/agent.md) has every key, and `real` and `tools` work as they do for a function.
 
 ## Placeholders
 
@@ -163,7 +163,7 @@ In `body` and `headers`, `{question}` and `{session}` are filled in for each run
 | `"{question}"` in `headers` | exit 2: a header cannot hold the question |
 
 Every value read from the environment, of 8 characters or more, is removed from the records, the summary and `result.json`.
-[Placeholders](configuration.md#placeholders) has the full rules.
+[Placeholders](reference/config/index.md#values-from-the-environment) has the full rules.
 
 ## Before the first run
 
@@ -256,7 +256,7 @@ The runner then waits up to `record_wait_s` more for the last lines.
 A record whose last lines never came is incomplete, and the run is an infrastructure error.
 
 Each run's last batch also carries a digest of the plan its process used, and the runner compares it with the digest of its own plan.
-A run served under another plan is an infrastructure error, and its summary names the process that claimed it in `claimed_by`: [`plan_digest`, `claimed_plan_digest` and `claimed_by`](json-output.md#a-service-runs-summary-line).
+A run served under another plan is an infrastructure error, and its summary names the process that claimed it in `claimed_by`: [`plan_digest`, `claimed_plan_digest` and `claimed_by`](reference/json/records.md#a-service-runs-summary-line).
 A claimed run's last batch with no digest is refused as a bad batch, so its record is incomplete and the run is an infrastructure error.
 
 A streamed reply, such as `text/event-stream`, stops the test with exit 2: this version judges one JSON or text reply per run.
@@ -304,7 +304,7 @@ Set `parallel` to the number of workers or less.
 
 Each process sends at most 8 control requests at once, so 8 processes fill the control server's 64 connections.
 A connection past those waits until one frees, or for up to 10 seconds, and then its run is an infrastructure error.
-Each run's summary says how busy its process was, as [`control_busy` and `control_p99_ms`](json-output.md): both describe the process, not the run.
+Each run's summary says how busy its process was, as [`control_busy` and `control_p99_ms`](reference/json/result.md#scrimmage-test-json): both describe the process, not the run.
 A `control_p99_ms` rising toward 80 ms is the warning before runs end with `plan-unavailable`.
 
 ## Work outside any request

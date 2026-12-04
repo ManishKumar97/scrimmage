@@ -225,11 +225,8 @@ See [Judging an answer](judging.md) for the rules, and [Concepts](concepts.md) f
 
 ## Exit codes
 
-| Code | Meaning |
-|---|---|
-| 0 | Every row passed |
-| 1 | A row failed |
-| 2 | A mistake in the test: a refused call, a fault that never fired, a mock that does not fit its type, a misspelled label, a failed baseline, a row with no result, or a test the budget stopped |
-| 3 | An infrastructure error: a run whose record is incomplete, an error from the provider nobody injected, or a failure inside Scrimmage itself |
+`scrimmage test` exits with code 0 when every row passes, and 1 when a row fails.
+A mistake in the test is 2, and an infrastructure error is 3.
+[Exit codes](reference/exit-codes.md) lists every command's codes.
 
 Next: the [examples](examples/index.md), [Failing the model](model-faults.md), [The budget](budget.md), or [An agent run as a script](scripts.md) if your agent is a program and not a function.

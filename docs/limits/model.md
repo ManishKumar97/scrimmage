@@ -15,7 +15,7 @@ Limits of the faults on a model call, of the providers Scrimmage reads, and of t
 
 - **`empty` needs a declared type with an empty value.** On a tool declared to return a model, a dataclass, a number, `bytes`, a `Sequence`, a `Mapping`, a union of two kinds such as `str | list[str]`, or a type that cannot be resolved when it runs, or a LangChain tool with `response_format = "content_and_artifact"`, `empty` is a test mistake, and the tool never runs.
   Mock an empty result instead.
-  See [Faults](../concepts.md#faults).
+  See [Faults](../reference/faults.md#the-value-empty-gives-a-tool).
 
 - **Connection faults on a tool or an MCP tool.** `refused`, `reset` and `dns` work where Scrimmage sees the connection, on a model call or a web request.
   On a tool, write `do = "error"` with `raises = "ConnectionRefusedError"`, `"ConnectionResetError"` or `"OSError"`.

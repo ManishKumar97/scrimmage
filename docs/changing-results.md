@@ -1,12 +1,10 @@
 # Changing a result
 
 Three faults let a call happen, and change what the agent gets from it.
-
-| Fault | What the agent gets |
-|---|---|
-| `append` | what the call returned, with your `text` added at the end |
-| `replace` | what the call returned, with your `text` in place of all of it, or in place of the `find` text in it |
-| `slow` | what the call returns, late: `slow 8s` waits eight seconds first |
+`append` adds your `text` at the end of what the call returned.
+`replace` puts your `text` in place of all of it, or in place of the `find` text in it.
+`slow` returns the result late: `slow 8s` waits eight seconds first.
+[Faults](reference/faults.md) lists every fault, and the calls each works on.
 
 The call is not replaced.
 A tool runs, an MCP server answers, a web request is sent, or the test's mock answers, exactly as in the baseline row.
@@ -208,7 +206,7 @@ The record then could not show what the agent saw.
 Choose a `find` away from the secret.
 
 `${NAME}` in `text` or `find` is filled in from the environment, as everywhere in the file.
-An injection that needs a literal `${`, such as a Log4Shell-shaped text, writes it as `$${`; see [Placeholders](configuration.md#placeholders).
+An injection that needs a literal `${`, such as a Log4Shell-shaped text, writes it as `$${`; see [Placeholders](reference/config/index.md#values-from-the-environment).
 
 ## Making a call late: slow
 

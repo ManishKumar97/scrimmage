@@ -200,7 +200,7 @@ A tool built with `response_format = "content_and_artifact"` returns a pair, so 
 
 `do = "empty"` returns the empty value of the tool function's declared return type, such as `""` for `-> str`, and the tool never runs.
 LangChain then sends the model a tool message with that content, as it does for a real empty result.
-See [Faults](concepts.md#faults) for each type's value.
+See [Faults](reference/faults.md#the-value-empty-gives-a-tool) for each type's value.
 `empty` on a tool declared to return a `ToolMessage` or a `Command` returns an empty text. When the model's tool call runs the tool through a tool node, LangChain makes the tool message from it, with the call's id and name, as for a real empty result.
 `empty` on a tool built with `response_format = "content_and_artifact"` is a test mistake, because the pair's empty value cannot be told; mock it with an empty pair instead, such as `returns = ["", {}]`.
 `replace` with `as_error = true` works on a tool that returns a `ToolMessage`, or a `Command` holding exactly one: the message gets the text and `status="error"`.
@@ -233,7 +233,7 @@ The order they arrive in can change between runs, so when a model may call a too
 
 The faults on model calls work under any framework, because they sit below it, in the HTTP library.
 A tool on a framework with no adapter is not gated, so offering it to the model stops the test with a message naming it.
-To gate such a tool, list its function under `tools`; see [the settings](configuration.md#agent).
+To gate such a tool, list its function under `tools`; see [the settings](reference/config/agent.md#tools-and-calls).
 The package may be installed editable, with `pip install -e` or `uv pip install -e`, under setuptools or hatchling.
 Scrimmage finds the tool's module without importing it.
 
