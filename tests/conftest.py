@@ -689,7 +689,8 @@ def fake_openai() -> Iterator[Callable[..., FakeOpenAI]]:
     for fake in started:
         fake.stop()
         assert not fake.errors, (
-            f"the fake OpenAI API got requests it had no reply for: {fake.errors}"
+            f"the fake OpenAI API got requests it had no reply for: {fake.errors}, "
+            f"sent by {fake.askers}, all paths asked {fake.paths}"
         )
         assert not fake.unused, f"fixtures listed but never asked for: {fake.unused}"
 

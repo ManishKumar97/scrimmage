@@ -87,12 +87,16 @@ def counted() -> bytearray:  # a bytearray, so the agent can change it
     return value
 
 
+# A word no hash, process id or timestamp in a line can spell by chance, unlike digits.
+SECRET = "card-number-on-file"
+
+
 def broken() -> bytes:
-    raise ValueError("card 4242-4242-4242-4242 is not on file")
+    raise ValueError(f"{SECRET} is not valid")
 
 
 def exits() -> bytes:
-    raise SystemExit("card 4242 8888")
+    raise SystemExit(f"{SECRET} again")
 
 
 async def coroutine_factory() -> bytes:
@@ -170,7 +174,9 @@ def test_a_factory_that_raises_is_a_mistake_naming_it_and_not_its_message(
     chain = [caught.value.__cause__, caught.value.__context__]
     assert chain == [None, None], chain
     assert lines.lines[0]["mistake"] == message
-    leaked = "4242" in json.dumps(lines.lines) or "4242" in str(caught.value)
+    # A cut-off preview of the message counts too, so the check looks for its first word.
+    first = SECRET.split("-")[0]
+    leaked = first in json.dumps(lines.lines) or first in str(caught.value)
     assert not leaked, "the factory's error message reached a line"
 
 
