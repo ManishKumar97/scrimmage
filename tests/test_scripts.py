@@ -1275,7 +1275,11 @@ def test_a_model_call_going_on_at_the_time_limit_is_a_time_out_not_a_failure(
     time_limit.at(silent_model.is_set)
     result = script(project, code)
     assert summary_of(result)["outcome"] == "timed out", result.out
-    assert "ScrimmageStopped" in str(calls(result)[-1]["error"])
+    # Seen once in CI with no call line at all, and never in 100 runs under load. If it
+    # comes again, the lines and the program's own output say where the call's line was lost.
+    made = calls(result)
+    assert made, f"no line for the call in flight: {lines_of(result)}\n{result.out}\n{result.err}"
+    assert "ScrimmageStopped" in str(made[-1]["error"]), made
     assert result.finished
 
 
