@@ -231,6 +231,11 @@
             "service"
           ]
         },
+        "ready_timeout": {
+          "required": [
+            "service"
+          ]
+        },
         "background_real": {
           "required": [
             "service"
@@ -453,6 +458,12 @@
           "exclusiveMinimum": 0,
           "maximum": 120,
           "description": "How much longer the runner waits for a service run's last lines. Default 10."
+        },
+        "ready_timeout": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 600,
+          "description": "How long the runner probes a service before the first run. Default 30."
         },
         "background_real": {
           "type": "array",

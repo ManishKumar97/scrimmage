@@ -18,7 +18,7 @@ import pytest
 
 from conftest import ACME, EXAMPLE, Project
 from fakes.openai_server import FakeOpenAI
-from scrimmage import config, plan, record, redact, results, state, toml_write
+from scrimmage import config, plan, record, redact, results, runner, state, toml_write
 from scrimmage.cli import main
 from scrimmage.errors import ConfigError
 from scrimmage.redact import REMOVED
@@ -517,6 +517,15 @@ def test_service_with_children_record_or_probe_is_refused(
         load_text(tmp_path, SERVICE + "record_wait_s = 0\n" + TEST)
     cfg = load_text(tmp_path, SERVICE + TEST)
     assert (cfg.agent.parallel, cfg.agent.record_grace_s, cfg.agent.record_wait_s) == (1, 5.0, 10.0)
+    assert cfg.agent.ready_timeout is None and runner.READY_S == 30.0  # the default
+    assert (
+        load_text(tmp_path, SERVICE + "ready_timeout = 600\n" + TEST).agent.ready_timeout == 600.0
+    )
+    for bad in ("0", "-1", "601", "true", '"30"', "nan"):
+        with pytest.raises(ConfigError, match=r"ready_timeout: expected seconds, above 0 to 600"):
+            load_text(tmp_path, SERVICE + f"ready_timeout = {bad}\n" + TEST)
+    with pytest.raises(ConfigError, match="ready_timeout: works only with service"):
+        load_text(tmp_path, '[agent]\nfunction = "acme.agent:answer"\nready_timeout = 5\n' + TEST)
     path = tmp_path / "scrimmage.toml"
     path.write_text(SERVICE + TEST)
     capsys.readouterr()

@@ -243,6 +243,7 @@ BEFORE: dict[str, object] = {
     "headers": (),
     "record_grace_s": 5.0,
     "record_wait_s": 10.0,
+    "ready_timeout": None,
     "background_real": (),
     "control": "",
     "control_tls": None,

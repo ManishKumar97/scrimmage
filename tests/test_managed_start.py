@@ -66,6 +66,8 @@ returns = {sku = "SKU-42", count = 12}
 # Each fails or misbehaves in one way, beside the example's app.
 BROKEN = 'raise RuntimeError("the shop database is down")\n'
 SLEEPY = "import time\n\ntime.sleep(600)\n"
+# Loads its app after 3 s, as a service with heavy imports on a slow runner does.
+SLOW = "import time\n\ntime.sleep(3)\nfrom acme.service import app  # noqa: E402\n"
 STUBBORN = '''import signal
 
 from acme.service import app
@@ -254,6 +256,7 @@ class Shop:
         for name, text in {
             "broken.py": BROKEN,
             "sleepy.py": SLEEPY,
+            "slow.py": SLOW,
             "stubborn.py": STUBBORN,
             "prints.py": PRINTS,
             "marking.py": MARKING,
@@ -556,6 +559,20 @@ def test_a_child_that_never_answers_is_stopped_after_the_wait(shop: Shop) -> Non
     assert copy.proc is not None and copy.proc.returncode is not None
     assert group(copy.proc.pid) == []
     assert copy.token_folder is not None and not copy.token_folder.exists()
+
+
+def test_ready_timeout_lets_a_slow_service_pass_and_a_short_one_fail(shop: Shop) -> None:
+    """The copy answers at about 3 s: 10 s of probing is enough and 1 s is not, and the
+    message names the wait the file set."""
+    code, out = shop.test(
+        f"{UVICORN} slow:app --port {{port}} --loop asyncio", extra="ready_timeout = 10"
+    )
+    assert code == 0, out
+    code, out = shop.test(
+        f"{UVICORN} slow:app --port {{port}} --loop asyncio", extra="ready_timeout = 1"
+    )
+    assert code == 3, out
+    assert "did not answer a probe in 1 s" in out, out
 
 
 def test_a_child_that_ignores_sigterm_is_killed_after_the_deadline(shop: Shop) -> None:

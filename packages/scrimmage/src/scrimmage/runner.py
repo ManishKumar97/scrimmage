@@ -936,8 +936,13 @@ class Runner:
             flush=True,
         )
 
+    def ready_s(self) -> float:
+        """How long the probe asks a service that does not listen yet: [agent] ready_timeout."""
+        found = self.config.agent.ready_timeout
+        return READY_S if found is None else found
+
     def probe_until_ready(self) -> service_client.Probed:
-        until = time.monotonic() + READY_S
+        until = time.monotonic() + self.ready_s()
         try:
             return self.probe_ready()
         except service_client.Setup as exc:
@@ -959,7 +964,8 @@ class Runner:
     def probe_ready(self) -> service_client.Probed:
         agent = self.config.agent
         _, _, path = service_client.target(agent)
-        deadline = time.monotonic() + READY_S
+        ready = self.ready_s()
+        deadline = time.monotonic() + ready
         probed = service_client.probe(agent, self.token, self.copy_alive())
         reply = probed.reply
 
@@ -983,18 +989,18 @@ class Runner:
         if self.managed is not None and starting(reply):
             if not self.managed.alive():
                 raise self.managed.exited("before it was ready")
-            raise self.managed.failed(f"did not answer a probe in {READY_S:g} s")
+            raise self.managed.failed(f"did not answer a probe in {ready:g} s")
         if service_client.not_listening(reply) and str(reply.failed).startswith("TimeoutError"):
             raise service_client.Setup(
                 3,
                 f"the connection to the service's address for POST {path} timed out, after "
-                f"{READY_S:g} s of asking (a firewall may drop it): the service is not reachable "
+                f"{ready:g} s of asking (a firewall may drop it): the service is not reachable "
                 "from here",
             )
         if service_client.not_listening(reply):
             raise service_client.Setup(
                 3,
-                f"nothing listens at the service's address for POST {path}, after {READY_S:g} s "
+                f"nothing listens at the service's address for POST {path}, after {ready:g} s "
                 f"of asking ({reply.failed}): the service is not started, is still starting, "
                 "or listens at another address",
             )
@@ -1021,7 +1027,7 @@ class Runner:
             hint = (
                 "; a container's published port can accept a connection before the app "
                 "inside listens, and this one was still reset or closed with no reply after "
-                f"{READY_S:g} s"
+                f"{ready:g} s"
                 if starting(reply)
                 else ""
             )
@@ -1054,7 +1060,7 @@ class Runner:
         if not service_client.still_routing(probed.report):
             return probed
         control = cast(dict[str, object], (probed.report or {}).get("control") or {})
-        began = deadline - READY_S  # the first probe
+        began = deadline - self.ready_s()  # the first probe
         yet = service_client.NOT_YET[str(control.get("error"))]
         print(
             f"scrimmage: waiting for the service to reach the control server at "
