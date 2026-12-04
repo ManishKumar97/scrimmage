@@ -19,13 +19,13 @@ Give exactly one of `function`, `command` and `service`.
 | `run_timeout` | number | 120 | Seconds one run may take before it is stopped and marked "timed out". It counts from when Scrimmage starts the program, so start-up time counts too. |
 
 For `command`: Must hold `{question}`.
-For `command`: See [An agent run as a script](../../scripts.md).
+For `command`: See [A command-line agent](../../agents/script.md).
 For `service`: `https` is not read in this version.
 For `service`: See [An agent inside a web service](placeholders.md#an-agent-inside-a-web-service).
 For `answer`: A `command` agent refuses it: `answer` works only with `function` or `service`.
 For `answer`: Required when the function returns anything but text, as the whole value would hold tool results too.
 For `answer`: See [Agents on a framework](../../frameworks.md).
-For `children`: See [Faults in children](../../scripts.md#faults-in-children).
+For `children`: See [Faults in children](../../agents/child-processes.md#faults-in-children).
 For `evaluator`: Scrimmage wraps it when its module is imported, and marks every call made while it runs with `"evaluator": true` in the record.
 For `evaluator`: A fault never fires on a marked call, a mock still answers it, and its line says `"fault_skipped": true` when a fault names it.
 For `evaluator`: The finding for [a write after a failed read](../../judging.md#a-scorer-in-the-agents-process), the count of tool calls and whether the fault fired read only the agent's own calls.

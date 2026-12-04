@@ -229,4 +229,4 @@ See [Judging an answer](judging.md) for the rules, and [Concepts](concepts.md) f
 A mistake in the test is 2, and an infrastructure error is 3.
 [Exit codes](reference/exit-codes.md) lists every command's codes.
 
-Next: the [examples](examples/index.md), [Failing the model](model-faults.md), [The budget](budget.md), or [An agent run as a script](scripts.md) if your agent is a program and not a function.
+Next: the [examples](examples/index.md), [Failing the model](model-faults.md), [The budget](budget.md), or [A command-line agent](agents/script.md) if your agent is a program and not a function.

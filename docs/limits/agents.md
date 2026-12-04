@@ -101,7 +101,7 @@ Limits of the function, script, web service, Docker and Kubernetes shapes, and o
   Keep tools in a module.
 
 - **A wrapper that is a Python program with no Scrimmage.** `poetry run python bot.py` stops with exit code 3, as poetry is the program under test.
-  Use a shell script: see [An agent run as a script](../scripts.md#the-command).
+  Use a shell script: see [A command-line agent](../agents/script.md#the-command).
 
 - **What a stdio server does by itself.** A server on the library's default environment does not join.
   The MCP gate decides every call to it, but a write the server makes is not gated.
@@ -129,7 +129,7 @@ Limits of the function, script, web service, Docker and Kubernetes shapes, and o
 
 - **A last line of output shared with a child.** The last printed line is read from one file, so a child that prints after your program comes last, and nothing says so.
   Print the answer last or use the answer file.
-  See [An agent run as a script](../scripts.md#the-answer).
+  See [A command-line agent](../agents/script.md#the-answer).
 
 - **`first N` in children.** With `children` set each process counts its own calls, so `first 1` fires once per process, and `call 2` on the second call of each.
 

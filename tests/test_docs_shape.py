@@ -110,7 +110,6 @@ ALLOWED_WIDE_LINES: dict[str, int] = {
     "index.md": 1,
     "init.md": 2,
     "examples/unknown-tool.md": 2,
-    "scripts.md": 1,
     "frameworks.md": 1,
     "services.md": 5,
     "model-faults.md": 2,

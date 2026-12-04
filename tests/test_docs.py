@@ -223,7 +223,7 @@ def test_mcp_settings_faults_and_labels_are_documented() -> None:
 
 @pytest.mark.design("docs.scripts")
 def test_the_script_shape_its_children_and_its_stopping_are_documented() -> None:
-    text = page("scripts.md")
+    text = page("agents/script.md") + page("agents/child-processes.md")
     for word in ("{question}", "children", "SCRIMMAGE_ANSWER_FILE", "process", "other_python"):
         assert f"`{word}`" in text or f"`{word} = true`" in text, word
     assert "`command`" in config_page("agent") and "`scrimmage-run" in command_page("run")

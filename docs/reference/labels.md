@@ -57,6 +57,6 @@ See [MCP tools](../mcp.md).
 ## Process starts and handoffs
 
 `process:<program>` is the base name of the program a start runs.
-See [Safety](../safety.md#child-processes) and [An agent run as a script](../scripts.md#a-python-child-scrimmage-cannot-reach).
+See [Safety](../safety.md#child-processes) and [Child processes](../agents/child-processes.md#a-python-child-scrimmage-cannot-reach).
 A handoff with no `on_handoff` callback runs no code of yours, so it is recorded as `handoff:<name>` and never refused, and a mock or a fault that names one is a mistake.
 See [Agents on a framework](../frameworks.md).

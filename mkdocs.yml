@@ -99,12 +99,15 @@ nav:
       - "Example: a fault on one model": examples/one-model.md
       - "Example: the function agent behind FastAPI": examples/service-agent.md
       - "Example: a tool the agent does not have": examples/unknown-tool.md
-  - Your agent's shape:
-      - An agent run as a script: scripts.md
-      - Agents on a framework: frameworks.md
-      - An agent inside a web service: services.md
-      - A service in Docker Compose: docker.md
-      - A service in Kubernetes: kubernetes.md
+  - How-to guides:
+      - Connect your agent:
+          - A Python function agent: agents/function.md
+          - A command-line agent: agents/script.md
+          - Child processes and how a run stops: agents/child-processes.md
+          - Agents on a framework: frameworks.md
+          - An agent inside a web service: services.md
+          - A service in Docker Compose: docker.md
+          - A service in Kubernetes: kubernetes.md
   - Failing calls:
       - Failing the model: model-faults.md
       - Web requests: web-requests.md
@@ -170,5 +173,7 @@ nav:
       - OpenAI customer service demo: real-runs/cs-demo.md
       - LangChain Deep Agents: real-runs/deep-agents.md
       - tau2-bench airline: real-runs/tau-bench.md
+  - Moved pages:
+      - An agent run as a script: scripts.md
   - License: license.md
   - Changelog: changelog.md

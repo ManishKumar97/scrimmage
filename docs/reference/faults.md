@@ -106,7 +106,7 @@ A return annotation that cannot be resolved when the tool runs, such as a name i
 ## What the faults do to a run
 
 A fault fires on every call it names, unless `when` narrows it to the `first N` attempts, the Nth attempt alone with `call N`, or the first `requests N`; see [When it fires](config/fault.md#when-it-fires).
-It fires only in the program Scrimmage started, not in its child processes, unless `children` is set; see [An agent run as a script](../scripts.md#faults-in-children).
+It fires only in the program Scrimmage started, not in its child processes, unless `children` is set; see [Child processes](../agents/child-processes.md#faults-in-children).
 If the agent never makes that call in a run, the run is not exercised: it was really a baseline run, so it is left out of the row's rate.
 A row where the fault never fired tested nothing, and is reported as a test mistake.
 
