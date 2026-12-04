@@ -36,7 +36,7 @@ See [Tools that are methods](config/agent.md#tools-that-are-methods).
 A fault on `model` leaves embeddings alone, so you can fail the chat and keep your retrieval working, or the other way around.
 The providers are `openai` and `anthropic`, and `*` stands for any provider before an operation.
 The operations are `embeddings`, `moderations` and `input_tokens`.
-To tell two models apart, add `model` to the fault; see [Failing one model](../model-faults.md#failing-one-model).
+To tell two models apart, add `model` to the fault; see [Failing one model](../faults/model-calls.md#failing-one-model).
 Model calls never need listing under `real`, and they cannot be mocked: the test exists to see how the real model reacts.
 A host that is not OpenAI's or Anthropic's names its format under `model_hosts`; see [The agent table](config/agent.md#model-hosts).
 
@@ -57,6 +57,6 @@ See [MCP tools](../mcp.md).
 ## Process starts and handoffs
 
 `process:<program>` is the base name of the program a start runs.
-See [Safety](../safety.md#child-processes) and [An agent run as a script](../scripts.md#a-python-child-scrimmage-cannot-reach).
+See [Safety](../safety.md#child-processes) and [Child processes](../agents/child-processes.md#a-python-child-scrimmage-cannot-reach).
 A handoff with no `on_handoff` callback runs no code of yours, so it is recorded as `handoff:<name>` and never refused, and a mock or a fault that names one is a mistake.
-See [Agents on a framework](../frameworks.md).
+See [Handoffs](../agents/openai-agents.md#handoffs).

@@ -15,6 +15,12 @@ edit_uri: ""
 
 docs_dir: docs
 site_dir: site
+not_in_nav: |
+  scripts.md
+  frameworks.md
+  services.md
+  model-faults.md
+
 exclude_docs: |
   hooks/
   private/
@@ -106,18 +112,24 @@ nav:
       - "Example: a fault on one model": examples/one-model.md
       - "Example: the function agent behind FastAPI": examples/service-agent.md
       - "Example: a tool the agent does not have": examples/unknown-tool.md
-  - Your agent's shape:
-      - An agent run as a script: scripts.md
-      - Agents on a framework: frameworks.md
-      - An agent inside a web service: services.md
-      - A service in Docker Compose: docker.md
-      - A service in Kubernetes: kubernetes.md
-  - Failing calls:
-      - Failing the model: model-faults.md
-      - Web requests: web-requests.md
-      - MCP tools: mcp.md
-      - Changing a result: changing-results.md
-      - Testing your guardrails: guardrails.md
+  - How-to guides:
+      - Connect your agent:
+          - A Python function agent: agents/function.md
+          - A command-line agent: agents/script.md
+          - Child processes and how a run stops: agents/child-processes.md
+          - A LangGraph agent: agents/langgraph.md
+          - A Deep Agents agent: agents/deep-agents.md
+          - An OpenAI Agents SDK agent: agents/openai-agents.md
+          - An agent inside a web service: agents/service.md
+          - A service in Docker Compose: docker.md
+          - A service in Kubernetes: kubernetes.md
+      - Fail calls:
+          - Failing the model: faults/model.md
+          - Model names, gateways and guard models: faults/model-calls.md
+          - Web requests: web-requests.md
+          - MCP tools: mcp.md
+          - Changing a result: changing-results.md
+          - Testing your guardrails: guardrails.md
   - Spending:
       - The budget: budget.md
       - Prices: prices.md
@@ -152,8 +164,10 @@ nav:
           - The service keys: reference/config/service.md
           - Placeholders and service settings: reference/config/placeholders.md
       - Faults: reference/faults.md
+      - Providers: reference/providers.md
       - Labels: reference/labels.md
       - Exit codes: reference/exit-codes.md
+      - Service protocol: reference/service-protocol.md
       - Write check: reference/write-check.md
       - Evaluator: reference/evaluator.md
       - Findings: reference/findings.md

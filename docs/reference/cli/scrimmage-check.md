@@ -25,7 +25,7 @@ It does not import your code, so a misspelled import path such as `acme.tools:ge
 | `-h`, `--help` | | Print the usage and the options, then exit 0. |
 | `--json` | off | Print one JSON document. See [JSON output](../json/commands.md#scrimmage-check-json). |
 | `--runs N` | the file's `runs` | Count the runs `scrimmage record --runs N` would start, and check `N` as `record` does. |
-| `--service` | off | After the file passes, start the control server, probe the [service](../../services.md) the file names and print what it reports. With `start` in the file it also starts, probes and stops its own copy. It sends no run and makes no model call. |
+| `--service` | off | After the file passes, start the control server, probe the [service](../../agents/service.md) the file names and print what it reports. With `start` in the file it also starts, probes and stops its own copy. It sends no run and makes no model call. |
 | `--max-cost-usd USD` | the file's `max_cost_usd` | Check `--runs N` under this cap, as `record --runs N --max-cost-usd USD` would run. `budget_usd` in the summary stays the file's own cap. |
 
 ## Arguments
@@ -115,5 +115,5 @@ See [Security](../../security.md) for every connection.
 
 - [scrimmage test](scrimmage-test.md) runs the file.
 - [scrimmage record](scrimmage-record.md) uses `--runs` and `--max-cost-usd` the same way.
-- [An agent inside a web service](../../services.md) explains what `--service` checks.
+- [An agent inside a web service](../../agents/service.md) explains what `--service` checks.
 - [Configuration](../config/index.md) lists every key the check reads.

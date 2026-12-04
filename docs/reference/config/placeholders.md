@@ -6,7 +6,7 @@ Each is read in a few keys only.
 
 | Placeholder | Read in | Filled with |
 |---|---|---|
-| `{question}` | `command`, and a text value of `body` | The test's question. A header cannot hold it. |
+| `{question}` | `command`, and a text value of `body` | The test's question. A header cannot hold it: a header with `{question}` is a test mistake, exit 2. |
 | `{session}` | `body` and `headers` | `scrimmage-` and 16 random hex digits, new for every run, and never the run's name. |
 | `{port}` | `start` and `service`, with `start` | A free port on this machine, picked for each test. |
 
@@ -28,7 +28,7 @@ A filled-in value is text as it is: a value that holds `{question}` or `${OTHER}
 
 `service` names the address of an agent that runs inside a web service, such as a FastAPI app under uvicorn.
 Each run is one `POST` to that address, with `body` as JSON and `headers` added.
-How to start the service, and what happens before and during each run, is on [An agent inside a web service](../../services.md).
+How to start the service, and what happens before and during each run, is on [An agent inside a web service](../../agents/service.md).
 `scrimmage check` prints the two lines the service's environment needs, `SCRIMMAGE_TOOLS` and `SCRIMMAGE_ALLOW_IMPORTS`, built from the file.
 `scrimmage record` and `scrimmage init --probe` do not work with a service in this version: record or probe the same agent as a function.
 Every key that goes with `service` has its row in [The service keys](service.md).

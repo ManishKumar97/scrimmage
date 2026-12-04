@@ -96,4 +96,4 @@ To Scrimmage the request is a `POST` to a web host it does not know as a model h
 test mistake: order-status baseline: run-6a503f73187b: http:localhost POST /v1/chat/completions is a model request to a host not under [agent] model_hosts, so it was refused as a web write. Add {host = "localhost", provider = "openai"} to [agent] model_hosts; a model call listed under real is never budgeted or faulted by model name.
 ```
 
-More: [Use a gateway](../model-faults.md#use-a-gateway), [Prices](../prices.md), [The budget](../budget.md).
+More: [Use a gateway](../faults/model-calls.md#use-a-gateway), [Prices](../prices.md), [The budget](../budget.md).

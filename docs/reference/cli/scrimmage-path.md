@@ -57,4 +57,4 @@ See [Security](../../security.md) for what the startup file does.
 ## See also
 
 - [scrimmage-run](scrimmage-run.md) puts the same folder first on `PYTHONPATH` and runs a command.
-- [An agent inside a web service](../../services.md) sets the path in a start line you cannot change.
+- [An agent inside a web service](../../agents/service.md) sets the path in a start line you cannot change.

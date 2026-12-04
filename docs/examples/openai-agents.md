@@ -87,4 +87,4 @@ model calls cost $0.0007 of a budget of $5
 The fault row passes: the model was told the tool failed, and it said it could not look the order up.
 A tool that sets `failure_error_function=None` would end the run instead, as a real failure does, and the row would report a crash.
 
-More: [Agents on a framework](../frameworks.md#an-openai-agents-sdk-agent).
+More: [An OpenAI Agents SDK agent](../agents/openai-agents.md).

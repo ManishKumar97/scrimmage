@@ -138,4 +138,4 @@ In the first fault row the bot passed the error to the model, and the model said
 In the second the model never answered: the bot caught `OverloadedError` and said so.
 A faulted call is never sent, so the second row cost nothing.
 
-More: [Model faults](../model-faults.md), [Configuration](../configuration.md).
+More: [Model faults](../faults/model.md), [Configuration](../configuration.md).

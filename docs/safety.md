@@ -173,7 +173,7 @@ What else a model request carries is checked as follows:
 
   *Checked by: `tests/test_http_gate.py::test_a_chat_body_the_gate_cannot_read_is_refused`*
 
-- When a fault names a model, a gated call its label names with no model name Scrimmage can read is refused with `unreadable_model`, because the fault could hit the wrong call. See [Failing one model](model-faults.md#a-request-with-no-name-scrimmage-can-read).
+- When a fault names a model, a gated call its label names with no model name Scrimmage can read is refused with `unreadable_model`, because the fault could hit the wrong call. See [Failing one model](faults/model-calls.md#a-request-with-no-name-scrimmage-can-read).
 
   *Checked by: `tests/test_decide.py::test_a_call_with_no_readable_name_is_refused_when_a_fault_names_a_model`, `tests/test_http_gate.py::test_a_call_with_no_readable_name_is_refused_and_never_sent`*
 
@@ -470,7 +470,7 @@ A request with no run header reaches the app untouched, and so do its calls.
 
 *Checked by: `tests/test_service_gate.py::test_plain_requests_reach_the_app_byte_for_byte`, `tests/test_http_gate.py::test_without_a_run_the_gate_passes_the_request_through`, `tests/test_tool_gate.py::test_without_a_run_the_gate_calls_the_tool`*
 
-Work outside any request, while a run is open, follows the outside rules on [An agent inside a web service](services.md#work-outside-any-request).
+Work outside any request, while a run is open, follows the outside rules on [An agent inside a web service](agents/service.md#work-outside-any-request).
 
 *Checked by: `tests/test_threadctx.py::test_an_outside_write_while_a_run_is_open_is_refused_in_every_open_run_and_one_with_none_open_runs`, `tests/test_threadctx.py::test_an_outside_read_or_model_call_while_a_run_is_open_passes_with_a_lost_context_notice`*
 
