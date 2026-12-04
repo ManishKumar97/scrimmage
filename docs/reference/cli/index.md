@@ -25,7 +25,7 @@ scrimmage 0.1.0 (commit affa0d3effaf, clean)
 
 The line ends with the commit the build was made from, and says `dirty` when the files had edits.
 It says `(commit unknown)` when the build has no commit.
-The runner and the SDK in a service must run the same version, so this is the line to compare.
+The runner and the SDK in a service must run the same version, so compare the second word of the line.
 
 Run with no command, `scrimmage` prints the usage and exits 2.
 

@@ -32,7 +32,7 @@ requires-python = ">=3.11"
 dependencies = ["openai", "scrimmage"]
 ```
 
-Until 0.1.0 is on PyPI, point `scrimmage` at the repository, as [Install](../install.md) describes.
+Installing `scrimmage` from PyPI is enough; [Install](../install.md) describes the other ways.
 
 ```yaml title=".github/workflows/scrimmage.yml"
 name: scrimmage

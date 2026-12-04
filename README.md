@@ -4,7 +4,7 @@ Scrimmage finds the silent failures in an AI agent, proves the fix, and stops th
 
 Docs: <https://manishkumar97.github.io/scrimmage/>
 
-This repository is at an early stage.
+Scrimmage 0.1.0 is on PyPI: `pip install scrimmage`.
 
 ## Your data stays on your machine
 

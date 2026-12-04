@@ -136,7 +136,8 @@ The whole project is on the [function agent](examples/function-agent.md) page.
 - Rules on the answer, and a pass rate for each row.
 
 What it does not do yet is on the [Limits](limits.md) page.
-Scrimmage is at an early stage, and has no published release yet.
+Scrimmage 0.1.0 is on PyPI.
+Install it with `pip install scrimmage`; see [Install](install.md).
 
 ## Where it comes from
 

@@ -1,8 +1,10 @@
 name: Pages
 
+# The site describes the release pip installs, so it deploys on a release tag, not on main.
+# A docs fix between releases is deployed by hand from the ref that holds it.
 on:
   push:
-    branches: [main]
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
   workflow_dispatch:
 
 permissions:
