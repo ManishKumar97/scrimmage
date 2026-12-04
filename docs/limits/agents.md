@@ -64,7 +64,7 @@ Limits of the function, script, web service, Docker and Kubernetes shapes, and o
   `scrimmage init --probe` decides no start.
 
 - **A deep agent's sub-agents share the test's counters.** The `task` tool runs a sub-agent in the same process, so its model calls count against the test's budget and the call counters of each label, and `when = "call 2"` on `model` may land on the sub-agent's call.
-  Give the sub-agent its own `model` and name that model in the fault, as in [Agents on a framework](../frameworks.md#a-deep-agent).
+  Give the sub-agent its own `model` and name that model in the fault, as in [A Deep Agents agent](../agents/deep-agents.md#sub-agents).
 
 - **Native code starts programs unseen.** `ctypes.CDLL(None).system(...)`, and a C or Rust extension that forks or execs, raise no audit event, so what they start runs with no gate and no line.
   Only starts made through Python's own calls are decided.

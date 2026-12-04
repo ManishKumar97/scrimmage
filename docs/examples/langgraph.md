@@ -135,4 +135,4 @@ Now the model gets a tool message that starts with "Error", and it tells the use
 
 A mock that names a tool the graph does not have stops the test after the first baseline run.
 
-More: [Agents on a framework](../frameworks.md).
+More: [A LangGraph agent](../agents/langgraph.md).

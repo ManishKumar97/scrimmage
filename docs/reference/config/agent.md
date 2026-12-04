@@ -24,7 +24,7 @@ For `service`: `https` is not read in this version.
 For `service`: See [An agent inside a web service](placeholders.md#an-agent-inside-a-web-service).
 For `answer`: A `command` agent refuses it: `answer` works only with `function` or `service`.
 For `answer`: Required when the function returns anything but text, as the whole value would hold tool results too.
-For `answer`: See [Agents on a framework](../../frameworks.md).
+For `answer`: See [A Python function agent](../../agents/function.md#the-answer).
 For `children`: See [Faults in children](../../agents/child-processes.md#faults-in-children).
 For `evaluator`: Scrimmage wraps it when its module is imported, and marks every call made while it runs with `"evaluator": true` in the record.
 For `evaluator`: A fault never fires on a marked call, a mock still answers it, and its line says `"fault_skipped": true` when a fault names it.

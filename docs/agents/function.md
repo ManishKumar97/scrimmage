@@ -33,7 +33,7 @@ Each run starts a new Python in the folder that holds `scrimmage.toml`.
 That Python imports your module and calls the function with the test's `question` as one text.
 If the function is async, Scrimmage waits for it.
 A function that takes something else needs a small wrapper that builds its input, and the wrapper is the one named under `function`.
-[A LangGraph agent](../frameworks.md#a-langgraph-agent) shows one.
+[A LangGraph agent](langgraph.md#the-graph-and-its-wrapper) shows one.
 
 Scrimmage writes the answer to `SCRIMMAGE_ANSWER_FILE`, so what the function prints never mixes with it.
 What it prints goes to `scrimmage-runs/<time>/<run>.out`.
@@ -54,6 +54,18 @@ It must lead to the answer, as text or a number.
 A path to a list or a table is a test mistake, because tool results in it could pass a rule.
 If the path does not fit, or the function returns something that is not text and `answer` is not set, the run ends as crashed.
 Its `.log` file says which step failed.
+
+## A framework
+
+If your agent uses a framework Scrimmage has an adapter for, you write no `tools` list and change no code.
+Scrimmage finds each tool when your code creates it.
+This version has two adapters: LangChain tools, which [LangGraph](langgraph.md) runs, and the function tools of the [OpenAI Agents SDK](openai-agents.md).
+
+The faults on model calls work under any framework, because they sit below it, in the HTTP library.
+A tool on a framework with no adapter is not gated, so offering it to the model stops the test with a message naming it.
+To gate such a tool, list its function under `tools`; see [the settings](../reference/config/agent.md#tools-and-calls).
+The package may be installed editable, with `pip install -e` or `uv pip install -e`, under setuptools or hatchling.
+Scrimmage finds the tool's module without importing it.
 
 ## Child processes and how a run stops
 
