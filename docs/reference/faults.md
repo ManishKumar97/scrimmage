@@ -16,8 +16,8 @@ A value on a call it does not work on is a mistake in the test, exit code 2, and
 | `refused` | model, web | A web request raises its HTTP library's `ConnectError`, and a model call raises the library's `APIConnectionError`. It is as if nothing listened on the server's port. |
 | `reset` | model, web | A web request raises its HTTP library's `ReadError`, and a model call raises the library's `APIConnectionError`. It is as if the server dropped the connection. |
 | `dns` | model, web | A web request raises its HTTP library's `ConnectError`, and a model call raises the library's `APIConnectionError`. It is as if the server's name did not resolve. |
-| `bad body` | model, web | A complete 200 that says it is JSON, whose JSON does not parse. Reading it raises `json.JSONDecodeError`. |
-| `context too long` | chat or Responses model call | The provider's reply to a prompt over the model's context. The library raises `BadRequestError`, or `APIError` at the stream's error event on a streamed Responses call. |
+| `bad body` | model, web | A complete 200 that says it is JSON, whose JSON does not parse. |
+| `context too long` | chat or Responses model call | The provider's reply to a prompt over the model's context. |
 | `append` | tool, MCP, web | The call happens, and the fault's `text` is added at the end of what it returns. It does not work on a model call. |
 | `replace` | tool, MCP, web, chat model call | The call happens, and what it returns is replaced by the fault's `text`, or only the `find` text in it is. A model call needs a `model`, and each choice's text of the reply is changed. |
 | `slow Ns` | tool, MCP, web, chat model call | The call happens after N seconds, above 0 and at most 600, so a caller's own deadline can fire first. |
@@ -27,13 +27,15 @@ A value on a call it does not work on is a mistake in the test, exit code 2, and
 | `truncate` | chat model call with a `model` | The call happens, and its reply is cut short with `finish_reason` `length`. |
 | `bad tool args` | chat model call with a `model` | The call happens, and the arguments of its tool calls do not parse as JSON. |
 
-On a model call, `status 401` is the provider's own reply to a bad API key, so the library raises `AuthenticationError`.
-`refused` is the library's own `ConnectError` on a web request, caused by a `ConnectionRefusedError`, as when nothing listens on the port.
+On a web request, `refused` is the library's own `ConnectError`, caused by a `ConnectionRefusedError`, as when nothing listens on the port.
 `reset` is the library's own `ReadError`, caused by a `ConnectionResetError`, as when the server drops the connection.
 `dns` is the library's own `ConnectError`, caused by a `socket.gaierror`, as when the name does not resolve.
+On a model call, `refused`, `reset` and `dns` raise the library's `APIConnectionError`, after its retries.
+`bad body` raises `json.JSONDecodeError`, at once: a complete 200 whose JSON does not parse.
+On a model call, `context too long` raises the library's `BadRequestError`, at once, or `APIError` at the stream's error event on a streamed Responses call.
 `context too long` is the code `context_length_exceeded` on OpenAI and the type `invalid_request_error` on Anthropic.
 `replace` on an Anthropic call changes the text of every `text` block of the reply, and `thinking` blocks and every other field stay as sent.
-`slow 8s` makes the call happen after that many seconds, so a caller's own deadline can fire first, and on a model call gives the real reply eight seconds late, or the library's own timeout if the client's is shorter.
+On a model call, `slow 8s` gives the real reply eight seconds late, or the library's own timeout if the client's is shorter.
 `refuse` on an Anthropic call is a plain decline with `stop_reason` `end_turn`, or with `form = "classifier"` a reply with `stop_reason` `refusal` and `stop_details`.
 `unknown tool` needs a call that offers tools.
 It is the tool the row names with `tool`, else one an earlier request of the same conversation offered that this one does not, else an offered tool's name with `_v2` added.
@@ -74,15 +76,9 @@ The anthropic library raises the same class names for 400, 401, 429 and 500.
 Two statuses are particular to it: `status 529` and `status 413`.
 The library does not retry a 413.
 
-On a model call, `context too long` raises the library's `BadRequestError`, at once, or `APIError` at the stream's error event on a streamed Responses call.
 On OpenAI it has the code `context_length_exceeded`, and a chat call and a Responses call each get their API's own reply.
 On Anthropic it has the type `invalid_request_error` and a message that says the prompt is too long.
 Each is the provider's own reply to a prompt over the model's context.
-`timeout` raises the library's `APITimeoutError`, after its retries.
-`refused`, `reset` and `dns` raise the library's `APIConnectionError`, after its retries.
-`bad body` raises `json.JSONDecodeError`, at once: a complete 200 whose JSON does not parse.
-`replace` with `text` and a `model`, and `slow 8s`, work on a chat call only.
-`replace` gives the real reply with the text of each choice replaced by `text`, or each `find` in it.
 
 An agent written with the anthropic library, such as [the example](../examples/anthropic-agent.md), runs on the `status 529` row.
 
@@ -101,7 +97,6 @@ The tool's declared return type gives the value.
 | a `tuple` | `()` |
 | a type that allows `None`, such as `str \| None`; `Any`, `object` or a type variable; or no annotation | `None` |
 
-Under `empty` the tool's declared return type gives the value, as the table shows.
 The container must be exactly `list`, `dict` or `tuple`; `Sequence`, `Mapping` and `set` are mistakes.
 Any other type, such as a pydantic model, has no empty value, so `empty` on it is a test mistake.
 The message names the fix: mock it with the fields of an empty result, or fault the web request inside the tool.

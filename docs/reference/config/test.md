@@ -16,13 +16,8 @@ Scrimmage expands each test into rows: a baseline, then one row for each `[[test
 | `mock` | array of tables | none | The test's mocks, written as `[[test.mock]]`. See [Mocks](mock.md). |
 | `fault` | array of tables | none | The test's faults, written as `[[test.fault]]`. See [Faults](fault.md). |
 
-For `expect`: Required.
-For `expect`: See [Judging an answer](../../judging.md).
-For `pass_rate`: More than half the planned runs must be judged for any result.
-
 A rule text is never blank, as a blank text would be found in every answer.
 `expect = ["shipped", ["Oct 30", "October 30"]]` needs the word `shipped` and one of the two dates.
-By default every judged run must pass.
 More than half the planned runs must be judged for any result.
 See [Judging an answer](../../judging.md) for how the rules read an answer.
 

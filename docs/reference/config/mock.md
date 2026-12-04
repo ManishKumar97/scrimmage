@@ -2,20 +2,18 @@
 
 A mock answers a call in place of the real one, so the call never runs.
 A test lists its mocks as `[[test.mock]]` tables.
-A model call cannot be mocked: it is real or a fault.
 
 ## Keys of a tool or MCP mock
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `call` | text | none | The label of the call to mock, such as `"tool:get_order"`, `"mcp:docs/search"` or `"http:inventory.acme.internal"`. A model call cannot be mocked: it is real or a fault. |
+| `call` | text | required | The label of the call to mock, such as `"tool:get_order"`, `"mcp:docs/search"` or `"http:inventory.acme.internal"`. A model call cannot be mocked: it is real or a fault. |
 | `returns` | any TOML value | none | The value to return, in TOML: text, a number, true or false, a list or a table. Required for an MCP tool, and for a tool with no `returns_from`. |
 | `returns_from` | text | none | On a Python tool: a function of no arguments that builds the value, as `module:function`, for a value TOML cannot hold, such as `bytes`. It is called on every mocked call. |
 | `type` | text | the return annotation | On a Python tool: the type to build the value into, as `module:Class`. Optional; read from the tool's return annotation when left out. |
 | `args` | table | none | On a tool or MCP mock: the arguments it answers, exactly, as a table, such as `{order_id = "1234"}`. See [Mocks that match arguments](mock.md#mocks-that-match-arguments). |
 | `recorded` | boolean | `false` | `true` marks a mock written from a recorded run, not by hand. Its only effect: if no run used it, the report gives a note, not a test mistake. |
 
-For `call`: Required.
 For `returns`: Dates and times are not allowed; write them as text.
 For `returns_from`: Give `returns` or `returns_from`, not both, and no `type` beside it.
 For `returns_from`: See [Mocks built by a function](mock.md#mocks-built-by-a-function).
@@ -28,12 +26,9 @@ For `type`: The warning names the fix, and the exit code stays as it is, because
 For `type`: An `int` fits `float`, a `bool` fits `int`, a `bytearray` fits `bytes`, a list fits `tuple`, and a `TypedDict` is read as `dict`.
 For `type`: `Any`, `object`, `-> None`, which TOML cannot write, a `TypeVar`, a `Literal`, a `NewType`, a `Protocol`, and an iterator or generator, which a list stands in for, are not checked.
 For `args`: A web mock has no `args`.
-For `recorded`: `true` or `false`; `false` by default.
 
-`returns` cannot hold a date or a time: write it as text.
 An MCP mock takes `call`, `returns`, `args` and `recorded` only.
 See [MCP tools](../../mcp.md).
-`recorded` has one effect: if no run used the mock, the report gives a note, not a test mistake.
 `scrimmage record` writes `recorded = true`; see [Recording replies](../../recording.md).
 
 ## Keys of a web mock

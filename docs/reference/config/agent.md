@@ -18,7 +18,6 @@ Give exactly one of `function`, `command` and `service`.
 | `parallel` | integer | 4; 1 with `service` | How many runs go at the same time. |
 | `run_timeout` | number | 120 | Seconds one run may take before it is stopped and marked "timed out". It counts from when Scrimmage starts the program, so start-up time counts too. |
 
-For `function`: Give exactly one of `function`, `command` and `service`.
 For `command`: Must hold `{question}`.
 For `command`: See [An agent run as a script](../../scripts.md).
 For `service`: `https` is not read in this version.
@@ -51,8 +50,7 @@ If your agent takes something else, such as a LangGraph graph that takes a dict,
 For `tools`: Scrimmage finds the module the way an import does, asking the finders on `sys.meta_path` and importing nothing itself, so a package installed with `pip install -e` or `uv pip install -e` works.
 For `tools`: A finder of your own that imports a module outside the standard library while it looks stops the run, with the finder named.
 For `tools`: When the model sees a different name, write `{path = "package.tools:lookup_order", name = "lookup-order"}`; labels use the name the model sees, which for a method is its own name.
-For `tools`: See [Tools that are methods](#tools-that-are-methods).
-For `real`: Other forms are `"tool:*"` for every tool, `"mcp:docs/search"` for a tool on an MCP server, `"hosted:mcp/orders"` for a hosted MCP server, `"process:python"` for a Python child that does not join, or a web write such as `"http:orders.acme.internal POST /refunds"`.
+For `tools`: See [A tool with another name](#a-tool-with-another-name) and [Tools that are methods](#tools-that-are-methods).
 For `real`: Model calls are not listed: they are real unless a fault names them.
 For `writes`: Scrimmage does not guess what a call does, so you say.
 For `writes`: With it, a fault row gets a finding when the agent makes one of these after the faulted call failed, before a successful retry of it: a heuristic, never a failure and never a change to the exit code; see [A write after a failed read](../../judging.md#a-write-after-a-failed-read).
@@ -65,11 +63,11 @@ For `reads`: Unset, or with `writes` unset, the finding is off, and `scrimmage c
 For `model_hosts`: A host name only, with no port.
 
 The forms `real` takes are `"tool:<name>"`, `"tool:*"` for every tool, `"mcp:<server>/<tool>"`, `"hosted:mcp/<label>"`, `"process:<program>"`, `"process:python"` for a Python child that does not join, and `"handoff:<name>"`.
-A web call is `"http:<host>"`, `"http:<host> POST"` or `"http:<host> POST /refunds"`.
+A web call is `"http:<host>"`, `"http:<host> POST"` or a web write such as `"http:orders.acme.internal POST /refunds"`.
+A tool on an MCP server is `"mcp:docs/search"`.
 See [Labels](../labels.md) for each form.
 Scrimmage imports only modules under your agent's own top-level packages, the ones `function` and `tools` name.
 For a script, that is the ones `tools` names.
-
 
 ### A tool with another name
 
@@ -83,8 +81,6 @@ When the model sees a different name, write a table instead of a path:
 ```toml
 tools = [{path = "package.tools:lookup_order", name = "lookup-order"}]
 ```
-
-Labels use the name the model sees, which for a method is the method's own name.
 
 ### Tools that are methods
 
@@ -134,15 +130,6 @@ For `hold_output_tokens`: See [Holding less without changing the request](../../
 For `service_tier`: Scrimmage never adds it to the request.
 For `service_tier`: See [Service tiers](../../prices.md#service-tiers).
 
-A call that does not fit while others hold the budget waits for them.
-See [When calls in flight hold the budget](../../budget.md#when-calls-in-flight-hold-the-budget).
-With `hold_output_tokens`, a reply longer than the hold can pass `max_cost_usd` by one call at most, as such calls run one at a time, across all runs.
-Use `max_reply_tokens` to keep the cap hard, or `parallel = 1` when replies are long.
-`scrimmage init --probe` writes 16384 when it sees a request for more.
-See [Two calls the hold gets wrong](../../budget.md#two-calls-the-hold-gets-wrong) and [Holding less without changing the request](../../budget.md#holding-less-without-changing-the-request).
-Scrimmage never adds `service_tier` to the request.
-See [Service tiers](../../prices.md#service-tiers).
-
 ## Prices
 
 | Key | Type | Default | Description |
@@ -183,17 +170,12 @@ For `cache_write_1h`: Anthropic's calls use it; OpenAI's do not.
 For `cache_write_1h`: A row that leaves it out is settled at 2 times `input`.
 For `web_search_request`: Anthropic charges $0.01, and a row's own beats the price file's `[anthropic.fees]`, which beats that.
 For `web_search_request`: Only a model's row takes it, not a tier or a `long` table.
-For `tiers`: Optional.
 For `tiers`: A tier not listed costs the model's own rates.
 For `tiers`: See [Service tiers](../../prices.md#service-tiers).
-For `long`: Optional.
 For `long`: A tier may have its own `long`.
 For `long`: See [Long-context prices](../../prices.md#long-context-prices).
 
-Without `cached_input`, cached tokens cost the full `input` price, which can only overstate the cost.
-A tier not listed costs the model's own rates.
 A long call may not cost less per token than a short one, in any kind of token.
-See [Service tiers](../../prices.md#service-tiers) and [Long-context prices](../../prices.md#long-context-prices).
 
 ## A service
 
