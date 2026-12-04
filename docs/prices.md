@@ -64,8 +64,9 @@ Scrimmage adds nothing to the request to ask for it, and a model with no price i
 ## The shipped OpenAI prices
 
 Scrimmage ships prices for OpenAI models, cached input included, checked against OpenAI's pricing page on 1 December 2026.
-They cover `gpt-4o`, `gpt-4o-mini`, the `gpt-4.1` family, `gpt-5`, `gpt-5-mini`, `gpt-5-nano`, `gpt-5-pro`, `gpt-5.1`, `gpt-5.2`, `gpt-5.2-pro`, `gpt-5.3-codex`, `gpt-5.4`, `gpt-5.4-pro`, `gpt-5.4-mini`, `gpt-5.4-nano`, `gpt-5.5`, `gpt-5.5-pro`, `gpt-5.6-terra`, `gpt-5.6-luna`, the `gpt-6` family, `o3`, `o3-pro`, `chat-latest`, `gpt-5-search-api` and the `text-embedding` models.
-`gpt-4o-2024-05-13` and `gpt-4.1-nano` are no longer on that page, so their prices are the ones listed on 7 November 2026.
+They cover `gpt-4o`, `gpt-4o-mini`, the `gpt-4.1` family, `gpt-5`, `gpt-5-mini`, `gpt-5-nano`, `gpt-5-pro`, `gpt-5.1`, `gpt-5.2`, `gpt-5.2-pro`, `gpt-5.3-codex`, `gpt-5.4`, `gpt-5.4-pro`, `gpt-5.4-mini`, `gpt-5.4-nano`, `gpt-5.5`, `gpt-5.5-pro`, `gpt-5.6-terra`, `gpt-5.6-luna`,
+the `gpt-6` family, `o3`, `o3-pro`, `chat-latest`, `gpt-5-search-api` and the `text-embedding` models.
+`gpt-4o-2024-05-13` and `gpt-4.1-nano` are not on that page, so their prices are the ones listed on 7 November 2026.
 A model with a higher price above 272K input tokens has a `long` table with the price of a call over that size, charged on the whole call.
 Those are `gpt-5.4`, `gpt-5.4-pro`, `gpt-5.5`, `gpt-5.5-pro`, `gpt-5.6-terra`, `gpt-5.6-luna` and every `gpt-6` model.
 The page lists these service tiers, and the file holds each for these models only:

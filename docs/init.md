@@ -113,7 +113,10 @@ See [Where prices come from](prices.md#where-prices-come-from).
 
 It never writes:
 
-- a tool under `real`. `real` stays empty, because only you know which tools are safe. Names that start `get_`, `list_`, `search_`, `find_`, `lookup_`, `read_`, `check_` or `fetch_` are listed in a comment as ones that only look like reads, labelled as a heuristic. `get_and_reset_balance` starts `get_`, and it is a write;
+- a tool under `real`.
+  `real` stays empty, because only you know which tools are safe.
+  Names that start `get_`, `list_`, `search_`, `find_`, `lookup_`, `read_`, `check_` or `fetch_` are listed in a comment as ones that only look like reads, labelled as a heuristic.
+  `get_and_reset_balance` starts `get_`, and it is a write;
 - a `[[test]]`, a question, an `expect` or a mock. An expected answer must come from you;
 - over a file. If the target exists, nothing runs, nothing is written, and the command exits 2. Use `--out` to write somewhere else.
 
@@ -166,18 +169,17 @@ A script entry point is never probed: its command can do anything before Python 
 
 `probe.outcome` says it in words:
 
-| The probe | `probe.outcome` |
-|---|---|
-| Reached a model request | `stopped at POST /v1/chat/completions on <host>, refused before it was sent` |
-| Passed tool-less chat requests, then reached one that offers tools | `stopped at POST /v1/chat/completions on <host>, refused before it was sent; passed 2 requests with no tools, such as guardrails` |
-| Passed tool-less requests, then reached a streamed one that offers no tools | `stopped at <request>, which offers no tools and is streamed, so the probe cannot answer it with a canned reply, refused before it was sent; passed 1 request with no tools, such as guardrails; no tools are known, and the agent may offer tools later` |
-| Passed 5, the most it passes, and the next offered none either | `... which offers no tools either, refused before it was sent; passed 5 requests with no tools, such as guardrails, the most the probe passes; no tools are known, and the agent may offer tools later` |
-| Passed tool-less requests, then was refused at another call | `stopped at <label> <method> <path>, refused before it ran; no tools are known; passed 1 request with no tools first` |
-| Ended or crashed after a canned reply | `crashed, see <log>; passed 1 request with no tools first, such as guardrails, with a canned reply that may have sent the agent down another path` |
-| Reached a model request that is not a chat request and offers no tools, such as an embeddings call | `stopped at POST /v1/embeddings on <host>, which offers no tools, refused before it was sent; no tools are known` |
-| Was refused at another call first | `stopped at <label> <method> <path>, refused before it ran; no tools are known` |
-| Returned with no POST to a model path through httpx or httpx2 | `saw no model request through a gated client` |
-| Crashed, or passed its 120 seconds | `crashed, see <log>` or `timed out, see <log>` |
+- Reached a model request: `stopped at POST /v1/chat/completions on <host>, refused before it was sent`
+- Passed tool-less chat requests, then reached one that offers tools: `stopped at POST /v1/chat/completions on <host>, refused before it was sent; passed 2 requests with no tools, such as guardrails`
+- Passed tool-less requests, then reached a streamed one that offers no tools:
+  `stopped at <request>, which offers no tools and is streamed, so the probe cannot answer it with a canned reply, refused before it was sent; passed 1 request with no tools, such as guardrails; no tools are known, and the agent may offer tools later`
+- Passed 5, the most it passes, and the next offered none either: `... which offers no tools either, refused before it was sent; passed 5 requests with no tools, such as guardrails, the most the probe passes; no tools are known, and the agent may offer tools later`
+- Passed tool-less requests, then was refused at another call: `stopped at <label> <method> <path>, refused before it ran; no tools are known; passed 1 request with no tools first`
+- Ended or crashed after a canned reply: `crashed, see <log>; passed 1 request with no tools first, such as guardrails, with a canned reply that may have sent the agent down another path`
+- Reached a model request that is not a chat request and offers no tools, such as an embeddings call: `stopped at POST /v1/embeddings on <host>, which offers no tools, refused before it was sent; no tools are known`
+- Was refused at another call first: `stopped at <label> <method> <path>, refused before it ran; no tools are known`
+- Returned with no POST to a model path through httpx or httpx2: `saw no model request through a gated client`
+- Crashed, or passed its 120 seconds: `crashed, see <log>` or `timed out, see <log>`
 
 When no tools are known, the candidates from reading the code stand.
 The `tools:` line counts a framework adapter's tools as covered, and says which adapter gated each: the LangChain adapter, the MCP gate or the Agents SDK gate.

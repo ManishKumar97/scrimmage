@@ -102,7 +102,7 @@ The pod's address is removed from the records, as is any `${NAME}` value of 8 ch
 
 ??? example "scrimmage.toml"
 
-    ```toml
+    ```toml title="scrimmage.toml"
     --8<-- "tests/k8s/scrimmage.toml"
     ```
 

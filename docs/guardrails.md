@@ -304,7 +304,7 @@ Scrimmage's tests run the real NeMo Guardrails library, version 0.24.1, against 
 They hold what follows.
 
 A fake server answers for any model name, so a model the provider has retired shows up only on a real call.
-That is what the real-model check is for: it runs the rails against OpenAI itself, and it is how the example's rails moved from the retired `gpt-4.1-nano` to `gpt-4.1-mini`.
+To find one, run the rails against OpenAI itself, such as the retired `gpt-4.1-nano`, which the example's rails replaced with `gpt-4.1-mini`.
 
 - **Its own client.** With `engine: openai`, NeMo sends each rail's call through its own httpx client, to `/chat/completions` under the model's `base_url`.
   Name that host under `model_hosts`, and each rail call is a model call with the rail's model name.

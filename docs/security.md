@@ -77,7 +77,8 @@ It applies the checkout's own configured git filters, which are as trusted as th
     - `tests/test_security_audit.py::test_a_watched_run_talks_only_to_loopback_starts_only_its_program_and_never_sends_the_token`
 
 Scrimmage's start-up inside the agent is checked by a source scan, not watched.
-It runs before any watcher in that process could be installed, so the scan checks that no product module but the runner, its start of a service's test copy, `scrimmage-run`, the Scrimmage MCP server, a command of its own, and the one call that reads the commit, starts a process, and that only the SDK's client opens a connection.
+It runs before any watcher in that process could be installed, so the scan checks that no product module but the runner, its start of a service's test copy, `scrimmage-run`, the Scrimmage MCP server, a command of its own, and the one call that reads the commit, starts a process,
+and that only the SDK's client opens a connection.
 
 ??? note "Checked by"
     - `tests/test_security_claims.py::test_the_only_processes_scrimmage_starts_are_its_runs`
@@ -491,7 +492,8 @@ The Kubernetes tests cited below run on a kind cluster; the repository's workflo
     ??? note "Checked by"
         `tests/test_k8s_security.py::test_every_pod_passes_the_restricted_standard`
 
-- In the default setup, `scrimmage cert` plus `kubectl create secret`, no authority key exists once `scrimmage cert` returns, and the authority is constrained to the three names given, `scrimmage`, `scrimmage.<namespace>.svc` and `scrimmage.<namespace>.svc.cluster.local`, and the names under them, and excludes every IP address.
+- In the default setup, `scrimmage cert` plus `kubectl create secret`, no authority key exists once `scrimmage cert` returns, and the authority is constrained to the three names given, `scrimmage`, `scrimmage.<namespace>.svc` and `scrimmage.<namespace>.svc.cluster.local`,
+  and the names under them, and excludes every IP address.
   So nothing can sign another control certificate, and the SDK refuses a certificate for another namespace's control name, such as `scrimmage.other.svc`, and one for an address.
 
     ??? note "Checked by"
@@ -678,7 +680,8 @@ Every gated call is written to a record in `scrimmage-runs/`, next to your `scri
     - Slack tokens: `xoxa-`, `xoxb-`, `xoxe-`, `xoxp-`, `xoxr-`, `xoxs-`, `xoxe.xoxp-` and `xapp-`;
     - bearer tokens: `Bearer` and the value after it, all of it; a key shape or a field name that starts inside the value is read again, so in `Bearer abc...Authorization: Basic ...` the Basic credential goes too;
     - a Basic credential: `Authorization` and `Basic` and a value of 8 or more characters after them (a shorter word, as in `Authorization: Basic realm`, is kept), in a header line, in JSON (as a header map, a list of pairs, or a name and a value) or in a command line;
-    - form-encoded and keyword fields: `password=`, `passwd=`, `token=`, `secret=` and `api_key=` and the value after them, with any `NAME_` before it, as in `DB_PASSWORD=`, `GITHUB_TOKEN=`, `AWS_SECRET_ACCESS_KEY=` and `client_secret=`, in any letter case, with `=` written as `%3D` and `_` in `api_key` as `%5F`; the value may be quoted with `'` or `"`, or in `<...>`; the env names `PGPASSWORD`, `PGPASS`, `MYSQL_PWD`, `authtoken` and `accesstoken` are removed too;
+    - form-encoded and keyword fields: `password=`, `passwd=`, `token=`, `secret=` and `api_key=` and the value after them, with any `NAME_` before it, as in `DB_PASSWORD=`, `GITHUB_TOKEN=`, `AWS_SECRET_ACCESS_KEY=` and `client_secret=`, in any letter case,
+      with `=` written as `%3D` and `_` in `api_key` as `%5F`; the value may be quoted with `'` or `"`, or in `<...>`; the env names `PGPASSWORD`, `PGPASS`, `MYSQL_PWD`, `authtoken` and `accesstoken` are removed too;
     - JSON Web Tokens, which start with `eyJ`.
 
     ??? note "Checked by"
@@ -690,7 +693,8 @@ Every gated call is written to a record in `scrimmage-runs/`, next to your `scri
         - `tests/test_redact.py::test_what_starts_inside_a_bearer_token_is_read_again`
         - `tests/test_redact.py::test_a_bearer_token_shields_no_secret_glued_after_it`
 
-  A form field with an empty value, prose such as "reset your password at", a URL path that holds the word `token`, and <a id="exempt-names"></a>these names are left as written: the paging names (`next_page_token`, `page_token`), anything after `is_`, `has_`, `top_`, `max_`, `min_`, `num_` or `n_`, the tokenizer names (`eos_token`, `bos_token`, `pad_token`, `unk_token`, `sep_token`, `cls_token`) and a name glued to a word, such as `mytoken`.
+  A form field with an empty value, prose such as "reset your password at", a URL path that holds the word `token`, and <a id="exempt-names"></a>these names are left as written: the paging names (`next_page_token`, `page_token`), anything after `is_`, `has_`, `top_`, `max_`,
+  `min_`, `num_` or `n_`, the tokenizer names (`eos_token`, `bos_token`, `pad_token`, `unk_token`, `sep_token`, `cls_token`) and a name glued to a word, such as `mytoken`.
 
 ??? note "Checked by"
     - `tests/test_security_claims.py::test_names_that_are_not_credentials_are_kept`
@@ -715,7 +719,8 @@ Every gated call is written to a record in `scrimmage-runs/`, next to your `scri
     - `tests/test_redact.py::test_a_name_and_value_that_are_two_strings_in_json_are_judged_together`
     - `tests/test_redact.py::test_the_same_pair_judgement_holds_for_python_values_and_json_text`
 
-  It reads a header map (the value may be a list, and an object beside the Basic value in that list is cleaned as usual), and an object with a label (`name`, `key`, `header` or `field`) set to Authorization and a `value` or `values` beside it, in any letter case, so .NET's `{"Key": ..., "Value": ...}` is read.
+  It reads a header map (the value may be a list, and an object beside the Basic value in that list is cleaned as usual), and an object with a label (`name`, `key`, `header` or `field`) set to Authorization and a `value` or `values` beside it, in any letter case,
+  so .NET's `{"Key": ..., "Value": ...}` is read.
   It also reads a name followed by a value in any list, as in `["Host", "x", "Authorization", "Basic ..."]`, with the value one list deeper if need be, and a name with a trailing colon.
   The name may end in `authorization` after `_` or `-`, as in `HTTP_AUTHORIZATION` and `X-Forwarded-Authorization`.
 

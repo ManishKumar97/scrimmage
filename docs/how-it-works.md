@@ -9,12 +9,16 @@ Scrimmage has two parts.
 
 1. `scrimmage test` starts a small **control server** on your machine (127.0.0.1 only) and makes a random secret for this test, the run token.
 2. For each run, it stores the run's **plan**: the mocks, the fault, the tools and what is safe to run for real.
-3. It starts a new program through `scrimmage-run`, in its own process group, with the run's name, the control server's address and the secret in environment variables. For a function that program is Scrimmage's starter. For a script it is your command, with the question as one argument and no shell.
+3. It starts a new program through `scrimmage-run`, in its own process group, with the run's name, the control server's address and the secret in environment variables.
+   For a function that program is Scrimmage's starter.
+   For a script it is your command, with the question as one argument and no shell.
 4. `scrimmage-run` puts a folder holding one file, `sitecustomize.py`, first on Python's path. Python runs that file before anything else.
 5. The file sees the secret and switches the SDK on. The SDK fetches the plan, checks its signature, and gets ready to swap your tools. It prints one line saying Scrimmage is active.
 6. Then it runs any other `sitecustomize.py` your environment has, such as Ubuntu's crash reporter, so your program starts as it always does.
 7. Your script starts, or Scrimmage's starter calls your function with the question.
-8. When your code imports a module named under `tools`, or makes a LangChain tool, the SDK puts a **gate** in front of the function that does the work, a function of the same kind, sync or async. A method is gated on its class, so every instance goes through the gate. HTTP and MCP libraries get theirs when they are imported.
+8. When your code imports a module named under `tools`, or makes a LangChain tool, the SDK puts a **gate** in front of the function that does the work, a function of the same kind, sync or async.
+   A method is gated on its class, so every instance goes through the gate.
+   HTTP and MCP libraries get theirs when they are imported.
 9. Each tool call meets its gate. The gate decides fault, mock, real or refused, does it, and hands a record line to a background thread that sends lines in small batches.
 10. When the program ends, the runner stops anything left in its process group, reads the answer, closes the run, and writes the summary line.
 
@@ -37,7 +41,10 @@ The gate sits below the library's retries, so everything above it behaves as it 
 
 Every hop of a redirect goes through the same function, so a hop to another model host is decided and budgeted by itself. A redirect to any other host is refused before it is followed, because past that point the gate could not see the call.
 
-Before swapping, the gate checks that the function exists, takes the arguments it expects, and that the library still has the stream types it needs to watch a reply. If a new version of the library changed it, nothing could be gated, so the program stops and the test ends at once with exit code 3, naming the library. If only what faults are built from has changed, the gate keeps refusing and budgeting without faults, and the test still fails. A newer version that passes the check only gets a warning.
+Before swapping, the gate checks that the function exists, takes the arguments it expects, and that the library still has the stream types it needs to watch a reply.
+If a new version of the library changed it, nothing could be gated, so the program stops and the test ends at once with exit code 3, naming the library.
+If only what faults are built from has changed, the gate keeps refusing and budgeting without faults, and the test still fails.
+A newer version that passes the check only gets a warning.
 
 ## MCP tools
 
@@ -49,9 +56,13 @@ When your code first imports the library, the SDK swaps that method for a gate.
 2. A tool call is labelled with the server's name, which the connection's start gave. The gate decides fault, mock, real or refused.
 3. For a mock or a fault, the library's own `send_request` runs with a stand-in for its connection that hands back the reply. Nothing is sent, and the reply passes the same checks a server's reply does. `call_tool` then checks it against the tool's output schema as usual.
 
-Over streamable HTTP each message is also a web POST. The SDK wraps the functions the transport sends with, so each request carries a mark while it is being sent, and the web gate lets a marked request to that endpoint through without deciding or counting it. See [MCP tools](mcp.md#over-streamable-http).
+Over streamable HTTP each message is also a web POST.
+The SDK wraps the functions the transport sends with, so each request carries a mark while it is being sent, and the web gate lets a marked request to that endpoint through without deciding or counting it.
+See [MCP tools](mcp.md#over-streamable-http).
 
-Before swapping, the gate checks what it relies on: that `call_tool` goes through `send_request`, that `send_request` reaches the server through the connection the stand-in replaces, and the names it reads. If a new version changed one of those, a mock could become a real call, so the program stops and the test ends with exit code 3. `mcp` 1.x stops the same way.
+Before swapping, the gate checks what it relies on: that `call_tool` goes through `send_request`, that `send_request` reaches the server through the connection the stand-in replaces, and the names it reads.
+If a new version changed one of those, a mock could become a real call, so the program stops and the test ends with exit code 3.
+`mcp` 1.x stops the same way.
 
 ## The plan and the secret
 

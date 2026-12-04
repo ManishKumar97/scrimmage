@@ -149,7 +149,8 @@ Two checks stop such a test as a mistake.
         - `tests/test_held_tools.py::test_a_tool_a_container_still_holds_stops_the_test_before_it_runs`
         - `tests/test_held_tools.py::test_each_plain_container_that_holds_the_function_stops_the_import`
 
-2. In a run, when a real model reply asks for a listed tool, and a later model request carries that call back with its answer while no call to the tool reached the gate, the run stops: "the model asked for refund_order, a tool under [agent] tools, and the agent sent the model an answer to that call, though no call to refund_order reached the gate".
+2. In a run, when a real model reply asks for a listed tool, and a later model request carries that call back with its answer while no call to the tool reached the gate, the run stops: "the model asked for refund_order, a tool under [agent] tools,
+   and the agent sent the model an answer to that call, though no call to refund_order reached the gate".
 
     ??? note "Checked by"
         - `tests/test_held_tools.py::test_a_tool_the_model_asked_for_that_skipped_the_gate_stops_the_test`
@@ -197,7 +198,8 @@ Each ends the run as "refused call": the record has a refused `tool:refund_order
     - `tests/test_held_tools.py::test_a_tool_the_model_asked_for_that_skipped_the_gate_stops_the_test`
     - `tests/test_held_tools.py::test_a_skipped_gate_shows_as_stopped_by_in_the_json`
 
-Its reason is `held` for the first check, which ends the row, and `skipped_gate` for the second, which ends the whole test: `--json` shows `stopped_by` as `skipped_gate`, and the report says "a call to a listed tool skipped its gate, so the test stopped before any other run started; rows without runs have no result".
+Its reason is `held` for the first check, which ends the row, and `skipped_gate` for the second, which ends the whole test: `--json` shows `stopped_by` as `skipped_gate`, and the report says "a call to a listed tool skipped its gate,
+so the test stopped before any other run started; rows without runs have no result".
 
 ??? note "Checked by"
     - `tests/test_held_tools.py::test_each_plain_container_that_holds_the_function_stops_the_import`

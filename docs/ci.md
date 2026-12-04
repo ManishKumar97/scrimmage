@@ -21,7 +21,7 @@ They do not stop code that reads the job's environment and sends it out.
   That trigger runs with the secrets of the base repository.
   A workflow that checks out the pull request's code there gives that code the secrets.
 - Never under `workflow_run`.
-  It runs with secrets after another workflow, and it is often used to check out that workflow's pull request.
+  It runs with secrets after another workflow, and it often checks out that workflow's pull request.
 - Never under `issue_comment` or `pull_request_review_comment`.
   Anyone who can comment can start them, and they run from the default branch with secrets.
 - Never on a self-hosted runner that an outside pull request can reach.
