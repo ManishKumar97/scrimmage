@@ -58,11 +58,11 @@ def fences(name: str) -> list[tuple[str, str, str]]:
 
 @pytest.mark.design("docs.citations_exist")
 def test_every_test_a_page_cites_exists() -> None:
-    """A "Checked by" line, or a command, names tests/<file>.py::<test>; each must be real."""
+    """A "Checked by" note, or a command, names tests/<file>.py::<test>; each must be real."""
     cited = {
         (page, path, name)
         for page in (str(p.relative_to(DOCS)) for p in doc_pages(DOCS))
-        for path, name in re.findall(r"(tests/\w+\.py)::(\w+)", (DOCS / page).read_text())
+        for path, name in re.findall(r"(tests/[\w/]+\.py)::(\w+)", (DOCS / page).read_text())
     }
     assert len({c for c in cited if c[0] == "security.md"}) >= 20
     missing = [c for c in cited if f"def {c[2]}(" not in (ROOT / c[1]).read_text()]
@@ -70,7 +70,9 @@ def test_every_test_a_page_cites_exists() -> None:
 
 
 CONTEXT = "<!-- context -->"
-CHECKED_BY = "*Checked by:"
+# A claim's tests sit in a collapsed note under it: this line, then the tests indented by four.
+CHECKED_BY = '??? note "Checked by"'
+OLD_CHECKED_BY = "*Checked by:"
 LIMIT = "## What Scrimmage does not protect against"
 MAX_SENTENCES = 3
 # The data and safety sections of the front pages. Their sentences are the pages' own.
@@ -156,13 +158,13 @@ class Block:
         self.text = "\n".join(lines)
         self.context = context
         self.table = lines[0].lstrip().startswith("|")
-        self.citation = self.text.strip().startswith(CHECKED_BY)
+        self.citation = self.text.lstrip().startswith(CHECKED_BY)
 
     def sentences(self) -> list[str]:
         return split_sentences(self.text)
 
     def tests(self) -> list[tuple[str, str]]:
-        return re.findall(r"(tests/\w+\.py)::(\w+)", self.text) if self.citation else []
+        return re.findall(r"(tests/[\w/]+\.py)::(\w+)", self.text) if self.citation else []
 
 
 def plain(text: str) -> str:
@@ -188,11 +190,13 @@ def split_sentences(text: str) -> list[str]:
 
 def page_blocks(text: str) -> list[Block]:
     """The blocks of a page, headings and code left out. A line of `<!-- context -->` above a
-    block says it states nothing a test could check: a definition, a pointer or a how-to."""
+    block says it states nothing a test could check: a definition, a pointer or a how-to.
+    A "Checked by" note, with the lines indented under it, is one block, in a list item too."""
     found: list[Block] = []
     chunk: list[str] = []
     marked = False
     fenced = False
+    noted = ""  # the note's own indent plus four, while a note is open
 
     def flush() -> None:
         nonlocal marked
@@ -202,9 +206,19 @@ def page_blocks(text: str) -> list[Block]:
             marked = False
 
     for line in text.splitlines():
+        if noted and line.startswith(noted):
+            chunk.append(line)
+            continue
+        if noted:
+            flush()
+            noted = ""
         if line.strip().startswith("```"):
             flush()
             fenced = not fenced
+        elif not fenced and line.strip() == CHECKED_BY:
+            flush()
+            chunk.append(line)
+            noted = line[: len(line) - len(line.lstrip())] + "    "
         elif fenced or line.startswith("#") or not line.strip():
             flush()
         elif line.strip() == CONTEXT:
@@ -222,12 +236,14 @@ def page_blocks(text: str) -> list[Block]:
 
 def citation_problems(name: str, text: str) -> list[str]:
     """What breaks the rule: each statement block has at most three sentences and is followed,
-    before the next block, by its own "Checked by" line naming a test that exists. A table is one
+    before the next block, by its own "Checked by" note naming a test that exists. A table is one
     block whatever its cells hold."""
     problems: list[str] = []
     blocks = page_blocks(text)
     for i, block in enumerate(blocks):
         first = plain(block.text)[:60]
+        if block.text.startswith(OLD_CHECKED_BY):
+            problems.append(f"{name}: a Checked by line outside a note: {first}")
         if block.citation:
             before = blocks[i - 1] if i else None
             if before is None or before.citation or before.context:
