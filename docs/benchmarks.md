@@ -68,7 +68,8 @@ The MCP rows use the stdio transport.
 
 ## Change since the last page
 
-The [git history of this page](https://github.com/ManishKumar97/scrimmage/commits/main/docs/benchmarks.md) shows how each figure moved from one page to the next.
+The model-call rows rose since the last page, and the rise is not fully explained.
+The [git history of this page](https://github.com/ManishKumar97/scrimmage/commits/main/docs/benchmarks.md) shows how each figure moved.
 
 ## Not measured
 
