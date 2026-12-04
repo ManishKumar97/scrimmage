@@ -90,7 +90,7 @@ What each part does:
   - A cap on what the whole test may spend on model calls, set in the workflow.
 - `scrimmage check`
   - It reads the file and runs nothing, so it needs no key.
-  - See [Commands](cli.md#scrimmage-check).
+  - See [Commands](reference/cli/scrimmage-check.md).
 
 Pin each action to a full commit SHA, as above, with the version in a comment.
 A tag such as `v4` can be moved by whoever owns the action.

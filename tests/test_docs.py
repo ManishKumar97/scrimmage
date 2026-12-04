@@ -38,6 +38,11 @@ def page(name: str) -> str:
     return (DOCS / name).read_text()
 
 
+def command_page(command: str) -> str:
+    """The reference page of one command, such as `check` or `prices-update`."""
+    return page(f"reference/cli/scrimmage-{command}.md")
+
+
 LIMITS_PAGES = [
     "limits.md",
     "limits/agents.md",
@@ -94,7 +99,7 @@ def test_the_script_shape_its_children_and_its_stopping_are_documented() -> None
     text = page("scripts.md")
     for word in ("{question}", "children", "SCRIMMAGE_ANSWER_FILE", "process", "other_python"):
         assert f"`{word}`" in text or f"`{word} = true`" in text, word
-    assert "`command`" in page("configuration.md") and "`scrimmage-run" in page("cli.md")
+    assert "`command`" in page("configuration.md") and "`scrimmage-run" in command_page("run")
     assert "mcp 1.x, started with your environment" not in limits_pages()
 
 
@@ -118,9 +123,9 @@ def test_every_fault_and_outcome_is_documented() -> None:
 
 
 def test_exit_codes_match_the_runner() -> None:
-    cli = page("cli.md")
+    test_page = command_page("test")
     for code in (outcomes.OK, outcomes.ROW_FAILED, outcomes.MISTAKE, outcomes.INFRA):
-        assert f"| {code} |" in cli
+        assert f"| {code} |" in test_page
 
 
 def test_every_page_is_in_the_site_navigation_and_every_link_works() -> None:
@@ -251,9 +256,10 @@ def test_recorded_mocks_and_their_exact_arguments_are_documented() -> None:
 def test_check_is_documented_as_reading_the_file_only(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    text = page("cli.md")
-    assert "`scrimmage check` reads the file only" in text
-    assert "## scrimmage check" in text and "## scrimmage schema" in text
+    text = command_page("check")
+    assert "It reads the test file and nothing else" in text
+    assert "makes no model call and makes no `scrimmage-runs/` folder, so it costs $0" in text
+    assert "# scrimmage schema" in command_page("schema")
     # The quickstart's check line is what scrimmage check prints on the quickstart's file.
     guide = page("quickstart.md")
     (tmp_path / "scrimmage.toml").write_text(re.findall(r"```toml\n(.*?)```", guide, re.S)[0])
@@ -282,10 +288,11 @@ def property_names(node: object) -> set[str]:
 
 @pytest.mark.design("docs.json")
 def test_every_command_flag_exit_code_and_json_field_is_documented() -> None:
-    cli_page, output = page("cli.md"), page("json-output.md")
-    for word in ("scrimmage check [path/to/scrimmage.toml] [--json]", "scrimmage schema", "--json"):
-        assert word in cli_page, word
-    check = cli_page.split("## scrimmage check")[1].split("## scrimmage record")[0]
+    index, output = page("reference/cli/index.md"), page("json-output.md")
+    for word in ("scrimmage-schema.md", "`--json`"):
+        assert word in index, word
+    check, cli_page = command_page("check"), index
+    assert "usage: scrimmage check [-h] [--json]" in check
     assert all(f"| {code} |" in check for code in cli.STATUS["check"])
     assert "| 1 |" not in check
     missing = sorted(name for name in property_names(CLI_SCHEMA) if f"`{name}`" not in output)
@@ -370,17 +377,13 @@ def test_the_docs_say_beside_each_enum_that_an_unknown_value_reads_as_other() ->
 def test_recording_its_codes_and_its_limits_are_documented() -> None:
     guide, cli_page, output, limits = (
         page("recording.md"),
-        page("cli.md"),
+        command_page("record"),
         page("json-output.md"),
         limits_pages(),
     )
     assert "Recording replies: recording.md" in (DOCS.parent / "mkdocs.yml").read_text()
-    assert (
-        "scrimmage record [path/to/scrimmage.toml] [--test NAME]... [--refresh LABEL]..."
-        in cli_page
-    )
-    section = cli_page.split("## scrimmage record")[1].split("## scrimmage schema")[0]
-    assert all(f"| {code} |" in section for code in cli.STATUS["record"])
+    assert "usage: scrimmage record [-h] [--json] [--test NAME] [--refresh LABEL]" in cli_page
+    assert all(f"| {code} |" in cli_page for code in cli.STATUS["record"])
     for flag in ("--test NAME", "--refresh LABEL", "--json"):
         assert flag in guide, flag
     for word in ("`recorded = true`", "outside_tool", "credential", "`kept`", "64 KiB"):
@@ -393,12 +396,11 @@ def test_recording_its_codes_and_its_limits_are_documented() -> None:
 
 @pytest.mark.design("docs.init")
 def test_init_its_probe_and_the_probe_s_limits_are_documented() -> None:
-    guide, commands, limits = page("quickstart.md"), page("cli.md"), limits_pages()
+    guide, commands, limits = page("quickstart.md"), command_page("init"), limits_pages()
     assert guide.index("scrimmage init") < guide.index("## 1."), "the quickstart starts with init"
-    assert "scrimmage init [folder] [--out PATH] [--probe MODULE:FUNCTION] [--json]" in commands
-    section = commands.split("## scrimmage init")[1].split("## --json")[0]
-    assert all(f"| {code} |" in section for code in cli.STATUS["init"])
-    assert "| 1 |" not in section
+    assert "usage: scrimmage init [-h] [--out OUT] [--probe MODULE:FUNCTION]" in commands
+    assert all(f"| {code} |" in commands for code in cli.STATUS["init"])
+    assert "| 1 |" not in commands
     text = page("init.md")
     for words in (
         "`--json` never turns it on",
@@ -456,11 +458,11 @@ def test_the_held_argument_form_is_documented() -> None:
 def test_recording_more_than_one_run_is_documented() -> None:
     guide, cli_page, output, limits = (
         page("recording.md"),
-        page("cli.md"),
+        command_page("record"),
         page("json-output.md"),
         limits_pages(),
     )
-    assert "[--refresh LABEL]... [--runs N] [--json]" in cli_page and "[--runs N]" in guide
+    assert "`--runs N`" in cli_page and "[--runs N]" in guide
     section = guide.split("## Recording more than one run")[1].split("## What gets written")[0]
     for words in (
         "covers every run of every test",
@@ -491,10 +493,10 @@ def test_the_show_page_says_what_redact_removes_and_who_may_see_the_output() -> 
         "A `--json` document handed to a coding agent may be sent to that agent's model provider.",
     ):
         assert sentence in text, sentence
-    commands = page("cli.md")
-    assert "## scrimmage show" in commands and "--compare" in commands and "--run" in commands
+    commands = command_page("show")
+    assert "# scrimmage show" in commands and "--compare" in commands and "--run" in commands
     assert "`scrimmage show --json`" in page("json-output.md")
-    assert "signal handling needs the main thread" in commands
+    assert "signal handling needs the main thread" in page("reference/cli/index.md")
 
 
 @pytest.mark.design("docs.changing_results")
@@ -583,9 +585,9 @@ def test_the_mcp_server_page_says_what_it_guards_and_what_it_does_not() -> None:
     ):
         assert sentence in text, sentence
     assert "[Driving Scrimmage from a coding agent](mcp-server.md)" in page("mcp.md")
-    for name in ("install.md", "cli.md", "safety.md"):
+    for name in ("install.md", "reference/cli/scrimmage-mcp.md", "safety.md"):
         assert "mcp-server.md" in page(name), name
-    assert "## scrimmage-mcp" in page("cli.md")
+    assert "# scrimmage-mcp" in command_page("mcp")
 
 
 @pytest.mark.design("docs.services")
@@ -671,7 +673,7 @@ def test_the_container_shape_tls_and_check_service_are_documented() -> None:
     assert "[A service in a container](../docker.md#a-service-in-a-container)" in page(
         "examples/service-agent.md"
     )
-    assert "`control_tls`" in page("configuration.md") and "scrimmage cert" in page("cli.md")
+    assert "`control_tls`" in page("configuration.md") and "scrimmage cert" in command_page("cert")
 
 
 @pytest.mark.design("docs.faults_judged")
@@ -906,14 +908,18 @@ def assert_guards_the_fork(sample: str) -> None:
 
 @pytest.mark.design("docs.prices_as_data")
 def test_the_price_files_the_command_and_the_tier_overshoot_are_documented() -> None:
-    config_page, cli_page, limits = page("configuration.md"), page("cli.md"), limits_pages()
+    config_page, cli_page, limits = (
+        page("configuration.md"),
+        command_page("prices-update"),
+        limits_pages(),
+    )
     prices_page = page("prices.md")
     for key in ("service_tier", "tiers"):
         assert mentioned(config_page, key), key
     for key in ("as_of", "url"):
         assert mentioned(prices_page, key), key
-    assert "## scrimmage prices update" in cli_page
-    assert "exit 2" in cli_page and "exit 3" in cli_page
+    assert "# scrimmage prices update" in cli_page
+    assert "| 2 |" in cli_page and "| 3 |" in cli_page
     for place in ("`[agent.prices]` in `scrimmage.toml`", "`scrimmage-runs/prices.toml`"):
         assert place in prices_page, place
     assert "x-litellm-response-cost" in prices_page and "usage.cost" in prices_page

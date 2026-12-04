@@ -306,7 +306,7 @@ The schema checks the shape of the file only.
 It cannot check what needs the whole file, your folder or your machine: a tool name against `tools`, a mock on a model call, a `type` outside your packages, a program on your `PATH`, or a test name used twice.
 The schema cannot see your environment, so it cannot tell a `${NAME}` that is not set; Scrimmage stops on it.
 It cannot tell a whole number written as `2.0` from `2`, as JSON Schema counts both as an integer, so Taplo and other editors accept `runs = 2.0`; Scrimmage rejects it.
-An editor that finds nothing wrong is a good sign. `scrimmage check` decides; see [Commands](cli.md#scrimmage-check).
+An editor that finds nothing wrong is a good sign. `scrimmage check` decides; see [Commands](reference/cli/scrimmage-check.md).
 
 ## Placeholders
 

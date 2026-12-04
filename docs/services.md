@@ -58,7 +58,7 @@ Another process can take the port in the moment before the copy binds it.
 If the copy then exits before it is ready, and its log says that port is in use, or names no address while another process holds that port, Scrimmage starts it again on a new port, up to 3 starts in all, and prints a line for each new start.
 A service that takes longer than 30 seconds to start is not covered in this version.
 
-`scrimmage check --service` starts and stops a copy the same way, and sends no run; see [scrimmage check --service](cli.md#scrimmage-check-service).
+`scrimmage check --service` starts and stops a copy the same way, and sends no run; see [scrimmage check --service](reference/cli/scrimmage-check.md#probe-a-service).
 
 ## Attach to a service you started
 
