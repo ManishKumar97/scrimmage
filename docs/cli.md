@@ -271,8 +271,8 @@ With `--json` the document has the same fields as above, `out` is the `scrimmage
 scrimmage --version
 ```
 
-It prints `scrimmage` and the installed version on one line, and exits 0.
-The runner and the SDK in a service must run the same version, so this is the line to compare.
+It prints `scrimmage`, the installed version and the git commit it was built from on one line, such as `scrimmage 0.1.0 (commit affa0d3effaf, clean)`, and exits 0.
+The runner and the SDK in a service must run the same version, so compare the second word of the line.
 
 ## --json
 

@@ -504,7 +504,7 @@ On a `lost_context` notice it is the entry that would let the call through.
 
 ## Values that can grow
 
-Until the first release, a field or a value may still be renamed or removed.
+Within `record.v1`, a field is only added, never renamed, removed or given another meaning; see [Schemas](schemas.md).
 A reader ignores a field it does not know.
 The fields below take one of a list of values, and a release may add a value to any of them.
 A reader that gets a value it does not know reads it as other.
