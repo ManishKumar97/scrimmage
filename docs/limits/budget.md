@@ -35,7 +35,8 @@ Limits of how a call is held and settled, and of the shipped prices.
   A gateway that reports 0, or only its own fee, as OpenRouter does for a key you brought, or that does not know a model, as LiteLLM does for one missing from its cost map, would otherwise turn `max_cost_usd` off.
   So a gateway that charges less than your price file says is still counted at your price file's figure.
 
-- **`scrimmage prices update` trusts the `main` branch of Scrimmage's GitHub repository.** It writes the file it finds there, after checking its schema and refusing a rate below $0.001 per million tokens, except the output rate of a model whose name contains `embedding`, and it prints every change before it writes.
+- **`scrimmage prices update` trusts the `main` branch of Scrimmage's GitHub repository.** It writes the file it finds there, after checking its schema and refusing a rate below $0.001 per million tokens, except the output rate of a model whose name contains `embedding`,
+  and it prints every change before it writes.
   It does not compare the new rates with the old ones, so a price set too low there, but above that floor, would let a test spend more than its budget intends.
   Read the printed changes before you run a test on them.
 
