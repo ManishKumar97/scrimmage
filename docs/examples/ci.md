@@ -125,4 +125,4 @@ The baseline fails, so the fault row is not judged: it says "baseline failed".
 The step exits 1, GitHub marks the job failed, and the pull request cannot merge if you require the check.
 The step must not end in `|| true`, which would turn that exit back into 0.
 
-More: [Running Scrimmage in CI](../ci.md), [Commands](../cli.md) for each exit code.
+More: [Running Scrimmage in CI](../ci.md), [`scrimmage test`](../reference/cli/scrimmage-test.md#exit-codes) for each exit code.

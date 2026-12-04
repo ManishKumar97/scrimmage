@@ -98,7 +98,7 @@ A SHA cannot.
 
 Scrimmage's exit code fails the job.
 0 is a pass, 1 is a failed row, and 2 and 3 are mistakes or infrastructure errors.
-See [Commands](cli.md) for each code.
+See [`scrimmage test`](reference/cli/scrimmage-test.md#exit-codes) and [`scrimmage check`](reference/cli/scrimmage-check.md#exit-codes) for each code.
 Do not add `|| true` to the step, as it hides a failed row.
 
 ## Review what a pull request can change

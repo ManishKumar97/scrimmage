@@ -167,6 +167,6 @@ and it judges each answer with rules you write, over repeated runs.
 - [Judging an answer](judging.md), [Failing the model](model-faults.md) and [Testing your guardrails](guardrails.md): the main use cases.
 - [Examples](examples/index.md): a function, [an agent written with the anthropic library](examples/anthropic-agent.md), [an agent behind a model gateway](examples/gateway.md), [CI](examples/ci.md), [recording](examples/recording.md), [a budget](examples/budget.md), a script, a web service, LangGraph, MCP, web requests, an unknown tool, judging and one model.
 - [Safety](safety.md) and [Security](security.md): what a test can and cannot do to your systems and data.
-- [Configuration](configuration.md), [Commands](cli.md) and [JSON output](json-output.md): the reference.
+- [Configuration](configuration.md), [Commands](reference/cli/index.md) and [JSON output](json-output.md): the reference.
 - [Real runs](real-runs/index.md): what Scrimmage found in agents other teams wrote, with every number recountable.
 - [Source on GitHub](https://github.com/ManishKumar97/scrimmage), the [License](license.md) (Apache-2.0) and [Security](security.md).

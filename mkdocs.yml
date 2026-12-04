@@ -59,7 +59,8 @@ theme:
 plugins:
   - search
   - redirects:
-      redirect_maps: {}
+      redirect_maps:
+        cli.md: reference/cli/index.md
 
 markdown_extensions:
   - admonition
@@ -134,7 +135,6 @@ nav:
           - scrimmage path: reference/cli/scrimmage-path.md
           - scrimmage-run: reference/cli/scrimmage-run.md
           - scrimmage-mcp: reference/cli/scrimmage-mcp.md
-          - Command pages: cli.md
       - Configuration: configuration.md
       - JSON output: json-output.md
       - Schemas: schemas.md

@@ -25,7 +25,6 @@ LIMITS = {
     "concepts.md": 120,
     "how-it-works.md": 150,
     "examples/index.md": 50,
-    "cli.md": 120,
     "reference/cli/index.md": 80,
     "reference/cli/scrimmage-test.md": 120,
     "reference/cli/scrimmage-check.md": 120,
