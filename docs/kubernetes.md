@@ -106,7 +106,7 @@ automountServiceAccountToken: false
 
 ### The certificate
 
-Make the certificate with [`scrimmage cert`](cli.md#scrimmage-cert), as for Docker, once per test namespace, on the machine that applies the manifests.
+Make the certificate with [`scrimmage cert`](reference/cli/scrimmage-cert.md), as for Docker, once per test namespace, on the machine that applies the manifests.
 It names the three names the agent's pods may reach the runner by: `scrimmage`, which `SCRIMMAGE_CONTROL_URL` holds, and its two longer forms.
 
 ```bash

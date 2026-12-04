@@ -59,7 +59,8 @@ theme:
 plugins:
   - search
   - redirects:
-      redirect_maps: {}
+      redirect_maps:
+        cli.md: reference/cli/index.md
 
 markdown_extensions:
   - admonition
@@ -121,7 +122,19 @@ nav:
       - Running Scrimmage in CI: ci.md
       - Driving Scrimmage from a coding agent: mcp-server.md
   - Reference:
-      - Commands: cli.md
+      - Commands:
+          - Commands: reference/cli/index.md
+          - scrimmage test: reference/cli/scrimmage-test.md
+          - scrimmage check: reference/cli/scrimmage-check.md
+          - scrimmage record: reference/cli/scrimmage-record.md
+          - scrimmage init: reference/cli/scrimmage-init.md
+          - scrimmage show: reference/cli/scrimmage-show.md
+          - scrimmage prices update: reference/cli/scrimmage-prices-update.md
+          - scrimmage cert: reference/cli/scrimmage-cert.md
+          - scrimmage schema: reference/cli/scrimmage-schema.md
+          - scrimmage path: reference/cli/scrimmage-path.md
+          - scrimmage-run: reference/cli/scrimmage-run.md
+          - scrimmage-mcp: reference/cli/scrimmage-mcp.md
       - Configuration: configuration.md
       - JSON output: json-output.md
       - Schemas: schemas.md

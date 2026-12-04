@@ -163,4 +163,4 @@ A call still going on when your program exits normally, on a daemon thread, gets
 ## Running it by hand
 
 `scrimmage-run` is the command Scrimmage starts your program through, and you can put it in front of any command, as in `scrimmage-run python bot.py "Where is order 1234?"`.
-Without a test running it changes nothing. See [Commands](cli.md#scrimmage-run).
+Without a test running it changes nothing. See [Commands](reference/cli/scrimmage-run.md).

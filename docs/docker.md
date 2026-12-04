@@ -7,7 +7,7 @@ This page runs an agent's web service in a container, with the runner on the hos
 A container has its own loopback, so a service in one cannot reach a runner on `127.0.0.1`.
 For that case the runner listens on an address of its host that the container can reach, and the control channel runs over TLS.
 
-1. Make the certificates: `scrimmage cert --ip 172.17.0.1 --name host.docker.internal --out .scrimmage-cert`. See [`scrimmage cert`](cli.md#scrimmage-cert).
+1. Make the certificates: `scrimmage cert --ip 172.17.0.1 --name host.docker.internal --out .scrimmage-cert`. See [`scrimmage cert`](reference/cli/scrimmage-cert.md).
 2. In `scrimmage.toml`, name where the runner listens and what it speaks:
 
     ```toml

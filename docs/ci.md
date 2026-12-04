@@ -90,7 +90,7 @@ What each part does:
   - A cap on what the whole test may spend on model calls, set in the workflow.
 - `scrimmage check`
   - It reads the file and runs nothing, so it needs no key.
-  - See [Commands](cli.md#scrimmage-check).
+  - See [Commands](reference/cli/scrimmage-check.md).
 
 Pin each action to a full commit SHA, as above, with the version in a comment.
 A tag such as `v4` can be moved by whoever owns the action.
@@ -98,7 +98,7 @@ A SHA cannot.
 
 Scrimmage's exit code fails the job.
 0 is a pass, 1 is a failed row, and 2 and 3 are mistakes or infrastructure errors.
-See [Commands](cli.md) for each code.
+See [`scrimmage test`](reference/cli/scrimmage-test.md#exit-codes) and [`scrimmage check`](reference/cli/scrimmage-check.md#exit-codes) for each code.
 Do not add `|| true` to the step, as it hides a failed row.
 
 ## Review what a pull request can change

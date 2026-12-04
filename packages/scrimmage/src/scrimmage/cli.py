@@ -113,7 +113,13 @@ def main(argv: list[str] | None = None, *, process: bool = False) -> int:
         help="write the records folder inside DIR, not scrimmage-runs beside the file",
     )
     for command in (test, check, record):
-        command.add_argument("path", nargs="?", default="scrimmage.toml", type=Path)
+        command.add_argument(
+            "path",
+            nargs="?",
+            default="scrimmage.toml",
+            type=Path,
+            help="the test file; default scrimmage.toml in the current folder",
+        )
         command.add_argument("--json", action="store_true", help="print one JSON document")
     test.add_argument(
         "--compare",
@@ -194,14 +200,32 @@ def main(argv: list[str] | None = None, *, process: bool = False) -> int:
         "scrimmage-runs/prices.toml beside scrimmage.toml",
         allow_abbrev=False,
     )
-    refresh.add_argument("path", nargs="?", default="scrimmage.toml", type=Path)
+    refresh.add_argument(
+        "path",
+        nargs="?",
+        default="scrimmage.toml",
+        type=Path,
+        help="the test file whose folder gets scrimmage-runs/prices.toml; default scrimmage.toml",
+    )
     cert = commands.add_parser(
         "cert",
         help="make the certificates for a control server a container reaches",
         allow_abbrev=False,
     )
-    cert.add_argument("--ip", action="append", default=[], metavar="ADDRESS", help="an IP SAN")
-    cert.add_argument("--name", action="append", default=[], metavar="HOST", help="a DNS SAN")
+    cert.add_argument(
+        "--ip",
+        action="append",
+        default=[],
+        metavar="ADDRESS",
+        help="an IP address the service reaches the control server at; repeat for more",
+    )
+    cert.add_argument(
+        "--name",
+        action="append",
+        default=[],
+        metavar="HOST",
+        help="a host name the service reaches the control server by; repeat for more",
+    )
     cert.add_argument("--out", required=True, type=Path, help="a new folder for the three files")
     cert.add_argument("--days", type=int, default=30, help="validity in days, 1 to 397; default 30")
     commands.add_parser(

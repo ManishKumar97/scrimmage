@@ -96,7 +96,7 @@ python -c "import scrimmage"
 
 The first prints the commands, the second prints `ok`, and the last prints nothing.
 `scrimmage-run` with no test running changes nothing in the program it starts.
-See [Commands](cli.md).
+See [Commands](reference/cli/index.md).
 
 Your agent also needs its own libraries in the same environment, such as `openai`.
 Then try the [Quickstart](quickstart.md).
