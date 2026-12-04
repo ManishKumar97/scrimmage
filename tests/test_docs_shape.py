@@ -189,6 +189,7 @@ def test_a_page_keeps_to_its_length(page: str) -> None:
         assert length > limit(page), (
             f"{page} is {length} lines, within {limit(page)}: drop it from the list"
         )
+        # An upper bound, not a pin: any edit to a long page changes its length.
         assert length <= ALLOWED_LONG_PAGES[page], f"{page} grew to {length} lines"
     else:
         assert length <= limit(page), f"{page} is {length} lines, over {limit(page)}"
@@ -198,9 +199,10 @@ def test_a_page_keeps_to_its_length(page: str) -> None:
 def test_a_page_has_no_very_wide_line(page: str) -> None:
     wide = sum(1 for _, line in prose(page) if len(line) > MAX_LINE)
     if page in ALLOWED_WIDE_LINES:
-        assert wide > 0, f"{page} has no wide line left: drop it from the list"
-        assert wide <= ALLOWED_WIDE_LINES[page], (
-            f"{page} has {wide} lines over {MAX_LINE} characters"
+        # Pinned exactly, so a fixed line cannot come back unnoticed.
+        assert wide == ALLOWED_WIDE_LINES[page], (
+            f"{page} has {wide} lines over {MAX_LINE} characters, the list says"
+            f" {ALLOWED_WIDE_LINES[page]}: set it to {wide}, or drop it at 0"
         )
     else:
         assert wide == 0, f"{page} has {wide} lines over {MAX_LINE} characters"
@@ -212,9 +214,10 @@ def test_a_page_has_no_team_or_history_words(page: str) -> None:
         return
     found = words(page)
     if page in ALLOWED_WORDS:
-        assert found, f"{page} is clean: drop it from the list"
-        assert found <= ALLOWED_WORDS[page], (
-            f"{page} uses new words: {sorted(found - ALLOWED_WORDS[page])}"
+        # Pinned exactly, so a removed word cannot come back unnoticed.
+        assert found == ALLOWED_WORDS[page], (
+            f"{page} uses {sorted(found)}, the list says {sorted(ALLOWED_WORDS[page])}:"
+            " set it to what the page uses, or drop it when clean"
         )
     else:
         assert not found, f"{page} uses {sorted(found)}"
