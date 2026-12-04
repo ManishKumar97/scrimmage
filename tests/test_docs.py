@@ -1201,12 +1201,16 @@ def test_the_exit_code_page_links_each_commands_codes() -> None:
         assert f"cli/scrimmage-{name}.md#exit-codes" in text, name
     rows = {}
     for line in text.splitlines():
-        match = re.match(r"^\| \[`scrimmage ([a-z-]+)`\]\(cli/[^)]*\) \|(.*)\|$", line)
+        match = re.match(r"^\| \[`scrimmage ([a-z -]+)`\]\(cli/[^)]*\) \|(.*)\|$", line)
         if match:
             rows[match.group(1)] = [cell.strip() for cell in match.group(2).split("|")]
-    for command, words in cli.STATUS.items():
-        for code in words:
-            assert command in rows, command
-            assert rows[command][code], (
-                f"the exit-codes table has no cell for {command} code {code}"
-            )
+    # The commands without a status word: the codes each one can end with.
+    codes = {command: set(words) for command, words in cli.STATUS.items()}
+    codes |= {"prices update": {0, 2, 3}, "cert": {0, 2}, "schema": {0}, "path": {0, 2}}
+    for command, has in codes.items():
+        assert command in rows, command
+        for code in range(4):
+            if code in has:
+                assert rows[command][code], f"no cell for {command} code {code}"
+            else:
+                assert not rows[command][code], f"{command} has a cell for code {code}"
