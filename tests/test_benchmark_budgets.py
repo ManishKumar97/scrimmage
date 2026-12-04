@@ -7,10 +7,11 @@ stays busy for one attempt passes on the next; a real regression slows every att
 Load can also lower a difference, when it slows the plain side, and so hide a regression.
 It does not cause a flake.
 
-The time ceilings are wide: only the tool ceiling catches one added round trip to the
-runner. HTTP needs about 7.6 ms added and a model call about 18 ms to fail. So a count of
-requests to the runner covers those, and a list of heavy imports covers the CLI: neither
-uses a clock.
+The process ceilings are CPU time, not wall time, so a busy machine does not move them
+and they can sit under twice the quiet cost. The call and run ceilings are wall time and
+wide: only the tool ceiling catches one added round trip to the runner. HTTP needs about
+7.6 ms added and a model call about 18 ms to fail. So a count of requests to the runner
+covers those, and a list of heavy imports covers the CLI: neither uses a clock.
 """
 
 import subprocess
@@ -83,7 +84,7 @@ def test_startup_and_the_cli_stay_under_their_budgets(tmp_path: Path) -> None:
     def measure() -> dict[str, float]:
         return benchmark.process_added_ms(tmp_path)
 
-    still_over(measure, benchmark.PROCESS_BUDGETS_MS, "ms")
+    still_over(measure, benchmark.PROCESS_BUDGETS_MS, "CPU ms")
 
 
 def test_a_run_stays_under_its_budget(tmp_path: Path) -> None:
