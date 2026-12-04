@@ -765,7 +765,7 @@ kubectl exec -n $NS reader -- scrimmage show /records/scrimmage-runs/<folder>
 kubectl exec -n $NS reader -- cat /records/scrimmage-runs/<folder>/result.json
 ```
 
-Each run's summary names the pod that served it in `claimed_by`, and both digests of its plan, as [a service run's summary line](json-output.md#a-service-runs-summary-line) says.
+Each run's summary names the pod that served it in `claimed_by`, and both digests of its plan, as [a service run's summary line](reference/json/records.md#a-service-runs-summary-line) says.
 
 ### When the agent cannot reach the runner
 

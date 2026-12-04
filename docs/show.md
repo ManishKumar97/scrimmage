@@ -8,7 +8,7 @@ Neither calls a model, and neither changes a file you own.
 ## The result file
 
 A finished `scrimmage test` writes `result.json` into its records folder, as soon as the report is built.
-It holds the document `scrimmage test --json` prints, see [JSON output](json-output.md), except that `result_file` is left out and `compare` is always `null` in the file, so a later command can read the rows without rerunning anything.
+It holds the document `scrimmage test --json` prints, see [JSON output](reference/json/result.md#scrimmage-test-json), except that `result_file` is left out and `compare` is always `null` in the file, so a later command can read the rows without rerunning anything.
 The file is readable by its owner only, as the records are.
 
 A test that an infrastructure error or a refusal that stops the whole test, such as the budget, stopped writes no `result.json`: its rows have fewer runs than planned, and a half result is worse than none.
@@ -69,11 +69,8 @@ It says a run was judged against the test's rules, never that it was wrong, beca
 A folder with no `result.json`, such as one from `scrimmage record`, a test that did not finish, or one from before this file existed, shows its runs grouped by test and row, with a note that there is no table.
 A run whose record has no summary line is shown as far as it was written, with a note that the run did not end.
 
-| Code | Status | Meaning |
-|---|---|---|
-| 0 | `shown` | Something was shown, whatever the test's own result was. |
-| 2 | `mistake` | No such folder or run, a bad run id, a folder with no run records, a record or result of a version Scrimmage does not read, or a file it refuses to open. |
-| 3 | `infra` | Scrimmage itself failed. |
+`show` exits 0 once it has shown something, whatever the test's own result was.
+The other codes are on [`scrimmage show`](reference/cli/scrimmage-show.md#exit-codes) and on [Exit codes](reference/exit-codes.md).
 
 ### Suggestions
 
@@ -219,4 +216,4 @@ A script that wants "no worse" reads `compare.rows[].change`.
 
 A `scrimmage test --compare` whose own test did not finish prints no comparison: `compare` is `null`, and a note says why.
 A partial set would compare rows with fewer runs than planned.
-Both commands print the comparison after their own output; with `--json` it is the `compare` field, see [JSON output](json-output.md#scrimmage-show-json).
+Both commands print the comparison after their own output; with `--json` it is the `compare` field, see [JSON output](reference/json/records.md#scrimmage-show-json).

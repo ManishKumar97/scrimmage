@@ -33,19 +33,8 @@ Nothing is sent to the provider for a faulted attempt, so it costs nothing.
 
 ## Faults you can use on the model
 
-| Fault | What your agent sees |
-|---|---|
-| `status 429` | the library's `RateLimitError`, after its retries |
-| `status 500` | the library's `InternalServerError`, after its retries |
-| `status 400` | the library's `BadRequestError`, at once |
-| `status 401` | the library's `AuthenticationError`, at once; on OpenAI with the code `invalid_api_key`, on Anthropic with the type `authentication_error`: each provider's own reply to a bad API key |
-| `context too long` | the library's `BadRequestError`, at once (on a streamed Responses call, `APIError` at the stream's error event); on OpenAI with the code `context_length_exceeded` (a chat call and a Responses call each get their API's own reply), on Anthropic with the type `invalid_request_error` and a message that says the prompt is too long: each provider's own reply to a prompt over the model's context |
-| `timeout` | the library's `APITimeoutError`, after its retries |
-| `refused` | the library's `APIConnectionError`, after its retries |
-| `reset` | the library's `APIConnectionError`, after its retries |
-| `dns` | the library's `APIConnectionError`, after its retries |
-| `bad body` | `json.JSONDecodeError`, at once: a complete 200 whose JSON does not parse |
-
+[Faults](reference/faults.md) lists every fault, the calls it works on and what your agent sees.
+[A status on a model call](reference/faults.md#a-status-on-a-model-call) lists the class each status raises in the openai and anthropic libraries.
 Any status from 400 to 599 works.
 
 On OpenAI, `bad body` sends the first 60 bytes of a real reply for the call: an embeddings reply on `model:openai/embeddings`, a Responses reply on `/responses`, and a chat reply on every other call, a moderation or a token count included.
@@ -54,22 +43,9 @@ The library does not retry a 200, so `bad body` meets one attempt.
 On a streamed request it is a test mistake, and the call fails at once: a broken stream is a later fault.
 The openai library retries a connection error twice by default, and each attempt meets the fault again, so `when = "first 1"` is absorbed by the first retry.
 
-The table above names the openai library's classes.
-The anthropic library raises the same class names for 400, 401, 429 and 500.
-Two statuses are particular to it:
-
-| Fault | What an anthropic-library agent sees |
-|---|---|
-| `status 529` | the library's `OverloadedError`, after its retries |
-| `status 413` | the library's `ContentTooLargeError`, at once: the library does not retry a 413 |
-
-Two more let the call happen, on a chat call only:
-
-| Fault | What your agent sees |
-|---|---|
-| `replace`, with `text` and a `model` | the real reply, with the text of each choice replaced by `text`, or each `find` in it |
-| `slow 8s` | the real reply, eight seconds late; or the library's own timeout, if the client's is shorter |
-
+On a chat call, `replace` with `text` and a `model`, and `slow 8s`, let the real call happen.
+`replace` changes the text of each choice of the real reply, or each `find` in it.
+`slow 8s` delivers the real reply eight seconds late, or ends in the library's own timeout if the client's is shorter.
 Both make the real call, so it is held and billed as in the baseline row.
 `replace` needs `model`, or it would rewrite every model's answer, the main model's too.
 `append` does not work on a model call: append to a tool result the model reads instead, see [Changing a result](changing-results.md).
@@ -77,7 +53,7 @@ Neither works on a call that only reads, such as `model:openai/moderations`, who
 
 ## An agent that uses the anthropic library
 
-Example: [An agent written with the anthropic library](examples/anthropic-agent.md) runs on this page's `status 529` row.
+Example: [An agent written with the anthropic library](examples/anthropic-agent.md) runs on a `status 529` fault; see [A status on a model call](reference/faults.md#a-status-on-a-model-call).
 
 An agent written with the `anthropic` library runs under `scrimmage test` the same way.
 Its host, `api.anthropic.com`, is a model host already.
@@ -503,20 +479,9 @@ When two model calls run at once, such as a guardrail next to the main call, Scr
 
 ## Which model calls a label names
 
-| Label | Means |
-|---|---|
-| `model` | every chat call, on any provider |
-| `model:openai` | chat calls to OpenAI |
-| `model:anthropic` | chat calls to Anthropic's Messages API |
-| `model:openai/embeddings` | embedding calls to OpenAI |
-| `model:*/embeddings` | embedding calls on any provider |
-| `model:openai/moderations` | moderation calls, which only OpenAI has |
-| `model:<provider>/input_tokens` | token counts: OpenAI's Responses token counts and Anthropic's |
-
+[Labels](reference/labels.md#model-calls) lists every label of a model call.
 A fault on `model` leaves embeddings alone, so you can fail the chat and keep your retrieval working, or the other way around.
 To tell two models apart, see [Failing one model](#failing-one-model).
-
-Model calls never need listing under `real`, and they cannot be mocked: the test exists to see how the real model reacts.
 
 ## Failing one model
 

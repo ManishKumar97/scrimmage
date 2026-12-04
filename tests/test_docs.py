@@ -43,6 +43,24 @@ def command_page(command: str) -> str:
     return page(f"reference/cli/scrimmage-{command}.md")
 
 
+CONFIG_PAGES = ("index", "agent", "test", "mock", "fault", "placeholders")
+JSON_PAGES = ("reference/json/result.md", "reference/json/records.md")
+
+
+def config_page(name: str) -> str:
+    """One page of the configuration reference, such as `agent` or `mock`."""
+    return page(f"reference/config/{name}.md")
+
+
+def config_pages() -> str:
+    return "\n".join(config_page(name) for name in CONFIG_PAGES)
+
+
+def json_pages() -> str:
+    """The pages that describe the `--json` documents."""
+    return "\n".join(page(name) for name in JSON_PAGES)
+
+
 LIMITS_PAGES = [
     "limits.md",
     "limits/agents.md",
@@ -62,24 +80,127 @@ def mentioned(text: str, word: str) -> bool:
     return f"`{word}`" in text or f'`"{word}"`' in text
 
 
+KEY_ROW = re.compile(r"^\| `([a-z0-9_]+)` \|", re.M)
+SENTENCE_END = re.compile(r"[.!?](?:\s+|$)")
+
+
+def keys_of(name: str) -> list[str]:
+    """The setting in the first cell of each table row of a configuration page."""
+    return KEY_ROW.findall(config_page(name))
+
+
+def schema_keys(*names: str) -> set[str]:
+    """The properties the shipped schema of scrimmage.toml gives these definitions."""
+    schema = json.loads(
+        (Path(scrimmage.__file__).parent / "schemas" / "scrimmage-toml.v1.json").read_text()
+    )
+    found: set[str] = set()
+    for name in names:
+        found |= set(schema["$defs"][name].get("properties", {}))
+    return found
+
+
 @pytest.mark.design("docs.every_setting")
-def test_every_setting_is_documented() -> None:
-    text = page("configuration.md")
-    keys = (config.AGENT_KEYS | config.TEST_KEYS | config.MOCK_KEYS | config.MODEL_FAULT_KEYS) - {
-        "mock",
-        "fault",
+def test_every_key_the_loader_accepts_has_one_row_on_its_page() -> None:
+    price_keys = prices.PRICE_KEYS | prices.TIER_KEYS | prices.LONG_KEYS
+    expected = {
+        "agent": config.AGENT_KEYS
+        | config.CONTROL_TLS_KEYS
+        | config.MODEL_KEYS
+        | {"path", "name"}  # an entry of tools
+        | price_keys,
+        "test": config.TEST_KEYS,
+        "mock": config.MOCK_KEYS | config.WEB_MOCK_KEYS | config.MCP_MOCK_KEYS,
+        "fault": config.FAULT_KEYS
+        | config.MODEL_FAULT_KEYS
+        | config.MCP_FAULT_KEYS
+        | config.WEB_FAULT_KEYS,
     }
-    # A row of its own, so a setting named only in prose, or in a later section, is missed.
-    missing = sorted(k for k in keys if f"| `{k}` |" not in text)
-    assert not missing, f"settings with no entry in docs/configuration.md: {missing}"
+    for name, keys in expected.items():
+        rows = keys_of(name)
+        assert sorted(rows) == sorted(keys), (
+            f"reference/config/{name}.md: rows for {sorted(set(rows) ^ keys)}, "
+            f"or a key with two rows: {sorted(k for k in rows if rows.count(k) > 1)}"
+        )
+    # The schema an editor reads names no key the pages leave out.
+    listed = set().union(*expected.values())
+    schema = schema_keys(
+        "agent", "test", "tool_mock", "mcp_mock", "web_mock", "tool_fault", "model_fault",
+        "web_fault", "mcp_fault", "price", "tier_price", "long_price",
+    )  # fmt: skip
+    assert schema <= listed, f"keys of the schema with no row: {sorted(schema - listed)}"
+
+
+def test_a_cell_of_a_configuration_table_holds_at_most_two_sentences() -> None:
+    for name in CONFIG_PAGES:
+        for line in config_page(name).splitlines():
+            if not line.startswith("|") or set(line) <= set("|-"):
+                continue
+            for cell in line.strip("|").split("|"):
+                assert len(SENTENCE_END.findall(cell.strip())) <= 2, (name, cell[:80])
+
+
+FAULT_ROW = re.compile(r"^\| `([^`]+)` \|")
+# These tables say what a fault does on one provider's wire, which is a different table from the
+# list of faults. They stay on the guide until the provider reference page takes them.
+WIRE_TABLES = ("model-faults.md",)
+
+
+def fault_word(cell: str) -> str | None:
+    """The word of `do` that a table's first cell is, if it is one."""
+    if cell in config.FAULTS and cell not in ("status", "slow"):  # also a key, and a status
+        return cell
+    first = cell.partition(" ")[0]
+    if first in ("status", "slow") and re.fullmatch(r"(status (\d{3}|N)|slow (\d+|N)s)", cell):
+        return first
+    return None
+
+
+def fault_tables() -> dict[str, set[tuple[str, int]]]:
+    """For each word of `do`, the tables of the docs that have a row for it."""
+    found: dict[str, set[tuple[str, int]]] = {}
+    for path in doc_pages(DOCS):
+        name = str(path.relative_to(DOCS))
+        if name in WIRE_TABLES:
+            continue
+        table, inside = 0, False
+        for line in path.read_text().splitlines():
+            if not line.startswith("|"):
+                inside = False
+                continue
+            if not inside:
+                table, inside = table + 1, True
+            row = FAULT_ROW.match(line)
+            word = fault_word(row.group(1)) if row else None
+            if word:
+                found.setdefault(word, set()).add((name, table))
+    return found
+
+
+def test_each_fault_word_has_a_row_in_one_table_of_the_docs() -> None:
+    found = fault_tables()
+    missing = [word for word in config.FAULTS if word not in found]
+    assert not missing, f"faults with no row in docs/reference/faults.md: {missing}"
+    for word in config.FAULTS:
+        assert len(found[word]) == 1, f"{word} has rows in tables {sorted(found[word])}"
+        assert next(iter(found[word]))[0] == "reference/faults.md", (word, found[word])
+    # One row each, not two rows of one table.
+    text = page("reference/faults.md")
+    for word in config.FAULTS:
+        rows = [
+            line
+            for line in text.splitlines()
+            if (m := FAULT_ROW.match(line)) and fault_word(m.group(1)) == word
+        ]
+        assert len(rows) == 1, (word, rows)
 
 
 @pytest.mark.design("docs.web_settings")
 def test_every_web_setting_and_real_form_is_documented() -> None:
-    text = page("configuration.md")
+    text = config_pages()
     keys = config.WEB_MOCK_KEYS | config.WEB_FAULT_KEYS
     missing = sorted(k for k in keys if not mentioned(text, k))
-    assert not missing, f"web settings with no entry in docs/configuration.md: {missing}"
+    assert not missing, f"web settings with no entry in docs/reference/config: {missing}"
     web = page("web-requests.md")
     for form in ("`http:orders.acme.internal`", " POST`", " POST /refunds`"):
         assert form in web
@@ -91,7 +212,7 @@ def test_mcp_settings_faults_and_labels_are_documented() -> None:
     for word in ("timeout", "error", "empty", "mcp:docs/search", "mcp:search"):
         assert mentioned(text, word), word
     assert all(f"`{method}`" in text for method in mcp_gate.PASSES)
-    assert "`mcp:<server>/<tool>`" in page("concepts.md")
+    assert "`mcp:<server>/<tool>`" in page("reference/labels.md")
 
 
 @pytest.mark.design("docs.scripts")
@@ -99,7 +220,7 @@ def test_the_script_shape_its_children_and_its_stopping_are_documented() -> None
     text = page("scripts.md")
     for word in ("{question}", "children", "SCRIMMAGE_ANSWER_FILE", "process", "other_python"):
         assert f"`{word}`" in text or f"`{word} = true`" in text, word
-    assert "`command`" in page("configuration.md") and "`scrimmage-run" in command_page("run")
+    assert "`command`" in config_page("agent") and "`scrimmage-run" in command_page("run")
     assert "mcp 1.x, started with your environment" not in limits_pages()
 
 
@@ -117,7 +238,7 @@ def test_the_rules_the_table_and_the_endings_are_documented() -> None:
 
 def test_every_fault_and_outcome_is_documented() -> None:
     concepts = page("concepts.md")
-    assert all(mentioned(concepts, f) for f in config.FAULTS)
+    assert all(f"`{f}" in page("reference/faults.md") for f in config.FAULTS)
     missing = [o for o in outcomes.OUTCOMES if f"| {o} |" not in concepts]
     assert not missing, f"outcomes with no row in docs/concepts.md: {missing}"
 
@@ -144,7 +265,7 @@ def test_every_page_is_in_the_site_navigation_and_every_link_works() -> None:
 
 @pytest.mark.design("docs.model_name")
 def test_a_fault_on_one_model_and_its_limits_are_documented() -> None:
-    assert "| `model` | On a model call" in page("configuration.md")
+    assert "| `model` | text | none | On a model call" in config_page("fault")
     guide = page("model-faults.md")
     for word in ("gpt-4.1", "gpt-4o-mini-2024-07-18", "unreadable_model"):
         assert word in guide, word
@@ -159,7 +280,7 @@ def test_a_fault_on_one_model_and_its_limits_are_documented() -> None:
         assert "streamed, multipart" not in text
     assert "a character that does not print" in guide
     assert '"" = {input = 2.0, output = 8.0}' in page("prices.md")
-    assert 'The key `""` prices a call that sends no model name.' in page("configuration.md")
+    assert 'The key `""` prices a call that sends no model name.' in config_page("agent")
     assert "with the reply streamed or not" in guide
     safety = page("safety.md")
     assert "`unreadable_model`" in safety and "- A gated chat request whose body" in safety
@@ -168,7 +289,7 @@ def test_a_fault_on_one_model_and_its_limits_are_documented() -> None:
 
 @pytest.mark.design("docs.cached_input")
 def test_cached_input_prices_and_their_default_are_documented() -> None:
-    text = page("configuration.md")
+    text = config_page("agent")
     assert all(mentioned(text, key) for key in prices.PRICE_KEYS)
     assert "cached tokens cost the full `input` price" in text
     guide = page("prices.md")
@@ -187,7 +308,7 @@ def test_cache_write_prices_and_the_current_table_are_documented() -> None:
     for model in ("gpt-5", "gpt-5-mini", "gpt-5-nano"):
         shipped = guide.split("## The shipped OpenAI prices")[1].split("### ")[0]
         assert f"`{model}`" in shipped, model
-    assert "`cache_write_30m`" in page("json-output.md")
+    assert "`cache_write_30m`" in json_pages()
     assert "On Chat Completions, where writes last 30 minutes, it leaves out" in guide
 
 
@@ -208,8 +329,8 @@ def test_a_call_that_costs_more_than_its_hold_is_documented() -> None:
 
 @pytest.mark.design("docs.method_tools")
 def test_tools_that_are_methods_and_their_limits_are_documented() -> None:
-    text = page("configuration.md")
-    assert "`module:Class.method`" in text and "## Tools that are methods" in text
+    text = config_page("agent")
+    assert "`module:Class.method`" in text and "### Tools that are methods" in text
     for case in ("`staticmethod`", "`classmethod`", "`__init__`", "`Outer.Inner.method`"):
         assert case in text, case
     assert "never holds `self` or `cls`" in text
@@ -231,7 +352,7 @@ def test_the_wait_for_calls_in_flight_and_its_report_are_documented() -> None:
     for line in ("was reached: $0.1003 was spent", "a model call could not be reserved"):
         assert line in guide, line
     assert "after a wait of 30s for calls in flight" in guide
-    assert "#when-calls-in-flight-hold-the-budget" in page("configuration.md")
+    assert "#when-calls-in-flight-hold-the-budget" in config_page("agent")
     assert "| not reserved | left out |" in page("judging.md")
     limits = limits_pages()
     for item in (
@@ -245,7 +366,7 @@ def test_the_wait_for_calls_in_flight_and_its_report_are_documented() -> None:
 
 @pytest.mark.design("docs.recorded_mocks")
 def test_recorded_mocks_and_their_exact_arguments_are_documented() -> None:
-    text = page("configuration.md").split("### Mocks that match arguments")[1]
+    text = config_page("mock").split("## Mocks that match arguments")[1]
     for words in ("exactly", "next mock", "normal rule", "note", "still a mistake", "exit code 2"):
         assert words in text, words
     assert "Mocks with `args` match arguments exactly" in limits_pages()
@@ -288,7 +409,7 @@ def property_names(node: object) -> set[str]:
 
 @pytest.mark.design("docs.json")
 def test_every_command_flag_exit_code_and_json_field_is_documented() -> None:
-    index, output = page("reference/cli/index.md"), page("json-output.md")
+    index, output = page("reference/cli/index.md"), json_pages()
     for word in ("scrimmage-schema.md", "`--json`"):
         assert word in index, word
     check, cli_page = command_page("check"), index
@@ -296,7 +417,7 @@ def test_every_command_flag_exit_code_and_json_field_is_documented() -> None:
     assert all(f"| {code} |" in check for code in cli.STATUS["check"])
     assert "| 1 |" not in check
     missing = sorted(name for name in property_names(CLI_SCHEMA) if f"`{name}`" not in output)
-    assert not missing, f"JSON fields with no entry in docs/json-output.md: {missing}"
+    assert not missing, f"JSON fields with no entry in docs/reference/json: {missing}"
     lines = {re.sub(r"\s+", " ", line) for line in output.splitlines()}
     for command, words in cli.STATUS.items():
         cells = [f"`{words[code]}`" if code in words else "" for code in range(4)]
@@ -309,12 +430,10 @@ def test_every_command_flag_exit_code_and_json_field_is_documented() -> None:
         assert "a signal before that" in text and "always equals the document's `exit`" in text
     assert "once scrimmage has started" in output.lower()
     assert "Once Scrimmage has started" in cli_page
-    assert "`2.0`" in page("configuration.md") and "`$${` is a literal `${`" in page(
-        "configuration.md"
-    )
+    assert "`2.0`" in config_page("index") and "`$${` is a literal `${`" in config_page("index")
     assert "[JSON output](json-output.md)" in page("index.md")
-    assert "#:schema ./scrimmage.schema.json" in page("configuration.md")
-    assert "## Checking the file in your editor" in page("configuration.md")
+    assert "#:schema ./scrimmage.schema.json" in config_page("index")
+    assert "## Checking the file in your editor" in config_page("index")
 
 
 # A field named kind also holds a finding's kind, in these objects. They are read by their path,
@@ -360,13 +479,14 @@ def enum_values(node: object, name: str = "") -> dict[str, set[str]]:
 
 @pytest.mark.design("json.unknown_value_read")
 def test_the_docs_say_beside_each_enum_that_an_unknown_value_reads_as_other() -> None:
-    text = page("json-output.md").split("## Values that can grow")[1]
+    text = page("reference/json/records.md").split("## Values that can grow")[1]
     enums = enum_values(CLI_SCHEMA)
     assert {"command", "status", "result", "outcome", "judged", "kind", "stopped_by"} <= set(enums)
     for field, values in enums.items():
-        row = next((line for line in text.splitlines() if line.startswith(f"| `{field}` | `")), "")
-        assert row.endswith("| read as other |"), field
-        listed = set(re.findall(r"`([^`]+)`", row.split("|")[2]))
+        # A field with many values may have several rows, so a row stays under 300 characters.
+        rows = [line for line in text.splitlines() if line.startswith(f"| `{field}` | ")]
+        assert rows and all(row.endswith("| read as other |") for row in rows), field
+        listed = {w for row in rows for w in re.findall(r"`([^`]+)`", row.split("|")[2])}
         assert listed == values, (field, listed ^ values)
     assert "A reader that gets a value it does not know reads it as other." in text
     # A finding's kind is read by its path: the two places it appears, the row and the comparison.
@@ -378,7 +498,7 @@ def test_recording_its_codes_and_its_limits_are_documented() -> None:
     guide, cli_page, output, limits = (
         page("recording.md"),
         command_page("record"),
-        page("json-output.md"),
+        json_pages(),
         limits_pages(),
     )
     assert "Recording replies: recording.md" in (DOCS.parent / "mkdocs.yml").read_text()
@@ -391,7 +511,7 @@ def test_recording_its_codes_and_its_limits_are_documented() -> None:
     for code in (*record.MANUAL_CODES, *record.SKIPPED_CODES):
         assert f"`{code}`" in output, code
     assert "No rule can promise there is none" in guide
-    assert "Recording replies" in page("configuration.md") and "## Recording" in page("safety.md")
+    assert "Recording replies" in config_page("mock") and "## Recording" in page("safety.md")
 
 
 @pytest.mark.design("docs.init")
@@ -423,7 +543,7 @@ def test_init_its_probe_and_the_probe_s_limits_are_documented() -> None:
 
 @pytest.mark.design("docs.mock_misses")
 def test_a_miss_and_its_warning_are_documented() -> None:
-    text = page("configuration.md").split("#### Mocks that miss")[1].split("## [[test.fault]]")[0]
+    text = config_page("mock").split("## Mocks that miss")[1]
     for words in (
         "warning, and the exit code does not change",
         "refusal",
@@ -433,16 +553,16 @@ def test_a_miss_and_its_warning_are_documented() -> None:
         "Remove the tool from `real`",
     ):
         assert words in text, words
-    assert "mock_misses" in page("json-output.md") and "Do not parse it" in page("json-output.md")
+    assert "mock_misses" in json_pages() and "Do not parse it" in json_pages()
     assert "does not cover a call that misses a mock with `args`" in page("safety.md")
     assert "When a replay misses a mock" in page("recording.md")
-    for page_name in ("configuration.md", "recording.md", "safety.md", *LIMITS_PAGES):
+    for page_name in ("reference/config/mock.md", "recording.md", "safety.md", *LIMITS_PAGES):
         assert "subset" not in page(page_name).replace("no subset", ""), page_name
 
 
 @pytest.mark.design("docs.held_argument_form")
 def test_the_held_argument_form_is_documented() -> None:
-    text = page("configuration.md").split("### Mocks that match arguments")[1]
+    text = config_page("mock").split("## Mocks that match arguments")[1]
     for words in (
         "Bound by the signature",
         "`{kwargs = {a = 1}}`",
@@ -459,7 +579,7 @@ def test_recording_more_than_one_run_is_documented() -> None:
     guide, cli_page, output, limits = (
         page("recording.md"),
         command_page("record"),
-        page("json-output.md"),
+        json_pages(),
         limits_pages(),
     )
     assert "`--runs N`" in cli_page and "[--runs N]" in guide
@@ -495,7 +615,7 @@ def test_the_show_page_says_what_redact_removes_and_who_may_see_the_output() -> 
         assert sentence in text, sentence
     commands = command_page("show")
     assert "# scrimmage show" in commands and "--compare" in commands and "--run" in commands
-    assert "`scrimmage show --json`" in page("json-output.md")
+    assert "`scrimmage show --json`" in json_pages()
     assert "signal handling needs the main thread" in page("reference/cli/index.md")
 
 
@@ -532,7 +652,7 @@ def test_the_limits_page_names_each_gap_of_the_carried_faults() -> None:
     faults = page("model-faults.md")
     assert "`append` does not work on a model call" in faults
     assert "`replace` needs `model`" in faults
-    later = page("configuration.md").split("## Coming in later versions")[1]
+    later = config_page("index").split("## Coming in later versions")[1]
     assert "`append` on a model call" in later
 
 
@@ -645,7 +765,7 @@ def test_the_service_shape_its_placeholders_and_its_limits_are_documented() -> N
     assert "rewrites the private parts of Python's objects or of Scrimmage's own" in security
     assert "out of scope" in limits_pages()
     assert "replayed once to each other worker within 60 seconds" in security
-    assert "[An agent inside a web service](services.md)" in page("configuration.md")
+    assert "[An agent inside a web service](../../services.md)" in config_page("placeholders")
     assert "service-agent.md" in page("examples/index.md")
 
 
@@ -673,7 +793,7 @@ def test_the_container_shape_tls_and_check_service_are_documented() -> None:
     assert "[A service in a container](../docker.md#a-service-in-a-container)" in page(
         "examples/service-agent.md"
     )
-    assert "`control_tls`" in page("configuration.md") and "scrimmage cert" in command_page("cert")
+    assert "`control_tls`" in config_page("agent") and "scrimmage cert" in command_page("cert")
 
 
 @pytest.mark.design("docs.faults_judged")
@@ -908,14 +1028,14 @@ def assert_guards_the_fork(sample: str) -> None:
 
 @pytest.mark.design("docs.prices_as_data")
 def test_the_price_files_the_command_and_the_tier_overshoot_are_documented() -> None:
-    config_page, cli_page, limits = (
-        page("configuration.md"),
+    agent_page, cli_page, limits = (
+        config_page("agent"),
         command_page("prices-update"),
         limits_pages(),
     )
     prices_page = page("prices.md")
     for key in ("service_tier", "tiers"):
-        assert mentioned(config_page, key), key
+        assert mentioned(agent_page, key), key
     for key in ("as_of", "url"):
         assert mentioned(prices_page, key), key
     assert "# scrimmage prices update" in cli_page
@@ -972,7 +1092,7 @@ def test_the_install_page_names_both_extras_and_only_mcps_pin() -> None:
 
 @pytest.mark.design("docs.setup_cost")
 def test_the_setup_requests_cost_is_said_to_be_in_the_total_everywhere() -> None:
-    text = page("json-output.md")
+    text = json_pages()
     assert "no run total and no `result.json`" not in text
     assert "only its cost is in the test's `cost_usd`" in text
 
@@ -1065,3 +1185,14 @@ def test_no_page_calls_a_gated_client_reported() -> None:
             if names and says.search(line) and not safe.search(line):
                 bad.append(f"{path.relative_to(DOCS)}:{number}")
     assert not bad, f"these lines call a gated client reported: {bad}"
+
+
+def test_the_exit_code_page_links_each_commands_codes() -> None:
+    text = page("reference/exit-codes.md")
+    for name in ("test", "check", "record", "init", "show", "prices-update", "cert", "schema"):
+        assert f"cli/scrimmage-{name}.md#exit-codes" in text, name
+    for name in ("path", "run", "mcp"):
+        assert f"cli/scrimmage-{name}.md#exit-codes" in text, name
+    for command, words in cli.STATUS.items():
+        for code in words:
+            assert f"| {code} " in text or str(code) in text, (command, code)

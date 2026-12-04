@@ -11,7 +11,7 @@ usage: scrimmage schema [-h]
 ## Description
 
 It prints the schema to standard output and exits 0.
-An editor uses it to check the file as you type; see [Checking the file in your editor](../../configuration.md#checking-the-file-in-your-editor).
+An editor uses it to check the file as you type; see [Checking the file in your editor](../config/index.md#checking-the-file-in-your-editor).
 The schema checks the shape of the file: keys, types, label forms and fault words.
 [`scrimmage check`](scrimmage-check.md) decides, because it also reads the whole file, the folder and the machine.
 It reads no file of yours, makes no model call and no connection, and costs $0.
@@ -53,6 +53,6 @@ See [Security](../../security.md) for the connections Scrimmage makes.
 
 ## See also
 
-- [Configuration](../../configuration.md) explains each key.
+- [Configuration](../config/index.md) explains each key.
 - [Schemas](../../schemas.md) lists the schemas Scrimmage ships.
 - [scrimmage check](scrimmage-check.md) decides whether a file is valid.

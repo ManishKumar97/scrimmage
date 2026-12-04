@@ -129,7 +129,7 @@ A web reply is written as `json` when TOML can hold it, or as exact `text` with 
 
 Only replies that are data are written: 2xx, and 4xx other than 401, 403, 407, 408 and 429. A 5xx written as a mock would be a fault nobody injected in every run.
 
-A tool or MCP mock has `args`, the call's own arguments, and answers only those: see [Mocks that match arguments](configuration.md#mocks-that-match-arguments).
+A tool or MCP mock has `args`, the call's own arguments, and answers only those: see [Mocks that match arguments](reference/config/mock.md#mocks-that-match-arguments).
 An argument that differs on a later run is a miss, which the report shows; see [When a replay misses a mock](#when-a-replay-misses-a-mock).
 
 ## What is never written
@@ -166,7 +166,7 @@ A call that could not be written is a commented skeleton at the end of its test,
 ```
 
 A tool value a mock cannot hold, such as bytes or a value that holds None, gets a `returns_from` line: write the function, name it there, and uncomment the block.
-See [Mocks built by a function](configuration.md#mocks-built-by-a-function).
+See [Mocks built by a function](reference/config/mock.md#mocks-built-by-a-function).
 Any other reason gets `returns = ...` and "Write it by hand, or leave the tool under real."
 
 Being commented, it changes nothing a test reads.
@@ -203,7 +203,7 @@ It works only for a label under `real` by name: under `tool:*`, and for a label 
 
 A refused call is listed `refused`, the run's calls before it are written, and a note says the calls after it were not seen. A test with a call under `skipped` or `kept` is still `complete`.
 
-The `--json` document, with every code a call can be listed under, is in [JSON output](json-output.md).
+The `--json` document, with every code a call can be listed under, is in [JSON output](reference/json/records.md#scrimmage-record-json).
 When the file writes a test's mocks as an inline array or has a `[[test]]` line inside a multi-line string, record cannot insert safely, so it exits 2, writes nothing, and prints the mocks for you to copy in.
 A diff of more than 1,000 added lines warns that it is too long to review at once: record in batches with `--test`, and rename each batch's file before the next, as the next record replaces `scrimmage.recorded.toml`.
 A file of that name is replaced only if record wrote it, as its header says, and never by a result with no mocks; any other file is left alone, with exit 2.

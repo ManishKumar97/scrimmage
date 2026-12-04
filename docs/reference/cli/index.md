@@ -64,5 +64,5 @@ A mistake in the command line itself, such as an unknown flag, is still text on 
 
 ## See also
 
-- [Configuration](../../configuration.md) lists every key of `scrimmage.toml`.
+- [Configuration](../config/index.md) lists every key of `scrimmage.toml`.
 - [Quickstart](../../quickstart.md) runs the commands on a bundled example.

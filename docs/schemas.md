@@ -9,7 +9,7 @@ Each section below lists the keys of every table in one schema, then gives the w
 You can also download each file from its section.
 
 `scrimmage schema` prints the schema of `scrimmage.toml` that matches your installed version.
-An editor can then check the file as you type; see [Checking the file in your editor](configuration.md#checking-the-file-in-your-editor).
+An editor can then check the file as you type; see [Checking the file in your editor](reference/config/index.md#checking-the-file-in-your-editor).
 
 A schema checks shape only: keys, types and the form of a text.
 Scrimmage itself checks more when it reads a file, so a value can fit a schema and still be refused.

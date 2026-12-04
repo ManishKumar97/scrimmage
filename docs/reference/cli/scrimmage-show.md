@@ -22,7 +22,7 @@ It opens each file read-only, without following a link, and refuses a link, a fi
 | `-h`, `--help` | | Print the usage and the options, then exit 0. |
 | `--run RUN` | all failing rows | Show only this run, by its id, such as `run-3f9a1c40b2e1`. |
 | `--compare EARLIER` | none | Compare the folder with an earlier records folder or its `result.json`, and run nothing. |
-| `--json` | off | Print one JSON document. See [JSON output](../../json-output.md). |
+| `--json` | off | Print one JSON document. See [JSON output](../json/records.md#scrimmage-show-json). |
 
 ## Arguments
 

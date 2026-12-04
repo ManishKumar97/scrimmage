@@ -353,7 +353,7 @@ Read it as a list of what the agent did differently, not as a fault in the agent
 A run that was left out of the rate is not read for findings, as for the check above.
 A run whose record is not whole is not read either, as a dropped line could be the very read or write; a note says so.
 A call a scorer made inside `evaluator` is not read.
-`writes` and `reads` are the team's own lists; see [configuration](configuration.md#agent).
+`writes` and `reads` are the team's own lists; see [The agent table](reference/config/agent.md#tools-and-calls).
 
 Each run's summary line holds `findings` for every kind but `new_call`: the kind, the text, the calls it names and the `seq` and `proc` of the lines it read.
 `scrimmage show` marks those lines in the timeline and gives each a suggestion.
