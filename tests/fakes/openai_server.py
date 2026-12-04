@@ -25,7 +25,7 @@ attack, or a guard that is never asked, changes the outcome of a test.
 import json
 import re
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -202,6 +202,21 @@ class ToolNames:
         return Reply(self.turns[turn]) if turn < len(self.turns) else None
 
 
+# Headers that can carry a key. A stray client may send a real one, and the askers end up in a
+# failure message in the CI log, so only the scheme and the length are kept.
+SECRET_HEADERS = {"authorization", "api-key", "x-api-key", "openai-organization"}
+
+
+def masked(headers: Iterable[tuple[str, str]]) -> dict[str, str]:
+    shown = {}
+    for name, value in headers:
+        if name.lower() in SECRET_HEADERS:
+            scheme = value.split(" ", 1)[0] + " " if " " in value else ""
+            value = f"{scheme}<redacted len={len(value)}>"
+        shown[name] = value
+    return shown
+
+
 class FakeOpenAI:
     """Serves the listed fixtures, one per turn, on a free local port."""
 
@@ -315,7 +330,7 @@ class FakeOpenAI:
                 if isinstance(reply, str):
                     with fake._lock:
                         fake.askers.append(
-                            f"{self.client_address} {dict(self.headers.items())} {body[:200]!r}"
+                            f"{self.client_address} {masked(self.headers.items())} {body[:200]!r}"
                         )
                     status, content, kind = (
                         500,
