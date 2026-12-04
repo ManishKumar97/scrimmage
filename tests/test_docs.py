@@ -862,20 +862,29 @@ def kubernetes_docs_problems() -> list[str]:
     counts = Counter(included)
     problems = [f"{path} is shown {n} times" for path, n in counts.items() if n > 1]
     wanted = {str(path.relative_to(DOCS.parent)): name for name, path in K8S_SHOWN.items()}
-    problems += [f"{name} is not shown" for path, name in sorted(wanted.items()) if path not in counts]
-    problems += [f"{path} is not a committed file" for path in sorted(counts.keys() - wanted.keys())]
+    missing = [name for path, name in sorted(wanted.items()) if path not in counts]
+    problems += [f"{name} is not shown" for name in missing]
+    problems += [
+        f"{path} is not a committed file" for path in sorted(counts.keys() - wanted.keys())
+    ]
     return problems
 
 
 @pytest.mark.design("docs.kubernetes_manifests")
 def test_the_docs_manifests_are_the_tested_ones() -> None:
     assert kubernetes_docs_problems() == []
-    assert "[In Kubernetes](../agents/kubernetes.md#in-kubernetes)" in page("examples/service-agent.md")
+    assert "[In Kubernetes](../agents/kubernetes.md#in-kubernetes)" in page(
+        "examples/service-agent.md"
+    )
 
 
 def certificate_text() -> str:
     """The Kubernetes page's certificate block, as written."""
-    section = page("agents/kubernetes-secrets.md").split("\n## The certificate\n", 1)[1].split("\n#", 1)[0]
+    section = (
+        page("agents/kubernetes-secrets.md")
+        .split("\n## The certificate\n", 1)[1]
+        .split("\n#", 1)[0]
+    )
     (block,) = re.findall(r"(?ms)^```bash\n(NS=.*?)^```$", section)
     return block
 
