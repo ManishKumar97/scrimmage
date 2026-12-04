@@ -49,13 +49,17 @@ def faulted_run() -> tuple[state.RunState, list[dict[str, object]]]:
 
 
 def check_time(run: state.RunState, fields: dict[str, object]) -> tuple[bool, float]:
-    """What one check on this request says, and the least of three times it takes."""
+    """What one check on this request says, and the least of three times it takes.
+
+    The time is the thread's CPU time, not the wall clock.
+    A busy machine can take the CPU from the check for longer than the bound.
+    The bound is on the work the check does."""
     times: list[float] = []
     carried = False
     for _ in range(3):
-        start = time.perf_counter()
+        start = time.thread_time()
         carried = run.carries_reply_fault(LABEL, OPENAI, CHAT_PATH, wrap_fields(fields))
-        times.append(time.perf_counter() - start)
+        times.append(time.thread_time() - start)
     return carried, min(times)
 
 
