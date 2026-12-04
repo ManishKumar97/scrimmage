@@ -257,8 +257,8 @@ def test_check_is_documented_as_reading_the_file_only(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     text = command_page("check")
-    assert "It reads the test file and nothing else" in text
-    assert "makes no model call and makes no `scrimmage-runs/` folder, so it costs $0" in text
+    assert "It reads the test file and the price files" in text
+    assert "makes no `scrimmage-runs/` folder, so it costs $0" in text
     assert "# scrimmage schema" in command_page("schema")
     # The quickstart's check line is what scrimmage check prints on the quickstart's file.
     guide = page("quickstart.md")

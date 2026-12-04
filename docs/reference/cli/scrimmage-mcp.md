@@ -15,6 +15,7 @@ usage: scrimmage-mcp [-h] --config CONFIG [--root ROOT]
 It is installed with the `mcp` extra, `pip install "scrimmage[mcp]"`; without it the command says how to install it and exits 2.
 Your coding agent's client starts it and speaks MCP to it over stdio, and nothing listens on a socket.
 Each tool call runs the matching `scrimmage` command as a child process and returns its one JSON document.
+The paths a tool call names are confined to the root, but your agent's own files and calls are not: the agent runs with your permissions, as under `scrimmage test`.
 `test` and `record` can run your agent, so they spend money when it calls a real model, and every spend counts against `--max-session-usd`.
 
 ## Options
@@ -37,7 +38,10 @@ None.
 
 | Code | Meaning |
 |---|---|
+| 0 | The client closed the connection. |
+| 1 | An error escaped the server's loop, such as a failed task. Every child gets SIGTERM first, and the message is on standard error. |
 | 2 | A mistake on the command line, such as a missing `--config`, a `--config` outside the root, a number that is not above 0, or the `mcp` extra not installed. |
+| 128 + n | The server got signal `n`: 143 for SIGTERM, 129 for SIGHUP, 130 for SIGINT. Every child gets SIGTERM first. |
 
 The server runs until the client closes the connection.
 

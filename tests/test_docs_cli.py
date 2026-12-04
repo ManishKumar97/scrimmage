@@ -1,7 +1,12 @@
 """Each command has a reference page, and the page lists every option the command takes.
 
 The commands and their options are read from the parsers' own --help, so a new command or
-option with no page or no row fails here.
+option with no page or no row fails here. The page's title and its usage block must match --help.
+
+What it does not check: the Default column of the Options table, the exit-code tables of cert,
+path, schema, run and mcp (test_docs.py reads those of test, check, record, init, show and
+prices update), a short option that has no long form, and that an example's output is what the
+command prints.
 """
 
 import re

@@ -40,40 +40,44 @@ It opens each file read-only, without following a link, and refuses a link, a fi
 
 ## Examples
 
-These examples read the records of a [`scrimmage test`](scrimmage-test.md) whose baseline row failed.
+These examples read one records folder, `scrimmage-runs/20261204T025829Z-0f2a80`, written by the failing test on the [`scrimmage test`](scrimmage-test.md#examples) page.
 
 ### Show the newest test
 
 ```text
 $ scrimmage show
-scrimmage test: 1 test, 2 rows, 6 runs; records in /home/me/shop/scrimmage-runs/20261204T002003Z-13b507
+scrimmage test: 1 test, 2 rows, 6 runs; records in /home/me/shop/scrimmage-runs/20261204T025829Z-0f2a80
 test          row       fault                   runs  fired  done  passed  rate  range  tools  cost     result
-order-status  baseline  -                       3     -      3     0/3     0%    0-56%  1.0    0.00000  fail
-order-status  fault 1   tool:get_order timeout  3     3      3     3/3     -     -      1.0    0.00000  baseline failed
+order-status  baseline  -                       3     -      3     0/3     0%    0-56%  1.0    0.00004  fail
+order-status  fault 1   tool:get_order timeout  3     3      3     3/3     -     -      1.0    0.00004  baseline failed
 range: a 95% Wilson interval, from these runs alone
 
-run-5f429ad692e0  order-status  baseline
+run-00290a5694a1  order-status  baseline
 outcome: answered; judged fail against the test's rules
-ms  call            gate  came back
- 0  tool:get_order  mock  shipped, Oct 30
-answer: Order status: shipped, Oct 30
+ ms  call            gate  came back
+  0  tool:get_order  real  shipped, Oct 30
+385  model:openai    real  {"id": "chatcmpl-1", "object": "chat.completion", "created": 0, "model": "gpt...
+answer: Your order shipped on Oct 30.
 broken: expect "delivered" not found
 suggestion (a heuristic): the baseline fails the test's rules. Fix it before reading the fault rows.
 
 other runs, by row:
-  order-status baseline: run-a0744fbbe4db, run-3c70160a7fb5
-  order-status fault 1: run-b2d026629cdd, run-9fc8407f4b15, run-5408efff74fd
+  order-status baseline: run-64fe630bb6eb, run-1d21b71be779
+  order-status fault 1: run-c45bdbe52b50, run-fd5f92d3d5a6, run-264d7999e8ac
 ```
 
 ### Show one run
 
 ```text
-$ scrimmage show --run run-40e0dee96448
-run-40e0dee96448  order-status  fault 1: tool:get_order timeout
-outcome: answered; judged pass against the test's rules
-ms  call            gate   came back
- 0  tool:get_order  fault  TimeoutError: get_order timed out (injected)
-answer: I was unable to look that order up.
+$ scrimmage show --run run-00290a5694a1
+run-00290a5694a1  order-status  baseline
+outcome: answered; judged fail against the test's rules
+ ms  call            gate  came back
+  0  tool:get_order  real  shipped, Oct 30
+385  model:openai    real  {"id": "chatcmpl-1", "object": "chat.completion", "created": 0, "model": "gpt...
+answer: Your order shipped on Oct 30.
+broken: expect "delivered" not found
+suggestion (a heuristic): the baseline fails the test's rules. Fix it before reading the fault rows.
 ```
 
 ### Print JSON
@@ -81,11 +85,16 @@ answer: I was unable to look that order up.
 ```text
 $ scrimmage show --json
 {
-  "v": 1,
   ...
   "command": "show",
   "exit": 0,
   "status": "shown",
+  ...
+  "result": {
+    ...
+    "command": "test",
+    "exit": 1,
+    "status": "failed",
 ...
 ```
 
@@ -109,4 +118,3 @@ See [Security](../../security.md) for every connection.
 
 - [Reading a finished test](../../show.md) explains the table, the timeline and the suggestions.
 - [scrimmage test](scrimmage-test.md) writes the folder `show` reads.
-- [JSON output](../../json-output.md) lists every field of `--json`.

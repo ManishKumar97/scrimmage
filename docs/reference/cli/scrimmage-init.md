@@ -16,7 +16,7 @@ Without `--example` it reads the Python code under the folder with `ast`, import
 It writes a draft with no real tools, no test and no mock, and never replaces a file that exists.
 The entry point in the draft is a guess, and a guess is never run.
 With `--example` it reads no code: it writes the example order bot and its `scrimmage.toml` into a new or empty folder, and never replaces a file.
-Neither form makes a model call that Scrimmage sees, so both cost $0.
+Neither form calls a model itself, but with `--probe` your function runs, and a paid call through a library Scrimmage does not gate is not seen, so a probe can cost money.
 
 ## Options
 
@@ -72,7 +72,7 @@ entry point (a guess): acme.agent:answer (one argument, named question, in a mod
 probe: not run; to find the tools the model is offered, choose the function to run and name it: scrimmage init --probe module:function --out another.toml
 tools: 0 found by reading the code
 wrote scrimmage.toml
-next: write one [[test]] with a question and its expect, ...
+next: write one [[test]] with a question and its expect, list the tools that are safe to run for real under real, then run scrimmage check
 ```
 
 ### Never replace a file

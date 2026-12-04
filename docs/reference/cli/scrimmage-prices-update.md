@@ -56,7 +56,7 @@ When a rate changed, the group lists each model added or removed, and each chang
 
 ```text
 $ scrimmage check
-scrimmage check: scrimmage.toml is valid: ..., a budget of $5, OpenAI prices as of 2026-12-01, ...
+scrimmage check: scrimmage.toml is valid: 1 test, 2 rows, 6 runs, 3 tools, a budget of $5, OpenAI prices as of 2026-12-01, Anthropic prices as of 2026-11-25
 prices: scrimmage-runs/prices.toml, OpenAI prices as of 2026-12-01 (36 models)
 prices: scrimmage-runs/prices.toml, Anthropic prices as of 2026-11-25 (18 models)
 prices: the shipped prices.toml, OpenAI prices as of 2026-12-01 (36 models)
