@@ -103,7 +103,7 @@ cert-manager signs every request an Issuer gets, so an Issuer in the test's name
 ??? example "pki-authority.yaml"
 
     ```yaml
-    --8<-- "tests/k8s/pki-authority.yaml"
+    --8<-- "pki-authority.yaml"
     ```
 
 One certificate per test namespace, with `NAMESPACE` filled in:
@@ -111,7 +111,7 @@ One certificate per test namespace, with `NAMESPACE` filled in:
 ??? example "pki-control.yaml"
 
     ```yaml
-    --8<-- "tests/k8s/pki-control.yaml"
+    --8<-- "pki-control.yaml"
     ```
 
 Copy its Secret into the test's namespace as the same two Secrets.

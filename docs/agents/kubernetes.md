@@ -33,7 +33,7 @@ Each file opens under the step that uses it, by its name.
 ??? example "namespace.yaml"
 
     ```yaml
-    --8<-- "tests/k8s/manifests/namespace.yaml"
+    --8<-- "manifests/namespace.yaml"
     ```
 
 None of the accounts has a Role, and no pod gets an API token: the runner never calls the Kubernetes API, and a pod needs no rights to mount a Secret.
@@ -41,7 +41,7 @@ None of the accounts has a Role, and no pod gets an API token: the runner never 
 ??? example "service-accounts.yaml"
 
     ```yaml
-    --8<-- "tests/k8s/manifests/service-accounts.yaml"
+    --8<-- "manifests/service-accounts.yaml"
     ```
 
 ### The Secrets
@@ -56,19 +56,19 @@ Records hold your test's data: delete the claim when you are done with them.
 ??? example "records-pvc.yaml"
 
     ```yaml
-    --8<-- "tests/k8s/manifests/records-pvc.yaml"
+    --8<-- "manifests/records-pvc.yaml"
     ```
 
 ??? example "services.yaml"
 
     ```yaml
-    --8<-- "tests/k8s/manifests/services.yaml"
+    --8<-- "manifests/services.yaml"
     ```
 
 ??? example "network-policies.yaml"
 
     ```yaml
-    --8<-- "tests/k8s/manifests/network-policies.yaml"
+    --8<-- "manifests/network-policies.yaml"
     ```
 
 The policies name a `fake-model`, a stand-in for the model provider in the namespace.
@@ -79,7 +79,7 @@ With a real provider, replace the two agent-to-model policies as their comment s
 ??? example "agent.yaml"
 
     ```yaml
-    --8<-- "tests/k8s/manifests/agent.yaml"
+    --8<-- "manifests/agent.yaml"
     ```
 
 ### The agent without `scrimmage-run`
@@ -91,7 +91,7 @@ Read the path from your own image with `docker run --rm <image> scrimmage path`.
 ??? example "agent-pythonpath.yaml"
 
     ```yaml
-    --8<-- "tests/k8s/manifests/agent-pythonpath.yaml"
+    --8<-- "manifests/agent-pythonpath.yaml"
     ```
 
 ### The Job and its file
@@ -103,7 +103,7 @@ The pod's address is removed from the records, as is any `${NAME}` value of 8 ch
 ??? example "scrimmage.toml"
 
     ```toml title="scrimmage.toml"
-    --8<-- "tests/k8s/scrimmage.toml"
+    --8<-- "scrimmage.toml"
     ```
 
 `--records` puts the records folder inside the volume, not beside the read-only file.
@@ -111,7 +111,7 @@ The pod's address is removed from the records, as is any `${NAME}` value of 8 ch
 ??? example "runner-job.yaml"
 
     ```yaml
-    --8<-- "tests/k8s/manifests/runner-job.yaml"
+    --8<-- "manifests/runner-job.yaml"
     ```
 
 `backoffLimit: 0` means the cluster never starts the test a second time: a failed test ends the Job as `Failed`, with one pod.
@@ -145,7 +145,7 @@ It reads the records after the Job and its pod are deleted, too.
 ??? example "reader.yaml"
 
     ```yaml
-    --8<-- "tests/k8s/manifests/reader.yaml"
+    --8<-- "manifests/reader.yaml"
     ```
 
 ```bash

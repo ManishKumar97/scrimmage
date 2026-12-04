@@ -30,7 +30,7 @@ The file below runs the service in one container, with two workers, and the runn
 ??? example "compose.yaml"
 
     ```yaml
-    --8<-- "tests/compose/service/compose.yaml"
+    --8<-- "service/compose.yaml"
     ```
 
 Five things in it matter:

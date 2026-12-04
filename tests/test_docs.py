@@ -794,9 +794,7 @@ def test_the_service_shape_its_placeholders_and_its_limits_are_documented() -> N
 def test_the_container_shape_tls_and_check_service_are_documented() -> None:
     guide = page("agents/docker.md")
     # The page includes the file the Docker tests run, so it cannot show another.
-    compose = "tests/compose/service/compose.yaml"
-    assert (DOCS.parent / compose).is_file()
-    assert f'--8<-- "{compose}"' in guide
+    assert includes("agents/docker.md") == ["tests/compose/service/compose.yaml"]
     for words in (
         "### With Docker Compose",
         "SCRIMMAGE_UID",
@@ -842,7 +840,49 @@ K8S = Path(__file__).parent / "k8s"
 # The pages that show the Kubernetes files. Each file is included from the repository, so a
 # page cannot show a manifest other than the one the cluster tests apply.
 K8S_PAGES = ("agents/kubernetes.md", "agents/kubernetes-secrets.md")
-SNIPPET = re.compile(r'(?m)^\s*--8<-- "([^"]+)"$')
+SNIPPET = re.compile(r'^\s*--8<-- "([^"]+)"$')
+# The folders mkdocs.yml lets a page include from, as repository paths.
+INCLUDE_DIRS = ("tests/k8s", "tests/compose")
+
+
+def includes(name: str) -> list[str]:
+    """The repository path of each file a page includes. An include must stand alone on a
+    line inside a fenced block, and name a file under one of INCLUDE_DIRS."""
+    found: list[str] = []
+    fenced = False
+    for line in page(name).splitlines():
+        if line.strip().startswith("```"):
+            fenced = not fenced
+        elif "--8<--" in line:
+            match = SNIPPET.match(line)
+            assert match and fenced, f"{name}: an include outside a fenced block: {line!r}"
+            paths = [
+                Path(d) / match[1]
+                for d in INCLUDE_DIRS
+                if (DOCS.parent / d / match[1])
+                .resolve()
+                .is_relative_to((DOCS.parent / d).resolve())
+                and (DOCS.parent / d / match[1]).is_file()
+            ]
+            assert len(paths) == 1, f"{name}: {match[1]} is in no include folder"
+            found.append(str(paths[0]))
+    return found
+
+
+def test_a_page_includes_only_files_from_the_two_test_folders() -> None:
+    """A page cannot pull in a secret or another page: its include names a file under
+    tests/k8s or tests/compose, and mkdocs.yml lists only those two folders."""
+    config = (DOCS.parent / "mkdocs.yml").read_text()
+    listed = re.search(r"(?ms)pymdownx\.snippets:\n(.*?)\n\S", config + "\nx")
+    assert listed
+    assert re.findall(
+        r"(?m)^\s+- (\S+)$", listed[1].split("base_path:")[1].split("check_paths")[0]
+    ) == list(INCLUDE_DIRS)
+    assert "restrict_base_path: true" in listed[1] and "check_paths: true" in listed[1]
+    total = sum(len(includes(str(p.relative_to(DOCS)))) for p in doc_pages(DOCS))
+    assert total >= 13
+
+
 # The files the Kubernetes pages show, each as the cluster tests apply it. The fake model's
 # Deployment is left out: it stands in for the model provider in the tests only. So is
 # the agent from the egress test image, which adds a hook only the tests use.
@@ -858,7 +898,7 @@ K8S_SHOWN = {
 def kubernetes_docs_problems() -> list[str]:
     """Each committed file the cluster tests apply, compared with what the Kubernetes pages
     include, and each of them included once. An empty list is in step."""
-    included = [path for name in K8S_PAGES for path in SNIPPET.findall(page(name))]
+    included = [path for name in K8S_PAGES for path in includes(name)]
     counts = Counter(included)
     problems = [f"{path} is shown {n} times" for path, n in counts.items() if n > 1]
     wanted = {str(path.relative_to(DOCS.parent)): name for name, path in K8S_SHOWN.items()}

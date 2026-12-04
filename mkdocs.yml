@@ -82,8 +82,12 @@ markdown_extensions:
   - pymdownx.inlinehilite
   - pymdownx.superfences
   - pymdownx.snippets:
-      base_path: .
+      # Only these two folders can be included, so a page cannot pull in any other file.
+      base_path:
+        - tests/k8s
+        - tests/compose
       check_paths: true
+      restrict_base_path: true
 
 nav:
   - Home: index.md
