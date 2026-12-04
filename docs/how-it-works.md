@@ -89,7 +89,7 @@ A child on the same Python joins the run, in three steps:
 
 A child's lines are sent with no lock over the network, because each send has its own connection and the store writes a line once.
 
-A forked child starts at step 2 or 3, depending on whether its parent had the plan, with new locks and an empty queue, because the sender thread does not survive a fork. See [An agent run as a script](scripts.md#child-processes).
+A forked child starts at step 2 or 3, depending on whether its parent had the plan, with new locks and an empty queue, because the sender thread does not survive a fork. See [Child processes](agents/child-processes.md#child-processes).
 
 ## Child processes Scrimmage cannot reach
 
@@ -123,4 +123,4 @@ A run is one request instead:
 5. The record closes `record_grace_s` after the reply's last byte. A thread or task still holding the run then makes it an infrastructure error.
 
 A request with no run header gets nothing from Scrimmage but a check of its headers.
-See [An agent inside a web service](services.md).
+See [An agent inside a web service](agents/service.md).

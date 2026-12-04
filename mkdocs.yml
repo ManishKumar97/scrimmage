@@ -86,7 +86,14 @@ nav:
       - Install: install.md
       - Quickstart: quickstart.md
       - Drafting a test file: init.md
+  - Concepts:
       - Concepts: concepts.md
+      - Tests, rows and runs: concepts/tests.md
+      - Calls and the gate: concepts/calls.md
+      - How a run is judged: concepts/judging.md
+      - The budget and the hold: concepts/budget.md
+      - Results, records and findings: concepts/results.md
+      - How it works: how-it-works.md
   - Examples:
       - examples/index.md
       - "Example: a function agent": examples/function-agent.md
@@ -161,13 +168,15 @@ nav:
       - Labels: reference/labels.md
       - Exit codes: reference/exit-codes.md
       - Service protocol: reference/service-protocol.md
+      - Write check: reference/write-check.md
+      - Evaluator: reference/evaluator.md
+      - Findings: reference/findings.md
       - JSON output:
           - JSON output: json-output.md
           - The result: reference/json/result.md
           - The other commands: reference/json/commands.md
           - Records and values: reference/json/records.md
       - Schemas: schemas.md
-      - How it works: how-it-works.md
   - Limits:
       - Limits of this version: limits.md
       - "Limits: how your agent runs": limits/agents.md

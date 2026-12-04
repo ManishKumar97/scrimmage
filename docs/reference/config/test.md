@@ -39,4 +39,4 @@ forbid   = ["delayed"]
 A test has one baseline row with the test's mocks and no fault.
 Each fault row has the same mocks and one fault, because faults are never combined.
 Each row runs `[agent] runs` times.
-See [Concepts](../../concepts.md#test-row-and-run).
+See [Tests, rows and runs](../../concepts/tests.md#test-row-and-run).

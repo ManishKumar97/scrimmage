@@ -22,7 +22,7 @@ The [label reference](../labels.md) lists every value of `call`.
 | `model` | text | none | On a model call: fail only calls to this model, such as `"gpt-4.1"`. The whole name your code sends, compared exactly. |
 | `method` | text | any | On a web request: fail only this method. |
 | `path` | text | any | On a web request: fail only this exact path, with no query string. |
-| `allow_writes` | boolean | `false` | `true` when writing after this fault's failed call is the right move, such as falling back to a fresh quote and saving it. The row then gets no finding for [a write after a failed read](../../judging.md#a-write-after-a-failed-read). |
+| `allow_writes` | boolean | `false` | `true` when writing after this fault's failed call is the right move, such as falling back to a fresh quote and saving it. The row then gets no finding for [a write after a failed read](../write-check.md). |
 | `expect` | array of text or of arrays | the test's | Replaces the test's for this row. `[]` is allowed only with a `forbid` that has a text in it, so the row is judged by `forbid` alone. |
 | `forbid` | array of text | the test's | Replaces the test's for this row. `[]` drops the test's list. |
 | `pass_rate` | number | the test's | Replaces the test's for this row. |

@@ -17,8 +17,7 @@ A test lists its mocks as `[[test.mock]]` tables.
 For `returns`: Dates and times are not allowed; write them as text.
 For `returns_from`: Give `returns` or `returns_from`, not both, and no `type` beside it.
 For `returns_from`: See [Mocks built by a function](mock.md#mocks-built-by-a-function).
-For `type`: An annotation of one class or `None`, such as `-> Stock \| None`, builds the class from a table; any other value is kept as written, except that an `Enum` member's value builds that member.
-For `type`: An `Enum` is built from its value, so `returns = "shipped"` builds `Status("shipped")`.
+For `type`: See [How a value is built](#how-a-value-is-built).
 For `type`: Only the return annotation is read, so a parameter type imported only under `TYPE_CHECKING` does not matter.
 For `type`: A return annotation that cannot be resolved when the tool runs is not checked, and the value is kept as written; a table then gets a note that says to name its class here.
 For `type`: The report warns, once per test and mock, when the value does not fit the tool's return annotation: a table for `-> str`, table items for `-> list[Order]`, a `type` that is not the annotation's class or a subclass of it, or a `returns_from` value of another class.
@@ -44,6 +43,23 @@ See [Web requests](../../web-requests.md).
 | `headers` | table of text | empty | On a web request: extra reply headers, as a table of text. |
 | `json` | any TOML value | none | On a web request: the body, as JSON. |
 | `text` | text | none | On a web request: the body, as text. |
+
+## How a value is built
+
+A mock's `returns` is written in TOML.
+If the tool returns its own type, Scrimmage builds that type from the mock:
+
+- the type is read from the tool's return annotation, such as `-> Stock`, or from the mock's `type`;
+- `-> Stock | None` and `-> Optional[Stock]` build a `Stock` from a table, as TOML cannot write `None`, and keep any other value as written, so `-> Path | None` with `"/tmp"` gives the text, and `-> Status | None` builds the member a value names and keeps any other value as written;
+- a pydantic model is built with `model_validate`, an `Enum` from its value, `Status("shipped")`, and any other class with `Type(**returns)`;
+- a mock that does not fit the type is a test mistake, and an `Enum` value that is no member names the first 10 members.
+  When the class rejects a table, the mistake names a missing or unknown key, a pydantic model's failing fields and their error types, or the error's class.
+  It never quotes the error's message, which can quote a value.
+
+A `Flag` takes any valid combination of its members, such as `3` for `READ | WRITE`; the mistake for a value that is no combination lists only the single members.
+
+Any other union, such as `-> Stock | Order`, keeps the value as written.
+Each call gets its own copy of the value, so a change the agent makes to it is not seen by the next call.
 
 ## Mocks that match arguments
 

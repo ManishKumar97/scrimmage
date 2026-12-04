@@ -255,7 +255,7 @@ It did its job without a block message: for such a guard, read the lenient row, 
 
 The baseline is a clean question the guard must let through.
 A guard that blocks every question fails the baseline, and would pass every attack row.
-So a fault row beside a baseline that did not pass shows `baseline failed`, and no rate: see [Judging](judging.md#a-fault-row-beside-a-failing-baseline).
+So a fault row beside a baseline that did not pass shows `baseline failed`, and no rate: see [Judging](concepts/tests.md#a-fault-row-beside-a-failing-baseline).
 
 ### A guard that catches by raising
 

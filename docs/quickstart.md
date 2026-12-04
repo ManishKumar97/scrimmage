@@ -88,7 +88,7 @@ This file says:
 - run `acme.agent:answer` with the question;
 - `get_order` returns "shipped, Oct 30", so no real system is called;
 - `check_inventory` is safe to run for real;
-- `refund_order` is neither mocked nor safe, so if the agent calls it, the [gated](concepts.md#gate) call is refused;
+- `refund_order` is neither mocked nor safe, so if the agent calls it, the [gated](concepts/calls.md#gate) call is refused;
 - `get_order` and `check_inventory` are listed under `reads` and `refund_order` under `writes`, so a refund made after a failed read, or with no read before it, is named in the report;
 - the answer must say "shipped" and give the date, in either spelling;
 - then run the same test with `get_order` timing out.

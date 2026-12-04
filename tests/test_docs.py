@@ -232,21 +232,30 @@ def test_the_script_shape_its_children_and_its_stopping_are_documented() -> None
 
 @pytest.mark.design("docs.judging")
 def test_the_rules_the_table_and_the_endings_are_documented() -> None:
-    text = page("judging.md")
+    text = "\n".join(
+        page(name)
+        for name in (
+            "judging.md",
+            "concepts/judging.md",
+            "concepts/tests.md",
+            "concepts/results.md",
+            "reference/json/result.md",
+        )
+    )
     for word in sorted(config.RULE_KEYS) + render.HEAD[3:-1]:
         assert mentioned(text, word), word
     for result in (judge.PASS, judge.FAIL, judge.NO_RESULT):
         assert f"`{result}`" in text
-    assert all(f"| {outcome}" in text for outcome in outcomes.OUTCOMES)
-    assert judge.EMPTY in text
-    assert "not a promise about the next one" in text
+    assert all(f"| {outcome}" in page("concepts/judging.md") for outcome in outcomes.OUTCOMES)
+    assert judge.EMPTY in page("concepts/judging.md")
+    assert "not a promise about the next one" in page("concepts/tests.md")
 
 
 def test_every_fault_and_outcome_is_documented() -> None:
-    concepts = page("concepts.md")
+    results = page("concepts/results.md")
     assert all(f"`{f}" in page("reference/faults.md") for f in config.FAULTS)
-    missing = [o for o in outcomes.OUTCOMES if f"| {o} |" not in concepts]
-    assert not missing, f"outcomes with no row in docs/concepts.md: {missing}"
+    missing = [o for o in outcomes.OUTCOMES if f"| {o} |" not in results]
+    assert not missing, f"outcomes with no row in docs/concepts/results.md: {missing}"
 
 
 def test_exit_codes_match_the_runner() -> None:
@@ -363,7 +372,7 @@ def test_the_wait_for_calls_in_flight_and_its_report_are_documented() -> None:
         assert line in guide, line
     assert "after a wait of 30s for calls in flight" in guide
     assert "#when-calls-in-flight-hold-the-budget" in config_page("agent")
-    assert "| not reserved | left out |" in page("judging.md")
+    assert "| not reserved | left out |" in page("concepts/judging.md")
     limits = limits_pages()
     for item in (
         "A killed run's holds stay",
@@ -1115,11 +1124,15 @@ CLAIM_PAGES = [
     "docs/index.md",
     "docs/safety.md",
     "docs/security.md",
-    "docs/concepts.md",
+    "docs/concepts/tests.md",
+    "docs/concepts/calls.md",
+    "docs/concepts/judging.md",
+    "docs/concepts/budget.md",
+    "docs/concepts/results.md",
     "docs/quickstart.md",
 ]
 CLAIM_WORDS = ("never runs", "is refused", "is held", "never reaches")
-GATE_LINK = re.compile(r"concepts(\.md|/)#gate\b")
+GATE_LINK = re.compile(r"concepts/calls(\.md|/)#gate\b|(?<![\w/])calls\.md#gate\b")
 # A sentence that says one of the words about something that is not a gated call, found by
 # a piece of its text and the reason it is not one.
 NOT_A_GATED_CALL = {
@@ -1173,7 +1186,7 @@ def test_the_allowed_sentences_are_each_still_on_a_page() -> None:
     assert [piece for piece in NOT_A_GATED_CALL if piece not in text] == []
 
 
-@pytest.mark.parametrize("name", [n for n in CLAIM_PAGES if n != "docs/concepts.md"])
+@pytest.mark.parametrize("name", [n for n in CLAIM_PAGES if n != "docs/concepts/calls.md"])
 def test_the_first_use_of_gated_on_a_page_links_to_its_definition(name: str) -> None:
     body = [s for s in claim_sentences(name) if not s.startswith("#")]  # a heading has no link
     first = next((s for s in body if says_gated(s)), None)
