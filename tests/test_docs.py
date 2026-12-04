@@ -43,8 +43,12 @@ def command_page(command: str) -> str:
     return page(f"reference/cli/scrimmage-{command}.md")
 
 
-CONFIG_PAGES = ("index", "agent", "test", "mock", "fault", "placeholders")
-JSON_PAGES = ("reference/json/result.md", "reference/json/records.md")
+CONFIG_PAGES = ("index", "agent", "service", "test", "mock", "fault", "placeholders")
+JSON_PAGES = (
+    "reference/json/result.md",
+    "reference/json/commands.md",
+    "reference/json/records.md",
+)
 
 
 def config_page(name: str) -> str:
@@ -104,11 +108,11 @@ def schema_keys(*names: str) -> set[str]:
 def test_every_key_the_loader_accepts_has_one_row_on_its_page() -> None:
     price_keys = prices.PRICE_KEYS | prices.TIER_KEYS | prices.LONG_KEYS
     expected = {
-        "agent": config.AGENT_KEYS
-        | config.CONTROL_TLS_KEYS
+        "agent": (config.AGENT_KEYS - set(config.SERVICE_KEYS))
         | config.MODEL_KEYS
         | {"path", "name"}  # an entry of tools
         | price_keys,
+        "service": set(config.SERVICE_KEYS) | config.CONTROL_TLS_KEYS,
         "test": config.TEST_KEYS,
         "mock": config.MOCK_KEYS | config.WEB_MOCK_KEYS | config.MCP_MOCK_KEYS,
         "fault": config.FAULT_KEYS
@@ -141,9 +145,9 @@ def test_a_cell_of_a_configuration_table_holds_at_most_two_sentences() -> None:
 
 
 FAULT_ROW = re.compile(r"^\| `([^`]+)` \|")
-# These tables say what a fault does on one provider's wire, which is a different table from the
-# list of faults. They stay on the guide until the provider reference page takes them.
-WIRE_TABLES = ("model-faults.md",)
+# The section of this page that says what a reply fault does on each provider's wire. Its tables
+# are not a list of faults. A fault table anywhere else on the page is still checked.
+WIRE_SECTIONS = {"model-faults.md": "## A reply that comes back wrong"}
 
 
 def fault_word(cell: str) -> str | None:
@@ -161,10 +165,12 @@ def fault_tables() -> dict[str, set[tuple[str, int]]]:
     found: dict[str, set[tuple[str, int]]] = {}
     for path in doc_pages(DOCS):
         name = str(path.relative_to(DOCS))
-        if name in WIRE_TABLES:
-            continue
-        table, inside = 0, False
+        table, inside, heading = 0, False, ""
         for line in path.read_text().splitlines():
+            if line.startswith("## "):
+                heading = line.strip()
+            if heading == WIRE_SECTIONS.get(name):
+                continue
             if not line.startswith("|"):
                 inside = False
                 continue
@@ -484,7 +490,7 @@ def test_the_docs_say_beside_each_enum_that_an_unknown_value_reads_as_other() ->
     assert {"command", "status", "result", "outcome", "judged", "kind", "stopped_by"} <= set(enums)
     for field, values in enums.items():
         # A field with many values may have several rows, so a row stays under 300 characters.
-        rows = [line for line in text.splitlines() if line.startswith(f"| `{field}` | ")]
+        rows = [line for line in text.splitlines() if line.startswith(f"| `{field}`")]
         assert rows and all(row.endswith("| read as other |") for row in rows), field
         listed = {w for row in rows for w in re.findall(r"`([^`]+)`", row.split("|")[2])}
         assert listed == values, (field, listed ^ values)
@@ -793,7 +799,7 @@ def test_the_container_shape_tls_and_check_service_are_documented() -> None:
     assert "[A service in a container](../docker.md#a-service-in-a-container)" in page(
         "examples/service-agent.md"
     )
-    assert "`control_tls`" in config_page("agent") and "scrimmage cert" in command_page("cert")
+    assert "`control_tls`" in config_page("service") and "scrimmage cert" in command_page("cert")
 
 
 @pytest.mark.design("docs.faults_judged")
@@ -1193,6 +1199,14 @@ def test_the_exit_code_page_links_each_commands_codes() -> None:
         assert f"cli/scrimmage-{name}.md#exit-codes" in text, name
     for name in ("path", "run", "mcp"):
         assert f"cli/scrimmage-{name}.md#exit-codes" in text, name
+    rows = {}
+    for line in text.splitlines():
+        match = re.match(r"^\| \[`scrimmage ([a-z-]+)`\]\(cli/[^)]*\) \|(.*)\|$", line)
+        if match:
+            rows[match.group(1)] = [cell.strip() for cell in match.group(2).split("|")]
     for command, words in cli.STATUS.items():
         for code in words:
-            assert f"| {code} " in text or str(code) in text, (command, code)
+            assert command in rows, command
+            assert rows[command][code], (
+                f"the exit-codes table has no cell for {command} code {code}"
+            )

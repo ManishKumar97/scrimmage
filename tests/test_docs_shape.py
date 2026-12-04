@@ -40,16 +40,19 @@ LIMITS = {
     "configuration.md": 40,
     "json-output.md": 40,
     "reference/config/index.md": 80,
-    "reference/config/agent.md": 200,
+    "reference/config/agent.md": 230,  # one short paragraph for each key under its table
+    "reference/config/service.md": 200,
     "reference/config/test.md": 150,
-    "reference/config/mock.md": 150,
+    "reference/config/mock.md": 170,  # the mock rules keep their full text
     "reference/config/fault.md": 150,
     "reference/config/placeholders.md": 100,
     "reference/faults.md": 150,
     "reference/labels.md": 100,
     "reference/exit-codes.md": 60,
-    "reference/json/result.md": 250,
-    "reference/json/records.md": 250,
+    # The envelope, the test document and a comparison are one reader's need, so one page.
+    "reference/json/result.md": 280,
+    "reference/json/commands.md": 230,
+    "reference/json/records.md": 100,
     "limits.md": 60,
     "safety.md": 400,
     "security.md": 450,
