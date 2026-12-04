@@ -907,11 +907,23 @@ else:
     # margin is the time this program has from its plan to its call. 10 s, with its imports
     # under coverage on a loaded machine, was not always enough.
     http_gate.RUN_MARGIN_S = 60.0
+    # The server holds this plan until the hold is on, but only for HOLD_WAIT_S: the control
+    # client gives up at 10 s. A loaded machine can take longer than that to start the holder
+    # (its imports), so the call itself waits for the hold too. It is the call that must come
+    # after the hold, and any time spent here only ages the run further past its margin.
+    stop_at = time.monotonic() + 120.0
+    while not Path("holding").exists() and time.monotonic() < stop_at:
+        time.sleep(0.02)
+    if not Path("holding").exists():
+        Path("no-hold").touch()  # ends both runs at once, and the test says why
+        sys.exit(3)
     reply = client.chat.completions.create(model="gpt-4o-mini", messages=messages)
     print(reply.choices[0].message.content)
 '''
 RUN_TIMEOUT_S = 600.0  # a tenth of it is 60 s, so the margin is not cut below RUN_MARGIN_S
-HOLD_WAIT_S = 8.0  # under the control client's 10 s timeout, so the test fails, not hangs
+# How long the server holds the waiting run's plan for the hold: under the control client's
+# 10 s timeout. A hold that is later than this is waited for by the program, not the server.
+HOLD_WAIT_S = 8.0
 STARTUP_S = RUN_TIMEOUT_S - 60.0  # run_timeout less the margin: no time is left to wait
 
 
@@ -954,7 +966,6 @@ def test_a_slow_start_up_leaves_no_wait_past_the_runners_limit(
 
     fetches: list[str] = []
     roles: dict[str, str] = {}
-    no_hold: list[str] = []
     election = threading.Lock()
 
     def slow_start(server: control.ControlServer, run: str) -> tuple[int, dict[str, object]]:
@@ -965,8 +976,6 @@ def test_a_slow_start_up_leaves_no_wait_past_the_runners_limit(
             deadline = time.monotonic() + HOLD_WAIT_S
             while not (project.root / "holding").exists() and time.monotonic() < deadline:
                 time.sleep(0.02)
-            if not (project.root / "holding").exists():
-                no_hold.append(run)  # ends both runs at once, and the test says why
         held_on = (project.root / "holding").exists()
         age = time.monotonic() - server.runs[run].opened
         fetches.append(f"{run} role={role} holding={held_on} age_before={age:.3f}")
@@ -1003,7 +1012,8 @@ def test_a_slow_start_up_leaves_no_wait_past_the_runners_limit(
 
     monkeypatch.setattr(control.ControlServer, "_plan", slow_start)
     monkeypatch.setattr(control.ControlServer, "_reserve", reserve)
-    time_limit.at(lambda: bool(asked_again) or bool(no_hold))
+    no_hold = project.root / "no-hold"  # written by a waiting program that saw no hold
+    time_limit.at(lambda: bool(asked_again) or no_hold.exists())
     (project.root / "race.py").write_text(RACE)
     project.edit(
         'function = "acme.agent:answer"',
@@ -1026,7 +1036,7 @@ def test_a_slow_start_up_leaves_no_wait_past_the_runners_limit(
         f"plan fetches={fetches}\nreserves={asked}"
     )
     now = f"now={time.monotonic():.3f}"
-    assert no_hold == [], f"the hold was not on after {HOLD_WAIT_S:g}s; {result.out}\n{seen}"
+    assert not no_hold.exists(), f"the hold was never on; {result.out}\n{seen}"
     assert asked_again == [], f"{result.out}\n{seen} {now}\n{logs}"
     assert result.code == 2, f"{result.out}\n{seen} {now}\n{logs}"
     assert sorted(str(s["outcome"]) for s in result.summaries()) == ["not reserved", "stopped"]
