@@ -52,7 +52,7 @@ SCRIMMAGE_REAL=1 uv run pytest -n 0 -s tests/test_docs_examples_real.py
 Pages use `gpt-4o-mini`, except `one-model.md`, whose baseline row also calls `gpt-4.1`.
 The last full run, 14 pages, cost $0.0307, on 5bc2ce0.
 Each page prints `REAL SPEND`, and the total prints at the end.
-Every `scrimmage test` the check runs gets `--max-cost-usd 0.05`, so the runner refuses spend over that cap.
+Before each `scrimmage test`, the check lowers the file's `max_cost_usd` to 0.05, so the runner refuses spend over that cap.
 Run it with `-n 0`: the check fails under xdist.
 
 A model can fail a row once by chance.

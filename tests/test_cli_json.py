@@ -1702,135 +1702,52 @@ def test_check_summary_lists_the_labels_under_real_and_the_entry_point(project: 
 
 
 @pytest.mark.design("json.check_runs")
-def test_check_runs_counts_what_record_runs_would_start(project: Project) -> None:
+def test_check_counts_rows_times_runs(project: Project) -> None:
     project.edit("[agent]\n", "[agent]\nruns = 3\n")
     project.edit(
         "[[test]]\n", '[[test]]\nname = "second"\nquestion = "q"\nexpect = ["x"]\n\n[[test]]\n'
     )
-    as_test = summary_of(check_doc(project))
-    assert (as_test["tests"], as_test["rows"], as_test["runs"]) == (2, 3, 9)  # rows times runs
-    summary = summary_of(check_doc(project, "--runs", "4"))
-    assert (summary["tests"], summary["rows"], summary["runs"]) == (2, 3, 8)  # tests times N
-    for bad in ("0", "1_0", " 5", "1001"):
-        doc = check_doc(project, "--runs", bad)
-        assert doc["exit"] == 2 and doc["summary"] is None, bad
-        assert messages(doc, "mistakes")[0].startswith("--runs"), bad
-    project.edit("[agent]\n", '[agent]\nmax_cost_usd = "none"\n')
-    doc = check_doc(project, "--runs", "2")  # what record --runs 2 refuses, check refuses
-    assert doc["exit"] == 2 and "max_cost_usd" in messages(doc, "mistakes")[0]
-    # Under a cap, as record --runs 2 --max-cost-usd 0.5 runs: passed, the file's cap kept.
-    capped_doc = check_doc(project, "--runs", "2", "--max-cost-usd", "0.5")
-    assert capped_doc["exit"] == 0 and summary_of(capped_doc)["budget_usd"] is None
-    for flags in (("--runs", "2", "--max-cost-usd", "nan"), ("--max-cost-usd", "nan")):
-        bad = check_doc(project, *flags)  # with --runs or without it
-        assert bad["exit"] == 2 and messages(bad, "mistakes")[0].startswith("--max-cost-usd")
-    assert check_doc(project, "--max-cost-usd", "0.5")["exit"] == 0
-    assert summary_of(check_doc(project, "--runs", "1"))["runs"] == 2
-    project.capsys.readouterr()
-    assert cli.main(["check", str(project.toml), "--runs", "1"]) == 0
-    assert "2 runs" in project.capsys.readouterr().out
+    summary = summary_of(check_doc(project))
+    assert (summary["tests"], summary["rows"], summary["runs"]) == (2, 3, 9)
 
 
-# A model price at which one call's reservation, its 4096 output tokens, is about $0.04:
-# above a $0.004 cap, far below $5.
-PRICED = "[agent.prices]\ngpt-4o-mini = {input = 10, output = 10}\n\n[[test]]\n"
-
-
-def priced_test(
-    project: Project, fake_openai: Fake, cap: str, *flags: str
-) -> tuple[dict[str, object], FakeOpenAI]:
-    """`scrimmage test --json` in this process with a priced fake model."""
-    fake = fake_openai([])
-    project.monkeypatch.setenv("OPENAI_BASE_URL", fake.base_url)
-    project.monkeypatch.setenv("OPENAI_API_KEY", "test")
-    project.edit("[agent]\n", f"[agent]\nmax_cost_usd = {cap}\nruns = 1\n")
-    project.edit("[[test]]\n", PRICED)
-    project.capsys.readouterr()
-    code = cli.main(["test", "--json", str(project.toml), *flags])
-    captured = project.capsys.readouterr()
-    assert captured.err == "", captured.err
-    doc = cast(dict[str, object], json.loads(captured.out))
-    validate(doc)
-    assert doc["exit"] == code
-    return doc, fake
-
-
-def chat_requests(fake: FakeOpenAI) -> list[str]:
-    return [path for path in fake.paths if path.endswith("/chat/completions")]
-
-
-@pytest.mark.design("json.max_cost_usd_flag")
-@pytest.mark.parametrize(("file_cap", "flag"), [("5", "0.004"), ("0.004", "5")])
+@pytest.mark.design("json.budget")
 @pytest.mark.slow
-def test_max_cost_usd_flag_lowers_the_cap_and_never_raises_it(
-    project: Project, fake_openai: Fake, file_cap: str, flag: str
-) -> None:
-    doc, fake = priced_test(project, fake_openai, file_cap, "--max-cost-usd", flag)
-    assert doc["exit"] == 2 and doc["stopped_by"] == "budget", doc
-    assert doc["budget_usd"] == 0.004
-    assert chat_requests(fake) == []  # no call could be held under $0.004
-
-
-@pytest.mark.design("json.max_cost_usd_flag")
-@pytest.mark.parametrize("bad", ["0", "-1", "nan", "inf", "1e400", " 5", "\uff15", "0x10", ""])
-def test_a_max_cost_usd_flag_that_is_not_a_positive_number_is_a_mistake(
-    project: Project, monkeypatch: pytest.MonkeyPatch, bad: str
-) -> None:
-    def no_runner(*args: object, **kwargs: object) -> None:
-        pytest.fail("a runner was made")
-
-    monkeypatch.setattr(Runner, "__init__", no_runner)
-    for command in ("test", "record"):
-        project.capsys.readouterr()
-        assert cli.main([command, "--json", str(project.toml), f"--max-cost-usd={bad}"]) == 2
-        doc = json.loads(project.capsys.readouterr().out)
-        validate(doc)
-        assert messages(doc, "mistakes") == [
-            f"--max-cost-usd: expected a number of dollars above 0, got {bad!r}"
-        ], command
-
-
-@pytest.mark.design("json.max_cost_usd_flag")
-@pytest.mark.slow
-def test_max_cost_usd_flag_caps_a_file_with_no_budget(project: Project, fake_openai: Fake) -> None:
-    doc, _ = priced_test(project, fake_openai, '"none"', "--max-cost-usd", "0.004")
-    assert doc["exit"] == 2 and doc["stopped_by"] == "budget", doc
-    assert doc["budget_usd"] == 0.004
-
-
-@pytest.mark.design("json.max_cost_usd_flag")
-@pytest.mark.slow
-def test_max_cost_usd_flag_makes_a_no_budget_file_reserve_before_each_call(
+def test_the_files_cap_is_the_cap_the_report_and_record_name(
     project: Project, fake_openai: Fake
 ) -> None:
-    """The flag sets the config's cap, not only the ledger's limit: with only the limit, a
-    file with no budget would reserve nothing, and its first call would go out."""
-    doc, fake = priced_test(project, fake_openai, '"none"', "--max-cost-usd", "0.004")
-    assert chat_requests(fake) == [] and doc["cost_usd"] == 0.0
-    records = list((project.root / "scrimmage-runs").glob("*/*.jsonl"))
-    summaries = [json.loads(f.read_text().splitlines()[-1])["summary"] for f in records]
-    assert summaries and {s["outcome"] for s in summaries} == {"not reserved"}
-
-
-@pytest.mark.design("json.max_cost_usd_flag")
-@pytest.mark.slow
-def test_max_cost_usd_flag_is_the_cap_the_report_and_record_name(
-    project: Project, fake_openai: Fake
-) -> None:
-    project.edit("[agent]\n", "[agent]\nruns = 1\n")
+    project.edit("[agent]\n", "[agent]\nruns = 1\nmax_cost_usd = 0.5\n")
     fake = fake_openai(ACME)
     project.monkeypatch.setenv("OPENAI_BASE_URL", fake.base_url)
     project.monkeypatch.setenv("OPENAI_API_KEY", "test")
     project.capsys.readouterr()
-    assert cli.main(["test", str(project.toml), "--max-cost-usd", "0.5"]) == 0
+    assert cli.main(["test", str(project.toml)]) == 0
     text = project.capsys.readouterr().out
     assert "of a budget of $0.5" in text and "$5" not in text
-    assert cli.main(["record", "--json", str(project.toml), "--max-cost-usd=0.5"]) in (0, 1)
+    assert cli.main(["record", "--json", str(project.toml)]) in (0, 1)
     doc = json.loads(project.capsys.readouterr().out)
     validate(doc)
     assert doc["budget_usd"] == 0.5
-    assert cli.main(["record", "--json", str(project.toml)]) in (0, 1)  # the file's cap
-    assert json.loads(project.capsys.readouterr().out)["budget_usd"] == 5.0
+
+
+@pytest.mark.design("json.budget")
+@pytest.mark.parametrize(
+    ("command", "flags"),
+    [
+        ("test", ["--max-cost-usd", "1"]),
+        ("check", ["--runs", "2"]),
+        ("check", ["--max-cost-usd", "1"]),
+        ("record", ["--max-cost-usd", "1"]),
+    ],
+)
+def test_the_removed_budget_flags_are_unknown(
+    project: Project, command: str, flags: list[str]
+) -> None:
+    project.capsys.readouterr()
+    with pytest.raises(SystemExit) as stop:
+        cli.main([command, str(project.toml), *flags])
+    assert stop.value.code == 2
+    assert "unrecognized arguments" in project.capsys.readouterr().err
 
 
 @pytest.mark.design("json.record_runs_note")

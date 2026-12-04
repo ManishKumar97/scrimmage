@@ -174,10 +174,8 @@ def test_the_server_lists_five_tools_with_their_annotations(bed: Bed) -> None:
         assert tool.description and tool.description.startswith("Scrimmage: "), tool.name
         assert tool.input_schema["additionalProperties"] is False, tool.name
         assert tool.output_schema == mcp_server.OUTPUT_SCHEMAS[tool.name], tool.name
-    by_name = {tool.name: tool for tool in tools}
-    for name in ("test", "record"):
-        assert by_name[name].input_schema["required"] == ["max_cost_usd"], name
-    assert "required" not in by_name["check"].input_schema
+    for tool in tools:  # the file's max_cost_usd is the cap, so no input is required
+        assert "required" not in tool.input_schema, tool.name
 
 
 def test_probe_is_not_an_input_without_the_server_flag(bed: Bed) -> None:
@@ -196,15 +194,14 @@ def test_probe_is_not_an_input_without_the_server_flag(bed: Bed) -> None:
 
 # Every flag of each command the server runs: the input it comes from, or why it is not one.
 FLAGS = {
-    "check": {"--json": "always passed", "--runs": "passed by the check before a record",
-              "--max-cost-usd": "passed by the check before a spend",
+    "check": {"--json": "always passed",
               "--service": "never passed, as a check by the server reads the file only",
               "path": "the server's --config"},
     "test": {"--json": "always passed", "--compare": "compare",
-             "--max-cost-usd": "max_cost_usd", "path": "the server's --config",
+             "path": "the server's --config",
              "--records": "never passed, as the server's tests keep their records beside the file"},
     "record": {"--json": "always passed", "--test": "tests", "--refresh": "refresh",
-               "--runs": "runs", "--max-cost-usd": "max_cost_usd",
+               "--runs": "runs",
                "path": "the server's --config"},
     "init": {"--json": "always passed", "--out": "the server's --config", "--probe": "probe",
              "--example": "never passed, as the server drafts from the agent's code only",
@@ -228,7 +225,7 @@ def test_every_cli_flag_is_an_input_or_left_out_with_a_reason(
     capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     state = mcp_server.Scrimmage(
-        mcp_server.Settings(tmp_path, tmp_path / "scrimmage.toml", 10.0, False, True, 1800.0)
+        mcp_server.Settings(tmp_path, tmp_path / "scrimmage.toml", 10.0, True, 1800.0)
     )
     schemas = {tool.name: tool.input_schema["properties"] for tool in state.tools()}
     for command, mapped in FLAGS.items():
@@ -275,9 +272,7 @@ def test_the_server_makes_no_span(bed: Bed, fake_openai: Fake) -> None:
         async with connect(bed) as session:
             await session.list_tools()
             assert not (await session.call_tool("check", {})).is_error
-            done = await session.call_tool(
-                "test", {"max_cost_usd": 5}, progress_callback=on_progress
-            )
+            done = await session.call_tool("test", {}, progress_callback=on_progress)
             assert not done.is_error and doc_of(done)["command"] == "test", texts(done)
 
     for keep in ("", "1"):
@@ -321,12 +316,12 @@ def test_a_forwarded_records_path_round_trips_with_a_config_in_a_subfolder(
 
     async def go() -> None:
         async with connect(bed, config="sub/scrimmage.toml") as session:
-            first = doc_of(await session.call_tool("test", {"max_cost_usd": 5}))
+            first = doc_of(await session.call_tool("test", {}))
             records = first["records"]
             assert first["exit"] == 0 and (bed.root / records).is_dir(), first
             shown = doc_of(await session.call_tool("show", {"target": records}))
             assert shown["exit"] == 0 and shown["records"] == records, shown
-            later = await session.call_tool("test", {"max_cost_usd": 5, "compare": records})
+            later = await session.call_tool("test", {"compare": records})
             assert doc_of(later)["compare"]["earlier"] == records
 
     anyio.run(go)
@@ -339,7 +334,7 @@ def test_a_link_inside_the_root_is_refused_by_show_as_on_the_cli(
     refuses it, as scrimmage show does from a shell."""
     bed.edit("[agent]\n", "[agent]\nruns = 1\n")
     bed.model(fake_openai(ACME * 2))
-    (done,) = call(bed, ("test", {"max_cost_usd": 5}))
+    (done,) = call(bed, ("test", {}))
     records = doc_of(done)["records"]
     (bed.root / "latest").symlink_to(bed.root / records)
     (direct, linked) = call(bed, ("show", {"target": records}), ("show", {"target": "latest"}))
@@ -373,7 +368,7 @@ def test_a_link_higher_up_swapped_after_the_check_cannot_lead_outside(
 ) -> None:
     bed.edit("[agent]\n", "[agent]\nruns = 1\n")
     bed.model(fake_openai(ACME * 2))
-    (done,) = call(bed, ("test", {"max_cost_usd": 5}))
+    (done,) = call(bed, ("test", {}))
     records = (bed.root / doc_of(done)["records"]).resolve()
     outside = tmp_path / "outside-runs"  # a copy outside the root, with a marker in it
     shutil.copytree(records.parent, outside)
@@ -400,7 +395,7 @@ def test_a_path_outside_the_root_starts_no_child(bed: Bed, tmp_path: Path) -> No
         for call in (
             ("show", {"target": value}),
             ("show", {"compare": value}),
-            ("test", {"max_cost_usd": 0.5, "compare": value}),
+            ("test", {"compare": value}),
             ("init", {"folder": value}),
         )
     ]
@@ -544,7 +539,7 @@ def recorded_as_text(bed: Bed, fake_openai: Fake) -> tuple[types.CallToolResult,
     replaces it, so its result carries the mocks word for word in mocks_text."""
     (bed.root / "scrimmage.recorded.toml").write_text("# the team's own notes\n")
     bed.model(fake_openai(["chat_answer"]))
-    (recorded,) = call(bed, ("record", {"max_cost_usd": 5}))
+    (recorded,) = call(bed, ("record", {}))
     return recorded, doc_of(recorded)
 
 
@@ -580,36 +575,35 @@ def test_each_tool_gives_one_result_per_exit_code(
     an error exactly when the exit is 2 or 3, with the document whenever there is one."""
     results: dict[tuple[str, int], types.CallToolResult] = {}
     bed.edit("[agent]\n", "[agent]\nruns = 1\n")
-    usd = {"max_cost_usd": 5}
 
     def one(name: str, code: int, arguments: dict[str, Any], *, mode: str = "") -> None:
         modes(mode)
         (results[(name, code)],) = call(bed, (name, arguments))
 
     bed.model(fake_openai(ACME * 2))
-    one("test", 0, usd)
+    one("test", 0, {})
     one("show", 0, {})
     one("show", 2, {"target": "nowhere"})
     one("show", 3, {}, mode="show-raises")
-    one("test", 2, {**usd, "compare": "nowhere"})  # a mistake check cannot see
+    one("test", 2, {"compare": "nowhere"})  # a mistake check cannot see
     one("check", 0, {})
     one("check", 3, {}, mode="check-raises")
     bed.model(fake_openai(ACME * 2))
     bed.edit('expect   = ["shipped", ', 'expect   = ["refunded", ')
-    one("test", 1, usd)
+    one("test", 1, {})
     bed.model(fake_openai(["500:error_500"]))
-    one("test", 3, usd)
+    one("test", 3, {})
     bed.edit('name     = "order-status"', 'name     = ""')
     one("check", 2, {})
     record_bot(bed, "'paid'")
     bed.model(fake_openai(["chat_answer"]))
-    one("record", 0, usd)
-    one("record", 2, {**usd, "tests": ["nobody"]})
+    one("record", 0, {})
+    one("record", 2, {"tests": ["nobody"]})
     record_bot(bed, "b'%PDF'")  # bytes, which a mock cannot hold: listed for a person
     bed.model(fake_openai(["chat_answer"]))
-    one("record", 1, usd)
+    one("record", 1, {})
     bed.model(fake_openai(["500:error_500"]))
-    one("record", 3, usd)
+    one("record", 3, {})
     one("init", 2, {})  # the config exists, and init never replaces a file
     one("init", 3, {}, mode="init-raises")
     bed.toml.unlink()
@@ -629,7 +623,7 @@ def test_the_test_result_equals_its_result_file_under_the_path_rule(
 ) -> None:
     bed.edit("[agent]\n", "[agent]\nruns = 1\n")
     bed.model(fake_openai(ACME * 2))
-    (done,) = call(bed, ("test", {"max_cost_usd": 5}))
+    (done,) = call(bed, ("test", {}))
     doc = doc_of(done)
     assert doc["records"].startswith("./scrimmage-runs/"), doc["records"]
     assert doc["result_file"] == doc["records"] + "/result.json"
@@ -650,9 +644,8 @@ def test_every_result_that_is_not_an_error_fits_its_output_schema(
 
     bed.edit("[agent]\n", "[agent]\nruns = 1\n")
     bed.model(fake_openai(ACME * 4))
-    usd = {"max_cost_usd": 5}
-    first, *rest = call(bed, ("test", usd), ("check", {}), ("show", {}))
-    later = call(bed, ("test", {**usd, "compare": doc_of(first)["records"]}))
+    first, *rest = call(bed, ("test", {}), ("check", {}), ("show", {}))
+    later = call(bed, ("test", {"compare": doc_of(first)["records"]}))
     shown = call(bed, ("show", {"compare": doc_of(first)["records"]}))
     for result in [first, *rest, *later, *shown]:
         assert not result.is_error, texts(result)
@@ -735,7 +728,7 @@ def test_record_with_several_runs_gives_its_run_count_as_a_note(
 ) -> None:
     record_bot(bed, "'paid'")
     bed.model(fake_openai(["chat_answer"]))
-    (result,) = call(bed, ("record", {"max_cost_usd": 5, "runs": 2}))
+    (result,) = call(bed, ("record", {"runs": 2}))
     doc = doc_of(result)
     line = "2 runs of each of 1 test; each calls these for real: tool:get_invoice"
     assert doc["notes"][0] == {"message": line}, doc["notes"]
@@ -776,56 +769,13 @@ def test_no_budget_is_refused_before_any_run(bed: Bed, fake_openai: Fake) -> Non
     bed.edit("[agent]\n", '[agent]\nmax_cost_usd = "none"\n')
     fake = fake_openai([])
     bed.model(fake)
-    refused = call(bed, ("test", {"max_cost_usd": 5}), ("record", {"max_cost_usd": 5}))
+    refused = call(bed, ("test", {}), ("record", {}))
     for result in refused:
         assert result.is_error and result.structured_content is None
-        assert (
-            'max_cost_usd = "none"' in texts(result)[0] and "--allow-no-budget" in texts(result)[0]
-        )
+        said = texts(result)[0]
+        assert 'max_cost_usd = "none"' in said and "Set max_cost_usd in [agent]" in said
     assert fake.paths == [] and not (bed.root / "scrimmage-runs").exists()
     assert bed.starts() == 2  # the two checks, and nothing after them
-
-
-def test_no_budget_runs_with_the_server_flag_capped_by_the_argument(
-    bed: Bed, fake_openai: Fake
-) -> None:
-    capped(bed, '"none"')
-    bed.model(fake_openai([]))
-    (result,) = call(bed, ("test", {"max_cost_usd": 0.004}), server=("--allow-no-budget",))
-    doc = doc_of(result)
-    assert doc["budget_usd"] == 0.004 and doc["stopped_by"] == "budget", doc
-    assert guard_of(result)["file_max_cost_usd"] is None
-    assert guard_of(result)["max_cost_usd"] == 0.004
-
-
-def test_record_runs_on_a_file_with_no_budget_is_checked_under_the_argument(
-    bed: Bed, fake_openai: Fake
-) -> None:
-    """record --runs 2 refuses a file with no budget and a real tool, unless a cap is given;
-    the check before the record passes the argument, so it is not refused when record runs."""
-    record_bot(bed, "'paid'")
-    bed.edit("[agent]\n", '[agent]\nmax_cost_usd = "none"\n')
-    bed.model(fake_openai(["chat_answer"]))
-    (result,) = call(bed, ("record", {"max_cost_usd": 5, "runs": 2}), server=("--allow-no-budget",))
-    doc = doc_of(result)
-    assert (doc["command"], doc["exit"], doc["budget_usd"]) == ("record", 0, 5.0), texts(result)
-    assert doc["numbers"]["runs"] == 2
-
-
-def test_max_cost_usd_is_required_on_test_and_record(bed: Bed) -> None:
-    bed.shim(COUNT_STARTS)
-    for result in call(bed, ("test", {}), ("record", {"runs": 2})):
-        assert result.is_error and "'max_cost_usd' is a required property" in texts(result)[0]
-    assert bed.starts() == 0
-
-
-def test_a_file_cap_above_the_argument_is_refused(bed: Bed) -> None:
-    bed.shim(COUNT_STARTS)
-    (result,) = call(bed, ("test", {"max_cost_usd": 0.5}))  # the file's cap is the $5 default
-    assert result.is_error and result.structured_content is None
-    said = texts(result)[0]
-    assert "$5" in said and "$0.5" in said and "at least $5" in said
-    assert bed.starts() == 1 and not (bed.root / "scrimmage-runs").exists()  # only the check
 
 
 RAISE_CAP = IN_CHILD + (
@@ -838,30 +788,17 @@ RAISE_CAP = IN_CHILD + (
 )
 
 
-def test_a_cap_raised_after_the_check_is_still_held_to_the_argument(
-    bed: Bed, fake_openai: Fake
-) -> None:
-    capped(bed, "0.004")
-    bed.shim(RAISE_CAP)
-    bed.env.update(OLD_CAP="max_cost_usd = 0.004", NEW_CAP="max_cost_usd = 5")
-    bed.model(fake_openai([]))
-    (result,) = call(bed, ("test", {"max_cost_usd": 0.004}))
-    assert "max_cost_usd = 5" in bed.toml.read_text()  # the file did change after the check
-    doc = doc_of(result)
-    assert doc["budget_usd"] == 0.004 and doc["stopped_by"] == "budget", doc
-
-
-def test_a_cap_changed_during_the_call_is_said_against_the_lower_of_file_and_argument(
+def test_a_cap_changed_during_the_call_is_said_against_the_checked_cap(
     bed: Bed, fake_openai: Fake
 ) -> None:
     capped(bed, "0.002")
     bed.model(fake_openai([]))
-    (same,) = call(bed, ("test", {"max_cost_usd": 0.004}))
+    (same,) = call(bed, ("test", {}))
     assert doc_of(same)["budget_usd"] == 0.002
-    assert "is not the" not in texts(same)[0]  # the cap used is the lower one, as expected
+    assert "is not the" not in texts(same)[0]  # the cap used is the one the check found
     bed.shim(RAISE_CAP)
     bed.env.update(OLD_CAP="max_cost_usd = 0.002", NEW_CAP="max_cost_usd = 0.003")
-    (changed,) = call(bed, ("test", {"max_cost_usd": 0.004}))
+    (changed,) = call(bed, ("test", {}))
     assert doc_of(changed)["budget_usd"] == 0.003
     assert "the cost cap used, $0.003, is not the $0.002 the check found" in texts(changed)[0]
 
@@ -870,7 +807,7 @@ def test_a_failing_check_stops_a_spend_and_returns_the_check_document(bed: Bed) 
     bed.shim(COUNT_STARTS)
     bed.edit('name     = "order-status"', 'name     = ""')
     for name in ("test", "record"):
-        (result,) = call(bed, (name, {"max_cost_usd": 5}))
+        (result,) = call(bed, (name, {}))
         doc = doc_of(result)
         assert result.is_error and (doc["command"], doc["exit"]) == ("check", 2)
         assert texts(result)[0].startswith(f"{name}: check found problems; nothing was run")
@@ -883,19 +820,19 @@ def test_the_cap_entry_and_real_are_in_every_check_test_and_record_result(
     bed.edit("[agent]\n", "[agent]\nruns = 1\n")
     bed.model(fake_openai(ACME * 2))
     entry = {"kind": "function", "value": "acme.agent:answer"}
-    results = call(bed, ("check", {}), ("test", {"max_cost_usd": 5}))
+    results = call(bed, ("check", {}), ("test", {}))
     record_bot(bed, "'paid'")
     bed.model(fake_openai(["chat_answer"]))
-    results += call(bed, ("record", {"max_cost_usd": 6}))
-    for result, usd, point, real in zip(
+    results += call(bed, ("record", {}))
+    for result, is_check, point, real in zip(
         results,
-        (None, 5, 6),
+        (True, False, False),
         (entry, entry, {"kind": "function", "value": "acme.invoices:answer"}),
         ("tool:check_inventory", "tool:check_inventory", "tool:get_invoice"),
         strict=True,
     ):
         guard = guard_of(result)
-        assert guard["max_cost_usd"] == usd and guard["file_max_cost_usd"] == 5.0
+        assert "max_cost_usd" not in guard and guard["file_max_cost_usd"] == 5.0
         assert guard["entry"] == point and guard["real"] == [real]
         assert guard["checked_by"]["status"] == "ok"
         assert guard["prices"] == {}  # the example names no price of its own
@@ -903,7 +840,7 @@ def test_the_cap_entry_and_real_are_in_every_check_test_and_record_result(
         said = texts(result)[0]
         assert f"entry: function {point['value']}" in said and f"real: {real}" in said
         assert "cost cap: $5" in said or "of a $5 cap" in said, said
-        assert usd is not None or "prices: the shipped prices.toml as of" in said, said
+        assert not is_check or "prices: the shipped prices.toml as of" in said, said
 
 
 def test_the_session_ceiling_refuses_the_call_that_could_pass_it(
@@ -912,36 +849,35 @@ def test_the_session_ceiling_refuses_the_call_that_could_pass_it(
     capped(bed, "0.004")
     bed.shim(COUNT_STARTS)
     bed.model(fake_openai([]))
-    usd = {"max_cost_usd": 0.004}
     first, second, third = call(
-        bed, ("test", usd), ("test", usd), ("test", usd), server=("--max-session-usd", "0.01")
+        bed, ("test", {}), ("test", {}), ("test", {}), server=("--max-session-usd", "0.01")
     )
     assert guard_of(first)["session_spent_usd"] == 0.004
     assert guard_of(second)["session_spent_usd"] == 0.008
     assert third.is_error and third.structured_content is None
     said = texts(third)[0]
     assert "$0.004" in said and "$0.0080" in said and "$0.01" in said
-    assert bed.starts() == 4  # a check and a test for each of the first two
+    assert bed.starts() == 5  # a check and a test for each of the first two, and a check
 
 
-def test_a_stopped_spend_counts_at_least_its_argument(bed: Bed, fake_openai: Fake) -> None:
+def test_a_stopped_spend_counts_at_least_its_cap(bed: Bed, fake_openai: Fake) -> None:
     capped(bed, "0.004")
     bed.model(fake_openai([]))
-    (result,) = call(bed, ("test", {"max_cost_usd": 0.004}))
+    (result,) = call(bed, ("test", {}))
     doc = doc_of(result)
     assert doc["stopped_by"] == "budget" and doc["cost_usd"] == 0.0
     assert guard_of(result)["session_spent_usd"] == 0.004
     assert "session: spent $0.0040 of $10" in texts(result)[0]
 
 
-def test_a_stopped_record_counts_at_least_its_argument(bed: Bed, fake_openai: Fake) -> None:
+def test_a_stopped_record_counts_at_least_its_cap(bed: Bed, fake_openai: Fake) -> None:
     """A record the budget stops is exit 2, a mistake: its stopped_by is what says it stopped,
-    with holds that may still be in flight, so it counts at least its argument too."""
+    with holds that may still be in flight, so it counts at least its cap too."""
     record_bot(bed, "'paid'")
     bed.edit("[agent]\n", "[agent]\nmax_cost_usd = 0.004\n")
     bed.edit("[[test]]\n", PRICED)
     bed.model(fake_openai([]))
-    (result,) = call(bed, ("record", {"max_cost_usd": 0.004}))
+    (result,) = call(bed, ("record", {}))
     doc = doc_of(result)
     assert (doc["exit"], doc["status"], doc["stopped_by"]) == (2, "mistake", "budget"), doc
     assert doc["cost_usd"] == 0.0 and doc["out"] is None
@@ -952,9 +888,9 @@ def test_a_stopped_record_counts_at_least_its_argument(bed: Bed, fake_openai: Fa
 TEST_DIES = IN_CHILD + "if child and sys.orig_argv[4] == 'test':\n    import os\n    os._exit(5)\n"
 
 
-def test_a_spend_with_no_document_counts_its_argument(bed: Bed) -> None:
+def test_a_spend_with_no_document_counts_its_cap(bed: Bed) -> None:
     bed.shim(TEST_DIES)
-    died, after = call(bed, ("test", {"max_cost_usd": 5}), ("check", {}))
+    died, after = call(bed, ("test", {}), ("check", {}))
     assert died.is_error and died.structured_content is None
     assert guard_of(died)["session_spent_usd"] == 5.0
     assert guard_of(after)["session_spent_usd"] == 5.0
@@ -974,8 +910,8 @@ def hang(bed: Bed, function: str = "acme.slow:hang") -> None:
 
 
 SECOND = {
-    "test": {"max_cost_usd": 5},
-    "record": {"max_cost_usd": 5},
+    "test": {},
+    "record": {},
     "init with probe": {"probe": "acme.agent:answer"},
 }
 
@@ -987,7 +923,7 @@ def test_a_second_spend_while_one_runs_is_refused(bed: Bed, second: str) -> None
     async def go() -> types.CallToolResult:
         got: list[types.CallToolResult] = []
         async with connect(bed, "--allow-probe") as session, anyio.create_task_group() as group:
-            group.start_soon(session.call_tool, "test", {"max_cost_usd": 5})
+            group.start_soon(session.call_tool, "test", {})
             await appear(bed.root / "hanging")
             got.append(await session.call_tool(second.split()[0], SECOND[second]))
             group.cancel_scope.cancel()
@@ -1011,13 +947,13 @@ def test_the_lock_is_held_until_a_cancelled_spend_has_stopped(bed: Bed) -> None:
     async def go() -> tuple[int, int, types.CallToolResult]:
         async with connect(bed) as session:
             async with anyio.create_task_group() as group:
-                group.start_soon(session.call_tool, "test", {"max_cost_usd": 5})
+                group.start_soon(session.call_tool, "test", {})
                 await appear(bed.root / "ignoring")
                 group.cancel_scope.cancel()  # the client cancels the call
             run = int((bed.root / "ignoring").read_text())
             busy = 0
             while True:
-                after = await session.call_tool("record", {"max_cost_usd": 5, "tests": ["x"]})
+                after = await session.call_tool("record", {"tests": ["x"]})
                 if texts(after) != [mcp_server.BUSY]:
                     return run, busy, after
                 busy += 1
@@ -1035,7 +971,7 @@ def test_check_and_show_run_while_a_test_runs(bed: Bed) -> None:
     async def go() -> list[types.CallToolResult]:
         reads: list[types.CallToolResult] = []
         async with connect(bed) as session, anyio.create_task_group() as group:
-            group.start_soon(session.call_tool, "test", {"max_cost_usd": 5})
+            group.start_soon(session.call_tool, "test", {})
             await appear(bed.root / "hanging")
             reads += [await session.call_tool("check", {}), await session.call_tool("show", {})]
             group.cancel_scope.cancel()
@@ -1142,7 +1078,7 @@ def none_left(bed: Bed) -> bool:
 async def cancel_when(bed: Bed, session: ClientSession, marker: str, **arguments: Any) -> None:
     """Call test, and cancel it from the client once the run writes its marker."""
     async with anyio.create_task_group() as group:
-        group.start_soon(session.call_tool, "test", {"max_cost_usd": 5, **arguments})
+        group.start_soon(session.call_tool, "test", {**arguments})
         await appear(bed.root / marker)
         group.cancel_scope.cancel()
 
@@ -1165,7 +1101,7 @@ def test_progress_arrives_while_a_test_runs(bed: Bed) -> None:
             group.start_soon(
                 partial(session.call_tool, progress_callback=on_progress),
                 "test",
-                {"max_cost_usd": 5},
+                {},
             )
             with anyio.fail_after(60):
                 await got.wait()
@@ -1199,7 +1135,7 @@ def test_a_client_time_limit_stops_the_child_the_same_way(bed: Bed) -> None:
     async def go() -> None:
         async with connect(bed) as session:
             with pytest.raises(Exception, match=r"(?i)timed out|timeout"):
-                await session.call_tool("test", {"max_cost_usd": 5}, read_timeout_seconds=8)
+                await session.call_tool("test", {}, read_timeout_seconds=8)
             await appear(bed.root / "got-sigterm")
 
     anyio.run(go)
@@ -1210,7 +1146,7 @@ def test_a_client_time_limit_stops_the_child_the_same_way(bed: Bed) -> None:
 
 def test_the_servers_time_limit_returns_the_stopped_document(bed: Bed) -> None:
     stoppable(bed, "answer")
-    (result,) = call(bed, ("test", {"max_cost_usd": 5}), server=("--call-timeout", "8"))
+    (result,) = call(bed, ("test", {}), server=("--call-timeout", "8"))
     doc = doc_of(result)
     assert result.is_error and doc["status"] == "infra"
     assert "stopped after the server's 8 s limit" in texts(result)[0]
@@ -1292,7 +1228,7 @@ def test_closing_stdin_with_four_runs_that_ignore_sigterm_leaves_no_process(bed:
 
     async def go() -> None:
         async with connect(bed) as session, anyio.create_task_group() as group:
-            group.start_soon(session.call_tool, "test", {"max_cost_usd": 5})
+            group.start_soon(session.call_tool, "test", {})
             with anyio.fail_after(120):
                 while len(list(bed.root.glob("ignoring-*"))) < 4:
                     await anyio.sleep(0.05)
@@ -1321,7 +1257,7 @@ def signal_stops(bed: Bed, signum: int) -> None:
     async def go() -> None:
         with contextlib.suppress(Exception):
             async with connect(bed) as session, anyio.create_task_group() as group:
-                group.start_soon(session.call_tool, "test", {"max_cost_usd": 5})
+                group.start_soon(session.call_tool, "test", {})
                 await appear(bed.root / "hanging")
                 os.kill(int((bed.scratch / "server.pid").read_text()), signum)
                 await appear(bed.root / "got-sigterm")
@@ -1367,7 +1303,7 @@ def test_an_error_in_a_server_task_is_caught_by_the_watch_task_and_signals_every
         # The server goes away once the child is stopped; the ceiling ends a server that hangs.
         with anyio.fail_after(120), contextlib.suppress(Exception):
             async with connect(bed) as session:
-                await session.call_tool("test", {"max_cost_usd": 5})
+                await session.call_tool("test", {})
 
     anyio.run(go)
     assert "scrimmage-mcp: stopped on an error" in bed.log.read_text()
@@ -1398,7 +1334,7 @@ def test_a_cancel_while_the_child_starts_leaves_no_untracked_child(bed: Bed) -> 
     async def go() -> None:
         async with connect(bed) as session:
             async with anyio.create_task_group() as group:
-                group.start_soon(session.call_tool, "test", {"max_cost_usd": 5})
+                group.start_soon(session.call_tool, "test", {})
                 await appear(bed.scratch / "starting")
                 group.cancel_scope.cancel()
             # The server is still up, with no call running, so anything left is untracked.
@@ -1446,7 +1382,7 @@ def test_a_shutdown_while_a_child_starts_still_stops_that_child(bed: Bed) -> Non
     async def go() -> None:
         with anyio.fail_after(120), contextlib.suppress(Exception):  # the server goes away
             async with connect(bed) as session:
-                await session.call_tool("test", {"max_cost_usd": 5})
+                await session.call_tool("test", {})
 
     anyio.run(go)
     assert none_left(bed), ours(bed)  # by the call's nonce, and every other mark of the test
@@ -1461,7 +1397,7 @@ def test_end_of_input_sends_sigterm_before_any_await(bed: Bed) -> None:
 
     async def go() -> None:
         async with connect(bed) as session, anyio.create_task_group() as group:
-            group.start_soon(session.call_tool, "test", {"max_cost_usd": 5})
+            group.start_soon(session.call_tool, "test", {})
             await appear(bed.root / "hanging")
             group.cancel_scope.cancel()  # and the client closes the server's stdin
 

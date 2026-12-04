@@ -1,9 +1,9 @@
 # A repository in CI: a failed row
 
 The [function agent](function-agent.md) as a repository that GitHub Actions tests on every pull request.
-The job runs `scrimmage check`, then `scrimmage test --max-cost-usd 1`, and a failed row fails the job.
+The job runs `scrimmage check`, then `scrimmage test`, and a failed row fails the job.
 
-Runs offline: no. Cost: about $0.0002 a run, and under $1 by the cap.
+Runs offline: no. Cost: about $0.0002 a run, and under the file's `max_cost_usd`, $5 by default.
 It needs `openai`, checked with openai 3.46, and an OpenAI key stored as a secret.
 Read [Running Scrimmage in CI](../ci.md) first: `scrimmage.toml` names code, so the job runs a pull request's code with the job's key.
 The workflow was run step by step on a scripted stand-in for the model, not on GitHub and not on a real model.
@@ -44,7 +44,7 @@ jobs:
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
       - run: uv sync
       - run: uv run scrimmage check
-      - run: uv run scrimmage test --max-cost-usd 1
+      - run: uv run scrimmage test
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
 ```
@@ -71,7 +71,7 @@ It exits 0.
 The third step, with the key from the secret:
 
 ```bash
-uv run scrimmage test --max-cost-usd 1
+uv run scrimmage test
 ```
 
 ```text title="Output"
@@ -80,11 +80,11 @@ test          row       fault                 runs  fired  done  passed  rate  r
 order-status  baseline  -                     3     -      3     3/3     100%  44-100%  1.0    0.00009  pass
 order-status  fault 1   tool:get_order error  3     3      3     3/3     100%  44-100%  1.0    0.00009  pass
 range: a 95% Wilson interval, from these runs alone
-model calls cost $0.0002 of a budget of $1
+model calls cost $0.0002 of a budget of $5
 ```
 
 It exits 0, and the job passes.
-The last line shows the cap from the workflow, a budget of $1 and not the default $5.
+The last line shows the cap from the file, `max_cost_usd` in `[agent]`, $5 by default.
 
 ## A failed row fails the job
 
@@ -97,7 +97,7 @@ The test in `scrimmage.toml` expects a word the bot does not use, here "delivere
 ```
 
 ```bash
-uv run scrimmage test --max-cost-usd 1
+uv run scrimmage test
 ```
 
 ```text title="Output"
@@ -108,7 +108,7 @@ order-status  fault 1   tool:get_order error  3     3      3     3/3     -     -
 range: a 95% Wilson interval, from these runs alone
 fail: order-status baseline: 0/3 passed, pass_rate is 1
   3 runs: expect "delivered" not found: run-bb50ac816a5f, run-308fece32ff7, run-203e71ebb6c3
-model calls cost $0.0002 of a budget of $1
+model calls cost $0.0002 of a budget of $5
 ```
 
 The baseline fails, so the fault row is not judged: it says "baseline failed".

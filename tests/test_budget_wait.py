@@ -1222,7 +1222,9 @@ def test_a_hold_above_the_whole_limit_is_not_blamed_on_calls_in_flight() -> None
             "a model call could not be reserved: one call's hold, $0.0589, is above the whole "
             "budget, $0.05, so it can never fit; set max_tokens on the request, "
         )
-        assert "[agent] reserve_output_tokens (4096)" in line and "--max-cost-usd" in line
+        assert (
+            "[agent] reserve_output_tokens (4096)" in line and "raise [agent] max_cost_usd" in line
+        )
         assert "in flight" not in line and "close a stream" not in line
         short = Shortfall("spent", 0.0589, 0.0, 0.0, 0.05)
         said = shortfall_text(
@@ -1260,7 +1262,7 @@ def test_a_hold_above_the_limit_names_max_tokens_when_the_request_set_it() -> No
         )
         assert "the request's max_tokens (100) sets its output hold: lower max_tokens, " in text
         assert "[agent] max_reply_tokens" in text and "[agent] hold_output_tokens" in text
-        assert "--max-cost-usd" in text and "reserve_output_tokens" not in text
+        assert "raise [agent] max_cost_usd" in text and "reserve_output_tokens" not in text
     no_limit = shortfall_text(short, 0.0, plan, False, 0)
     assert "reserve_output_tokens (4096)" in no_limit and "max_tokens (" not in no_limit
 

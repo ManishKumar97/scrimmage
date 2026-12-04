@@ -879,7 +879,7 @@ Redaction is a heuristic on known shapes.
 Model calls run for real, so a test has a budget, $5 unless you change `max_cost_usd`.
 
 ??? note "Checked by"
-    - `tests/test_cli_json.py::test_max_cost_usd_flag_is_the_cap_the_report_and_record_name`
+    - `tests/test_cli_json.py::test_the_files_cap_is_the_cap_the_report_and_record_name`
     - `tests/test_budget.py::test_a_budget_that_cannot_cover_a_call_stops_the_test`
 
 - Each model call holds an estimate of its cost before it is sent.

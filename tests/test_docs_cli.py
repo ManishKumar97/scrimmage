@@ -109,7 +109,7 @@ def test_the_mcp_server_page_has_a_row_for_every_option(
         mcp_server.settings_from(["--help"])
     assert stop.value.code == 0
     help_text = capsys.readouterr().out
-    assert len(OPTION.findall(help_text)) == 7
+    assert len(OPTION.findall(help_text)) == 6
     check_page("scrimmage-mcp", "scrimmage-mcp", help_text)
 
 

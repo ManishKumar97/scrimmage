@@ -1091,7 +1091,7 @@ def assert_guards_the_fork(sample: str) -> None:
         if "uses" in step:  # every action is pinned to a full SHA
             assert re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", step["uses"]), step["uses"]
     holders = [s for s in steps if "secrets." in str(s.get("env", {}))]
-    assert [s["run"] for s in holders] == ["uv run scrimmage test --max-cost-usd 1"]
+    assert [s["run"] for s in holders] == ["uv run scrimmage test"]
     assert not [s for s in steps if "secrets." in str({k: v for k, v in s.items() if k != "env"})]
 
 

@@ -46,8 +46,8 @@ Other clients take the same command and arguments in their own file.
 No client has been checked against this server yet except the SDK's own scripted client.
 
 ```
-scrimmage-mcp --config PATH [--root DIR] [--max-session-usd USD] [--allow-no-budget]
-              [--allow-probe] [--call-timeout SECONDS]
+scrimmage-mcp --config PATH [--root DIR] [--max-session-usd USD] [--allow-probe]
+              [--call-timeout SECONDS]
 ```
 
 | Flag | Meaning |
@@ -55,7 +55,6 @@ scrimmage-mcp --config PATH [--root DIR] [--max-session-usd USD] [--allow-no-bud
 | `--config PATH` | The `scrimmage.toml` every tool reads, relative to the root. It must be inside the root. It may not exist yet, so `init` can write it |
 | `--root DIR` | The project folder, the working folder by default. It may not be `/` |
 | `--max-session-usd USD` | The most this server's calls may spend in all, $10 by default |
-| `--allow-no-budget` | Run `test` and `record` on a file with `max_cost_usd = "none"`; the call's `max_cost_usd` is then the only cap |
 | `--allow-probe` | Let `init` take a `probe` |
 | `--call-timeout SECONDS` | Stop a command that runs longer than this, 1800 by default |
 
@@ -66,11 +65,11 @@ scrimmage-mcp --config PATH [--root DIR] [--max-session-usd USD] [--allow-no-bud
 | `check` | `scrimmage check` | Nothing: it reads the file only |
 | `show` | `scrimmage show`, with `target`, `run` and `compare` | Nothing: it reads a records folder only |
 | `init` | `scrimmage init`, with `folder`, and `probe` only with `--allow-probe` | Nothing, unless a probe runs your code up to the first model request that offers tools (passing up to 5 that offer none) |
-| `test` | `scrimmage test`, with `compare` | Your agent's model calls, up to `max_cost_usd` |
-| `record` | `scrimmage record`, with `tests`, `refresh` and `runs` | Your agent's model calls, up to `max_cost_usd` |
+| `test` | `scrimmage test`, with `compare` | Your agent's model calls, up to the file's `max_cost_usd` |
+| `record` | `scrimmage record`, with `tests`, `refresh` and `runs` | Your agent's model calls, up to the file's `max_cost_usd` |
 
-`test` and `record` need a `max_cost_usd` argument, which you see in your client's approval prompt before the call spends anything.
-The cap the command runs under is the lower of that argument and the file's `max_cost_usd`.
+The file's `max_cost_usd` is the cap each `test` and `record` runs under.
+The `check` result names it, so read it before you approve a call that spends.
 The cap is measured at the file's prices: each model under `[agent.prices]` at the price written there, and any other at the price files, `scrimmage-runs/prices.toml` and then the one shipped with Scrimmage.
 A price of 0 means calls to that model cost nothing against the cap, so the `check` result and every result's `_meta` name the models the file prices.
 Approving a call to `test` approves whatever the config's entry point does now, with the code as it is at that moment; the `check` result names that entry point and the labels under `real`.
@@ -78,19 +77,18 @@ Approving a call to `test` approves whatever the config's entry point does now, 
 A result whose exit is 2 or 3 is an error, and carries its document.
 Exit 1, a failed row or a record with calls left for you, is a result, not an error.
 Each result starts with a short summary built from the document's fields, then the document as JSON text, and carries the document as structured content too.
-Its `_meta` holds `scrimmage/guard`: the call's `max_cost_usd`, the file's cap, the entry point, the labels under `real`, and the session's spend and ceiling.
+Its `_meta` holds `scrimmage/guard`: the file's cap, the entry point, the labels under `real`, and the session's spend and ceiling.
 
 ## The guards
 
 Before `test` or `record` runs, the server:
 
-1. refuses the call if the session's spend plus its `max_cost_usd` would pass `--max-session-usd`;
-2. runs `scrimmage check`, and returns its document if the file has a mistake, running nothing;
-3. refuses a file with `max_cost_usd = "none"`, unless the server started with `--allow-no-budget`;
-4. refuses a file whose cap is above the call's `max_cost_usd`, so the larger number is one you approve.
+1. runs `scrimmage check`, and returns its document if the file has a mistake, running nothing.
+2. refuses a file with `max_cost_usd = "none"`, so every spend has a cap.
+3. refuses the call if the session's spend plus the file's cap would pass `--max-session-usd`.
 
 One `test`, `record` or probe runs at a time; a second is refused at once, and `check` and `show` still run.
-A call that was stopped counts at least its `max_cost_usd` against the session, and one with no document counts all of it.
+A call that was stopped counts at least the file's cap against the session, and one with no document counts all of it.
 The guards stop accidents, such as a loop or a forgotten cap; they are not a boundary against a coding agent with a shell, which can edit `scrimmage.toml` or run `scrimmage test` itself.
 
 Allowlist `check` and `show` in your client, and never `test` or `record`, so each spend still asks you.

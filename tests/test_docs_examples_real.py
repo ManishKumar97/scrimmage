@@ -45,7 +45,7 @@ PAGES = {**EXAMPLES, SERVICE: SERVICE_RUN}
 RESULT = re.compile(r"^(?!full name).*\s(pass|fail)\s*$", re.M)
 COST = re.compile(r"model calls cost \$([0-9.]+)")
 CAP = 0.05  # dollars for one page; a page that spends more has a loop or a wrong model
-CAP_FLAG = ["--max-cost-usd", str(CAP)]
+BUDGET_KEY = re.compile(r"^max_cost_usd\s*=\s*(.+?)\s*$", re.M)
 spent: dict[str, float] = {}
 
 
@@ -64,6 +64,26 @@ def answers(output: str) -> str:
         for row in rows
         for detail in row["run_details"]
     )
+
+
+def cap_spend(root: Path, command: list[str]) -> None:
+    """Lower the budget in the file the command reads to CAP, so the runner itself refuses spend
+    over it and a loop cannot run up a bill. A lower budget the page sets is kept."""
+    named = [arg for arg in command[1:] if arg.endswith(".toml")]
+    toml = root / (named[0] if named else "scrimmage.toml")
+    if not toml.is_file():
+        return
+    text = toml.read_text()
+    found = BUDGET_KEY.search(text)
+    if found is None:
+        text = re.sub(
+            r"^\[agent\]\s*$", f"[agent]\nmax_cost_usd = {CAP}", text, count=1, flags=re.M
+        )
+    else:
+        value = found.group(1)
+        lower = CAP if not re.fullmatch(r"[0-9.]+", value) else min(float(value), CAP)
+        text = text[: found.start(1)] + f"{lower}" + text[found.end(1) :]
+    toml.write_text(text)
 
 
 def child_env() -> dict[str, str]:
@@ -106,15 +126,10 @@ def run_page(name: str, example: Example, root: Path) -> float:
         if block.title != OUTPUT:
             apply(root, block)
             continue
+        if command[:1] == ["test"]:
+            cap_spend(root, command)
         run = subprocess.run(
-            # The runner itself refuses spend over the cap, so a loop cannot run up a bill.
-            [
-                sys.executable,
-                "-m",
-                "scrimmage",
-                *command,
-                *(CAP_FLAG if command[:1] == ["test"] else []),
-            ],
+            [sys.executable, "-m", "scrimmage", *command],
             cwd=root,
             env=child_env(),
             capture_output=True,
@@ -185,8 +200,9 @@ def test_the_recording_page_passes_on_a_real_model(tmp_path: Path) -> None:
             if command[0] == "test":  # the replay: the service is gone
                 service.stop()
             retarget(root, ORDERS_PORT, port)
+            cap_spend(root, command)
             run = subprocess.run(
-                [sys.executable, "-m", "scrimmage", *command, *CAP_FLAG],
+                [sys.executable, "-m", "scrimmage", *command],
                 cwd=root,
                 env=child_env(),
                 capture_output=True,
@@ -237,8 +253,9 @@ def test_the_budget_page_stops_at_its_budget_on_a_real_model(tmp_path: Path) -> 
         if title != OUTPUT:
             apply(root, Block(lang, title, body))
             continue
+        cap_spend(root, command)
         run = subprocess.run(
-            [sys.executable, "-m", "scrimmage", *command, *CAP_FLAG],
+            [sys.executable, "-m", "scrimmage", *command],
             cwd=root,
             env=child_env(),
             capture_output=True,
@@ -250,7 +267,7 @@ def test_the_budget_page_stops_at_its_budget_on_a_real_model(tmp_path: Path) -> 
         runs.append(run)
     looping, unpriced = runs
     spent_usd, budget = (float(x) for x in BUDGET_LINE.findall(looping.stdout)[0])
-    # The page's budget is the $0.05 page cap, and --max-cost-usd 0.05 leaves it as it is.
+    # The page's budget is the $0.05 page cap, so cap_spend leaves it as it is.
     assert budget == CAP
     assert spent_usd <= budget or "warning: the test spent more than its budget" in looping.stdout
     assert looping.returncode in (0, 1, 2), looping.stdout + looping.stderr

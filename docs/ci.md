@@ -66,7 +66,7 @@ jobs:
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
       - run: uv sync
       - run: uv run scrimmage check
-      - run: uv run scrimmage test --max-cost-usd 1
+      - run: uv run scrimmage test
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
 ```
@@ -86,8 +86,9 @@ What each part does:
   - The checkout does not leave the token in `.git` for the agent's code to read.
 - `env` on the last step only
   - The key is in the one step that needs it, not in the job or the workflow.
-- `--max-cost-usd 1`
-  - A cap on what the whole test may spend on model calls, set in the workflow.
+- `scrimmage test`
+  - It spends on model calls up to `max_cost_usd` in `[agent]`, the same budget as on your machine.
+  - To spend less in CI, lower `max_cost_usd` in the file.
 - `scrimmage check`
   - It reads the file and runs nothing, so it needs no key.
   - See [Commands](reference/cli/scrimmage-check.md).

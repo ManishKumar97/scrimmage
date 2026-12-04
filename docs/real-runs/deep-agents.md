@@ -304,7 +304,7 @@ The second run cost $0.1966 and the first $0.2723, both in model calls.
 You need the library cloned at the commit above, installed from `libs/deepagents` in a virtual environment together with Scrimmage, and an Anthropic key in the environment:
 
 ```sh
-scrimmage test results/deep-agents/scrimmage-da-replace.toml --records my-records --max-cost-usd 2.3
+scrimmage test results/deep-agents/scrimmage-da-replace.toml --records my-records
 ```
 
 Scrimmage starts the agent in the folder of the config file, so the adapter sits beside the config, where Scrimmage finds it.

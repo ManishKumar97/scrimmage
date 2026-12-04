@@ -104,7 +104,7 @@ The text of a message can change in any release.
 | `rows` | One object per table row, in the table's order. Empty when the file did not load, when a signal stopped the test before any run ended, or when Scrimmage itself failed. After a signal, it holds the rows of the runs that had ended. |
 | `cost_usd` | What the model calls cost, in dollars. A model call the provider refused before the model ran adds nothing; see [the budget](../../budget.md). With a service, it includes the setup request's model call, which no row counts, so it can be above the sum of the rows. |
 | `not_billed_calls` | Only when above 0: how many model calls the provider refused before the model ran. They settled at $0 and are not in `cost_usd`. |
-| `budget_usd` | The cost cap the test ran under: `max_cost_usd`, or the lower `--max-cost-usd`, or `null` when the budget is off. |
+| `budget_usd` | The cost cap the test ran under, the file's `max_cost_usd`, or `null` when the budget is off. |
 | `stopped_by` | The reason a refusal stopped the whole test, such as `budget`, or `null`. `interrupted` when SIGINT or SIGTERM stopped it after some runs had ended: the rows count only those runs, and `result.json` is written. |
 | `mock_misses` | The calls that had a mock on their label and matched none, one object per distinct call, below. Absent in `scrimmage record --json`. At most 200, real calls first. |
 | `mock_misses_left_out` | How many more misses than the 200 listed. |

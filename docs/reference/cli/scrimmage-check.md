@@ -5,9 +5,7 @@
 ## Usage
 
 ```text
-usage: scrimmage check [-h] [--json] [--runs N] [--service]
-                       [--max-cost-usd USD]
-                       [path]
+usage: scrimmage check [-h] [--json] [--service] [path]
 ```
 
 ## Description
@@ -24,9 +22,7 @@ It does not import your code, so a misspelled import path such as `acme.tools:ge
 |---|---|---|
 | `-h`, `--help` | | Print the usage and the options, then exit 0. |
 | `--json` | off | Print one JSON document. See [JSON output](../json/commands.md#scrimmage-check-json). |
-| `--runs N` | the file's `runs` | Count the runs `scrimmage record --runs N` would start, and check `N` as `record` does. |
 | `--service` | off | After the file passes, start the control server, probe the [service](../../agents/service.md) the file names and print what it reports. With `start` in the file it also starts, probes and stops its own copy. It sends no run and makes no model call. |
-| `--max-cost-usd USD` | the file's `max_cost_usd` | Check `--runs N` under this cap, as `record --runs N --max-cost-usd USD` would run. `budget_usd` in the summary stays the file's own cap. |
 
 ## Arguments
 
@@ -70,21 +66,6 @@ $ echo $?
 2
 ```
 
-### Check a recording before you run it
-
-A file with a real tool and `max_cost_usd = "none"` cannot be recorded more than once:
-
-```text
-$ scrimmage check --runs 3
-scrimmage: --runs 3 with no max_cost_usd would call tool:get_order for real 3 times with no limit on model spend; set max_cost_usd in [agent], or record with --runs 1
-scrimmage check: 1 problem; nothing was run
-$ scrimmage check --runs 3 --max-cost-usd 1
-scrimmage check: scrimmage.toml is valid: 1 test, 2 rows, 3 runs, 1 tool, no budget
-```
-
-The first exits 2 and the second 0.
-The summary's budget stays the file's own, here none.
-
 ### Probe a service
 
 `--service` starts the control server for the length of the command and sends the probe.
@@ -114,6 +95,6 @@ See [Security](../../security.md) for every connection.
 ## See also
 
 - [scrimmage test](scrimmage-test.md) runs the file.
-- [scrimmage record](scrimmage-record.md) uses `--runs` and `--max-cost-usd` the same way.
+- [scrimmage record](scrimmage-record.md) records the calls a test makes.
 - [An agent inside a web service](../../agents/service.md) explains what `--service` checks.
 - [Configuration](../config/index.md) lists every key the check reads.

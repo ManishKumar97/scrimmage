@@ -513,7 +513,7 @@ You need tau2-bench cloned at the commit above and installed in a virtual enviro
 Set `LITELLM_LOCAL_MODEL_COST_MAP=True`, and `TAU2_DATA_DIR` to the benchmark's `data` folder:
 
 ```sh
-scrimmage test results/tau2/always-opus.toml --records my-records --max-cost-usd 5.6
+scrimmage test results/tau2/always-opus.toml --records my-records
 ```
 
 Scrimmage starts the agent in the folder of the config file, so the adapter sits beside the config, where Scrimmage finds it.

@@ -16,7 +16,7 @@ Every document starts with the envelope on [the result page](result.md#the-envel
 
 | Field | Meaning |
 |---|---|
-| `summary` | What the file holds: `tests`, `rows`, the `runs` a test would start, the `tools` listed, `budget_usd`, `real`, `entry`, `prices`, `service_tier` and `price_sources`. With `--runs N`, `runs` counts what `scrimmage record --runs N` would start: one baseline per test, N times. |
+| `summary` | What the file holds: `tests`, `rows`, the `runs` a test would start, the `tools` listed, `budget_usd`, `real`, `entry`, `prices`, `service_tier` and `price_sources`. |
 | `real` | In `summary`: the labels under `[agent] real`, as the file writes them. |
 | `prices` | In `summary`: each model `[agent.prices]` prices, with its rates in dollars per million tokens, below. |
 | `service_tier` | In `summary`: `[agent] service_tier`, the tier a request that names none is held at, or `null`. |
@@ -81,7 +81,7 @@ For `price_sources`: `provider` and `as_of` are `null` for `[agent.prices]`, whi
 | `out` | The file written, whole. `null` means nothing was written. The reason is in `mistakes` or `infra`, or, for a record with no mocks that keeps an earlier file, in `notes`, and that alone does not change the exit code, so it can be 0 and `ok`. |
 | `records` | The folder that holds this record's run, or `null` when no run started. |
 | `cost_usd` | What the model calls cost, in dollars. |
-| `budget_usd` | The cost cap the record ran under: `max_cost_usd`, or the lower `--max-cost-usd`. `null` when the budget is off or no run started. |
+| `budget_usd` | The cost cap the record ran under, the file's `max_cost_usd`. `null` when the budget is off or no run started. |
 | `stopped_by` | In a record: the reason a refusal stopped it, such as `budget`, as in `scrimmage test`, or `null`. A stop on the budget writes nothing. |
 | `numbers` | `calls_seen`, the real tool, MCP and web calls that no other call made, less the credential requests. `calls_written`, those whose level was written whole. |
 | `calls_seen`, `calls_written` | See `numbers`. Over every run of every test. |

@@ -320,7 +320,7 @@ It cost $0.7318 in model calls, and the file's cap is $1.25.
 You need the demo cloned at the commit above, its requirements installed in a virtual environment together with Scrimmage, and an OpenAI key in the environment:
 
 ```sh
-CS_DEMO_BACKEND=/path/to/openai-cs-agents-demo/python-backend scrimmage test results/cs-demo/scrimmage-cs-full.toml --records my-records --max-cost-usd 1.25
+CS_DEMO_BACKEND=/path/to/openai-cs-agents-demo/python-backend scrimmage test results/cs-demo/scrimmage-cs-full.toml --records my-records
 ```
 
 A rerun will not match these runs: the model answers differ from run to run, and the build is newer.

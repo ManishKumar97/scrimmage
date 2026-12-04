@@ -25,7 +25,6 @@ def settings(root: Path, **changes: Any) -> mcp_server.Settings:
         "root": root,
         "config": root / "scrimmage.toml",
         "max_session_usd": 10.0,
-        "allow_no_budget": False,
         "allow_probe": False,
         "call_timeout": 1800.0,
         **changes,
@@ -44,7 +43,7 @@ def documents(project: Project, tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
 
     toml = str(project.toml)
     docs: list[Any] = [case_result(name)[0] for name in sorted(CASES)]
-    docs += [printed("check", toml), printed("check", toml, "--runs", "0")]
+    docs += [printed("check", toml), printed("check", str(tmp_path / "missing.toml"))]
     docs.append(printed("record", toml, "--test", "nobody"))
     docs.append(printed("init", str(tmp_path / "nowhere")))
     docs.append(printed("init", str(project.root), "--out", str(tmp_path / "draft.toml")))
@@ -101,12 +100,11 @@ def test_each_output_schema_holds_every_definition_it_refers_to() -> None:
 
 
 WRONG_TYPES = {
-    "test": [{"max_cost_usd": "1"}, {"max_cost_usd": 0}, {"max_cost_usd": 1001},
-             {"max_cost_usd": 1, "compare": 3}, {"max_cost_usd": 1, "compare": ""}],
-    "record": [{"max_cost_usd": 1, "runs": 0}, {"max_cost_usd": 1, "runs": 1.5},
-               {"max_cost_usd": 1, "tests": "t"}, {"max_cost_usd": 1, "tests": ["a", "a"]},
-               {"max_cost_usd": 1, "tests": ["-x"]}, {"max_cost_usd": 1, "refresh": ["a\nb"]},
-               {"max_cost_usd": 1, "tests": ["t"] * 101}],
+    "test": [{"max_cost_usd": 1}, {"compare": 3}, {"compare": ""}],
+    "record": [{"runs": 0}, {"runs": 1.5},
+               {"tests": "t"}, {"tests": ["a", "a"]},
+               {"tests": ["-x"]}, {"refresh": ["a\nb"]},
+               {"tests": ["t"] * 101}],
     "init": [{"folder": 1}, {"folder": "x" * 1025}],
     "show": [{"run": "run-1"}, {"target": None}, {"compare": []}],
     "check": [],
@@ -116,10 +114,9 @@ WRONG_TYPES = {
 def test_each_input_schema_refuses_an_unknown_key_and_a_wrong_type(tmp_path: Path) -> None:
     state = mcp_server.Scrimmage(settings(tmp_path))
     for name in mcp_server.COMMANDS:
-        base = {"max_cost_usd": 1} if name in ("test", "record") else {}
-        assert state.checked(name, dict(base)) == base, name
+        assert state.checked(name, {}) == {}, name
         with pytest.raises(mcp_server.Refused, match="bogus"):
-            state.checked(name, {**base, "bogus": 1})
+            state.checked(name, {"bogus": 1})
         for arguments in WRONG_TYPES[name]:
             with pytest.raises(mcp_server.Refused):
                 state.checked(name, arguments)
@@ -190,10 +187,9 @@ def test_a_link_that_points_out_is_refused(tmp_path: Path) -> None:
 
 
 def every_argv(state: mcp_server.Scrimmage, value: str) -> list[list[str]]:
-    usd = {"max_cost_usd": 0.5}
     return [
-        state.argv("test", {**usd, "compare": value}),
-        state.argv("record", {**usd, "tests": [value], "refresh": [value], "runs": 2}),
+        state.argv("test", {"compare": value}),
+        state.argv("record", {"tests": [value], "refresh": [value], "runs": 2}),
         state.argv("init", {"folder": value, "probe": "acme.agent:answer"}),
         state.argv("show", {"target": value, "run": "run-0123456789ab", "compare": value}),
         state.argv("check", {}),
@@ -205,11 +201,10 @@ def test_a_value_never_becomes_a_flag(tmp_path: Path) -> None:
     for argv in every_argv(state, "x"):
         for arg in argv:
             assert arg.startswith("/") or re.fullmatch(r"--[a-z-]+=.+", arg, re.S), (argv, arg)
-    assert every_argv(state, "x")[0][1] == "--max-cost-usd=0.5"
     for value in ("-x", "--compare", "-"):
         with pytest.raises(mcp_server.Refused, match="may not start with -"):
             every_argv(state, value)
-        for name, arguments in (("record", {"max_cost_usd": 1, "tests": [value]}),):
+        for name, arguments in (("record", {"tests": [value]}),):
             with pytest.raises(mcp_server.Refused, match=r"tests\.0"):
                 state.checked(name, arguments)
 
@@ -220,9 +215,8 @@ def test_a_relative_value_is_read_against_the_root(tmp_path: Path) -> None:
     folder = "sub/scrimmage-runs/20261111T101500Z-a1b2c3"
     assert state.argv("show", {"target": folder})[0] == str(tmp_path / folder)
     assert state.argv("show", {"target": "./" + folder})[0] == str(tmp_path / folder)
-    test = state.argv("test", {"max_cost_usd": 1, "compare": folder})
-    assert test == [str(tmp_path / "sub" / "scrimmage.toml"), "--max-cost-usd=1.0",
-                    f"--compare={tmp_path / folder}"]  # fmt: skip
+    test = state.argv("test", {"compare": folder})
+    assert test == [str(tmp_path / "sub" / "scrimmage.toml"), f"--compare={tmp_path / folder}"]
 
 
 ROOT, HOME = "/home/u/app", "/home/u"

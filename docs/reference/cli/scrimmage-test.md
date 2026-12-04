@@ -5,9 +5,7 @@
 ## Usage
 
 ```text
-usage: scrimmage test [-h] [--records DIR] [--json] [--compare EARLIER]
-                      [--max-cost-usd USD]
-                      [path]
+usage: scrimmage test [-h] [--records DIR] [--json] [--compare EARLIER] [path]
 ```
 
 ## Description
@@ -26,7 +24,6 @@ Before the first run it checks the file, as [`scrimmage check`](scrimmage-check.
 | `--records DIR` | `scrimmage-runs/` beside the file | Write the records folder inside `DIR`. |
 | `--json` | off | Print one JSON document in place of the table. See [JSON output](../json/result.md#scrimmage-test-json). |
 | `--compare EARLIER` | none | After the table, print how each row changed from an earlier records folder or its `result.json`. |
-| `--max-cost-usd USD` | the file's `max_cost_usd` | Lower the cost cap to `USD` dollars, a number above 0. It never raises the cap. A file with `max_cost_usd = "none"` gets `USD`. |
 
 Use `--records` when the file's own folder cannot be written, such as a file mounted from a Kubernetes ConfigMap.
 A relative `DIR` is relative to the folder you run the command in, not to the file.
