@@ -58,7 +58,6 @@ See [Changing a result](../changing-results.md) for `append`, `replace` and `slo
 ## A status on a model call
 
 The openai library retries a 429, a 5xx and a connection error twice by itself.
-The anthropic library raises the same class names for 400, 401, 429 and 500, and two more.
 
 | Status | What the library raises |
 |---|---|
