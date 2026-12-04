@@ -853,7 +853,7 @@ def test_the_version_comes_from_the_package_or_is_unknown(
     # The version is read once per process and kept: each case reads it afresh, and the
     # real one is read again after the test.
     monkeypatch.setattr(importlib.metadata, "version", lambda name: f"sentinel-{name}")
-    versions._installed.cache_clear()
+    versions.installed.cache_clear()
     try:
         assert cli.main(["check", "--json", str(project.toml)]) == 0
         assert json.loads(capsys.readouterr().out)["scrimmage"] == "sentinel-scrimmage"
@@ -862,13 +862,13 @@ def test_the_version_comes_from_the_package_or_is_unknown(
             raise importlib.metadata.PackageNotFoundError(name)
 
         monkeypatch.setattr(importlib.metadata, "version", missing)
-        versions._installed.cache_clear()
+        versions.installed.cache_clear()
         assert cli.main(["check", "--json", str(project.toml)]) == 0
         doc = json.loads(capsys.readouterr().out)
         validate(doc)
         assert doc["scrimmage"] == "unknown"
     finally:
-        versions._installed.cache_clear()
+        versions.installed.cache_clear()
 
 
 def test_a_document_that_cannot_be_written_still_gives_one(
