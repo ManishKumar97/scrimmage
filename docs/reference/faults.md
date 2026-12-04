@@ -83,7 +83,7 @@ Each is the provider's own reply to a prompt over the model's context.
 An agent written with the anthropic library, such as [the example](../examples/anthropic-agent.md), runs on the `status 529` row.
 
 `status 429` and `status 503` take `retry_after`.
-See [Failing the model](../model-faults.md) for the retries, `context too long`, and the faults on a model's reply.
+See [Failing the model](../faults/model.md) for the retries, `context too long`, and the faults on a model's reply.
 
 ## The value `empty` gives a tool
 
@@ -106,13 +106,13 @@ A return annotation that cannot be resolved when the tool runs, such as a name i
 ## What the faults do to a run
 
 A fault fires on every call it names, unless `when` narrows it to the `first N` attempts, the Nth attempt alone with `call N`, or the first `requests N`; see [When it fires](config/fault.md#when-it-fires).
-It fires only in the program Scrimmage started, not in its child processes, unless `children` is set; see [An agent run as a script](../scripts.md#faults-in-children).
+It fires only in the program Scrimmage started, not in its child processes, unless `children` is set; see [Child processes](../agents/child-processes.md#faults-in-children).
 If the agent never makes that call in a run, the run is not exercised: it was really a baseline run, so it is left out of the row's rate.
 A row where the fault never fired tested nothing, and is reported as a test mistake.
 
 ## Faults by guide
 
-- Failing the model: [Failing the model](../model-faults.md) covers `status N`, `context too long`, `slow Ns`, `replace` and the five faults in a model's reply.
+- Failing the model: [Failing the model](../faults/model.md) covers `status N`, `context too long`, `slow Ns`, `replace` and the five faults in a model's reply.
 - Web requests: [Web requests](../web-requests.md) covers the connection faults, `empty` and `bad body` on a web call.
 - MCP tools: [MCP tools](../mcp.md) covers `timeout`, `error` and `empty` on an MCP tool.
 - A changed result: [Changing a result](../changing-results.md) covers `append`, `replace` and `slow`.

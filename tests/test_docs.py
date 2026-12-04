@@ -147,7 +147,7 @@ def test_a_cell_of_a_configuration_table_holds_at_most_two_sentences() -> None:
 FAULT_ROW = re.compile(r"^\| `([^`]+)` \|")
 # The section of this page that says what a reply fault does on each provider's wire. Its tables
 # are not a list of faults. A fault table anywhere else on the page is still checked.
-WIRE_SECTIONS = {"model-faults.md": "## A reply that comes back wrong"}
+WIRE_SECTIONS = {"reference/providers.md": "## A reply that comes back wrong"}
 
 
 def fault_word(cell: str) -> str | None:
@@ -223,7 +223,7 @@ def test_mcp_settings_faults_and_labels_are_documented() -> None:
 
 @pytest.mark.design("docs.scripts")
 def test_the_script_shape_its_children_and_its_stopping_are_documented() -> None:
-    text = page("scripts.md")
+    text = page("agents/script.md") + page("agents/child-processes.md")
     for word in ("{question}", "children", "SCRIMMAGE_ANSWER_FILE", "process", "other_python"):
         assert f"`{word}`" in text or f"`{word} = true`" in text, word
     assert "`command`" in config_page("agent") and "`scrimmage-run" in command_page("run")
@@ -285,7 +285,7 @@ def test_every_page_is_in_the_site_navigation_and_every_link_works() -> None:
 @pytest.mark.design("docs.model_name")
 def test_a_fault_on_one_model_and_its_limits_are_documented() -> None:
     assert "| `model` | text | none | On a model call" in config_page("fault")
-    guide = page("model-faults.md")
+    guide = page("faults/model-calls.md")
     for word in ("gpt-4.1", "gpt-4o-mini-2024-07-18", "unreadable_model"):
         assert word in guide, word
     limits = limits_pages()
@@ -659,7 +659,7 @@ def test_the_changing_results_page_covers_the_faults_the_rules_and_the_lines() -
     for cut in ("client timeout", "run stopped", "time limit", "cancelled"):
         assert f"`{cut}`" in text, cut
     assert "invented" not in text.lower()
-    assert "model-faults.md" in text
+    assert "faults/model-calls.md" in text
     nav = (DOCS.parent / "mkdocs.yml").read_text()
     assert "Changing a result: changing-results.md" in nav
 
@@ -668,7 +668,7 @@ def test_the_changing_results_page_covers_the_faults_the_rules_and_the_lines() -
 def test_the_limits_page_names_each_gap_of_the_carried_faults() -> None:
     limits = limits_pages()
     assert "runs a listed real write twice" in limits
-    faults = page("model-faults.md")
+    faults = page("faults/model.md")
     assert "`append` does not work on a model call" in faults
     assert "`replace` needs `model`" in faults
     later = config_page("index").split("## Coming in later versions")[1]
@@ -694,7 +694,7 @@ def test_the_guardrails_page_covers_the_two_questions_and_what_is_not_covered() 
     assert "invented" not in text.lower()
     nav = (DOCS.parent / "mkdocs.yml").read_text()
     assert "Testing your guardrails: guardrails.md" in nav
-    assert "## A guard model" in page("model-faults.md")
+    assert "## A guard model" in page("faults/model-calls.md")
 
 
 @pytest.mark.design("docs.suggestions")
@@ -733,36 +733,38 @@ def test_the_mcp_server_page_says_what_it_guards_and_what_it_does_not() -> None:
 def test_the_service_shape_its_placeholders_and_its_limits_are_documented() -> None:
     from scrimmage import asgi_gate
 
-    guide = page("services.md")
-    assert "An agent inside a web service: services.md" in (DOCS.parent / "mkdocs.yml").read_text()
+    guide = page("agents/service.md")
+    protocol = page("reference/service-protocol.md")
+    assert (
+        "An agent inside a web service: agents/service.md"
+        in (DOCS.parent / "mkdocs.yml").read_text()
+    )
     for word in ("SCRIMMAGE_SERVICE", "SCRIMMAGE_TOKEN_FILE", "SCRIMMAGE_CONTROL_URL"):
         assert f"| `{word}` |" in guide, word
     for word in ("SCRIMMAGE_TOOLS", "SCRIMMAGE_ALLOW_IMPORTS", "scrimmage-run uvicorn"):
         assert word in guide, word
+    # The settings and the placeholders each have one home, on the configuration reference.
+    settings = config_page("service") + config_page("agent")
     for key in ("service", *config.SERVICE_KEYS, "answer", "parallel"):
-        assert f"| `{key}` |" in guide, key
+        assert f"| `{key}` |" in settings, key
     for form in ("`{question}`", "`{session}`", "`${TEST_TOKEN}`", "exit 2"):
-        assert form in guide or form.strip("`") in guide, form
+        assert form.strip("`") in config_page("placeholders"), form
     # Every code the gate can answer 503 with has its row, and nothing else has one.
     codes = set(re.findall(r'Unavailable\("([a-z-]+)"\)', Path(asgi_gate.__file__).read_text()))
     codes |= {*asgi_gate.CLAIM_REFUSALS.values(), asgi_gate.NO_SUCH_RUN}
     rows = set(
-        re.findall(r"^\| `([a-z-]+)` \| ", guide.split("## When the gate answers 503")[1], re.M)
+        re.findall(r"^\| `([a-z-]+)` \| ", protocol.split("## When the gate answers 503")[1], re.M)
     )
     assert rows == codes, rows ^ codes
-    for words in (
-        "## Before the first run",
-        "**The probe.**",
-        "**The setup request.**",
-        "## Workers",
-        "## What is not covered",
-        "rising toward 80 ms",
-        "record_wait_s",
-    ):
+    for words in ("## Before the first run", "### The probe", "### The setup request"):
+        assert words in protocol, words
+    for words in ("## Workers", "## What is not covered"):
         assert words in guide, words
+    assert "rising toward 80 ms" in protocol
+    assert "record_wait_s" in config_page("service")
     from scrimmage import runner as running
 
-    assert f"it asks again for up to {running.READY_S:g} seconds" in guide
+    assert f"it asks again for up to {running.READY_S:g} seconds" in protocol
     assert "--loop asyncio" in guide and "process:<command>" in guide
     limits = limits_pages()
     safety = page("safety.md")
@@ -784,7 +786,7 @@ def test_the_service_shape_its_placeholders_and_its_limits_are_documented() -> N
     assert "rewrites the private parts of Python's objects or of Scrimmage's own" in security
     assert "out of scope" in limits_pages()
     assert "replayed once to each other worker within 60 seconds" in security
-    assert "[An agent inside a web service](../../services.md)" in config_page("placeholders")
+    assert "[An agent inside a web service](../../agents/service.md)" in config_page("placeholders")
     assert "service-agent.md" in page("examples/index.md")
 
 
@@ -960,7 +962,7 @@ def test_each_service_use_case_has_its_own_page() -> None:
     """Docker Compose and Kubernetes each have a page in the nav, the service guide links to
     both, and neither page's sections is left in the guide."""
     nav = (DOCS.parent / "mkdocs.yml").read_text().split("\nnav:\n")[1]
-    guide = page("services.md")
+    guide = page("agents/service.md")
     moved = {
         "docker.md": (
             "A service in Docker Compose",
@@ -976,7 +978,7 @@ def test_each_service_use_case_has_its_own_page() -> None:
     for name, (title, *headings) in moved.items():
         assert f"      - {title}: {name}\n" in nav, name
         assert page(name).startswith(f"# {title}\n"), name
-        assert f"]({name})" in guide, name
+        assert f"](../{name})" in guide, name
         for heading in headings:
             assert re.search(rf"(?m)^{re.escape(heading)}$", page(name)), heading
             assert not re.search(rf"(?m)^{re.escape(heading)}$", guide), heading

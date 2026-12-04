@@ -35,15 +35,15 @@ For `model`: Required with `"replace"` and the faults in a model's reply.
 On a tool, an MCP tool or a web request, also `"append"` and `"replace"`, which change what a call returns, and `"slow 8s"`, which delays it by that many seconds; the call itself still happens.
 See [Changing a result](../../changing-results.md).
 On a chat model call, `"replace"` with a `model`, which changes the reply's text, and `"slow 8s"`; not `"append"`.
-See [A guard model](../../model-faults.md#a-guard-model).
-On a chat model call with a `model`, the faults in a model's reply: `"refuse"`, `"unknown tool"`, `"garble"`, `"truncate"` and `"bad tool args"`; see [A reply that comes back wrong](../../model-faults.md#a-reply-that-comes-back-wrong).
+See [A guard model](../../faults/model-calls.md#a-guard-model).
+On a chat model call with a `model`, the faults in a model's reply: `"refuse"`, `"unknown tool"`, `"garble"`, `"truncate"` and `"bad tool args"`; see [A reply that comes back wrong](../../reference/providers.md#a-reply-that-comes-back-wrong).
 On a tool, write `"error"` with `raises` for the connection faults.
 
 ## When it fires
 
 `"once"` and a bare number are refused: write `"first 1"` or `"call N"`.
 `"requests N"` is for a model call only, and needs a library that marks its retries, as the openai library does.
-See [Failing the model](../../model-faults.md) for why a model call usually needs `first 3`.
+See [Failing the model](../../faults/model.md) for why a model call usually needs `first 3`.
 
 ## Text and find
 
@@ -57,13 +57,13 @@ See [Sending the text as an error](../../changing-results.md#sending-the-text-as
 
 ## Keys for a model call
 
-For `retry_after`, see [A rate limit that says how long to wait](../../model-faults.md#a-rate-limit-that-says-how-long-to-wait).
+For `retry_after`, see [A rate limit that says how long to wait](../../faults/model.md#a-rate-limit-that-says-how-long-to-wait).
 On an OpenAI call any `form` is a test mistake.
-See [Reply faults on an Anthropic call](../../model-faults.md#reply-faults-on-an-anthropic-call).
+See [Reply faults on an Anthropic call](../../reference/providers.md#reply-faults-on-an-anthropic-call).
 Left out, `tool` is a tool the run offered in an earlier model request but does not offer in this one, or else the name of an offered tool with `_v2` added.
 A name the request offers is a test mistake, as the call would then not be unknown.
-See [`unknown tool`](../../model-faults.md#unknown-tool).
-See [Failing one model](../../model-faults.md#failing-one-model) for `model`.
+See [`unknown tool`](../../reference/providers.md#unknown-tool).
+See [Failing one model](../../faults/model-calls.md#failing-one-model) for `model`.
 
 ## Judging a fault row
 

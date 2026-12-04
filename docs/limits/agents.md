@@ -64,7 +64,7 @@ Limits of the function, script, web service, Docker and Kubernetes shapes, and o
   `scrimmage init --probe` decides no start.
 
 - **A deep agent's sub-agents share the test's counters.** The `task` tool runs a sub-agent in the same process, so its model calls count against the test's budget and the call counters of each label, and `when = "call 2"` on `model` may land on the sub-agent's call.
-  Give the sub-agent its own `model` and name that model in the fault, as in [Agents on a framework](../frameworks.md#a-deep-agent).
+  Give the sub-agent its own `model` and name that model in the fault, as in [A Deep Agents agent](../agents/deep-agents.md#sub-agents).
 
 - **Native code starts programs unseen.** `ctypes.CDLL(None).system(...)`, and a C or Rust extension that forks or execs, raise no audit event, so what they start runs with no gate and no line.
   Only starts made through Python's own calls are decided.
@@ -101,7 +101,7 @@ Limits of the function, script, web service, Docker and Kubernetes shapes, and o
   Keep tools in a module.
 
 - **A wrapper that is a Python program with no Scrimmage.** `poetry run python bot.py` stops with exit code 3, as poetry is the program under test.
-  Use a shell script: see [An agent run as a script](../scripts.md#the-command).
+  Use a shell script: see [A command-line agent](../agents/script.md#the-command).
 
 - **What a stdio server does by itself.** A server on the library's default environment does not join.
   The MCP gate decides every call to it, but a write the server makes is not gated.
@@ -129,7 +129,7 @@ Limits of the function, script, web service, Docker and Kubernetes shapes, and o
 
 - **A last line of output shared with a child.** The last printed line is read from one file, so a child that prints after your program comes last, and nothing says so.
   Print the answer last or use the answer file.
-  See [An agent run as a script](../scripts.md#the-answer).
+  See [A command-line agent](../agents/script.md#the-answer).
 
 - **`first N` in children.** With `children` set each process counts its own calls, so `first 1` fires once per process, and `call 2` on the second call of each.
 
@@ -317,7 +317,7 @@ Also read the control-path limits under An agent inside a web service.
 ## Programs and processes
 
 - **Three agent shapes.** The agent is a Python function, a Python script, or an ASGI web service under uvicorn, such as a FastAPI app.
-  See [An agent inside a web service](../services.md).
+  See [An agent inside a web service](../agents/service.md).
 
 - **Code that rewrites private internals is out of scope.** Scrimmage guards code that uses public APIs.
   Code that rewrites the private parts of Python's objects, such as a queue's `_buffer` or `_writer`, or Scrimmage's own state, can get around a gate; see [Security](../security.md#who-scrimmage-defends-against).

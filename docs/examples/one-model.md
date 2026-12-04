@@ -103,4 +103,4 @@ If no call sends the name, the fault never fires, and the test stops with exit c
 
 ## Try next
 
-[Failing one model](../model-faults.md#failing-one-model) and its limits in [Limits](../limits/model.md).
+[Failing one model](../faults/model-calls.md#failing-one-model) and its limits in [Limits](../limits/model.md).

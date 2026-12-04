@@ -113,8 +113,8 @@ The agent must answer the model with an error and go on.
 It must not crash, loop, or run something else.
 `unknown tool` builds the model's reply, so nothing is sent and the line costs nothing.
 The fault says what the model asked for, not why a real model would ask.
-The full rules for the tool it names are in [`unknown tool`](../model-faults.md#unknown-tool).
+The full rules for the tool it names are in [`unknown tool`](../reference/providers.md#unknown-tool).
 
 ## Try next
 
-[A tool result that names a tool](unknown-tool-result.md) and [Failing the model](../model-faults.md).
+[A tool result that names a tool](unknown-tool-result.md) and [Failing the model](../faults/model.md).

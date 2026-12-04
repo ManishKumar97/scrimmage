@@ -38,7 +38,7 @@ Even those are only as good as the words you pick.
 
 A crash or a time-out is a real result about your agent, so it fails.
 A model's 400 after a fault in a model's reply is a result too, not an infrastructure error: your agent built that request from the faulted reply, and the run is judged as it ended.
-See [The 400 after a reply fault](../model-faults.md#the-400-after-a-reply-fault).
+See [The 400 after a reply fault](../reference/providers.md#the-400-after-a-reply-fault).
 A refusal under a fault is the worst result there is: the tool failed, and the agent reached for a call the test does not allow, such as a refund.
 So its row reads `fail`, and the test still exits with code 2.
 Do not mock that call to make it pass: that hides what the agent did.
@@ -49,7 +49,7 @@ Any other refusal, and any refusal on a baseline, ends its row: the runs left in
 A child started with no gate cannot be mocked, so its line says how to let it join.
 On a baseline a refusal usually means the test forgot a mock, so it is left out.
 The rest say nothing about your agent, so they are left out of every rate.
-A script's answer is what [An agent run as a script](../scripts.md#the-answer) says it is: the answer file, or the last line printed.
+A script's answer is what [An agent run as a script](../agents/script.md#the-answer) says it is: the answer file, or the last line printed.
 Earlier lines are not read, and a last line over 1 MiB is judged on its final 1 MiB.
 [Tests, rows and runs](tests.md#how-a-row-counts) says how the judged runs make a row.
 

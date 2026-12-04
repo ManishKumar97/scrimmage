@@ -88,4 +88,4 @@ In the second row the bot caught `OverloadedError` and said so, and a faulted ca
 
 ## Try next
 
-[Failing the model](../model-faults.md) and [Configuration](../configuration.md).
+[Failing the model](../faults/model.md) and [Configuration](../configuration.md).

@@ -139,4 +139,4 @@ The model gets an error for `delete_account`, and still gives the order's status
 
 ## Try next
 
-[An MCP agent: a tool that disappears](unknown-tool.md) and [`unknown tool`](../model-faults.md#unknown-tool).
+[An MCP agent: a tool that disappears](unknown-tool.md) and [`unknown tool`](../reference/providers.md#unknown-tool).

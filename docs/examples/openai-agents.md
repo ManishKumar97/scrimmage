@@ -68,4 +68,4 @@ A tool that sets `failure_error_function=None` would end the run instead, as a r
 
 ## Try next
 
-[An OpenAI Agents SDK agent](../frameworks.md#an-openai-agents-sdk-agent) and [Limits](../limits.md).
+[An OpenAI Agents SDK agent](../agents/openai-agents.md) and [Limits](../limits.md).

@@ -4,7 +4,7 @@ This page takes you from an install to a test that fails, and then passes after 
 It uses a small order bot that Scrimmage writes into a new folder for you.
 
 You need Python 3.11 or newer, an OpenAI API key for the example bot, and about five minutes.
-An agent on Anthropic's library works the same way; see [An agent that uses the anthropic library](model-faults.md#an-agent-that-uses-the-anthropic-library).
+An agent on Anthropic's library works the same way; see [An agent that uses the anthropic library](faults/model.md#an-agent-that-uses-the-anthropic-library).
 
 If you already have an agent, start from your own code: run `scrimmage init` in its folder, and it writes a first `scrimmage.toml` from reading the code, with no import and no run.
 See [Drafting a test file](init.md).
@@ -229,4 +229,4 @@ See [Judging an answer](judging.md) for the rules, and [Concepts](concepts.md) f
 A mistake in the test is 2, and an infrastructure error is 3.
 [Exit codes](reference/exit-codes.md) lists every command's codes.
 
-Next: the [examples](examples/index.md), [Failing the model](model-faults.md), [The budget](budget.md), or [An agent run as a script](scripts.md) if your agent is a program and not a function.
+Next: the [examples](examples/index.md), [Failing the model](faults/model.md), [The budget](budget.md), or [A command-line agent](agents/script.md) if your agent is a program and not a function.

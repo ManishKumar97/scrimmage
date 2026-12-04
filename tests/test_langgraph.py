@@ -1281,7 +1281,7 @@ def test_an_injected_value_passed_by_position_stays_out_of_the_record(
 
 @pytest.mark.design("adapter.any_override_refused")
 def test_the_docs_say_a_helper_of_the_same_name_is_refused() -> None:
-    text = (Path(__file__).parent.parent / "docs" / "frameworks.md").read_text()
+    text = (Path(__file__).parent.parent / "docs" / "agents" / "langgraph.md").read_text()
     assert "helper method that only shares a name" in text
 
 

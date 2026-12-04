@@ -82,5 +82,5 @@ See [Security](../../security.md) for what the startup file does inside your com
 ## See also
 
 - [scrimmage path](scrimmage-path.md) prints the folder it puts on `PYTHONPATH`.
-- [An agent inside a web service](../../services.md) starts a service through it.
-- [An agent run as a script](../../scripts.md) explains how a test starts a script.
+- [An agent inside a web service](../../agents/service.md) starts a service through it.
+- [A command-line agent](../../agents/script.md) explains how a test starts a script.

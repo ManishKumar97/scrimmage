@@ -148,7 +148,7 @@ The injected failed response carries a made-up id and the model name your reques
   A multi-agent run whose agents are not told apart that way, or that wants a specific tool, sets `tool`.
   It fires where the model picks its own tool: not with `tool_choice` `"none"`, a `tool_choice` that names a tool, or tools in the old `functions` field only; those calls are left as they are.
   It still fires with `parallel_tool_calls` false, as no source shows what a model does then.
-  If your agent sends that call back, OpenAI's real 400 on the next request is judged as the run's outcome, and its line is marked `after_reply_fault`; see [The 400 after a reply fault](../model-faults.md#the-400-after-a-reply-fault).
+  If your agent sends that call back, OpenAI's real 400 on the next request is judged as the run's outcome, and its line is marked `after_reply_fault`; see [The 400 after a reply fault](../reference/providers.md#the-400-after-a-reply-fault).
 
 ## Bodies, retries and guardrails
 
@@ -170,7 +170,7 @@ The injected failed response carries a made-up id and the model name your reques
 - **Two calls to one model.** A fault's `model` tells models apart, not callers.
   A planner and a main model that both use `gpt-4.1` are hit together, and `first N` counts them together.
   Give them different names through a gateway alias if you need to fail one.
-  See [Failing one model](../model-faults.md#failing-one-model).
+  See [Failing one model](../faults/model-calls.md#failing-one-model).
 
 ## Naming a model
 
@@ -182,7 +182,7 @@ The injected failed response carries a made-up id and the model name your reques
 - **A fault with `model` needs a name it can read.** A call its label names is refused and stops the test if its request body is sent from a generator, is multipart or compressed, or has no `model` field, such as a Responses call on a stored prompt.
   For a stored prompt, send `model` on that call: the openai library takes it beside `prompt`, but what the provider does when the stored prompt names another model is not confirmed.
   Taking `model` off the fault hits the router again, and with a budget on any model call with no name, such as a Responses call on a stored prompt, is refused for having no price, so give it one as `""` under `[agent.prices]`, or set `max_cost_usd = "none"`.
-  See [Failing one model](../model-faults.md#a-request-with-no-name-scrimmage-can-read).
+  See [Failing one model](../faults/model-calls.md#a-request-with-no-name-scrimmage-can-read).
 
 - **Two `model` keys in one body.** The last value wins when Scrimmage reads it, and a provider might choose differently.
 

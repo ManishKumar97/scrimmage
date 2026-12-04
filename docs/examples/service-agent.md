@@ -95,12 +95,12 @@ Each run then went to the service as its own request, under its own plan, while 
 
 You made no token file, set no variable and started nothing in the background.
 The service's own output is in `service.log`, in the records folder.
-When the test ends, or on Ctrl-C, Scrimmage stops every process of the service, workers included; [Let Scrimmage start the service](../services.md#let-scrimmage-start-the-service) has the details.
+When the test ends, or on Ctrl-C, Scrimmage stops every process of the service, workers included; [Let Scrimmage start the service](../agents/service.md#let-scrimmage-start-the-service) has the details.
 
 ## In a container
 
 The same service runs in a container, with the runner still on the host.
-There you start the service yourself, and Scrimmage attaches to it, as [Attach to a service you started](../services.md#attach-to-a-service-you-started) shows.
+There you start the service yourself, and Scrimmage attaches to it, as [Attach to a service you started](../agents/service.md#attach-to-a-service-you-started) shows.
 The control channel then runs over TLS, and the container runs as the token file's owner.
 [A service in a container](../docker.md#a-service-in-a-container) has the Compose file, the commands and what crosses the network.
 
@@ -113,4 +113,4 @@ The token and the control key arrive as Secret volumes, and the records stay on 
 
 ## Try next
 
-[An agent inside a web service](../services.md) and [Configuration](../configuration.md).
+[An agent inside a web service](../agents/service.md) and [Configuration](../configuration.md).

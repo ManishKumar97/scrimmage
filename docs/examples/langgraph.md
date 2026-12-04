@@ -101,4 +101,4 @@ A mock that names a tool the graph does not have stops the test after the first 
 
 ## Try next
 
-[Agents on a framework](../frameworks.md) and [Limits](../limits.md).
+[A LangGraph agent](../agents/langgraph.md) and [Limits](../limits.md).

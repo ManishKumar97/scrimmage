@@ -103,4 +103,4 @@ To fire faults inside a child too, set `children = true`.
 
 ## Try next
 
-[An agent run as a script](../scripts.md) covers the answer file, child processes Scrimmage cannot reach, and how a run stops.
+[A command-line agent](../agents/script.md) covers the answer file, and [Child processes and how a run stops](../agents/child-processes.md) covers the child processes Scrimmage cannot reach.

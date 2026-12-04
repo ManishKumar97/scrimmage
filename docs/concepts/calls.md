@@ -37,4 +37,4 @@ A fault fires on every call it names, unless `when` narrows it.
 If the agent never makes that call in a run, the run is **not exercised**: it was really a baseline run, so it is left out of the row's rate.
 A row where the fault never fired tested nothing, and is reported as a test mistake.
 [Faults](../reference/faults.md) lists every fault, the calls it works on and what the agent sees.
-See also [Failing the model](../model-faults.md).
+See also [Failing the model](../faults/model.md).

@@ -36,6 +36,14 @@ LIMITS = {
     "examples/recording.md": 140,
     # Two real outputs, one for the crash and one for the refused write, each with its fix.
     "examples/unknown-tool-result.md": 145,
+    "agents/function.md": 120,
+    "agents/script.md": 120,
+    "agents/child-processes.md": 120,
+    "agents/langgraph.md": 150,
+    "agents/deep-agents.md": 150,
+    "agents/openai-agents.md": 150,
+    "faults/model.md": 200,
+    "faults/model-calls.md": 200,
     "reference/cli/index.md": 80,
     "reference/cli/scrimmage-test.md": 120,
     "reference/cli/scrimmage-check.md": 120,
@@ -60,6 +68,8 @@ LIMITS = {
     "reference/faults.md": 150,
     "reference/labels.md": 100,
     "reference/exit-codes.md": 60,
+    "reference/service-protocol.md": 160,  # four error messages stand as code blocks
+    "reference/providers.md": 300,  # the wire form of each fault on three APIs is one reader's need
     "reference/write-check.md": 120,
     "reference/evaluator.md": 80,
     "reference/findings.md": 120,
@@ -92,10 +102,7 @@ ALLOWED_LONG_PAGES: dict[str, int] = {
     "install.md": 102,
     "quickstart.md": 232,
     "init.md": 194,
-    "frameworks.md": 248,
-    "services.md": 328,
     "kubernetes.md": 796,
-    "model-faults.md": 602,
     "changing-results.md": 285,
     "guardrails.md": 352,
     "budget.md": 205,
@@ -111,10 +118,6 @@ ALLOWED_LONG_PAGES: dict[str, int] = {
 # Page -> how many lines over the width today.
 ALLOWED_WIDE_LINES: dict[str, int] = {
     "init.md": 2,
-    "scripts.md": 1,
-    "frameworks.md": 1,
-    "services.md": 5,
-    "model-faults.md": 2,
     "web-requests.md": 2,
     "mcp.md": 1,
     "budget.md": 5,
@@ -133,10 +136,8 @@ ALLOWED_WIDE_LINES: dict[str, int] = {
 }
 # Page -> the words it uses today.
 ALLOWED_WORDS: dict[str, set[str]] = {
-    "frameworks.md": {"no longer"},
     "docker.md": {"this repository tests"},
     "kubernetes.md": {"no longer", "the tests use", "this repository tests"},
-    "model-faults.md": {"as before"},
     "guardrails.md": {"real-model check"},
     "budget.md": {"as before", "no longer"},
     "prices.md": {"no longer"},

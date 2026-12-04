@@ -1,6 +1,6 @@
 # A service in Docker Compose
 
-This page runs an agent's web service in a container, with the runner on the host; how to start the service and its settings are on [An agent inside a web service](services.md).
+This page runs an agent's web service in a container, with the runner on the host; how to start the service and its settings are on [An agent inside a web service](agents/service.md).
 
 ## A service in a container
 

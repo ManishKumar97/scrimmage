@@ -102,4 +102,4 @@ In this example the scripted gateway states $0.005 for each call, and the tokens
 
 ## Try next
 
-[Use a gateway](../model-faults.md#use-a-gateway) and [Prices](../prices.md).
+[Use a gateway](../faults/model-calls.md#use-a-gateway) and [Prices](../prices.md).
