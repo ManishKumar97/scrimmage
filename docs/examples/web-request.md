@@ -4,8 +4,8 @@ Many tools are a thin wrapper around a web request to another service.
 Scrimmage can let the tool's own code run, and mock or fail the request inside it instead.
 Then the tool's parsing and error handling are part of the test.
 
-Scrimmage gates requests sent with httpx, a common Python HTTP client, and httpx2.
-The `openai` library uses httpx too.
+Scrimmage gates requests sent with httpx, a common Python HTTP client, and with httpx2, requests, urllib3, urllib.request, http.client and aiohttp.
+The `openai` library uses httpx.
 
 Libraries this example needs: `openai` and `httpx`.
 This page was checked with openai 3.46 and httpx 0.28 and 0.29.

@@ -18,7 +18,7 @@ It depends on nothing outside Python's standard library.
 So installing it on its own never changes the versions of the libraries your agent uses.
 The two extras are the exception, as the next paragraphs say.
 You never type the import name: you write `scrimmage.toml` and run the commands.
-`scrimmage --version` prints the installed version and the git commit it was built from, such as `scrimmage 0.2.0 (commit 5bc2ce00c89d, clean)`.
+`scrimmage --version` prints the installed version and the git commit it was built from, such as `scrimmage 0.1.0 (commit affa0d3effaf, clean)`.
 The version is the second word.
 `(commit unknown)` means the build could not name its commit, which is the case for a copy of the source with no git history.
 

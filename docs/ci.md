@@ -40,7 +40,7 @@ If you must use one, make it ephemeral and keep the repository private.
 ## Before this works
 
 The sample below runs `uv sync`, so Scrimmage must be a dependency in your own `pyproject.toml` and lock.
-Until 0.1.0 is on PyPI, that means installing from the repository, as [Install](install.md) describes.
+Installing from PyPI is enough; [Install](install.md) describes the other ways.
 The `uv sync` line is your own environment, so change it to whatever installs your agent and Scrimmage.
 If `scrimmage.toml` is not at the root of the repository, pass its path: `scrimmage check path/to/scrimmage.toml` and `scrimmage test path/to/scrimmage.toml`.
 
