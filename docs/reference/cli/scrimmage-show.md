@@ -22,7 +22,7 @@ It opens each file read-only, without following a link, and refuses a link, a fi
 | `-h`, `--help` | | Print the usage and the options, then exit 0. |
 | `--run RUN` | all failing rows | Show only this run, by its id, such as `run-3f9a1c40b2e1`. |
 | `--compare EARLIER` | none | Compare the folder with an earlier records folder or its `result.json`, and run nothing. |
-| `--json` | off | Print one JSON document. See [JSON output](../json/records.md#scrimmage-show-json). |
+| `--json` | off | Print one JSON document. See [JSON output](../json/commands.md#scrimmage-show-json). |
 
 ## Arguments
 
@@ -35,7 +35,7 @@ It opens each file read-only, without following a link, and refuses a link, a fi
 | Code | Meaning |
 |---|---|
 | 0 | Something was shown. |
-| 2 | No such folder or run, a bad run id, or a file `show` refuses to open. |
+| 2 | No such folder or run, a bad run id, a folder with no run records, or a record or result of a version Scrimmage does not read. Also a file `show` refuses to open because it is a link, another user's, not a plain file or too large. |
 | 3 | Scrimmage's own failure. |
 
 ## Examples

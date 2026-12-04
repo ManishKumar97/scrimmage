@@ -24,7 +24,7 @@ The mocks can hold customer data, so check them before you commit them.
 | Option | Default | Description |
 |---|---|---|
 | `-h`, `--help` | | Print the usage and the options, then exit 0. |
-| `--json` | off | Print one JSON document. See [JSON output](../json/records.md#scrimmage-record-json). |
+| `--json` | off | Print one JSON document. See [JSON output](../json/commands.md#scrimmage-record-json). |
 | `--test NAME` | every test | Record only this test. Repeat it to name more. |
 | `--refresh LABEL` | none | Record this label again, though it already has a mock. Repeat it for more. |
 | `--runs N` | `1` | Run each test's baseline `N` times, a whole number from 1 to 1000, and write one exact mock for each set of arguments the runs sent. The file's `runs` is not read. |

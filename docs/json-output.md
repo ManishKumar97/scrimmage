@@ -7,6 +7,7 @@ Its fields are on these pages:
 | Page | What it lists |
 |---|---|
 | [JSON output: the result](reference/json/result.md) | The envelope every document starts with, the build, the `test` document and `--compare`. |
-| [JSON output: records and the other documents](reference/json/records.md) | The `check`, `record`, `init` and `show` documents, the lines of a run's record, and the values a field may take. |
+| [JSON output: the other commands](reference/json/commands.md) | The `check`, `record`, `init` and `show` documents. |
+| [JSON output: records and values](reference/json/records.md) | The lines of a run's record, and the values a field may take. |
 
 Its shape is the JSON Schema `cli.v1.json`; see [Schemas](schemas.md).

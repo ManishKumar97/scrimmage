@@ -203,7 +203,7 @@ It works only for a label under `real` by name: under `tool:*`, and for a label 
 
 A refused call is listed `refused`, the run's calls before it are written, and a note says the calls after it were not seen. A test with a call under `skipped` or `kept` is still `complete`.
 
-The `--json` document, with every code a call can be listed under, is in [JSON output](reference/json/records.md#scrimmage-record-json).
+The `--json` document, with every code a call can be listed under, is in [JSON output](reference/json/commands.md#scrimmage-record-json).
 When the file writes a test's mocks as an inline array or has a `[[test]]` line inside a multi-line string, record cannot insert safely, so it exits 2, writes nothing, and prints the mocks for you to copy in.
 A diff of more than 1,000 added lines warns that it is too long to review at once: record in batches with `--test`, and rename each batch's file before the next, as the next record replaces `scrimmage.recorded.toml`.
 A file of that name is replaced only if record wrote it, as its header says, and never by a result with no mocks; any other file is left alone, with exit 2.

@@ -216,4 +216,4 @@ A script that wants "no worse" reads `compare.rows[].change`.
 
 A `scrimmage test --compare` whose own test did not finish prints no comparison: `compare` is `null`, and a note says why.
 A partial set would compare rows with fewer runs than planned.
-Both commands print the comparison after their own output; with `--json` it is the `compare` field, see [JSON output](reference/json/records.md#scrimmage-show-json).
+Both commands print the comparison after their own output; with `--json` it is the `compare` field, see [JSON output](reference/json/commands.md#scrimmage-show-json).

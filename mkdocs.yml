@@ -142,6 +142,7 @@ nav:
           - The test table: reference/config/test.md
           - The mock table: reference/config/mock.md
           - The fault table: reference/config/fault.md
+          - The service keys: reference/config/service.md
           - Placeholders and service settings: reference/config/placeholders.md
       - Faults: reference/faults.md
       - Labels: reference/labels.md
@@ -149,7 +150,8 @@ nav:
       - JSON output:
           - JSON output: json-output.md
           - The result: reference/json/result.md
-          - Records and the other documents: reference/json/records.md
+          - The other commands: reference/json/commands.md
+          - Records and values: reference/json/records.md
       - Schemas: schemas.md
       - How it works: how-it-works.md
   - Limits:

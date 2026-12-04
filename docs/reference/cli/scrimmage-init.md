@@ -26,7 +26,7 @@ Neither form calls a model itself, but with `--probe` your function runs, and a 
 | `--out OUT` | `scrimmage.toml` in the folder | The file to write. It is never replaced. `--example` takes no `--out`. |
 | `--probe MODULE:FUNCTION` | off | Run only this function, up to the first model request that offers tools, which is refused before it is sent, and read the tools it offers. A value that is not `module:function` exits 2 and runs nothing; `--json` never turns it on, and `--example` takes none. |
 | `--example` | off | Write the example order bot and its `scrimmage.toml`, the files the [quickstart](../../quickstart.md) uses, instead of reading code. |
-| `--json` | off | Print one JSON document. With `--example`, `example` in it names the `folder` and its `files`. See [JSON output](../json/records.md#scrimmage-init-json). |
+| `--json` | off | Print one JSON document. With `--example`, `example` in it names the `folder` and its `files`. See [JSON output](../json/commands.md#scrimmage-init-json). |
 
 ## Arguments
 
