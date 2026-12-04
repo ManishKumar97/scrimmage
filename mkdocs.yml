@@ -88,6 +88,7 @@ nav:
       - The budget and the hold: concepts/budget.md
       - Results, records and findings: concepts/results.md
       - How it works: how-it-works.md
+      - Compared with other tools: compared.md
   - Examples:
       - examples/index.md
       - "Example: a function agent": examples/function-agent.md

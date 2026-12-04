@@ -83,7 +83,6 @@ WORDS_EXEMPT = {"benchmarks.md"}
 
 # Page -> its line count today.
 ALLOWED_LONG_PAGES: dict[str, int] = {
-    "index.md": 172,
     "install.md": 102,
     "quickstart.md": 232,
     "init.md": 194,
@@ -114,7 +113,6 @@ ALLOWED_LONG_PAGES: dict[str, int] = {
 }
 # Page -> how many lines over the width today.
 ALLOWED_WIDE_LINES: dict[str, int] = {
-    "index.md": 1,
     "init.md": 2,
     "examples/unknown-tool.md": 2,
     "scripts.md": 1,

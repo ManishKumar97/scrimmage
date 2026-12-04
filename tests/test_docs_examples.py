@@ -102,6 +102,7 @@ class ByTools:
 ONE_TOOL = ["acme_get_order", "acme_answer|acme_admits"]
 EXAMPLES = {
     "quickstart.md": Example(ONE_TOOL, [OK, OK, ROW_FAILED, OK], written=True),
+    "index.md": Example(ONE_TOOL, [OK], base="examples/function-agent.md"),
     "examples/function-agent.md": Example(ONE_TOOL, [OK]),
     "examples/script-agent.md": Example(ONE_TOOL, [MISTAKE, OK], base="examples/function-agent.md"),
     "examples/langgraph.md": Example(ONE_TOOL, [ROW_FAILED, OK]),
@@ -704,12 +705,3 @@ def test_every_page_with_an_output_is_run() -> None:
         if any(b.title == OUTPUT for b in blocks(str(p.relative_to(DOCS))))
     }
     assert pages == {*EXAMPLES, SERVICE, CHANGING, GUARDRAILS, GATEWAY, CI, RECORDING, BUDGET}
-
-
-def test_the_landing_page_shows_the_function_agent_as_it_runs() -> None:
-    """The home page's example is not run itself, so it must be the function agent's, unchanged."""
-    shown = {lang: body for lang, _, body in FENCE.findall((DOCS / "index.md").read_text())}
-    page = {b.lang: b.body for b in blocks("examples/function-agent.md")}
-    output = next(b.body for b in blocks("examples/function-agent.md") if b.title == OUTPUT)
-    assert shown["toml"].removeprefix("# scrimmage.toml\n") == page["toml"]
-    assert shown["text"] == output
