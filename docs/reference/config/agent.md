@@ -103,7 +103,7 @@ The record never holds `self` or `cls`, only the arguments after them.
 | the class itself, `shop.tools:StoreTools` | the run stops: list each method instead |
 | a property or a plain attribute | the run stops: it is not a method |
 | an attribute your code sets in `__init__` | the run stops: define it as a method |
-| a method on a nested class, `Outer.Inner.method` | refused when the file is read |
+| a method on a nested class, `Outer.Inner.method` | refused when the file is read: move the class to the top of its module |
 
 ### Model hosts
 

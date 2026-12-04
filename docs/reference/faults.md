@@ -11,8 +11,8 @@ A value on a call it does not work on is a mistake in the test, exit code 2, and
 |---|---|---|
 | `timeout` | tool, MCP, model, web | A tool raises `TimeoutError`. A model call raises the library's `APITimeoutError`, after its retries. A web request raises its library's own timeout error, and an MCP tool an `MCPError` with code -32001, as if the other side never answered. |
 | `error` | tool, MCP | A tool raises an error: `ToolException` under LangChain, `RuntimeError` in a hand-written loop, or the type named by `raises`. An MCP tool returns a failed result, as a real server does. |
-| `empty` | tool, MCP, web | A tool returns the empty value of its declared return type, and never runs. An MCP tool returns a result with no content, and a web request gets a 200 with no body and no `Content-Type`. |
-| `status N` | model, web | Any status from 400 to 599. A model call gets a real HTTP error reply and the library raises its own error; a web request gets a reply with that status and a short plain-text body. |
+| `empty` | tool, MCP, web | A gated tool returns the empty value of its declared return type, and never runs. An MCP tool returns a result with no content, and a web request gets a 200 with no body and no `Content-Type`. |
+| `status N` | model, web | Any status from 400 to 599. A model call gets a real HTTP error reply and the library raises its own error. A web request gets a real reply with that status and a short plain-text body. |
 | `refused` | model, web | A web request raises its HTTP library's `ConnectError`, and a model call raises the library's `APIConnectionError`. It is as if nothing listened on the server's port. |
 | `reset` | model, web | A web request raises its HTTP library's `ReadError`, and a model call raises the library's `APIConnectionError`. It is as if the server dropped the connection. |
 | `dns` | model, web | A web request raises its HTTP library's `ConnectError`, and a model call raises the library's `APIConnectionError`. It is as if the server's name did not resolve. |
@@ -28,11 +28,12 @@ A value on a call it does not work on is a mistake in the test, exit code 2, and
 | `bad tool args` | chat model call with a `model` | The call happens, and the arguments of its tool calls do not parse as JSON. |
 
 On a model call, `status 401` is the provider's own reply to a bad API key, so the library raises `AuthenticationError`.
-`refused` is `ConnectError` on a web request, caused by a `ConnectionRefusedError`, and `reset` is `ReadError`, caused by a `ConnectionResetError`.
-`dns` is `ConnectError`, caused by a `socket.gaierror`.
+`refused` is the library's own `ConnectError` on a web request, caused by a `ConnectionRefusedError`, as when nothing listens on the port.
+`reset` is the library's own `ReadError`, caused by a `ConnectionResetError`, as when the server drops the connection.
+`dns` is the library's own `ConnectError`, caused by a `socket.gaierror`, as when the name does not resolve.
 `context too long` is the code `context_length_exceeded` on OpenAI and the type `invalid_request_error` on Anthropic.
 `replace` on an Anthropic call changes the text of every `text` block of the reply, and `thinking` blocks and every other field stay as sent.
-`slow 8s` gives the real reply eight seconds late, or the library's own timeout if the client's is shorter.
+`slow 8s` makes the call happen after that many seconds, so a caller's own deadline can fire first, and on a model call gives the real reply eight seconds late, or the library's own timeout if the client's is shorter.
 `refuse` on an Anthropic call is a plain decline with `stop_reason` `end_turn`, or with `form = "classifier"` a reply with `stop_reason` `refusal` and `stop_details`.
 `unknown tool` needs a call that offers tools.
 It is the tool the row names with `tool`, else one an earlier request of the same conversation offered that this one does not, else an offered tool's name with `_v2` added.
@@ -68,6 +69,24 @@ The anthropic library raises the same class names for 400, 401, 429 and 500, and
 | `413` | `ContentTooLargeError` in the anthropic library, at once. |
 | `529` | `OverloadedError` in the anthropic library, after its retries. |
 
+Any status from 400 to 599 works.
+The table names the openai library's classes.
+The anthropic library raises the same class names for 400, 401, 429 and 500.
+Two statuses are particular to it: `status 529` and `status 413`.
+The library does not retry a 413.
+
+On a model call, `context too long` raises the library's `BadRequestError`, at once, or `APIError` at the stream's error event on a streamed Responses call.
+On OpenAI it has the code `context_length_exceeded`, and a chat call and a Responses call each get their API's own reply.
+On Anthropic it has the type `invalid_request_error` and a message that says the prompt is too long.
+Each is the provider's own reply to a prompt over the model's context.
+`timeout` raises the library's `APITimeoutError`, after its retries.
+`refused`, `reset` and `dns` raise the library's `APIConnectionError`, after its retries.
+`bad body` raises `json.JSONDecodeError`, at once: a complete 200 whose JSON does not parse.
+`replace` with `text` and a `model`, and `slow 8s`, work on a chat call only.
+`replace` gives the real reply with the text of each choice replaced by `text`, or each `find` in it.
+
+An agent written with the anthropic library, such as [the example](../examples/anthropic-agent.md), runs on the `status 529` row.
+
 `status 429` and `status 503` take `retry_after`.
 See [Failing the model](../model-faults.md) for the retries, `context too long`, and the faults on a model's reply.
 
@@ -83,6 +102,7 @@ The tool's declared return type gives the value.
 | a `tuple` | `()` |
 | a type that allows `None`, such as `str \| None`; `Any`, `object` or a type variable; or no annotation | `None` |
 
+Under `empty` the tool's declared return type gives the value, as the table shows.
 The container must be exactly `list`, `dict` or `tuple`; `Sequence`, `Mapping` and `set` are mistakes.
 Any other type, such as a pydantic model, has no empty value, so `empty` on it is a test mistake.
 The message names the fix: mock it with the fields of an empty result, or fault the web request inside the tool.
