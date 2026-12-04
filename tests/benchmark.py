@@ -12,6 +12,7 @@ import json
 import os
 import pstats
 import re
+import resource
 import secrets
 import statistics
 import subprocess
@@ -88,13 +89,23 @@ CALL_BUDGETS_US = {
     "claude_async": 23000.0,  # 2.43 ms quiet
     "mcp_async": 6000.0,  # 308 µs quiet, 4.3 ms seen under load
 }
+# CPU ms (user and system, the process and all it starts), not wall time: a busy machine
+# slows the wall time of a process by its lost share of the CPU, 3x to 9x here, so no wall
+# ceiling both survives load and catches a doubling. CPU moved 1.1x between the quietest and
+# the busiest local runs (2026-12-04, load average 24 on 4 CPUs: 208 to 228 ms whole process,
+# 147 to 170 check, 107 to 123 --help, 100 to 115 import). Each ceiling is about 2.3x the
+# busiest local reading, to leave room for a slower shared CI runner. So a change fails it
+# only when it adds about 150 ms of CPU to the import and --help, 210 ms to check and 290 ms
+# to the whole process, over this VM's quiet cost. They are re-tuned to 2x the worst CI
+# reading once the readings in the CI job summary exist.
+# CPU time cannot see waiting, such as a network call, a DNS lookup or a sleep at import.
+# So one wall-time ceiling stays, wide enough for any load: a hang there still fails.
 PROCESS_BUDGETS_MS = {
-    # Kept at 800: twice the 487 ms seen under load is 973, so it is not lowered.
-    "startup, first line": 800.0,  # 118.6 ms quiet (2026-12-02), 487 ms seen under load
-    "startup, whole process": 1150.0,  # 137.3 ms quiet (2026-12-02), 558 ms seen under load
-    "scrimmage check": 520.0,  # 92.0 ms quiet (2026-12-02), 253 ms seen under load
-    "scrimmage --help": 600.0,  # 70.9 ms quiet (2026-12-02), 289 ms seen under load
-    "import scrimmage.cli": 500.0,  # 65.0 ms quiet (2026-12-02), 232 ms seen under load
+    "startup, whole process": 520.0,  # CPU, 208 to 228 ms seen
+    "scrimmage check": 380.0,  # CPU, 147 to 170 ms seen
+    "scrimmage --help": 270.0,  # CPU, 107 to 123 ms seen
+    "import scrimmage.cli": 260.0,  # CPU, 100 to 115 ms seen
+    "scrimmage --help, wall": 5000.0,  # wall, about 0.1 s quiet and 0.7 s under load
 }
 RUN_BUDGET_MS = {"run": 1450.0}  # 155.3 ms quiet (2026-12-02), 654 ms seen under load
 # Requests to the runner that one gated call waits on: a count, so no machine can change it.
@@ -442,6 +453,22 @@ def timed_spawn(args: Sequence[str], env: dict[str, str], cwd: Path) -> float:
     return time.perf_counter() - start
 
 
+def cpu_ms(args: Sequence[str], env: dict[str, str], cwd: Path) -> float:
+    """The CPU time, user and system, of one process and everything it started, in ms.
+
+    A busy machine slows a process's wall time by the share of the CPU it does not get,
+    which no ceiling can allow for. The CPU it uses changes far less, so a budget on it
+    holds under load and still moves when the code does more work. It counts every child
+    the process starts, so nothing else may spawn a process while it runs.
+    """
+    before = resource.getrusage(resource.RUSAGE_CHILDREN)
+    subprocess.run(
+        args, env=env, cwd=cwd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+    )
+    after = resource.getrusage(resource.RUSAGE_CHILDREN)
+    return 1000 * (after.ru_utime + after.ru_stime - before.ru_utime - before.ru_stime)
+
+
 def start_control(tmp: Path) -> tuple[ControlServer, dict[str, str]]:
     """A real control server with one open run, and the environment that joins it."""
     token, run = secrets.token_hex(32), "run-benchmark"
@@ -673,33 +700,32 @@ def profile_table(servers: Servers, tmp: Path, case: str, budget: str, shown: in
 
 
 def process_added_ms(tmp: Path, count: int = 5) -> dict[str, float]:
-    """Each process budget's added ms over plain python, the smallest of alternating runs."""
+    """Each process budget's reading: added CPU ms over plain python, the smallest of
+    alternating runs, and the wall ms of `scrimmage --help`, which is not an added figure."""
     config = HERE / "example" / "scrimmage.toml"
     server, env = start_control(tmp)
     via_run = [PYTHON, "-m", "scrimmage.run_command", PYTHON, "-c", FIRST_LINE]
     plain_env = env_with({})
-    bare_first: list[float] = []
-    bare_exit: list[float] = []
+    bare: list[float] = []
     forms: dict[str, list[float]] = {name: [] for name in PROCESS_BUDGETS_MS}
     try:
         for _ in range(count):
-            bare_first.append(first_line_ms([PYTHON, "-c", FIRST_LINE], plain_env, tmp))
-            forms["startup, first line"].append(first_line_ms(via_run, env, tmp))
-            bare_exit.append(1000 * timed_spawn([PYTHON, "-c", "pass"], plain_env, tmp))
-            forms["startup, whole process"].append(1000 * timed_spawn(via_run, env, tmp))
+            bare.append(cpu_ms([PYTHON, "-c", "pass"], plain_env, tmp))
+            forms["startup, whole process"].append(cpu_ms(via_run, env, tmp))
             forms["scrimmage check"].append(
-                1000 * timed_spawn([SCRIMMAGE, "check", str(config)], plain_env, tmp)
+                cpu_ms([SCRIMMAGE, "check", str(config)], plain_env, tmp)
             )
-            forms["scrimmage --help"].append(
-                1000 * timed_spawn([SCRIMMAGE, "--help"], plain_env, tmp)
-            )
+            forms["scrimmage --help"].append(cpu_ms([SCRIMMAGE, "--help"], plain_env, tmp))
             forms["import scrimmage.cli"].append(
-                1000 * timed_spawn([PYTHON, "-c", "import scrimmage.cli"], plain_env, tmp)
+                cpu_ms([PYTHON, "-c", "import scrimmage.cli"], plain_env, tmp)
+            )
+            forms["scrimmage --help, wall"].append(
+                1000 * timed_spawn([SCRIMMAGE, "--help"], plain_env, tmp)
             )
     finally:
         server.stop()
-    added = {name: min(times) - min(bare_exit) for name, times in forms.items()}
-    added["startup, first line"] = min(forms["startup, first line"]) - min(bare_first)
+    added = {name: min(times) - min(bare) for name, times in forms.items()}
+    added["scrimmage --help, wall"] = min(forms["scrimmage --help, wall"])
     return added
 
 

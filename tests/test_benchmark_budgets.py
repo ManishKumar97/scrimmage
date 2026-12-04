@@ -7,12 +7,16 @@ stays busy for one attempt passes on the next; a real regression slows every att
 Load can also lower a difference, when it slows the plain side, and so hide a regression.
 It does not cause a flake.
 
-The time ceilings are wide: only the tool ceiling catches one added round trip to the
-runner. HTTP needs about 7.6 ms added and a model call about 18 ms to fail. So a count of
-requests to the runner covers those, and a list of heavy imports covers the CLI: neither
-uses a clock.
+The process ceilings are CPU time, not wall time, so a busy machine does not move them.
+They are about 2.3x the busiest local reading, and a change must add about 150 ms of CPU
+to fail one. CPU time cannot see I/O at import, so one wide wall ceiling (5 s for
+`scrimmage --help`) catches a hang or a network call there. The call and run ceilings are
+wall time and wide: only the tool ceiling catches one added round trip to the runner.
+HTTP needs about 7.6 ms added and a model call about 18 ms to fail. So a count of requests
+to the runner covers those, and a list of heavy imports covers the CLI: neither uses a clock.
 """
 
+import os
 import subprocess
 import sys
 from collections.abc import Callable
@@ -53,6 +57,23 @@ def still_over(
     pytest.fail(f"over budget in all {ATTEMPTS} attempts: {attempts}")
 
 
+def write_summary(readings: dict[str, float], budgets: dict[str, float]) -> None:
+    """In CI, the last attempt's readings in the job summary, so the budgets can be tuned
+    to what the runners show. Locally, nothing."""
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if not path or not readings:
+        return
+    rows = "".join(
+        f"| {name} | {readings[name]:.0f} | {limit * margin():.0f} | "
+        f"{readings[name] / (limit * margin()):.2f} |\n"
+        for name, limit in budgets.items()
+    )
+    with open(path, "a", encoding="utf-8") as out:
+        out.write(
+            f"\n| process budget | reading ms | budget ms | ratio |\n|---|---|---|---|\n{rows}"
+        )
+
+
 def test_each_gated_call_stays_under_its_budget(tmp_path: Path) -> None:
     attempt = iter(range(ATTEMPTS))
     with benchmark.running_servers(tmp_path) as servers:
@@ -80,10 +101,16 @@ def test_each_gated_call_stays_under_its_budget_with_values_to_scrub(tmp_path: P
 
 
 def test_startup_and_the_cli_stay_under_their_budgets(tmp_path: Path) -> None:
-    def measure() -> dict[str, float]:
-        return benchmark.process_added_ms(tmp_path)
+    readings: dict[str, float] = {}
 
-    still_over(measure, benchmark.PROCESS_BUDGETS_MS, "ms")
+    def measure() -> dict[str, float]:
+        readings.update(benchmark.process_added_ms(tmp_path))
+        return dict(readings)
+
+    try:
+        still_over(measure, benchmark.PROCESS_BUDGETS_MS, "ms")
+    finally:
+        write_summary(readings, benchmark.PROCESS_BUDGETS_MS)
 
 
 def test_a_run_stays_under_its_budget(tmp_path: Path) -> None:
