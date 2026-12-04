@@ -18,7 +18,7 @@ answer  = "reply"
 ```
 
 `tools`, `real` and each `[[test]]` come from the rest of the file, as for any agent; see [Configuration](../configuration.md).
-`real` and `tools` work as they do for a function; [The agent table](../reference/config/agent.md) has every key.
+[The agent table](../reference/config/agent.md) has every key.
 [The service keys](../reference/config/service.md) has every setting that goes with `service`, and [Placeholders](../reference/config/placeholders.md) has `{question}`, `{session}`, `{port}` and `${NAME}`.
 
 Then one command runs the test:

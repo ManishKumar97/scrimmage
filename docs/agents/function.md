@@ -36,7 +36,7 @@ A function that takes something else needs a small wrapper that builds its input
 [A LangGraph agent](langgraph.md#the-graph-and-its-wrapper) shows one.
 
 Scrimmage writes the answer to `SCRIMMAGE_ANSWER_FILE`, so what the function prints never mixes with it.
-What it prints goes to `scrimmage-runs/<time>/<run>.out`.
+What it prints, and its standard error, go to `scrimmage-runs/<time>/<run>.log`.
 
 ## The answer
 
@@ -57,9 +57,8 @@ Its `.log` file says which step failed.
 
 ## A framework
 
-If your agent uses a framework Scrimmage has an adapter for, you write no `tools` list and change no code.
-Scrimmage finds each tool when your code creates it.
-This version has two adapters: LangChain tools, which [LangGraph](langgraph.md) runs, and the function tools of the [OpenAI Agents SDK](openai-agents.md).
+A framework with an adapter needs no `tools` list.
+See [A LangGraph agent](langgraph.md) and [An OpenAI Agents SDK agent](openai-agents.md).
 
 The faults on model calls work under any framework, because they sit below it, in the HTTP library.
 A tool on a framework with no adapter is not gated, so offering it to the model stops the test with a message naming it.

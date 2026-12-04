@@ -15,6 +15,12 @@ edit_uri: ""
 
 docs_dir: docs
 site_dir: site
+not_in_nav: |
+  scripts.md
+  frameworks.md
+  services.md
+  model-faults.md
+
 exclude_docs: |
   hooks/
   private/
@@ -178,10 +184,5 @@ nav:
       - OpenAI customer service demo: real-runs/cs-demo.md
       - LangChain Deep Agents: real-runs/deep-agents.md
       - tau2-bench airline: real-runs/tau-bench.md
-  - Moved pages:
-      - An agent run as a script: scripts.md
-      - Agents on a framework: frameworks.md
-      - An agent inside a web service: services.md
-      - Failing the model: model-faults.md
   - License: license.md
   - Changelog: changelog.md

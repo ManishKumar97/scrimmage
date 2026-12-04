@@ -201,7 +201,7 @@ CONFIG_TABLES = {
 def toml_blocks() -> list[tuple[str, str]]:
     """Every TOML block in the docs, by page."""
     blocks: list[tuple[str, str]] = []
-    pages = [*DOCS.glob("*.md"), *DOCS.glob("agents/*.md"), *DOCS.glob("faults/*.md")]
+    pages = [p for p in DOCS.rglob("*.md") if p.relative_to(DOCS).parts[0] != "private"]
     for page in sorted(pages):
         found = re.findall(r"```toml\n(.*?)```", page.read_text(), flags=re.S)
         blocks += [(f"{page.relative_to(DOCS)} {i}", block) for i, block in enumerate(found, 1)]

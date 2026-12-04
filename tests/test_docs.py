@@ -259,8 +259,12 @@ def test_every_page_is_in_the_site_navigation_and_every_link_works() -> None:
     """mkdocs build --strict checks the same, but needs the docs group; this runs everywhere."""
     nav = (DOCS.parent / "mkdocs.yml").read_text().split("\nnav:\n")[1]
     listed = set(re.findall(r"([a-z/-]+\.md)$", nav, re.M))
+    # Old URLs that stay as short pages are named under not_in_nav, not in the menu.
+    hidden_text = (DOCS.parent / "mkdocs.yml").read_text().split("not_in_nav: |\n")[1]
+    hidden = set(re.findall(r"^  ([a-z/-]+\.md)$", hidden_text.split("\n\n")[0], re.M))
     pages = {str(p.relative_to(DOCS)) for p in doc_pages(DOCS)}
-    assert listed == pages, f"nav lists {sorted(listed)}, pages {sorted(pages)}"
+    assert not listed & hidden, f"in the menu and not_in_nav: {sorted(listed & hidden)}"
+    assert listed | hidden == pages, f"nav lists {sorted(listed | hidden)}, pages {sorted(pages)}"
     for name in pages:
         for target in re.findall(r"\]\(((?:\.\./)?[a-z/-]+\.md)(?:#[a-z0-9-]+)?\)", page(name)):
             path = (DOCS / name).parent / target

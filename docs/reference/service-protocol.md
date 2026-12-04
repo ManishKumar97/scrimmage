@@ -6,7 +6,7 @@ It says what the runner and the service exchange before the first run, during ea
 
 ## Before the first run
 
-The runner checks the service twice before it sends a run, and then sends one setup request.
+The runner checks the service twice before it sends a run: the probe, and then one setup request.
 
 ### The probe
 
