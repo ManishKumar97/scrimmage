@@ -277,9 +277,9 @@ REFUSED_ERRNOS = (errno.EACCES, errno.EPERM, errno.EROFS, errno.ENOTDIR, errno.E
 def records_folder(path: Path) -> bool:
     """Make --records DIR, or check the one that is there. True when this call made it.
 
-    A folder that exists is used as it is: it is the user's own and no wider than 0700, or the
-    test stops. A mistake in the path is exit 2, so a CI job does not retry it; a full disk or a
-    failing one stays an infrastructure error.
+    A folder that exists is used as it is: it is the user's own, the user can write into it, and
+    it is no wider than 0700, or the test stops. A mistake in the path is exit 2, so a CI job
+    does not retry it; a full disk or a failing one stays an infrastructure error.
     """
     try:
         found = path.stat()
@@ -310,6 +310,14 @@ def records_folder(path: Path) -> bool:
             2,
             f"--records {path} has mode {stat.S_IMODE(found.st_mode):o}, which lets others in; "
             f"run chmod 700 on it, or point it at a new folder inside it, such as {inside}",
+        )
+    # Making a file inside needs write and enter (w and x) for the owner. Without them the test
+    # would fail later with a bare PermissionError, as an infrastructure error.
+    if found.st_mode & 0o300 != 0o300:
+        raise service_client.Setup(
+            2,
+            f"--records {path} has mode {stat.S_IMODE(found.st_mode):o}, so you cannot write "
+            "into it; run chmod 700 on it",
         )
     return False
 

@@ -31,7 +31,8 @@ Before the first run it checks the file, as [`scrimmage check`](scrimmage-check.
 Use `--records` when the file's own folder cannot be written, such as a file mounted from a Kubernetes ConfigMap.
 A relative `DIR` is relative to the folder you run the command in, not to the file.
 A `DIR` that is missing is made with mode `0700` and a `.gitignore`; only `DIR` itself gets that mode.
-A `DIR` that exists is used as it is, with no mode change and no `.gitignore`, and it must be yours and no wider than `0700`, or the exit is 2.
+A `DIR` that exists is used as it is, with no mode change and no `.gitignore`, and it must be yours, writable by you, and no wider than `0700`, or the exit is 2.
+One you cannot write into, such as mode `0500`, is exit 2 as well; run `chmod 700` on it.
 One owned by another user is exit 2 too, even when it is group-writable, as a volume's mount point is; point `--records` at `DIR/scrimmage-runs`.
 
 ## Arguments

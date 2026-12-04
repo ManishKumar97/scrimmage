@@ -136,6 +136,27 @@ def test_an_existing_folder_open_to_others_is_exit_2_and_left_alone(
     assert list(dest.iterdir()) == []
 
 
+@pytest.mark.skipif(os.geteuid() == 0, reason="root can write into any folder")
+@pytest.mark.parametrize("mode", [0o500, 0o600])
+def test_an_existing_folder_its_owner_cannot_write_into_is_exit_2_and_left_alone(
+    project: Project, fake_openai: Fake, tmp_path: Path, mode: int
+) -> None:
+    dest = tmp_path / "locked"
+    dest.mkdir()
+    dest.chmod(mode)
+    try:
+        code, out, err = run(project, fake_openai([]), str(project.toml), "--records", str(dest))
+        assert code == 2 and out == ""
+        assert err == (
+            f"scrimmage: --records {dest} has mode {mode:o}, so you cannot write into it; "
+            "run chmod 700 on it\n"
+        )
+        assert stat.S_IMODE(dest.stat().st_mode) == mode
+    finally:
+        dest.chmod(0o700)  # so pytest can remove it
+    assert list(dest.iterdir()) == []
+
+
 def test_the_config_folder_is_never_changed_by_records(project: Project, fake_openai: Fake) -> None:
     project.root.chmod(0o700)
     before = sorted(p.name for p in project.root.iterdir())
