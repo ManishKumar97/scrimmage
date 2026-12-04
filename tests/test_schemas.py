@@ -519,3 +519,18 @@ def test_every_reason_a_gate_can_write_is_in_the_record_schemas_list() -> None:
     body = cast(Any, schema("record"))
     listed = set(body["$defs"]["call"]["properties"]["reason"]["enum"])
     assert not reasons - listed, f"record.v1.json does not list {sorted(reasons - listed)}"
+
+
+def test_a_record_line_from_0_1_0_with_its_build_still_fits_the_schema() -> None:
+    """0.1.0 wrote the git commit it was built from into each summary; later releases do not.
+    A real summary line fits without it, and with the build object 0.1.0 wrote."""
+    path = Path(__file__).parent / "fixtures" / "record_summary_before_build.jsonl"
+    line = json.loads(path.read_text())
+    assert "build" not in line["summary"]
+    validator("record").validate(line)
+    line["summary"]["build"] = {
+        "commit": "0123456789abcdef" * 2 + "01234567",
+        "dirty": False,
+        "from": "stamp",
+    }
+    validator("record").validate(line)

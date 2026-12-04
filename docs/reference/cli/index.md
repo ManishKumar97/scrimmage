@@ -16,15 +16,13 @@ usage: scrimmage [-h] [--version]
 | Option | Default | Description |
 |---|---|---|
 | `-h`, `--help` | | Print the usage and the commands, then exit 0. Every command takes `-h` too. |
-| `--version` | | Print the version and the build on one line, then exit 0. |
+| `--version` | | Print the version, then exit 0. |
 
 ```text
 $ scrimmage --version
-scrimmage 0.1.0 (commit affa0d3effaf, clean)
+scrimmage 0.1.0
 ```
 
-The line ends with the commit the build was made from, and says `dirty` when the files had edits.
-It says `(commit unknown)` when the build has no commit.
 The runner and the SDK in a service must run the same version, so compare the second word of the line.
 
 Run with no command, `scrimmage` prints the usage and exits 2.

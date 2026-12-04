@@ -78,7 +78,6 @@ A reader that gets a value it does not know reads it as other.
 | `change` | `better`, `worse`, `unclear`, `no result`, `new`, `gone` | read as other |
 | `stopped_by` (a gate refusal) | `budget`, `budget_held`, `no_price`, `unknown_tool_type`, `unmetered_tool`, `unseen_tool` | read as other |
 | `stopped_by` (a structural refusal, and a signal) | `structure`, `ambiguous_label`, `skipped_gate`, `unknown_label`; in a test's document also `interrupted` | read as other |
-| `from` | `stamp`, `checkout`, `none` | read as other |
 
 `cli.v1.json` lists the values of the release that ships it, and also takes any other text there, so a reader may check a document against any version 1 copy of the schema.
 A field or value it does not list then fits; the reader ignores the field and reads the value as other.

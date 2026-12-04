@@ -31,7 +31,6 @@ from pathlib import Path
 from typing import Any, TextIO, cast
 
 from scrimmage import (
-    build,
     findings,
     judge,
     labels,
@@ -771,8 +770,6 @@ class Runner:
             "judged": result.judgement.verdict,
             "broken_rules": [broken_json(b) for b in result.judgement.broken],
             "left_out": result.judgement.left_out,
-            # The build that ran this test, read once when the command started.
-            "build": build.current(),
         }
         if write_check.skipped is not None:
             summary["write_check_skipped"] = write_check.skipped

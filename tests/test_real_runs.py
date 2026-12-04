@@ -822,8 +822,8 @@ def test_each_page_has_the_build_note_and_names_every_records_folder() -> None:
         text = page(path)
         assert "from our run log; the record says `0.1.0rc3` only".lower() in text.lower()
         assert (
-            'Records made before the build stamp carry only "0.1.0rc3", so the build commit '
-            "cannot be backfilled from the records." in text
+            'The records carry only "0.1.0rc3", so each run\'s commit above comes from our run log.'
+            in text
         )
         for folder in folders:
             assert f"`{folder.name}`" in text or f"records/{folder.name}" in text

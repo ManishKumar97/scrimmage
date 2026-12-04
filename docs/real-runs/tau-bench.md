@@ -153,8 +153,8 @@ One gpt-6.2-astra run in the `first 1` run was a benchmark retry after a provide
 | `20261129T114116Z-b1d641` | [`2947a2c`](https://github.com/ManishKumar97/scrimmage/commit/2947a2c8400aa1dfd52be9ae04e0ff0b901a699f), main with pull request 221 | From our run log; the record says `0.1.0rc3` only |
 
 Every record and `result.json` here says `"scrimmage": "0.1.0rc3"`, because the version string was not bumped between builds.
-Records made before the build stamp carry only "0.1.0rc3", so the build commit cannot be backfilled from the records.
-Cite a build as its commit, not as the version.
+The records carry only "0.1.0rc3", so each run's commit above comes from our run log.
+For these runs, cite the commit above, not the version.
 Three changes between these builds matter to the numbers:
 
 - Pull request 221 added the `evaluator` mark, so a write check can tell the scorer's replay from the agent.
