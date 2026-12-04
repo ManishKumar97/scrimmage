@@ -1,46 +1,22 @@
-# Recording what your service answers
+# A tool that calls a service: recorded replies
 
 You do not have to write a mock for every call by hand.
 `scrimmage record` runs a test's baseline once, lets the tools under `real` answer for real, and writes what they answered as mocks in a copy of your file.
 Then `scrimmage test` on that copy runs without the service.
 
+Runs offline: no. Cost: about $0.0001 a run, and the recording run costs the same.
+It needs `openai` and `httpx`, checked with openai 3.46 and httpx 0.28, and an OpenAI key.
+The orders service is a stand-in on `localhost:8765`.
+The costs and the model's words differ from the page.
 This page starts from the [web request](web-request.md) example: a tool that asks the orders service over the web.
 Read [Recording replies](../recording.md) for every case this page leaves out.
 
-Libraries this example needs: `openai` and `httpx`.
-This page was checked with openai 3.46 and httpx 0.28.
-The orders service is a stand-in on `localhost:8765`.
-The repository's tests run this page on a scripted model, and the release check runs it once on `gpt-4o-mini`.
-Costs and the model's words differ from the page.
+## The agent
 
-## The files
+The bot is the function agent's [shop/agent.py](projects/function-agent/shop/agent.py), unchanged.
+The tools are the web request example's, with the orders service at a local address, in [shop/tools.py](projects/recording/shop/tools.py).
 
-The tools are the web request example's, with the orders service at a local address:
-
-```python title="shop/tools.py"
-"""The bot's tools. get_order asks the orders service over the web."""
-
-import httpx
-
-ORDERS = "http://localhost:8765"
-
-
-def get_order(order_id: str) -> str:
-    """Look up an order's status and delivery date."""
-    reply = httpx.get(f"{ORDERS}/orders/{order_id}", timeout=5)
-    reply.raise_for_status()
-    order = reply.json()
-    return f"{order['status']}, {order['date']}"
-
-
-def refund_order(order_id: str) -> str:
-    """Refund an order. This moves real money."""
-    reply = httpx.post(f"{ORDERS}/orders/{order_id}/refund", timeout=5)
-    reply.raise_for_status()
-    return reply.text
-```
-
-`shop/agent.py` is the function agent's, unchanged.
+## The test
 
 The file has a test and no mock.
 `get_order` is under `real`, so it runs, and the request inside it goes to the service:
@@ -61,7 +37,9 @@ question = "Where is order 1234?"
 expect   = ["shipped", ["Oct 30", "October 30"]]
 ```
 
-## Record
+## Run it
+
+First record:
 
 ```bash
 scrimmage record
@@ -157,4 +135,6 @@ model calls cost $0.0001 of a budget of $5
 The service was stopped for this run, and the test passed.
 The mock answered the request, and the model, still real, said what the mock told it.
 
-More: [Recording replies](../recording.md), [Web requests](../web-requests.md).
+## Try next
+
+[Recording replies](../recording.md) and [Web requests](../web-requests.md).

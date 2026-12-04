@@ -1,26 +1,44 @@
 # Examples
 
 Each example is a small, complete project: the agent's code, its `scrimmage.toml`, and what `scrimmage test` prints.
-Several start from the [function agent](function-agent.md) and change one thing.
+Find the one that matches your agent's shape and what you want to see fail.
+Most start from the [function agent](function-agent.md) and change one thing.
 
-| Example | What it shows |
-|---|---|
-| [A function agent](function-agent.md) | The smallest project: a loop, two tools, a mock and an `error` fault |
-| [An agent written with the anthropic library](anthropic-agent.md) | The function agent over `messages.create`, with a mock, a tool `error` and a `status 529` model row |
-| [An agent behind a model gateway](gateway.md) | `model_hosts` for a LiteLLM or OpenRouter host, a fault on a gateway alias, and a reply that states its cost settling the budget |
-| [Scrimmage in CI](ci.md) | A repository with a GitHub Actions workflow that runs `scrimmage check` and `scrimmage test --max-cost-usd 1`, and a failed row that fails the job |
-| [Recording what your service answers](recording.md) | `scrimmage record` on a tool under `real`, the recorded file, and a test that runs from it without the service |
-| [A budget that stops a looping agent](budget.md) | `max_cost_usd`, a price of your own, "budget reached" on a fault row that retries, and a model with no price that is refused |
-| [A script and its child process](script-agent.md) | `command`, and a write in a child process that is refused, then mocked |
-| [LangGraph tools](langgraph.md) | A graph with no `tools` list, a tool error that crashes it, and the fix |
-| [OpenAI Agents SDK tools](openai-agents.md) | An agent on the Agents SDK with no `tools` list, a mock, and an `error` fault the SDK tells the model about |
-| [MCP tools](mcp.md) | A tool on an MCP server over stdio, mocked, timed out and failed |
-| [A web request inside a tool](web-request.md) | The tool runs for real, and the request inside it is mocked or gets a 503 |
-| [A web request through requests](requests-write.md) | The same example, with the tool written in requests, which is gated like httpx |
-| [Judging an answer](judging.md) | `expect`, `forbid` and `pass_rate`, a rule that is too narrow, and the fix |
-| [A fault on one model](one-model.md) | A busy large model, a fallback to a small one, and `model` in a fault |
-| [An agent inside a web service](service-agent.md) | The function agent behind a FastAPI endpoint under uvicorn, tested with the same mock and fault |
-| [When the model asks for a tool your agent doesn't have](unknown-tool.md) | `unknown tool`: an MCP server that drops a tool, with a crash and the fix, and a tool result that names a tool, with a refused call and the fix |
+## A tool fails
+
+| Agent shape | What fails | Example |
+|---|---|---|
+| A function with its own loop | A tool raises an error | [A function agent](function-agent.md) |
+| A script that starts a child process | A write in the child is refused, then mocked | [A script agent](script-agent.md) |
+| A graph on LangGraph | A tool error crashes the graph | [A LangGraph agent](langgraph.md) |
+| An agent on the OpenAI Agents SDK | A tool raises, and the SDK tells the model | [An OpenAI Agents SDK agent](openai-agents.md) |
+| A function agent behind FastAPI | A tool fails inside a running service | [A FastAPI service agent](service-agent.md) |
+
+## A call to another system fails
+
+| Agent shape | What fails | Example |
+|---|---|---|
+| A tool that makes a web request | The service returns a 503 | [A tool that makes a web request](web-request.md) |
+| A tool that calls a service | The service is gone, and recorded replies take its place | [A tool that calls a service](recording.md) |
+| An agent that uses MCP tools | An MCP tool times out or errors | [An MCP agent: a tool that times out](mcp.md) |
+| An agent that uses MCP tools | The server drops a tool the model was offered | [An MCP agent: a tool that disappears](unknown-tool.md) |
+| A function agent | A tool result names a tool the agent does not have | [A tool result that names a tool](unknown-tool-result.md) |
+
+## The model fails
+
+| Agent shape | What fails | Example |
+|---|---|---|
+| An agent on the anthropic library | The model is overloaded, `status 529` | [An anthropic-library agent](anthropic-agent.md) |
+| An agent with a fallback model | One model returns 429 and the fallback answers | [A fallback model](one-model.md) |
+| An agent behind a model gateway | A gateway alias returns 429, and the reply states its cost | [An agent behind a model gateway](gateway.md) |
+
+## The test itself
+
+| Agent shape | What you see | Example |
+|---|---|---|
+| A function agent | A rule that is too narrow fails a right answer, then the fix | [A rule that is too narrow](judging.md) |
+| A looping agent | A budget that runs out, and a model with no price that is refused | [A looping agent](budget.md) |
+| A repository | A failed row fails the GitHub Actions job | [A repository in CI](ci.md) |
 
 ## How these pages are checked
 

@@ -1,17 +1,17 @@
-# An agent behind a model gateway
+# An agent behind a model gateway: a model that returns 429
 
 Many teams send every model call through a gateway, such as a LiteLLM proxy or OpenRouter.
 The agent talks to the gateway in OpenAI's format, and the gateway talks to the provider.
-Scrimmage does not know a gateway's address, so this page names it under `model_hosts`.
-Without that line a call to the gateway is refused, and the test stops.
 
-Libraries this example needs: `openai`.
-This page was checked with openai 3.46.
-It was run against a scripted stand-in for the gateway, not a real one, and so not on a real model.
+Runs offline: no. Cost: about $0.0002 with a gateway that states no cost.
+It needs `openai`, checked with openai 3.46, and a gateway.
+The output below is from a scripted stand-in for the gateway, so it was not run on a real model.
 
-## The files
+## The agent
 
 Start from the three files of the [function agent](function-agent.md).
+Scrimmage does not know a gateway's address, so the test names it under `model_hosts`.
+Without that line a call to the gateway is refused, and the test stops.
 Point the client at the gateway, which a LiteLLM proxy serves on port 4000 by default, and ask for the gateway's alias `smart`:
 
 ```diff title="shop/agent.py"
@@ -24,7 +24,9 @@ Point the client at the gateway, which a LiteLLM proxy serves on port 4000 by de
 +        reply = client.chat.completions.create(model="smart", messages=messages, tools=SPECS)
 ```
 
-Then tell Scrimmage that `localhost` is a model host that speaks the OpenAI format:
+## The test
+
+Tell Scrimmage that `localhost` is a model host that speaks the OpenAI format:
 
 ```toml title="scrimmage.toml"
 [agent]
@@ -61,18 +63,13 @@ A budget needs a price to hold money for each call before it is sent.
 The fault fails the first call of each run with HTTP 429, and the `openai` library retries it.
 The row passes if the bot still answers.
 
-## What the gateway says a call cost
-
-A gateway can state what a call cost: OpenRouter in `usage.cost`, a LiteLLM proxy in the `x-litellm-response-cost` header.
-Scrimmage settles such a call at the larger of that cost and the cost of its tokens at your prices.
-It adds nothing to the request to ask for it.
-In this example the scripted gateway states $0.005 for each call, and the tokens at the prices above come to under $0.0001, so the stated cost is what the budget is charged.
-
 ## Run it
 
 ```bash
 scrimmage test
 ```
+
+## What you see
 
 ```text title="Output"
 scrimmage test: 1 test, 2 rows, 6 runs; records in /home/me/shop/scrimmage-runs/20261126T072759Z-8dfd32
@@ -96,4 +93,13 @@ To Scrimmage the request is a `POST` to a web host it does not know as a model h
 test mistake: order-status baseline: run-6a503f73187b: http:localhost POST /v1/chat/completions is a model request to a host not under [agent] model_hosts, so it was refused as a web write. Add {host = "localhost", provider = "openai"} to [agent] model_hosts; a model call listed under real is never budgeted or faulted by model name.
 ```
 
-More: [Use a gateway](../model-faults.md#use-a-gateway), [Prices](../prices.md), [The budget](../budget.md).
+## What the gateway says a call cost
+
+A gateway can state what a call cost: OpenRouter in `usage.cost`, a LiteLLM proxy in the `x-litellm-response-cost` header.
+Scrimmage settles such a call at the larger of that cost and the cost of its tokens at your prices.
+It adds nothing to the request to ask for it.
+In this example the scripted gateway states $0.005 for each call, and the tokens at the prices above come to under $0.0001, so the stated cost is what the budget is charged.
+
+## Try next
+
+[Use a gateway](../model-faults.md#use-a-gateway) and [Prices](../prices.md).

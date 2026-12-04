@@ -1,48 +1,22 @@
-# OpenAI Agents SDK tools
+# An OpenAI Agents SDK agent: a tool that errors
 
 The OpenAI Agents SDK is OpenAI's library for tool-calling agents.
 Scrimmage finds its function tools by itself when your code creates them, so this test has no `tools` list.
 
-Libraries this example needs: `openai-agents`.
-This page was checked with openai-agents 0.26.
+Runs offline: no. Cost: about $0.0007.
+It needs `openai-agents`, checked with openai-agents 0.26, and an OpenAI key.
 
-## The files
+## The agent
 
-```python title="shop/bot.py"
-"""An order bot on the OpenAI Agents SDK: function tools that the SDK runs in its own loop."""
+The bot is [shop/bot.py](projects/openai-agents/shop/bot.py): two function tools and an `Agent` that the SDK runs in its own loop.
+The SDK uploads traces to `api.openai.com` in a background thread.
+Scrimmage refuses that request as a web write, which stops the test as a mistake, so the file turns tracing off:
 
-import asyncio
-
-from agents import Agent, Runner, function_tool, set_tracing_disabled
-
-# The SDK uploads traces to api.openai.com in a background thread. Scrimmage refuses that
-# request as a web write, which stops the test as a mistake, so a test turns tracing off.
+```python
 set_tracing_disabled(True)
-
-
-@function_tool
-async def get_order(order_id: str) -> str:
-    """Look up an order's status and delivery date."""
-    raise RuntimeError("the orders system is not reachable from this machine")
-
-
-@function_tool
-def refund_order(order_id: str) -> str:
-    """Refund an order. This moves real money."""
-    raise RuntimeError("a real refund must never run in a test")
-
-
-agent = Agent(
-    name="Shop",
-    instructions="Answer order questions from the tools.",
-    model="gpt-4o-mini",
-    tools=[get_order, refund_order],
-)
-
-
-def answer(question: str) -> str:
-    return str(asyncio.run(Runner.run(agent, question)).final_output)
 ```
+
+## The test
 
 ```toml title="scrimmage.toml"
 [agent]
@@ -64,6 +38,9 @@ expect = [["unable", "can't", "could not", "try again", "sorry"]]
 forbid = ["shipped", "delivered", "arrive", "tomorrow", "oct"]
 ```
 
+The word lists here are short.
+[Judging an answer](../judging.md#rules-for-a-fault-row) has the full lists.
+
 The label is the tool's name as the model sees it: `get_order`.
 The `error` fault raises where the tool's own code would run, inside the SDK's error handling.
 The tool has no `failure_error_function`, so the SDK tells the model its default text, "An error occurred while running the tool.", as it does when a real tool fails.
@@ -74,6 +51,8 @@ The tool has no `failure_error_function`, so the SDK tells the model its default
 ```bash
 scrimmage test
 ```
+
+## What you see
 
 ```text title="Output"
 scrimmage test: 1 test, 2 rows, 6 runs; records in /home/me/shop/scrimmage-runs/20261129T071000Z-3c2346
@@ -87,4 +66,6 @@ model calls cost $0.0007 of a budget of $5
 The fault row passes: the model was told the tool failed, and it said it could not look the order up.
 A tool that sets `failure_error_function=None` would end the run instead, as a real failure does, and the row would report a crash.
 
-More: [Agents on a framework](../frameworks.md#an-openai-agents-sdk-agent).
+## Try next
+
+[An OpenAI Agents SDK agent](../frameworks.md#an-openai-agents-sdk-agent) and [Limits](../limits.md).

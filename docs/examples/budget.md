@@ -1,22 +1,22 @@
-# A budget that stops a looping agent
+# A looping agent: a budget that runs out
 
 A fault row can cost far more than the baseline.
-A tool fails, the model asks the bot to try again, the bot asks the model, and so on until the loop ends.
-Every turn is a model call that costs money.
+A tool fails, the model asks the bot to try again, the bot asks the model, and so on until the loop ends, and every turn is a model call that costs money.
 `max_cost_usd` caps what the whole test may spend, and Scrimmage stops the test when the cap is reached.
 
-Libraries this example needs: `openai`.
-This page was checked with openai 3.46.
-The repository's tests run it on a scripted model that asks again after every failure, as a bot with a retry loop does.
+Runs offline: no. Cost: about $0.05, the cap this page sets.
+It needs `openai`, checked with openai 3.46, and an OpenAI key.
+The output is from a scripted model that asks again after every failure, as a bot with a retry loop does.
 Its scripted reply stands in for a long reply: it reports 400 output tokens, 383 of them reasoning, so a call costs more than it held.
-`gpt-4o-mini` does not reason, so a real model gives smaller costs.
-The release check runs it once on `gpt-4o-mini`, where the model may answer after the first failure and never reach the cap.
-Then the page's numbers differ, and the check asserts only that the test stays within its budget, or passes it with the `warning:` line that says the last calls cost more than their holds.
+`gpt-4o-mini` does not reason, so a real model gives smaller costs, may answer after the first failure and may never reach the cap.
 
-## The files
+## The agent
 
 Start from the three files of the [function agent](function-agent.md).
 The bot's loop already asks the model again after a failed tool, up to 8 turns.
+
+## The test
+
 Replace `scrimmage.toml` to set a budget, and a price of your own:
 
 ```toml title="scrimmage.toml"
@@ -47,6 +47,9 @@ expect = [["unable", "can't", "could not", "try again", "sorry"]]
 forbid = ["shipped", "delivered", "arrive", "tomorrow", "oct"]
 ```
 
+The word lists here are short.
+[Judging an answer](../judging.md#rules-for-a-fault-row) has the full lists.
+
 - `max_cost_usd` is $0.05 for the whole `scrimmage test`, not for each run.
   The default is $5.
 - `[agent.prices]` gives `gpt-4o-mini` a price of your own, in dollars per million tokens: $10 for input and $30 for output.
@@ -63,6 +66,8 @@ forbid = ["shipped", "delivered", "arrive", "tomorrow", "oct"]
 ```bash
 scrimmage test
 ```
+
+## What you see
 
 ```text title="Output"
 scrimmage test: 1 test, 2 rows, 4 runs; records in /home/me/shop/scrimmage-runs/20261126T085802Z-9ee666
@@ -83,10 +88,9 @@ In the fault row the first run's first reply cost $0.0128, more than the call he
 That took the money spent, $0.0527, over the cap, and Scrimmage refused the bot's next call: "budget reached".
 The test stopped with exit code 2, and the fault row has no result, as only one run began.
 
-The cap is passed by what the last calls cost above their holds.
-On this page one call does it; with other settings several calls can, as [The budget](../limits/budget.md) says.
-Scrimmage cannot know how long a reply will be before it is sent, and the `warning:` lines say so: the first counts the calls that cost more than their holds, and `--json` lists each as `over_hold`.
-Set `max_reply_tokens` under `[agent]` to stop every reply at its hold; see [The budget](../budget.md#two-calls-the-hold-gets-wrong).
+The cap is passed by what the last calls cost above their holds, and the `warning:` lines say so.
+Scrimmage cannot know how long a reply will be before it is sent.
+[The budget](../budget.md#two-calls-the-hold-gets-wrong) shows how to stop every reply at its hold, and [Limits: the budget and prices](../limits/budget.md) says when several calls pass the cap.
 The 7 turns left in the bot's 8 never ran.
 
 ## A model with no price
@@ -121,4 +125,6 @@ test mistake: order-status: baseline failed: every baseline run crashed, timed o
 No call was sent: Scrimmage refused it first, and the message gives the line to paste under `[agent.prices]`.
 Scrimmage never guesses a price, because a guess too low would let a test spend more than its cap.
 
-More: [The budget](../budget.md), [Prices](../prices.md).
+## Try next
+
+[The budget](../budget.md) and [Prices](../prices.md).

@@ -30,6 +30,12 @@ LIMITS = {
     "concepts/results.md": 100,
     "how-it-works.md": 150,
     "examples/index.md": 50,
+    # Two outputs that end in the real warnings a looping test prints.
+    "examples/budget.md": 130,
+    # The recorded file is shown in full, because a test compares it with what record wrote.
+    "examples/recording.md": 140,
+    # Two real outputs, one for the crash and one for the refused write, each with its fix.
+    "examples/unknown-tool-result.md": 145,
     "reference/cli/index.md": 80,
     "reference/cli/scrimmage-test.md": 120,
     "reference/cli/scrimmage-check.md": 120,
@@ -86,15 +92,6 @@ ALLOWED_LONG_PAGES: dict[str, int] = {
     "install.md": 102,
     "quickstart.md": 232,
     "init.md": 194,
-    "examples/anthropic-agent.md": 141,
-    "examples/ci.md": 128,
-    "examples/recording.md": 160,
-    "examples/budget.md": 124,
-    "examples/script-agent.md": 125,
-    "examples/langgraph.md": 138,
-    "examples/mcp.md": 151,
-    "examples/service-agent.md": 126,
-    "examples/unknown-tool.md": 385,
     "frameworks.md": 248,
     "services.md": 328,
     "kubernetes.md": 796,
@@ -114,7 +111,6 @@ ALLOWED_LONG_PAGES: dict[str, int] = {
 # Page -> how many lines over the width today.
 ALLOWED_WIDE_LINES: dict[str, int] = {
     "init.md": 2,
-    "examples/unknown-tool.md": 2,
     "scripts.md": 1,
     "frameworks.md": 1,
     "services.md": 5,
@@ -137,13 +133,6 @@ ALLOWED_WIDE_LINES: dict[str, int] = {
 }
 # Page -> the words it uses today.
 ALLOWED_WORDS: dict[str, set[str]] = {
-    "examples/anthropic-agent.md": {"release check"},
-    "examples/ci.md": {"no longer"},
-    "examples/recording.md": {"release check"},
-    "examples/budget.md": {"release check"},
-    "examples/mcp.md": {"our"},
-    "examples/requests-write.md": {"before this release"},
-    "examples/unknown-tool.md": {"no longer", "our", "we"},
     "frameworks.md": {"no longer"},
     "docker.md": {"this repository tests"},
     "kubernetes.md": {"no longer", "the tests use", "this repository tests"},

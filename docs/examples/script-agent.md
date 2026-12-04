@@ -1,13 +1,12 @@
-# A script and its child process
+# A script agent: a child process that writes
 
 Some agents are a program you start with a question, which prints its answer and ends.
-This example turns the [function agent](function-agent.md) into a script that also starts a child process.
-The child calls a tool that writes, and Scrimmage's rules reach it there too.
+This example turns the [function agent](function-agent.md) into a script that also starts a child process, and the child calls a tool that writes.
 
-Libraries this example needs: `openai`.
-This page was checked with openai 3.46.
+Runs offline: no. Cost: about $0.0001.
+It needs `openai`, checked with openai 3.46, and an OpenAI key.
 
-## The files
+## The agent
 
 Start from the three files of the [function agent](function-agent.md).
 Add a tool that writes:
@@ -20,38 +19,16 @@ Add a tool that writes:
 +    raise RuntimeError("a real email must never be sent from a test")
 ```
 
-The script prints the answer, then starts a child that emails the customer:
+The script [bot.py](projects/script-agent/bot.py) prints the answer, then starts a child, [notify.py](projects/script-agent/notify.py), that emails the customer.
+Scrimmage's rules reach the child too:
 
-```python title="bot.py"
-"""The bot as a script: python bot.py "question". It prints its answer, then starts a child."""
-
-import subprocess
-import sys
-
-from shop.agent import answer
-
-
-def main() -> None:
-    print(answer(sys.argv[1]), flush=True)
-    subprocess.run([sys.executable, "notify.py", "1234"], check=True)
-
-
-if __name__ == "__main__":
-    main()
+```python
+subprocess.run([sys.executable, "notify.py", "1234"], check=True)
 ```
 
-```python title="notify.py"
-"""A child process. It prints nothing, so the bot's answer stays the last line printed."""
-
-import sys
-
-from shop import tools
-
-tools.notify_customer(sys.argv[1])
-```
+## The test
 
 `command` replaces `function`, with `{question}` where the question goes:
-
 ```toml title="scrimmage.toml"
 [agent]
 command = "python bot.py {question}"
@@ -75,6 +52,8 @@ The answer is the last line the program printed.
 ```bash
 scrimmage test
 ```
+
+## What you see
 
 ```text title="Output"
 scrimmage test: 1 test, 1 row, 3 runs; records in /home/me/shop/scrimmage-runs/20261107T194500Z-5d6e7f
@@ -122,4 +101,6 @@ model calls cost $0.0001 of a budget of $5
 The record of each run lists the child process and its mocked call.
 To fire faults inside a child too, set `children = true`.
 
-More: [An agent run as a script](../scripts.md), which covers the answer file, child processes Scrimmage cannot reach, and how a run stops.
+## Try next
+
+[An agent run as a script](../scripts.md) covers the answer file, child processes Scrimmage cannot reach, and how a run stops.
