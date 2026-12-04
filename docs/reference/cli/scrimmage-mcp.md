@@ -43,6 +43,8 @@ None.
 | 2 | A mistake on the command line, such as a missing `--config`, a `--config` outside the root, a number that is not above 0, or the `mcp` extra not installed. |
 | 128 + n | The server got signal `n`: 143 for SIGTERM, 129 for SIGHUP, 130 for SIGINT. Every child gets SIGTERM first. |
 
+The 128 + n codes apply once the server has started; a signal during its first seconds, while it still imports, ends it with the signal's default result.
+
 The server runs until the client closes the connection.
 
 ## Examples

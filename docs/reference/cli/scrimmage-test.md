@@ -31,8 +31,7 @@ Before the first run it checks the file, as [`scrimmage check`](scrimmage-check.
 Use `--records` when the file's own folder cannot be written, such as a file mounted from a Kubernetes ConfigMap.
 A relative `DIR` is relative to the folder you run the command in, not to the file.
 A `DIR` that is missing is made with mode `0700` and a `.gitignore`; only `DIR` itself gets that mode.
-A `DIR` that exists is used as it is: its mode is not changed and no `.gitignore` is written.
-It must be yours and no wider than `0700`, or the exit is 2.
+A `DIR` that exists is used as it is, with no mode change and no `.gitignore`, and it must be yours and no wider than `0700`, or the exit is 2.
 One owned by another user is exit 2 too, even when it is group-writable, as a volume's mount point is; point `--records` at `DIR/scrimmage-runs`.
 
 ## Arguments
@@ -100,8 +99,10 @@ $ echo $?
 $ scrimmage test --records out --compare scrimmage-runs/20261204T025829Z-0f2a80
 scrimmage test: 1 test, 2 rows, 6 runs; records in /home/me/shop/out/20261204T025846Z-39792a
 ...
-test          row       before         after          change
-order-status  baseline  0/3 0.00-0.56  0/3 0.00-0.56  unclear: these runs cannot tell the rates apart
+compared with scrimmage-runs/20261204T025829Z-0f2a80 (scrimmage 0.1.0): 2 rows
+test          row                     before         after          change
+order-status  baseline                0/3 0.00-0.56  0/3 0.00-0.56  unclear: these runs cannot tell the rates apart
+order-status  tool:get_order timeout  3/3 -          3/3 -          no result: a side has too few judged runs, or a baseline that failed, to compare
 ...
 ```
 

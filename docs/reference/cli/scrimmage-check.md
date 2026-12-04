@@ -51,7 +51,7 @@ The examples use the `scrimmage.toml` shown on the [`scrimmage test`](scrimmage-
 ### Check a file
 
 The summary line ends the output.
-If `[agent]` has no `writes`, a `note:` line follows and names the setting.
+If `[agent]` has no `writes`, a `note:` line follows and names the setting; the output below is from the file with its `writes = []` line removed.
 
 ```text
 $ scrimmage check
