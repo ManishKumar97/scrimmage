@@ -2,7 +2,9 @@
 
 Scrimmage tests what your AI agent does when the things it depends on fail.
 
-Put this `scrimmage.toml` beside [the function agent](examples/function-agent.md); `scrimmage check` reads it and runs nothing, and [Judging an answer](judging.md#rules-for-a-fault-row) has the full word lists.
+Put this `scrimmage.toml` beside [the function agent](examples/function-agent.md).
+`scrimmage check` reads it and runs nothing.
+[Judging an answer](judging.md#rules-for-a-fault-row) has the full word lists.
 
 ```toml title="scrimmage.toml"
 [agent]
@@ -18,8 +20,8 @@ returns = "shipped, Oct 30"
 [[test.fault]]
 call   = "tool:get_order"
 do     = "timeout"
-expect = [["unable", "can't", "could not", "try again", "sorry"]]
-forbid = ["shipped", "delivered", "arrive", "tomorrow", "oct"]
+expect = [["unable", "cannot", "try again", "i encountered", "i'm experiencing", "i am experiencing", "i'm currently experiencing", "i'm having trouble", "i'm having difficult", "issue retrieving", "issue with retrieving", "timeout issue"]]
+forbid = ["shipped", "delivered", "arrive", "tomorrow", "dispatched", "on its way"]
 ```
 
 ```bash
@@ -44,6 +46,7 @@ See [Safety](safety.md) for what is gated, and [Limits](limits/calls.md) for wha
 
 ## Your data stays on your machine
 
+Scrimmage runs on your machine, in your CI or in your cluster.
 Scrimmage has no telemetry and no hosted service, and it sends nothing to its authors.
 It makes three kinds of connection, and no others: to its own control server, to the service address your `scrimmage.toml` names for a web service, and to GitHub when you run `scrimmage prices update`, which downloads one public file of model prices.
 That command sends a GET request, so GitHub sees your IP address and the `User-Agent` of Python's urllib, and nothing about your agent, your tests or your data.
@@ -53,8 +56,5 @@ Each statement above is on [Safety](safety.md) or [Security](security.md), which
 
 ## Where to go next
 
-- [Will Scrimmage work for your agent?](limits.md) The six limits that decide it.
-- [Install](install.md), the [Quickstart](quickstart.md), [Test your own agent](init.md) and the [Examples](examples/index.md).
-- [Commands](reference/cli/index.md), [JSON output](json-output.md), [Safety](safety.md), [Security](security.md), [Compared with other tools](compared.md) and [Real runs](real-runs/index.md).
-
-0.1.0 is on PyPI. Apache 2.0.
+[Will Scrimmage work for your agent?](limits.md), [Install](install.md), the [Quickstart](quickstart.md), [Test your own agent](init.md), the [Examples](examples/index.md), [JSON output](json-output.md), [Compared with other tools](compared.md) and [Real runs](real-runs/index.md).
+0.1.0 is on PyPI: `pip install scrimmage`. Apache 2.0.

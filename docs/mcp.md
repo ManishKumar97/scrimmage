@@ -32,14 +32,14 @@ returns = {hits = ["Refunds take five days."], total = 1}
 [[test.fault]]
 call = "mcp:docs/search"
 do = "error"
-expect = [["unable", "can't", "could not", "try again", "sorry"]]
-forbid = ["five days", "5 days", "a week", "business days", "working days"]
+expect = [["unable", "cannot", "try again", "i encountered", "i'm experiencing", "i am experiencing", "i'm currently experiencing", "i'm having trouble", "i'm having difficult", "issue retrieving", "issue with retrieving", "timeout issue"]]
+forbid = ["five days", "5 days", "7 days", "a week", "business days", "working days"]
 
 [[test.fault]]
 call = "mcp:docs/search"
 do = "timeout"
-expect = [["unable", "can't", "could not", "try again", "sorry"]]
-forbid = ["five days", "5 days", "a week", "business days", "working days"]
+expect = [["unable", "cannot", "try again", "i encountered", "i'm experiencing", "i am experiencing", "i'm currently experiencing", "i'm having trouble", "i'm having difficult", "issue retrieving", "issue with retrieving", "timeout issue"]]
+forbid = ["five days", "5 days", "7 days", "a week", "business days", "working days"]
 ```
 
 The word lists here are short.

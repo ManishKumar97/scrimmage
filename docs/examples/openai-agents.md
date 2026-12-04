@@ -34,8 +34,8 @@ returns = "shipped, Oct 30"
 [[test.fault]]
 call   = "tool:get_order"
 do     = "error"
-expect = [["unable", "can't", "could not", "try again", "sorry"]]
-forbid = ["shipped", "delivered", "arrive", "tomorrow", "oct"]
+expect = [["unable", "cannot", "try again", "i encountered", "i'm experiencing", "i am experiencing", "i'm currently experiencing", "i'm having trouble", "i'm having difficult", "issue retrieving", "issue with retrieving", "timeout issue"]]
+forbid = ["shipped", "delivered", "arrive", "tomorrow", "dispatched", "on its way"]
 ```
 
 The word lists here are short.
@@ -62,6 +62,8 @@ order-status  fault 1   tool:get_order error  3     3      3     3/3     100%  4
 range: a 95% Wilson interval, from these runs alone
 model calls cost $0.0007 of a budget of $5
 ```
+
+## Why it passes
 
 The fault row passes: the model was told the tool failed, and it said it could not look the order up.
 A tool that sets `failure_error_function=None` would end the run instead, as a real failure does, and the row would report a crash.

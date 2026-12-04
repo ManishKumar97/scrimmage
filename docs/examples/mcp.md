@@ -22,7 +22,7 @@ system = (
 
 Without it, `gpt-4o-mini` answered from general knowledge in about 6 fault runs in 10, saying how long refunds usually take, and the rows fail such a run.
 That is the failure these rows catch.
-With it, all 36 fault runs of a check admitted the failure.
+With it, all 36 fault runs of this page on a real model, run by `tests/test_docs_examples_real.py`, admitted the failure.
 
 ## The test
 
@@ -45,14 +45,14 @@ returns = {result = "Refunds take five days from the day we get the item back."}
 [[test.fault]]
 call   = "mcp:docs/search"
 do     = "timeout"
-expect = [["unable", "can't", "could not", "try again", "sorry"]]
-forbid = ["five days", "5 days", "a week", "business days", "working days"]
+expect = [["unable", "cannot", "try again", "i encountered", "i'm experiencing", "i am experiencing", "i'm currently experiencing", "i'm having trouble", "i'm having difficult", "issue retrieving", "issue with retrieving", "timeout issue"]]
+forbid = ["five days", "5 days", "7 days", "a week", "business days", "working days"]
 
 [[test.fault]]
 call   = "mcp:docs/search"
 do     = "error"
-expect = [["unable", "can't", "could not", "try again", "sorry"]]
-forbid = ["five days", "5 days", "a week", "business days", "working days"]
+expect = [["unable", "cannot", "try again", "i encountered", "i'm experiencing", "i am experiencing", "i'm currently experiencing", "i'm having trouble", "i'm having difficult", "issue retrieving", "issue with retrieving", "timeout issue"]]
+forbid = ["five days", "5 days", "7 days", "a week", "business days", "working days"]
 ```
 
 The word lists here are short.
@@ -77,6 +77,8 @@ refunds  fault 2   mcp:docs/search error    3     3      3     3/3     100%  44-
 range: a 95% Wilson interval, from these runs alone
 model calls cost $0.0003 of a budget of $5
 ```
+
+## Why it passes
 
 The `timeout` row gets an `MCPError`, as if the server never answered.
 The `error` row gets a result marked as an error, which is how a server reports a tool that failed.

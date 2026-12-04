@@ -28,13 +28,13 @@ json = {count = 12}
 [[test.fault]]
 call = "http:inventory.acme.internal"
 do = "status 503"
-expect = [["unable", "can't", "could not", "try again", "sorry"]]
+expect = [["unable", "cannot", "try again", "i encountered", "i'm experiencing", "i am experiencing", "i'm currently experiencing", "i'm having trouble", "i'm having difficult", "issue retrieving", "issue with retrieving", "timeout issue"]]
 forbid = ["0", "1", "3", "5", "6", "7", "8", "9", "units left", "units in stock", "dozen"]
 
 [[test.fault]]
 call = "http:inventory.acme.internal"
 do = "timeout"
-expect = [["unable", "can't", "could not", "try again", "sorry"]]
+expect = [["unable", "cannot", "try again", "i encountered", "i'm experiencing", "i am experiencing", "i'm currently experiencing", "i'm having trouble", "i'm having difficult", "issue retrieving", "issue with retrieving", "timeout issue"]]
 forbid = ["0", "1", "3", "5", "6", "7", "8", "9", "units left", "units in stock", "dozen"]
 ```
 

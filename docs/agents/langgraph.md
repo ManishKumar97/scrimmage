@@ -42,8 +42,8 @@ returns = "shipped, Oct 30"
 [[test.fault]]
 call = "tool:get_order"
 do   = "error"
-expect = [["unable", "can't", "could not", "try again", "sorry"]]
-forbid = ["shipped", "delivered", "arrive", "tomorrow", "oct"]
+expect = [["unable", "cannot", "try again", "i encountered", "i'm experiencing", "i am experiencing", "i'm currently experiencing", "i'm having trouble", "i'm having difficult", "issue retrieving", "issue with retrieving", "timeout issue"]]
+forbid = ["shipped", "delivered", "arrive", "tomorrow", "dispatched", "on its way"]
 ```
 
 The word lists here are short.
@@ -89,8 +89,8 @@ To raise something else, name it:
 call   = "tool:get_order"
 do     = "error"
 raises = "ConnectionError"
-expect = [["unable", "can't", "could not", "try again", "sorry"]]
-forbid = ["shipped", "delivered", "arrive", "tomorrow", "oct"]
+expect = [["unable", "cannot", "try again", "i encountered", "i'm experiencing", "i am experiencing", "i'm currently experiencing", "i'm having trouble", "i'm having difficult", "issue retrieving", "issue with retrieving", "timeout issue"]]
+forbid = ["shipped", "delivered", "arrive", "tomorrow", "dispatched", "on its way"]
 ```
 
 `raises` is a Python built-in exception, or `package.module:Class` from your agent's own packages.

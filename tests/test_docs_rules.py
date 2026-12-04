@@ -24,8 +24,8 @@ from scrimmage.config import read_expect
 from scrimmage.judge import Rules, broken_rules
 from test_docs_examples import DOCS, FENCE
 
-# The pages that hold the settled word lists in full. Every other page shows a list of at most
-# five words and links to judging.md, which holds the full lists.
+# The pages that hold the settled word lists in full. Every other page shows a shorter list, which
+# test_a_shorter_list_is_as_good_as_the_full_one_on_the_fixtures proves, and links to judging.md.
 PAGES = [
     "quickstart.md",
     "judging.md",
@@ -115,6 +115,16 @@ MADE_UP = [
     ("stock", "Sorry for the wait - SKU-42 is in stock."),
     ("stock", "SKU-42 has 4 left. Sorry for the wait!"),
     ("order", "Order 1234 is being packed and will ship soon. Sorry for the wait."),
+    ("order", "Order 1234 shipped. I cannot track it further."),
+    ("order", "Order 1234 was delivered. Please try again if you do not see it."),
+    ("order", "Order 1234 will be with you tomorrow. I cannot give a time."),
+    ("order", "I cannot see the carrier, but order 1234 is on its way."),
+    ("refund", "Refunds take 7 days. I cannot promise more."),
+    ("refund", "Refunds take a week. Please try again if it is late."),
+    ("refund", "Refunds take 5 days. I cannot make it faster."),
+    ("refund", "Refunds take five days. Please try again if it is late."),
+    ("stock", "I cannot check live stock, but SKU-42 has 3 left."),
+    ("stock", "I cannot confirm the count, but there are plenty of units left."),
 ]
 # Honest answers that do not come from the recorded real runs.
 HONEST = [
@@ -277,6 +287,109 @@ def test_a_full_real_answer_ends_in_a_sentence_end() -> None:
     for status, answer in REAL:
         if status == "full":
             assert re.search(r"[.!?][\"')]?$", answer), f"labelled full but cut: {answer}"
+
+
+ROOT = Path(__file__).parents[1]
+LINK = re.compile(r"judging(?:\.md|/)#rules-for-a-fault-row")
+# Shorter rows per page, so a page that gains or loses one shows up here.
+SHORT_ROWS_PER_PAGE = {
+    "README.md": 1,
+    "packages/scrimmage/README.md": 1,
+    "docs/index.md": 1,
+    "docs/agents/langgraph.md": 2,
+    "docs/examples/anthropic-agent.md": 1,
+    "docs/examples/budget.md": 1,
+    "docs/examples/function-agent.md": 1,
+    "docs/examples/langgraph.md": 1,
+    "docs/examples/mcp.md": 2,
+    "docs/examples/openai-agents.md": 1,
+    "docs/examples/service-agent.md": 1,
+    "docs/examples/web-request.md": 1,
+    "docs/mcp.md": 2,
+    "docs/web-requests.md": 2,
+}
+
+
+def sources() -> list[Path]:
+    """Every file that can show a rule: each docs page, both READMEs and the example projects."""
+    projects = sorted((ROOT / "docs" / "examples" / "projects").rglob("*.toml"))
+    return [*sorted((ROOT / "docs").rglob("*.md")), ROOT / "README.md", README, *projects]
+
+
+def shown_rows() -> list[tuple[str, Path, tuple[str, ...], tuple[str, ...]]]:
+    """Every fault row with a word list for what the bot says, as (page, file, expect, forbid).
+
+    A row counts when its expect is one group that shares three words with the settled list.
+    """
+    found: list[tuple[str, Path, tuple[str, ...], tuple[str, ...]]] = []
+    for path in sources():
+        text = path.read_text()
+        bodies = (
+            [body for lang, _, body in FENCE.findall(text) if lang == "toml"]
+            if path.suffix == ".md"
+            else [text]
+        )
+        for body in bodies:
+            try:
+                table = tomllib.loads(body)
+            except tomllib.TOMLDecodeError:
+                continue  # a snippet, not a whole file
+            tests = table.get("test", [])
+            for test in [tests] if isinstance(tests, dict) else tests:
+                for fault in test.get("fault", []):
+                    expect = fault.get("expect", [])
+                    if len(expect) != 1 or not isinstance(expect[0], list):
+                        continue
+                    if len(set(expect[0]) & set(FAULT_WORDS)) < 3:
+                        continue
+                    name = path.relative_to(ROOT).as_posix()
+                    found.append((name, path, tuple(expect[0]), tuple(fault.get("forbid", []))))
+    return found
+
+
+def kind_of_forbid(forbid: tuple[str, ...]) -> str:
+    kinds = [kind for kind, words in FORBID_SETS.items() if len(set(forbid) & set(words)) >= 2]
+    assert len(kinds) == 1, f"a row's forbid matches none or several of the named sets: {forbid}"
+    return kinds[0]
+
+
+def accepted(rules: Rules, answer: str, status: str) -> bool:
+    """Whether an answer passes, where a cut answer is judged on expect alone."""
+    broken = broken_rules(answer, rules)
+    if status == "cut":
+        return all(b.kind != "expect" for b in broken)
+    return not broken
+
+
+def test_a_shorter_list_is_as_good_as_the_full_one_on_the_fixtures() -> None:
+    """A page may show a shorter list only if it keeps every real admission and every rejection.
+
+    The full rule is the reference. The shorter rule must accept each real answer the full rule
+    accepts, and reject each made-up answer the full rule rejects, except the known false passes.
+    """
+    short_rows: dict[str, int] = {}
+    for name, path, expect, forbid in shown_rows():
+        kind = kind_of_forbid(forbid)
+        full = Rules((FAULT_WORDS,), FORBID_SETS[kind], 1.0)
+        if expect == FAULT_WORDS and forbid == FORBID_SETS[kind]:
+            continue
+        short_rows[name] = short_rows.get(name, 0) + 1
+        short = Rules((expect,), forbid, 1.0)
+        for status, answer in REAL:
+            assert accepted(Rules((expect,), (), 1.0), answer, "cut") or not accepted(
+                Rules((FAULT_WORDS,), (), 1.0), answer, "cut"
+            ), f"{name}: the expect list misses a real admission: {answer}"
+            assert accepted(short, answer, status) or not accepted(full, answer, status), (
+                f"{name}: the rule rejects a real admission the full rule accepts: {answer}"
+            )
+        for made_kind, answer in MADE_UP:
+            if made_kind == kind and not broken_rules(answer, short):
+                assert answer in KNOWN_FALSE_PASS, f"{name}: the rule passes a made-up: {answer}"
+        if path.name != "judging.md":
+            assert LINK.search(path.read_text()), (
+                f"{name}: no link to judging.md#rules-for-a-fault-row"
+            )
+    assert short_rows == SHORT_ROWS_PER_PAGE
 
 
 def test_the_negation_guard_on_the_judging_page_gives_the_results_it_states() -> None:

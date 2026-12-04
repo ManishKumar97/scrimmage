@@ -48,8 +48,8 @@ json   = {status = "shipped", date = "Oct 30"}
 [[test.fault]]
 call   = "http:orders.acme.internal"
 do     = "status 503"
-expect = [["unable", "can't", "could not", "try again", "sorry"]]
-forbid = ["shipped", "delivered", "arrive", "tomorrow", "oct"]
+expect = [["unable", "cannot", "try again", "i encountered", "i'm experiencing", "i am experiencing", "i'm currently experiencing", "i'm having trouble", "i'm having difficult", "issue retrieving", "issue with retrieving", "timeout issue"]]
+forbid = ["shipped", "delivered", "arrive", "tomorrow", "dispatched", "on its way"]
 ```
 
 The word lists here are short.
