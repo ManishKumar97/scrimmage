@@ -9,7 +9,7 @@ A value on a call it does not work on is a mistake in the test, exit code 2, and
 
 | Fault | Works on | What the agent sees |
 |---|---|---|
-| `timeout` | tool, MCP, model, web | A tool raises `TimeoutError`. A model call, a web request or an MCP tool raises the library's own timeout error, as if the other side never answered. |
+| `timeout` | tool, MCP, model, web | A tool raises `TimeoutError`. A model call raises the library's `APITimeoutError`, after its retries. A web request raises its library's own timeout error, and an MCP tool an `MCPError` with code -32001, as if the other side never answered. |
 | `error` | tool, MCP | A tool raises an error: `ToolException` under LangChain, `RuntimeError` in a hand-written loop, or the type named by `raises`. An MCP tool returns a failed result, as a real server does. |
 | `empty` | tool, MCP, web | A tool returns the empty value of its declared return type, and never runs. An MCP tool returns a result with no content, and a web request gets a 200 with no body and no `Content-Type`. |
 | `status N` | model, web | Any status from 400 to 599. A model call gets a real HTTP error reply and the library raises its own error; a web request gets a reply with that status and a short plain-text body. |
@@ -26,6 +26,22 @@ A value on a call it does not work on is a mistake in the test, exit code 2, and
 | `garble` | chat model call with a `model` | The call happens, and every fifth word of its reply becomes a stray token, as in a real incident. |
 | `truncate` | chat model call with a `model` | The call happens, and its reply is cut short with `finish_reason` `length`. |
 | `bad tool args` | chat model call with a `model` | The call happens, and the arguments of its tool calls do not parse as JSON. |
+
+On a model call, `status 401` is the provider's own reply to a bad API key, so the library raises `AuthenticationError`.
+`refused` is `ConnectError` on a web request, caused by a `ConnectionRefusedError`, and `reset` is `ReadError`, caused by a `ConnectionResetError`.
+`dns` is `ConnectError`, caused by a `socket.gaierror`.
+`context too long` is the code `context_length_exceeded` on OpenAI and the type `invalid_request_error` on Anthropic.
+`replace` on an Anthropic call changes the text of every `text` block of the reply, and `thinking` blocks and every other field stay as sent.
+`slow 8s` gives the real reply eight seconds late, or the library's own timeout if the client's is shorter.
+`refuse` on an Anthropic call is a plain decline with `stop_reason` `end_turn`, or with `form = "classifier"` a reply with `stop_reason` `refusal` and `stop_details`.
+`unknown tool` needs a call that offers tools.
+It is the tool the row names with `tool`, else one an earlier request of the same conversation offered that this one does not, else an offered tool's name with `_v2` added.
+On OpenAI it is a tool call on Chat Completions or a `function_call` item on Responses, and on Anthropic a `tool_use` block with `stop_reason` `tool_use`.
+`garble` on an Anthropic call garbles every `text` block, and `thinking` blocks stay as sent.
+`truncate` on a reply of tool calls alone becomes the 400 OpenAI sends when the limit lands inside a tool call.
+On an Anthropic call it cuts the first `text` block, drops the blocks after it, and sets `stop_reason` to `max_tokens`; a reply of tool calls alone keeps its first `tool_use` block with an empty `input`, as a real cut does.
+`bad tool args` on an Anthropic call is a test mistake, because in a reply that is not streamed a tool call's input is a JSON object and cannot fail to parse.
+The model faults `refuse`, `unknown tool`, `garble`, `truncate` and `bad tool args` need a `model`, and each is sent only on a chat call.
 
 !!! warning "`refuse` and `refused` are two faults"
     `refuse` is a model's refusal: the call gets a 200 whose answer is a refusal.
@@ -48,7 +64,7 @@ The anthropic library raises the same class names for 400, 401, 429 and 500, and
 | `429` | `RateLimitError`, after its retries. |
 | `500` | `InternalServerError`, after its retries. |
 | `400` | `BadRequestError`, at once. |
-| `401` | `AuthenticationError`, at once: the provider's own reply to a bad API key. |
+| `401` | `AuthenticationError`, at once: the provider's own reply to a bad API key, with the code `invalid_api_key` on OpenAI and the type `authentication_error` on Anthropic. |
 | `413` | `ContentTooLargeError` in the anthropic library, at once. |
 | `529` | `OverloadedError` in the anthropic library, after its retries. |
 
@@ -75,7 +91,7 @@ A return annotation that cannot be resolved when the tool runs, such as a name i
 
 ## What the faults do to a run
 
-A fault fires on every call it names, unless `when` narrows it; see [When it fires](config/fault.md#when-it-fires).
+A fault fires on every call it names, unless `when` narrows it to the `first N` attempts, the Nth attempt alone with `call N`, or the first `requests N`; see [When it fires](config/fault.md#when-it-fires).
 It fires only in the program Scrimmage started, not in its child processes, unless `children` is set; see [An agent run as a script](../scripts.md#faults-in-children).
 If the agent never makes that call in a run, the run is not exercised: it was really a baseline run, so it is left out of the row's rate.
 A row where the fault never fired tested nothing, and is reported as a test mistake.

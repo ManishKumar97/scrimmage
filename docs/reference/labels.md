@@ -8,8 +8,8 @@ A record line holds the label of the call it describes.
 
 | Label | Names | Allowed in |
 |---|---|---|
-| `tool:<name>` | Your agent's own Python tool, by the name the model sees. | mock, fault, `real`, `writes`, `reads` |
-| `tool:*` | Every tool. | `real` only |
+| `tool:<name>` | Your agent's own Python tool, by the name the model sees. | mock, fault, `real`, `background_real`, `writes`, `reads` |
+| `tool:*` | Every tool. | `real`, `background_real` only |
 | `model` | Every chat call to a model, on any provider. A fault can name one model. | fault |
 | `model:openai` | Chat calls to OpenAI. | fault |
 | `model:anthropic` | Chat calls to Anthropic's Messages API. | fault |
@@ -17,12 +17,12 @@ A record line holds the label of the call it describes.
 | `model:*/embeddings` | Embedding calls on any provider. | fault |
 | `model:openai/moderations` | Moderation calls, which only OpenAI has. | fault |
 | `model:<provider>/input_tokens` | Token counts: OpenAI's Responses token counts and Anthropic's. | fault |
-| `http:<host>` | A web request to that host. | mock, fault, `real`, `writes`, `reads` |
-| `mcp:<server>/<tool>`, `mcp:<tool>` | A tool on an MCP server. | mock, fault, `real`, `writes`, `reads` |
-| `hosted:mcp/<label>` | A hosted MCP server. | `real` only |
-| `process:python` | A Python child that would run with no gates. | `real` only |
-| `process:<program>` | A process start in a run that is not this run's own Python, such as `process:uname` or `process:sh`. | `real` only |
-| `handoff:<name>` | An Agents SDK handoff that has an `on_handoff` callback. | `real` only |
+| `http:<host>` | A web request to that host. | mock, fault, `real`, `background_real`, `writes`, `reads` |
+| `mcp:<server>/<tool>`, `mcp:<tool>` | A tool on an MCP server. | mock, fault, `real`, `background_real`, `writes`, `reads` |
+| `hosted:mcp/<label>` | A hosted MCP server. | `real`, `background_real` only |
+| `process:python` | A Python child that would run with no gates. | `real`, `background_real` only |
+| `process:<program>` | A process start in a run that is not this run's own Python, such as `process:uname` or `process:sh`. | `real`, `background_real` only |
+| `handoff:<name>` | An Agents SDK handoff that has an `on_handoff` callback. | `real`, `background_real` only |
 
 ## Tools
 
