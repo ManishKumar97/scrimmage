@@ -27,7 +27,7 @@ For `background_real`: A request to a `MockTransport`, or to a subclass of those
 For `background_real`: It is never read for a call inside a run, which `real` decides.
 For `control`: An address that listens on every interface, such as `0.0.0.0`, is refused.
 For `control`: An address that is not loopback needs `control_tls`.
-For `control`: See [A service in a container](../../docker.md#a-service-in-a-container).
+For `control`: See [A service in a container](../../agents/docker.md#a-service-in-a-container).
 For `control_tls`: The key must be a plain file you own, mode `600`.
 For `control_tls`: A certificate that does not match the key, or is outside its dates, stops the test with exit 2.
 For `control_tls`: Allowed on a loopback `control`, so a team can try its certificate on one machine.

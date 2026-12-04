@@ -68,48 +68,8 @@ The MCP rows use the stdio transport.
 
 ## Change since the last page
 
-The last page came from a run of 2026-12-01 at `c18d90b`.
-The model-call rows are higher in this run:
-
-| Row | Last page, µs | This run, µs |
-|---|---|---|
-| Model call, sync, budget on | 1650.6 | 1904.6 |
-| Model call, async, budget on | 2132.0 | 2569.4 |
-| Model call, sync, budget off | 658.9 | 737.4 |
-| Model call, async, budget off | 752.5 | 927.6 |
-| Anthropic model call, sync, budget on | 1598.8 | 1911.1 |
-| Anthropic model call, async, budget on | 1893.6 | 2429.3 |
-| Anthropic model call, sync, budget off | 601.9 | 676.2 |
-| Anthropic model call, async, budget off | 672.7 | 825.6 |
-
-Only part of this rise is traced to a code change.
-On 2026-12-02 an interleaved A/B ran the calls section, 3 rounds, alternating the commit before the registry check (`49964848`) and this commit (`5b2f60ca`), twice each, at a load of 1.0 to 1.4.
-It gave the same figures within the spread for the model call with a budget on, sync and async.
-The sync call with the budget off was about 40 µs higher after the commit, within the spread: 610.7 and 694.7 µs before, 713.6 and 678.5 µs after.
-The async call with the budget off was about 70 µs higher after the commit: 762.6 and 739.4 µs before, 831.7 and 816.8 µs after.
-Both builds in the A/B gave figures close to the last page, below this run's, though the A/B ran at a higher load.
-So the A/B does not reproduce the rest of the rise in this run, and the rest is not explained.
-
-The other rows moved by less than 10 percent, and are not explained:
-
-- A tool call adds 54.0 µs sync and 55.0 µs async, against 54.0 and 55.1.
-- The web request adds 363.8 µs sync and 488.2 µs async, against 358.2 and 463.6.
-- The MCP call adds 308.2 µs, against 290.7.
-- The first line of a root process comes at 95.0 ms added, against 92.3, and `scrimmage check` adds 92.0 ms, against 86.3.
-
-The page before that came from a run of 2026-11-20 at `2b011b8`.
-A model call with the budget off added 485.2 µs sync and 611.8 µs async then.
-The 2026-12-01 page had 658.9 and 752.5 (+36% and +23%), outside both spreads.
-A bisect with 3 rounds of the calls measure found that rise in steps, not at one commit.
-A run at `2b011b8` gave 473.3 sync and 566.0 async.
-A run at `1ce56e8` on 21 November gave 500.2 and 613.9, and one at `adc4b3a` on 22 November gave 535.1 and 637.3.
-A run at `22ad91a` on 23 November gave 568.1 and 628.5.
-A run at `2d0821c`, the 25 November merge of the Anthropic work, gave 638.9 and 744.0.
-A run at `f519a0e` on 27 November gave 626.0 and 734.4.
-The largest single step is between `22ad91a` and `2d0821c`, which holds the Anthropic provider and PR #191 (unknown tool for both providers).
-Since PR #191, every chat model call also computes a key from the conversation's system messages and first user message, and remembers the tool names the request offers, so that an `unknown tool` fault can name a tool the model was offered before and is not offered now.
-The key alone takes about 30 µs on a small request, measured by itself.
-The rest of the added time between those two commits is not traced to one change.
+The model-call rows rose since the last page, and the rise is not fully explained.
+The [git history of this page](https://github.com/ManishKumar97/scrimmage/commits/main/docs/benchmarks.md) shows how each figure moved.
 
 ## Not measured
 
@@ -203,9 +163,9 @@ Run each command from the root of a clone, after `uv sync`.
 
 | Check | What it shows | Command |
 |---|---|---|
-| A real tool timeout against an injected one | A `get_order` that really times out against a system that never answers, and one with a `timeout` fault, raise the same error type into the agent's loop, and the loop tells the model the same thing | `uv run pytest -n0 tests/test_real_against_injected.py` |
+| A real tool timeout against an injected one | A `get_order` that really times out against a system that never answers, and one with a `timeout` fault, raise the same error type into the agent's loop, which tells the model the same thing | `uv run pytest -n0 tests/test_real_against_injected.py` |
 | A real HTTP 429 against an injected one | A 429 from the model server and a `status 429` fault end the same way in the agent, on a plain call and on a streamed one | `uv run pytest -n0 "tests/test_model_faults.py::test_a_real_429_and_the_injected_one_end_the_same_way"` |
-| A real LangChain tool error against an injected one | A tool that really raises `ToolException`, and an `error` fault, give the same outcome, with and without error handling in the graph | `uv run pytest -n0 "tests/test_langgraph.py::test_a_real_toolexception_and_an_injected_error_are_handled_alike"` |
+| A real LangChain tool error against an injected one | A tool that really raises `ToolException`, and an `error` fault, give the same outcome, with and without graph error handling | `uv run pytest -n0 "tests/test_langgraph.py::test_a_real_toolexception_and_an_injected_error_are_handled_alike"` |
 | The fake model's replies against real ones | Every field the fake model server sends is in a reply saved from a real call to OpenAI | `uv run pytest -n0 tests/test_fixtures_match_real.py` |
 | The pages of this site | Every example and the quickstart run, and print what their pages show | `uv run pytest -n0 tests/test_docs_examples.py` |
 

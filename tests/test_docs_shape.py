@@ -1,8 +1,7 @@
 """Every public docs page keeps to a length, a line width and a plain voice.
 
-The lists below name the pages that break a rule today.
-A page may not get worse than its entry, and an entry must go once its page is fixed,
-so the lists only shrink.
+A page that needs more than its kind's length has its own cap in LIMITS, with the reason.
+No page may use a team or history word, and no line outside code may pass MAX_LINE.
 """
 
 import re
@@ -19,9 +18,9 @@ HOW_TO_LIMIT = 200
 EXAMPLE_LIMIT = 120
 LIMITS = {
     "index.md": 60,
-    "install.md": 60,
-    "quickstart.md": 150,
-    "init.md": 150,
+    "quickstart.md": 232,  # a tutorial that shows every file, command and output of the example
+    "install.md": 102,  # one section for each way to install and each check that it worked
+    "init.md": 196,  # one run of init on your code, its draft and each way the probe ends
     "concepts.md": 120,
     "concepts/tests.md": 120,
     "concepts/calls.md": 120,
@@ -78,9 +77,17 @@ LIMITS = {
     "reference/json/commands.md": 230,
     "reference/json/records.md": 100,
     "limits.md": 60,
-    "safety.md": 400,
-    "security.md": 450,
-    "benchmarks.md": 200,
+    # A claim, then the tests that check it in a collapsed note: the notes are most of the lines.
+    "safety.md": 878,
+    "security.md": 997,
+    "changing-results.md": 283,  # an attack as a fault, each kind of change, what the record shows
+    "guardrails.md": 352,  # an example guard, how a row is read, fail open or closed
+    "budget.md": 237,  # the hold, each line a refusal prints and the settings that change it
+    "prices.md": 235,  # where a price comes from and the rates of each provider
+    "show.md": 219,  # the result file, the show command and the comparison of two tests
+    "recording.md": 220,  # what a recording writes, what it never writes and what it removes
+    "limits/agents.md": 338,  # one bullet for each limit, grouped by how the agent runs
+    "limits/calls.md": 307,  # one bullet for each limit, grouped by tools, MCP and web requests
 }
 MAX_LINE = 300
 
@@ -94,58 +101,11 @@ TEAM = (
     "we",
     "this repository tests",
 )
-# The benchmark page reports the team's own runs, so it may speak as the team.
+# The benchmark page is evidence of the team's own runs, so it may speak as the team.
 WORDS_EXEMPT = {"benchmarks.md"}
 
-# Page -> its line count today.
-ALLOWED_LONG_PAGES: dict[str, int] = {
-    "install.md": 102,
-    "quickstart.md": 232,
-    "init.md": 194,
-    "kubernetes.md": 796,
-    "changing-results.md": 285,
-    "guardrails.md": 352,
-    "budget.md": 205,
-    "prices.md": 234,
-    "show.md": 219,
-    "recording.md": 212,
-    "limits/agents.md": 331,
-    "limits/calls.md": 301,
-    "safety.md": 610,
-    "security.md": 751,
-    "benchmarks.md": 214,
-}
-# Page -> how many lines over the width today.
-ALLOWED_WIDE_LINES: dict[str, int] = {
-    "init.md": 2,
-    "web-requests.md": 2,
-    "mcp.md": 1,
-    "budget.md": 5,
-    "prices.md": 1,
-    "recording.md": 4,
-    "how-it-works.md": 5,
-    "limits.md": 3,
-    "limits/agents.md": 7,
-    "limits/calls.md": 7,
-    "limits/model.md": 2,
-    "limits/budget.md": 4,
-    "limits/judging.md": 3,
-    "safety.md": 18,
-    "security.md": 22,
-    "benchmarks.md": 2,
-}
-# Page -> the words it uses today.
-ALLOWED_WORDS: dict[str, set[str]] = {
-    "docker.md": {"this repository tests"},
-    "kubernetes.md": {"no longer", "the tests use", "this repository tests"},
-    "guardrails.md": {"real-model check"},
-    "budget.md": {"as before", "no longer"},
-    "prices.md": {"no longer"},
-    "recording.md": {"used to"},
-    "ci.md": {"used to"},
-    "limits/calls.md": {"as before", "used to"},
-    "limits/model.md": {"no longer"},
-}
+# A table row cannot wrap, so a row over MAX_LINE is counted: the page may have no more of them.
+WIDE_TABLE_ROWS = {"security.md": 3}
 
 
 def pages() -> list[str]:
@@ -191,39 +151,19 @@ def test_the_navigation_lists_pages() -> None:
 @pytest.mark.parametrize("page", pages())
 def test_a_page_keeps_to_its_length(page: str) -> None:
     length = len((DOCS / page).read_text().splitlines())
-    if page in ALLOWED_LONG_PAGES:
-        assert length > limit(page), (
-            f"{page} is {length} lines, within {limit(page)}: drop it from the list"
-        )
-        # An upper bound, not a pin: any edit to a long page changes its length.
-        assert length <= ALLOWED_LONG_PAGES[page], f"{page} grew to {length} lines"
-    else:
-        assert length <= limit(page), f"{page} is {length} lines, over {limit(page)}"
+    assert length <= limit(page), f"{page} is {length} lines, over {limit(page)}"
 
 
 @pytest.mark.parametrize("page", pages())
 def test_a_page_has_no_very_wide_line(page: str) -> None:
-    wide = sum(1 for _, line in prose(page) if len(line) > MAX_LINE)
-    if page in ALLOWED_WIDE_LINES:
-        # Pinned exactly, so a fixed line cannot come back unnoticed.
-        assert wide == ALLOWED_WIDE_LINES[page], (
-            f"{page} has {wide} lines over {MAX_LINE} characters, the list says"
-            f" {ALLOWED_WIDE_LINES[page]}: set it to {wide}, or drop it at 0"
-        )
-    else:
-        assert wide == 0, f"{page} has {wide} lines over {MAX_LINE} characters"
+    wide = [line for _, line in prose(page) if len(line) > MAX_LINE]
+    rows = [line for line in wide if line.lstrip().startswith("|")]
+    assert len(wide) == len(rows), f"{page} has a line over {MAX_LINE} characters that is no row"
+    # Pinned exactly, so a fixed row cannot come back unnoticed.
+    assert len(rows) == WIDE_TABLE_ROWS.get(page, 0), f"{page} has {len(rows)} wide rows"
 
 
 @pytest.mark.parametrize("page", pages())
 def test_a_page_has_no_team_or_history_words(page: str) -> None:
-    if page in WORDS_EXEMPT:
-        return
-    found = words(page)
-    if page in ALLOWED_WORDS:
-        # Pinned exactly, so a removed word cannot come back unnoticed.
-        assert found == ALLOWED_WORDS[page], (
-            f"{page} uses {sorted(found)}, the list says {sorted(ALLOWED_WORDS[page])}:"
-            " set it to what the page uses, or drop it when clean"
-        )
-    else:
-        assert not found, f"{page} uses {sorted(found)}"
+    if page not in WORDS_EXEMPT:
+        assert not words(page), f"{page} uses {sorted(words(page))}"

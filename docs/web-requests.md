@@ -58,9 +58,11 @@ The request is decided in `request`, before the connection is opened, and a mock
 Each hop of a urllib.request redirect is a request of its own, so it is decided on its own host and method.
 For aiohttp, the gate is a middleware that Scrimmage adds to each call, after the ones your program gives, which aiohttp runs for every request it sends: each redirect hop, and the retry of a dropped connection.
 An httpx client that sends through an aiohttp transport, as the OpenAI SDK's aiohttp client does, is decided once.
-The gate below skips a request only while the send of the one httpx decided lasts, from the same thread and task, or, for a send with no task, the first task to send it, to the same host with the same method, path and query and any body; a repeat of it in that send, such as a retry, is the same line, and any other request or hop is decided, such as a redirect it follows or a request another task or thread sends.
+The gate below skips a request only while the send of the one httpx decided lasts, from the same thread and task, or, for a send with no task, the first task to send it, to the same host with the same method, path and query and any body; a repeat of it in that send,
+such as a retry, is the same line, and any other request or hop is decided, such as a redirect it follows or a request another task or thread sends.
 A mock is an aiohttp reply that aiohttp started itself from bytes, so `read()`, `text()`, `json()` and `content.iter_chunked` work on it.
-A fault is raised from the middleware, so aiohttp's own redirect loop and retry see it as a real one: `refused` is a `ClientConnectorError`, `dns` a `ClientConnectorDNSError`, `reset` a `ClientOSError`, and `timeout` is a `SocketTimeoutError` when the call sets `sock_read`, else the bare `TimeoutError` of the total timeout.
+A fault is raised from the middleware, so aiohttp's own redirect loop and retry see it as a real one: `refused` is a `ClientConnectorError`, `dns` a `ClientConnectorDNSError`, `reset` a `ClientOSError`, and `timeout` is a `SocketTimeoutError` when the call sets `sock_read`,
+else the bare `TimeoutError` of the total timeout.
 A mock or a refusal opens no connection, so no socket is opened and no TLS handshake starts.
 A WebSocket upgrade through `ws_connect` runs only when `real` lists it, and a mock cannot answer one, so it is refused; messages on a listed one are not decided or recorded.
 A connection fault raises the exception the library raises for the real failure, with the same `__cause__` and `__context__` links, so requests turns it into its own `ConnectionError`, `ConnectTimeout` or `ReadTimeout` as it does for a real one.

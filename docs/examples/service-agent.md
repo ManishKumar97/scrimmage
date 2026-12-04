@@ -102,14 +102,14 @@ When the test ends, or on Ctrl-C, Scrimmage stops every process of the service, 
 The same service runs in a container, with the runner still on the host.
 There you start the service yourself, and Scrimmage attaches to it, as [Attach to a service you started](../agents/service.md#attach-to-a-service-you-started) shows.
 The control channel then runs over TLS, and the container runs as the token file's owner.
-[A service in a container](../docker.md#a-service-in-a-container) has the Compose file, the commands and what crosses the network.
+[A service in a container](../agents/docker.md#a-service-in-a-container) has the Compose file, the commands and what crosses the network.
 
 ## In Kubernetes
 
 In a cluster, the runner runs as a Job and the service as a Deployment of two replicas.
 Each run goes to one replica or the other, and each run's summary names the pod that served it.
 The token and the control key arrive as Secret volumes, and the records stay on a volume after the Job's pod is gone.
-[In Kubernetes](../kubernetes.md#in-kubernetes) has every manifest, the commands, and how to read the result.
+[In Kubernetes](../agents/kubernetes.md#in-kubernetes) has every manifest, the commands, and how to read the result.
 
 ## Try next
 

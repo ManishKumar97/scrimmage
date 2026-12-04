@@ -792,9 +792,9 @@ def test_the_service_shape_its_placeholders_and_its_limits_are_documented() -> N
 
 @pytest.mark.design("docs.container_shape")
 def test_the_container_shape_tls_and_check_service_are_documented() -> None:
-    guide = page("docker.md")
-    compose = (Path(__file__).parent / "compose" / "service" / "compose.yaml").read_text()
-    assert compose.strip() in guide  # the page shows the file the Docker tests run
+    guide = page("agents/docker.md")
+    # The page includes the file the Docker tests run, so it cannot show another.
+    assert includes("agents/docker.md") == ["tests/compose/service/compose.yaml"]
     for words in (
         "### With Docker Compose",
         "SCRIMMAGE_UID",
@@ -811,7 +811,7 @@ def test_the_container_shape_tls_and_check_service_are_documented() -> None:
     ):
         assert words in guide, words
     assert "## A service in a container" in guide
-    assert "[A service in a container](../docker.md#a-service-in-a-container)" in page(
+    assert "[A service in a container](../agents/docker.md#a-service-in-a-container)" in page(
         "examples/service-agent.md"
     )
     assert "`control_tls`" in config_page("service") and "scrimmage cert" in command_page("cert")
@@ -837,9 +837,54 @@ def test_no_documented_fault_fires_on_every_call_with_nothing_to_judge_it() -> N
 
 
 K8S = Path(__file__).parent / "k8s"
-# The files the Kubernetes page's "In Kubernetes" section shows, each as the cluster tests
-# apply it. The fake model's Deployment is left out: it stands in for the model provider in
-# the tests only. So is
+# The pages that show the Kubernetes files. Each file is included from the repository, so a
+# page cannot show a manifest other than the one the cluster tests apply.
+K8S_PAGES = ("agents/kubernetes.md", "agents/kubernetes-secrets.md")
+SNIPPET = re.compile(r'^\s*--8<-- "([^"]+)"$')
+# The folders mkdocs.yml lets a page include from, as repository paths.
+INCLUDE_DIRS = ("tests/k8s", "tests/compose")
+
+
+def includes(name: str) -> list[str]:
+    """The repository path of each file a page includes. An include must stand alone on a
+    line inside a fenced block, and name a file under one of INCLUDE_DIRS."""
+    found: list[str] = []
+    fenced = False
+    for line in page(name).splitlines():
+        if line.strip().startswith("```"):
+            fenced = not fenced
+        elif "--8<--" in line:
+            match = SNIPPET.match(line)
+            assert match and fenced, f"{name}: an include outside a fenced block: {line!r}"
+            paths = [
+                Path(d) / match[1]
+                for d in INCLUDE_DIRS
+                if (DOCS.parent / d / match[1])
+                .resolve()
+                .is_relative_to((DOCS.parent / d).resolve())
+                and (DOCS.parent / d / match[1]).is_file()
+            ]
+            assert len(paths) == 1, f"{name}: {match[1]} is in no include folder"
+            found.append(str(paths[0]))
+    return found
+
+
+def test_a_page_includes_only_files_from_the_two_test_folders() -> None:
+    """A page cannot pull in a secret or another page: its include names a file under
+    tests/k8s or tests/compose, and mkdocs.yml lists only those two folders."""
+    config = (DOCS.parent / "mkdocs.yml").read_text()
+    listed = re.search(r"(?ms)pymdownx\.snippets:\n(.*?)\n\S", config + "\nx")
+    assert listed
+    assert re.findall(
+        r"(?m)^\s+- (\S+)$", listed[1].split("base_path:")[1].split("check_paths")[0]
+    ) == list(INCLUDE_DIRS)
+    assert "restrict_base_path: true" in listed[1] and "check_paths: true" in listed[1]
+    total = sum(len(includes(str(p.relative_to(DOCS)))) for p in doc_pages(DOCS))
+    assert total >= 13
+
+
+# The files the Kubernetes pages show, each as the cluster tests apply it. The fake model's
+# Deployment is left out: it stands in for the model provider in the tests only. So is
 # the agent from the egress test image, which adds a hook only the tests use.
 K8S_TEST_ONLY = {"fake-model.yaml", "agent-egress.yaml"}
 K8S_SHOWN = {
@@ -851,22 +896,16 @@ K8S_SHOWN = {
 
 
 def kubernetes_docs_problems() -> list[str]:
-    """Each file the Kubernetes page's "In Kubernetes" section shows, compared with the committed
-    one the cluster tests apply, and each of them shown once. An empty list is in step."""
-    parts = page("kubernetes.md").split("\n## In Kubernetes\n", 1)
-    if len(parts) != 2:
-        return ["kubernetes.md has no In Kubernetes section"]
-    section = parts[1].split("\n## ", 1)[0]
-    blocks = re.findall(r'(?ms)^```(?:yaml|toml) title="([^"]+)"\n(.*?)^```$', section)
-    counts = Counter(title for title, _ in blocks)
-    problems = [f"{title} is shown {n} times" for title, n in counts.items() if n > 1]
-    shown = dict(blocks)
-    problems += [f"{name} is not shown" for name in sorted(K8S_SHOWN.keys() - shown.keys())]
-    problems += [f"{name} is not a committed file" for name in sorted(shown.keys() - K8S_SHOWN)]
+    """Each committed file the cluster tests apply, compared with what the Kubernetes pages
+    include, and each of them included once. An empty list is in step."""
+    included = [path for name in K8S_PAGES for path in includes(name)]
+    counts = Counter(included)
+    problems = [f"{path} is shown {n} times" for path, n in counts.items() if n > 1]
+    wanted = {str(path.relative_to(DOCS.parent)): name for name, path in K8S_SHOWN.items()}
+    missing = [name for path, name in sorted(wanted.items()) if path not in counts]
+    problems += [f"{name} is not shown" for name in missing]
     problems += [
-        f"{name} differs from tests/k8s/{K8S_SHOWN[name].relative_to(K8S)}"
-        for name in sorted(shown.keys() & K8S_SHOWN.keys())
-        if shown[name] != K8S_SHOWN[name].read_text()
+        f"{path} is not a committed file" for path in sorted(counts.keys() - wanted.keys())
     ]
     return problems
 
@@ -874,12 +913,18 @@ def kubernetes_docs_problems() -> list[str]:
 @pytest.mark.design("docs.kubernetes_manifests")
 def test_the_docs_manifests_are_the_tested_ones() -> None:
     assert kubernetes_docs_problems() == []
-    assert "[In Kubernetes](../kubernetes.md#in-kubernetes)" in page("examples/service-agent.md")
+    assert "[In Kubernetes](../agents/kubernetes.md#in-kubernetes)" in page(
+        "examples/service-agent.md"
+    )
 
 
 def certificate_text() -> str:
     """The Kubernetes page's certificate block, as written."""
-    section = page("kubernetes.md").split("\n### The certificate\n", 1)[1].split("\n#", 1)[0]
+    section = (
+        page("agents/kubernetes-secrets.md")
+        .split("\n## The certificate\n", 1)[1]
+        .split("\n#", 1)[0]
+    )
     (block,) = re.findall(r"(?ms)^```bash\n(NS=.*?)^```$", section)
     return block
 
@@ -964,23 +1009,26 @@ def test_each_service_use_case_has_its_own_page() -> None:
     nav = (DOCS.parent / "mkdocs.yml").read_text().split("\nnav:\n")[1]
     guide = page("agents/service.md")
     moved = {
-        "docker.md": (
+        "agents/docker.md": (
             "A service in Docker Compose",
+            ("agents/docker.md",),
             "## A service in a container",
             "### With Docker Compose",
         ),
-        "kubernetes.md": (
+        "agents/kubernetes.md": (
             "A service in Kubernetes",
+            ("agents/kubernetes.md", "agents/kubernetes-secrets.md"),
             "## The token and the key in a Kubernetes pod",
             "## In Kubernetes",
         ),
     }
-    for name, (title, *headings) in moved.items():
+    for name, (title, family, *headings) in moved.items():
         assert f"      - {title}: {name}\n" in nav, name
         assert page(name).startswith(f"# {title}\n"), name
-        assert f"](../{name})" in guide, name
+        assert f"]({Path(name).name})" in guide, name
+        shown = "\n".join(page(member) for member in family)
         for heading in headings:
-            assert re.search(rf"(?m)^{re.escape(heading)}$", page(name)), heading
+            assert re.search(rf"(?m)^{re.escape(heading)}$", shown), heading
             assert not re.search(rf"(?m)^{re.escape(heading)}$", guide), heading
 
 
@@ -1081,8 +1129,9 @@ def test_the_three_pages_make_the_same_promise_about_connections() -> None:
     for text in (readme, page("index.md"), page("security.md")):
         first = text.index(start)
         section = text[first : text.index(end, first) + len(end)]
-        # The security page puts a "Checked by" line after each statement; the others point to it.
-        lines = [x for x in section.splitlines() if x.strip() and not x.startswith("*Checked by:")]
+        # The security page puts a "Checked by" note after each statement; the others point to it.
+        section = re.sub(r'(?m)^ *\?\?\? note "Checked by"\n(?: +.*\n)+', "", section)
+        lines = [x for x in section.splitlines() if x.strip()]
         blocks.append("\n".join(lines) + "\n")
     # The README and the home page hold the whole section and nothing more, bar the pointer.
     for text in (readme, page("index.md")):

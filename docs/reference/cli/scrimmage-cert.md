@@ -23,7 +23,7 @@ Making new certificates means running the command again, then restarting the run
 |---|---|---|
 | `-h`, `--help` | | Print the usage and the options, then exit 0. |
 | `--ip ADDRESS` | none | An IP address the service reaches the control server at. Repeat it for more. Given none, the certificate vouches for names alone. |
-| `--name HOST` | none | A host name the service reaches the control server by. Repeat it for more. Give both `--ip` and `--name`, as the [Docker setup](../../docker.md) does. |
+| `--name HOST` | none | A host name the service reaches the control server by. Repeat it for more. Give both `--ip` and `--name`, as the [Docker setup](../../agents/docker.md) does. |
 | `--out OUT` | required | A new folder for the three files. |
 | `--days DAYS` | `30` | How long the certificates are valid, from 1 to 397. |
 
@@ -81,6 +81,6 @@ See [Security](../../security.md) for how the control server uses them.
 
 ## See also
 
-- [A service in Docker Compose](../../docker.md) uses the certificates for a service in a container.
-- [A service in Kubernetes](../../kubernetes.md) makes them once per test namespace.
+- [A service in Docker Compose](../../agents/docker.md) uses the certificates for a service in a container.
+- [A service in Kubernetes](../../agents/kubernetes-secrets.md) makes them once per test namespace.
 - [An agent inside a web service](../../agents/service.md) explains the control server.

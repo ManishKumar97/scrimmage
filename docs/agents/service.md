@@ -84,7 +84,7 @@ Three variables switch Scrimmage on in the service:
 | Variable | What it holds |
 |---|---|
 | `SCRIMMAGE_SERVICE` | `1`: Scrimmage runs in service mode. Without it, a token file alone stops the service with a message naming `SCRIMMAGE_SERVICE=1`. |
-| `SCRIMMAGE_TOKEN_FILE` | The path of the token file: a plain file you own, mode `600`, or a Kubernetes Secret volume file (see [the token in a pod](../kubernetes.md#the-token-and-the-key-in-a-kubernetes-pod)), with a token of 32 characters or more. Any other mode stops the service. |
+| `SCRIMMAGE_TOKEN_FILE` | The path of the token file: a plain file you own, mode `600`, or a Kubernetes Secret volume file (see [the token in a pod](kubernetes-secrets.md#the-token-and-the-key-in-a-kubernetes-pod)), with a token of 32 characters or more. Any other mode stops the service. |
 | `SCRIMMAGE_CONTROL_URL` | The runner's control server: `http://127.0.0.1:port` when the runner is on this machine, or `https://host:port` for a runner the service reaches over a network. `http://` on any other host stops the service. |
 
 An `https://` control address also needs one more variable:
@@ -139,12 +139,13 @@ The runner checks the service before it sends a run, and gates each request.
 ## In Docker Compose
 
 A service in a container cannot reach a runner on `127.0.0.1`, so the runner listens on an address the container can reach, and the control channel runs over TLS.
-[A service in Docker Compose](../docker.md) has the settings, the Compose file, the commands and what crosses the network.
+[A service in Docker Compose](docker.md) has the settings, the Compose file, the commands and what crosses the network.
 
 ## In a Kubernetes cluster
 
 In a cluster, the runner runs as a Job and the service as a Deployment, with the token and the control key as files from Secret volumes.
-[A service in Kubernetes](../kubernetes.md) has the Secret files, every manifest, the commands and how to read the result.
+[A service in Kubernetes](kubernetes.md) has every manifest, the commands and how to read the result.
+[Secrets and the certificate in Kubernetes](kubernetes-secrets.md) has the Secret files and the certificate.
 
 ## Workers
 

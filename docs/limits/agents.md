@@ -7,7 +7,8 @@ Limits of the function, script, web service, Docker and Kubernetes shapes, and o
 - **`scrimmage check` does not import your code.** It finds a tool name that is not in `tools`, but not a misspelled import path such as `acme.tools:get_ordr`; the first run of `scrimmage test` finds that.
   A static lookup would call a tool made by assignment or a star import a mistake, and then `check` would fail a file `test` runs.
 
-- **`scrimmage init --probe` can run calls a test baseline would refuse.** It runs the function you name up to the first model request that offers tools (passing up to 5 that offer none) with no tools list, so a plain tool function called before then, or code after a passed request, runs for real, and so does a write through a library Scrimmage does not gate, such as `requests`.
+- **`scrimmage init --probe` can run calls a test baseline would refuse.** It runs the function you name up to the first model request that offers tools (passing up to 5 that offer none) with no tools list, so a plain tool function called before then,
+  or code after a passed request, runs for real, and so does a write through a library Scrimmage does not gate, such as `requests`.
   Web writes through httpx, LangChain tools and MCP tools are still refused.
   A script is never probed.
   See [Drafting a test file](../init.md#what-the-probe-can-do).
@@ -53,7 +54,8 @@ Limits of the function, script, web service, Docker and Kubernetes shapes, and o
   A program started by a program is not seen: only a start made from your Python is decided, so listing `process:sh` also lets through what the shell then starts.
   A start is decided by its program's name, whether or not this process can find a file of that name: a child can search another `PATH`, after it changes folder, or in a folder only `posix_spawnp` and the `exec` calls know, so a name nothing holds is refused too.
   So a program that is not there is refused too, and `os.execvp` leaves one line for the program, not one for each `PATH` folder it tries.
-  The Python standard library's own read-only queries of the machine are not decided, as every function agent on the openai library would otherwise need `process:uname`: `platform` starting `uname` or `file`, `ctypes.util` starting `ldconfig`, `gcc`, `cc`, `ld` or `objdump`, and `uuid` starting `ifconfig`, `ip`, `arp`, `netstat` or `lanscan`.
+  The Python standard library's own read-only queries of the machine are not decided, as every function agent on the openai library would otherwise need `process:uname`: `platform` starting `uname` or `file`, `ctypes.util` starting `ldconfig`, `gcc`, `cc`, `ld` or `objdump`,
+  and `uuid` starting `ifconfig`, `ip`, `arp`, `netstat` or `lanscan`.
   The file that makes the start is found by its path in your Python's own standard library folder, so a `platform.py` of your own gets no pass, and your own code starting the same program is decided.
   A refused start has the reason `program_start` in the record.
   The stdlib query must name a program in `/bin`, `/usr/bin`, `/sbin` or `/usr/sbin`, so a `uname` of your own earlier on `PATH` is decided.
@@ -75,7 +77,8 @@ Limits of the function, script, web service, Docker and Kubernetes shapes, and o
   A project must not have its own module named `scrimmage` in a folder of `PYTHONPATH`, because it would be imported in place of Scrimmage.
   There are two outcomes.
   If the folder is only on the agent's path, `scrimmage check` and `scrimmage test` refuse it before any run, and name the file.
-  If the folder is also on the `scrimmage` command's own path, as with an absolute `PYTHONPATH`, or `PYTHONPATH=.` run from the project root, the command imports your file first and stops with `ModuleNotFoundError: No module named 'scrimmage.entry'; 'scrimmage' is not a package`, and your file has already run.
+  If the folder is also on the `scrimmage` command's own path, as with an absolute `PYTHONPATH`, or `PYTHONPATH=.` run from the project root,
+  the command imports your file first and stops with `ModuleNotFoundError: No module named 'scrimmage.entry'; 'scrimmage' is not a package`, and your file has already run.
   The cure is the same: rename the module.
 
 - **A blind child not started from Python.** A Python child with its own `env`, or with `-I`, `-E` or `-S`, is refused when your Python code starts it.
@@ -161,13 +164,15 @@ Limits of the function, script, web service, Docker and Kubernetes shapes, and o
 ## An agent inside a web service
 
 - **A service run is stricter than a script about processes.** A script's child joins its run.
-  In a service, a run is one request in a process that serves others, so every process start under a run is refused unless `real` lists its program as `process:<program>`, and so are the forks, `multiprocessing` starts and sends, process pools and subinterpreters that [Safety](../safety.md#an-agent-inside-a-web-service) lists by name.
+  In a service, a run is one request in a process that serves others, so every process start under a run is refused unless `real` lists its program as `process:<program>`, and so are the forks, `multiprocessing` starts and sends,
+  process pools and subinterpreters that [Safety](../safety.md#an-agent-inside-a-web-service) lists by name.
   A Python child never joins a service run.
 
 - **Signals are not gated.** `os.kill`, `os.killpg` and `signal.pthread_kill` reach another process with no decision: a run can stop a process, or make one start again.
   A relaunch of Python's resource tracker after a run killed it is refused like any other start; see [Safety](../safety.md#an-agent-inside-a-web-service).
 
-- **A run's changes to its process carry over.** The working folder, `os.environ`, signal handlers and every other object the service process shares belong to the whole process, so a run that changes them changes them for later plain requests, for work outside any request and for any process started after it, a relaunch of Python's resource tracker included.
+- **A run's changes to its process carry over.** The working folder, `os.environ`, signal handlers and every other object the service process shares belong to the whole process, so a run that changes them changes them for later plain requests,
+  for work outside any request and for any process started after it, a relaunch of Python's resource tracker included.
   That covers an item waiting in a queue's buffer, which a run can change before the feeder pickles it, and pickler reducers a run registers with `ForkingPickler.register` or `copyreg`, which then run for every later pickling.
 
 - **Other ways to another process are not gated.** Shared memory (`multiprocessing.Value`, `Array`, `shared_memory`), a lock or a semaphore shared with another process, a socket or a file another process reads, and any send point not on that list reach another process with no decision and no line.
@@ -214,7 +219,8 @@ Limits of the function, script, web service, Docker and Kubernetes shapes, and o
   Other rows run beside it, so `parallel` is spent across rows, not within one.
 
 - **A call `background_real` lets through is decided once, with what it runs inside.** Outside any request, a `multiprocessing` send, pool task or subinterpreter call listed as `process:multiprocessing` is decided when it is made.
-  What runs inside it is not decided again: the pickling of its arguments (an object's own `__reduce__`), the unpickling of a pool's results and of a subinterpreter's error, a `context=` or `Process` factory it is given, and a pool's `initializer`, run again when a worker is replaced, as `maxtasksperchild` does.
+  What runs inside it is not decided again: the pickling of its arguments (an object's own `__reduce__`), the unpickling of a pool's results and of a subinterpreter's error, a `context=` or `Process` factory it is given, and a pool's `initializer`,
+  run again when a worker is replaced, as `maxtasksperchild` does.
   A program started or a send made there has no line.
   Under a run each such call is refused before any of it runs.
 
@@ -234,7 +240,8 @@ Limits of the function, script, web service, Docker and Kubernetes shapes, and o
 
 - **Stopping the service mid-run.** uvicorn installs its own SIGTERM handler, so runs open when it stops lose their last lines, and read as infrastructure errors.
 
-- **A killed runner leaves the copy's workers on macOS.** On Linux, the program `start` names and uvicorn's workers are killed when the process that started them dies, so a runner killed with SIGKILL takes a uvicorn copy with it. macOS has no such call: there the workers keep serving the port until you stop them.
+- **A killed runner leaves the copy's workers on macOS.** On Linux, the program `start` names and uvicorn's workers are killed when the process that started them dies, so a runner killed with SIGKILL takes a uvicorn copy with it. macOS has no such call:
+  there the workers keep serving the port until you stop them.
 
 - **A killed runner leaves the copy's other programs.** On Linux, a runner killed with SIGKILL takes only the program `start` names and the workers of a uvicorn started directly by it.
   A program that is not Python, such as `sleep 600 &` in a shell wrapper, a uvicorn under such a wrapper, and a helper your app starts, keep running until you stop them.
@@ -294,7 +301,7 @@ Also read the control-path limits under An agent inside a web service.
 
 - **The probe reaches one replica.** A second replica whose control channel is broken is not named before the test; its runs end as infrastructure errors.
 
-- **The default certificate lasts one day.** A runner that starts after it expires exits 2, and a test that outlives it has new handshakes refused; make a new one as [When the certificate expires](../kubernetes.md#when-the-certificate-expires) shows.
+- **The default certificate lasts one day.** A runner that starts after it expires exits 2, and a test that outlives it has new handshakes refused; make a new one as [When the certificate expires](../agents/kubernetes-secrets.md#when-the-certificate-expires) shows.
 
 - **A new certificate needs the agent's pods restarted.** The SDK reads `SCRIMMAGE_CONTROL_CA` once, at its start, and each `scrimmage cert` makes a new authority.
   With cert-manager, a renewed server certificate keeps the same authority, so it needs nothing.

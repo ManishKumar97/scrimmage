@@ -62,7 +62,9 @@ model calls cost $0.0008 of a budget of $0.01, 5 runs
 - **The default is 1**, which is today's command, cost and output. The file's `runs` is for `scrimmage test` and is not read, so an unchanged `scrimmage record` never costs more.
 - **`N` is a whole number from 1 to 1000.** Anything else exits 2 before any run. The runner builds every row before it checks the budget, so the budget is not a cap on N.
 - **The budget covers every run of every test.** `max_cost_usd` is one cap for the whole command.
-- **Tools under `real` run N times.** The command names every label under `real` before the first run. With N above 1, no `max_cost_usd` and a label under `real`, it exits 2 before any run: N times an unbounded spend and N times every real call is too much to start by a flag alone. Set `max_cost_usd`, or record with `--runs 1`.
+- **Tools under `real` run N times.** The command names every label under `real` before the first run.
+  With N above 1, no `max_cost_usd` and a label under `real`, it exits 2 before any run: N times an unbounded spend and N times every real call is too much to start by a flag alone.
+  Set `max_cost_usd`, or record with `--runs 1`.
 - **Runs follow `[agent] parallel`**, as `scrimmage test` does, so they can overlap on the services under `real`. The file written does not depend on which run finished first: mocks are in the order of the runs as submitted.
 
 When the runs disagree, a mock answers only its own key and holds a reply some run got for exactly that key.
@@ -88,7 +90,7 @@ A call with clean arguments on a key that another run found a model call, a cred
 A test that a stop of the whole command cut short, with fewer runs than asked, writes nothing, and the text and `--json` say how many runs did not start.
 A stop on the budget writes nothing at all, and an earlier `scrimmage.recorded.toml` is kept byte for byte: some tests would look whole, and the old file's mocks would be lost to a half-done record.
 It exits 2, or 3 with an infrastructure error. Raise `max_cost_usd`, lower `--runs`, or record in batches with `--test`.
-This applies at N = 1 too: a budget stop used to write the calls made before the refusal.
+This applies at N = 1 too: a budget stop writes none of the calls made before the refusal.
 
 How many runs are enough depends on how often the model sends the rarer form.
 If it sends it in a fraction p of runs, here p = 0.25 as an example, the chance that N runs never see it is (1 - p) to the N:
@@ -115,13 +117,14 @@ For such a tool, record it with `--runs 1`, write its mock by hand, or leave it 
 
 A call is written only if it ran for real at a gate. Mocks you wrote stay in the plan and win, so a write tool's hand-written mock answers and it never runs; such a call is `kept`.
 
-| The real tool call | Written |
-|---|---|
-| made no gated call | a mock of the tool |
-| made gated calls, each writable, already mocked, or a credential request | those calls' mocks, so the tool's own code still runs in a test; a credential request runs for real |
-| made a gated call that cannot be written, such as a PNG reply, a redirect or a reply over the cap | a mock of the tool, if its value can be and nothing below it is forbidden; otherwise the tool is listed |
-| got a reply a mock must not copy (a 401, 403, 407, 408, 429 or 5xx, a redirect excepted), a request failed or was refused, a reply held a secret that could not be taken out, or a credential request sits beside a call that cannot be written | no mock of that call and no mock of the tool, which would freeze the failure into every run or copy the secret; its other calls are written |
-| made a model call | its other calls' mocks, and never a mock of the tool, which would freeze a model reply |
+When the real tool call...
+
+- made no gated call, it writes a mock of the tool.
+- made gated calls, each writable, already mocked, or a credential request, it writes those calls' mocks, so the tool's own code still runs in a test; a credential request runs for real.
+- made a gated call that cannot be written, such as a PNG reply, a redirect or a reply over the cap, it writes a mock of the tool, if its value can be and nothing below it is forbidden; otherwise the tool is listed.
+- got a reply a mock must not copy (a 401, 403, 407, 408, 429 or 5xx, a redirect excepted), a request failed or was refused, a reply held a secret that could not be taken out, or a credential request sits beside a call that cannot be written,
+  it writes no mock of that call and no mock of the tool, which would freeze the failure into every run or copy the secret; its other calls are written.
+- made a model call, it writes its other calls' mocks, and never a mock of the tool, which would freeze a model reply.
 
 A web request is written only when it was made inside a real tool call a gate linked. A request your agent makes itself, or one a tool makes from a thread, is `skipped` as `outside_tool`; it runs for real in a test as it did here, a GET for real, a write only if it is under `real`.
 
@@ -141,14 +144,19 @@ An argument that differs on a later run is a miss, which the report shows; see [
 ## Secrets
 
 Every string in a saved value, its keys and its arguments goes through the same patterns the records use, before it leaves the agent's process.
-Because a recording is meant for git, a tool's value, an MCP result and a JSON web reply also go through a key-name rule: a string under a key such as `password`, `token`, `api_key`, `secret` or `session` is replaced with `[secret removed]`. A plain text body is not parsed, so only the patterns apply there. A string that is JSON text, as a whole, is read too: if a key in that text names a secret, the call is `secret_changed_shape`, as exact text cannot be cleaned. Text around the JSON, as in `Result: {...}`, and doubly encoded JSON are not read.
+Because a recording is meant for git, a tool's value, an MCP result and a JSON web reply also go through a key-name rule: a string under a key such as `password`, `token`, `api_key`, `secret` or `session` is replaced with `[secret removed]`.
+A plain text body is not parsed, so only the patterns apply there.
+A string that is JSON text, as a whole, is read too: if a key in that text names a secret, the call is `secret_changed_shape`, as exact text cannot be cleaned.
+Text around the JSON, as in `Result: {...}`, and doubly encoded JSON are not read.
 This is a heuristic, and it is labelled as one. It is whole word parts only, so `author` and `token_count` are kept, and only strings are replaced, as a number is never a secret.
 A word about the secret, as in `session_id` or `token_type`, is kept too.
 See [Limits: judging and records](limits/judging.md#records-and-secrets) for what that costs.
 Each removal is a `removed:` line and an entry in `removed`, so the reviewer sees it.
 A value can be listed twice: a Basic credential under a header key such as `Authorization` is removed by the pattern and again by the key-name rule, so it has a `pattern` and a `key_name` entry.
 A call whose arguments held a secret, or a request whose path did, is not written at all: a mock of it could never match the real call.
-A `password=` or `token=` field in a reply body is removed, as it is anywhere in a recorded string, and so is the value after `Authorization: Basic`. An XML element value, as in `<password>hunter2</password>`, is not cleaned, as no pattern reads it. A request body is not written into the mock, and a single recorded web mock answers every query and every body on its path, so a mock answers a different request the same way.
+A `password=` or `token=` field in a reply body is removed, as it is anywhere in a recorded string, and so is the value after `Authorization: Basic`.
+An XML element value, as in `<password>hunter2</password>`, is not cleaned, as no pattern reads it.
+A request body is not written into the mock, and a single recorded web mock answers every query and every body on its path, so a mock answers a different request the same way.
 Every record prints the warning that the mocks can hold customer data. No rule can promise there is none; review them.
 
 ## Reading the output

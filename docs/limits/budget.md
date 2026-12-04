@@ -14,9 +14,11 @@ Limits of how a call is held and settled, and of the shipped prices.
   Three `gpt-4.1` calls with no `max_tokens` each hold about $0.0328, so all three fit in $0.10 at once; if each writes 8192 output tokens, the test spends $0.1967.
   Once money spent passes the limit, every later call is refused at once.
   Every call that cost more than its hold is named: one call has its own `warning:` line in the report with its run, number, hold and cost, several are counted in one line that names the largest, and each is an entry in `over_hold` in `--json`.
-  Set `max_tokens`, `max_completion_tokens` or `max_output_tokens` on each call, in a body Scrimmage can read, to bound its output, `n` choices included, or set `[agent] max_reply_tokens` to have Scrimmage do it for every call; see [Two calls the hold gets wrong](../budget.md#two-calls-the-hold-gets-wrong).
+  Set `max_tokens`, `max_completion_tokens` or `max_output_tokens` on each call, in a body Scrimmage can read, to bound its output, `n` choices included, or set `[agent] max_reply_tokens` to have Scrimmage do it for every call;
+  see [Two calls the hold gets wrong](../budget.md#two-calls-the-hold-gets-wrong).
   Nothing bounds the input estimate, so a call can pass its hold on input even then, and the report names it.
-  With `[agent] hold_output_tokens`, a call is held for at most that many output tokens and its request is not changed, so a reply longer than the hold passes it; such calls run one at a time, so the worst case is one call: (the output tokens it can bill - `hold_output_tokens`) x the output price, about $1.67 for `max_tokens` 128000 and a hold of 16384 on `claude-sonnet-4-6`, set out in [Holding less without changing the request](../budget.md#holding-less-without-changing-the-request).
+  With `[agent] hold_output_tokens`, a call is held for at most that many output tokens and its request is not changed, so a reply longer than the hold passes it; such calls run one at a time, so the worst case is one call:
+  (the output tokens it can bill - `hold_output_tokens`) x the output price, about $1.67 for `max_tokens` 128000 and a hold of 16384 on `claude-sonnet-4-6`, set out in [Holding less without changing the request](../budget.md#holding-less-without-changing-the-request).
   Without `max_reply_tokens`, a call whose reply passes its hold, or whose body Scrimmage cannot read, can still pass the cap, and the report names it.
 
 - **Regional and FedRAMP endpoints cost more.** The shipped prices are OpenAI's global rates.
@@ -33,7 +35,8 @@ Limits of how a call is held and settled, and of the shipped prices.
   A gateway that reports 0, or only its own fee, as OpenRouter does for a key you brought, or that does not know a model, as LiteLLM does for one missing from its cost map, would otherwise turn `max_cost_usd` off.
   So a gateway that charges less than your price file says is still counted at your price file's figure.
 
-- **`scrimmage prices update` trusts this repository's `main`.** It writes the file it finds there, after checking its schema and refusing a rate below $0.001 per million tokens, except the output rate of a model whose name contains `embedding`, and it prints every change before it writes.
+- **`scrimmage prices update` trusts the `main` branch of Scrimmage's GitHub repository.** It writes the file it finds there, after checking its schema and refusing a rate below $0.001 per million tokens, except the output rate of a model whose name contains `embedding`,
+  and it prints every change before it writes.
   It does not compare the new rates with the old ones, so a price set too low there, but above that floor, would let a test spend more than its budget intends.
   Read the printed changes before you run a test on them.
 
@@ -47,7 +50,8 @@ Limits of how a call is held and settled, and of the shipped prices.
 - **Anthropic's `inference_geo` of `us` is priced at the normal rate.** A request that sets it costs about 10% more at Anthropic, 1.1 times, and Scrimmage settles it at the row's normal rates, so its cost is about 10% low.
   Set your own price for the model under `[agent.prices]` with the 1.1 times in it.
 
-- **An Anthropic call that more than one model serves.** With server-side fallback, `usage.iterations` lists each attempt, and each is settled at the row of the model that ran it, the attempt that declined included, which Anthropic bills only in some refusal categories, so the cost can be high by that attempt.
+- **An Anthropic call that more than one model serves.** With server-side fallback, `usage.iterations` lists each attempt, and each is settled at the row of the model that ran it, the attempt that declined included, which Anthropic bills only in some refusal categories,
+  so the cost can be high by that attempt.
   A request with `fallbacks` is held for every attempt: each model named at its own row, at the larger of its entry's `max_tokens` and the request's, and at its entry's `speed` when it sets one.
   Each attempt is also held for the request's web searches.
 A model with no row is held and settled at the dearest row there is.
@@ -89,7 +93,8 @@ The hold covers only the models the request names, so a reply in which a model n
   Its place ends when it is granted, when it gives up or is interrupted, or when its run ends, even by SIGKILL.
   A waiter that stops asking while its run goes on keeps its place for 60 seconds, then loses it, so a lost hand-back cannot block the line for good.
   Three cases can leave such a dead place: a child process killed while it waits, a process paused in a debugger, and an event loop blocked by sync code for 60 seconds.
-  Until it goes, the calls behind it wait, and some are refused rather than delayed: a call kept out by its own run's holds waits at most 30 seconds, and a call kept out by another run's waits until a tenth of its own `run_timeout`, at most 10 seconds, is left, so with a `run_timeout` under about 70 seconds it can give up before the dead place goes.
+  Until it goes, the calls behind it wait, and some are refused rather than delayed: a call kept out by its own run's holds waits at most 30 seconds, and a call kept out by another run's waits until a tenth of its own `run_timeout`, at most 10 seconds, is left,
+  so with a `run_timeout` under about 70 seconds it can give up before the dead place goes.
 
 - **Cached input that a gateway reports in its own fields.**
   Cached tokens are read from OpenAI's usage fields and, on an Anthropic call, from its cache read and cache write fields.

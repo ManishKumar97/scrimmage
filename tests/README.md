@@ -85,11 +85,11 @@ A run killed with SIGKILL leaves them; remove those with `docker rmi $(docker im
 ## The Kubernetes tests
 
 `tests/test_k8s_cluster.py` makes a kind cluster from `tests/k8s/kind.yaml`: one node and Calico as the network plugin.
-The control certificates come from `scrimmage cert`, as `docs/kubernetes.md` shows; cert-manager is installed only for the two tests of its option.
+The control certificates come from `scrimmage cert`, as `docs/agents/kubernetes-secrets.md` shows; cert-manager is installed only for the two tests of its option.
 kind is a test cluster, the one the Kubernetes project tests itself on.
 The tests are marked `kind` and `slow`, and they are left out of every run unless `SCRIMMAGE_KIND=1` is set.
 With it set, a missing `kind`, `kubectl`, `helm` or `docker` makes them fail, not skip.
-The merge gate runs them for a branch only when `uv run python tools/kind_needed.py origin/main` exits 0, which it does for a change under `tests/k8s/`, to a kind test file, under `images/runner/` or to `docs/kubernetes.md`.
+The merge gate runs them for a branch only when `uv run python tools/kind_needed.py origin/main` exits 0, which it does for a change under `tests/k8s/`, to a kind test file, under `images/runner/` or to the two Kubernetes pages under `docs/agents/`.
 They also run once on main at the end of each slice of work, whatever the script says.
 A change to the service modules the cluster runs (`cert.py`, `control.py`, `managed.py`, `service_check.py`, `service_client.py` and `tls.py`) runs kind on its pull request.
 A change to other product code alone does not; the weekly kind run covers it, and `RELEASING.md` has a run by hand before each tag.

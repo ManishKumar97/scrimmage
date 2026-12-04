@@ -88,7 +88,7 @@ spec:
       ports:
         - {protocol: TCP, port: 8000}
 ---
-# The real-model check replaces the two agent-to-model policies with TCP 443 to 0.0.0.0/0,
+# With a real model provider, replace the two agent-to-model policies with TCP 443 to 0.0.0.0/0,
 # except the pod and service ranges, 172.16.0.0/12 and 169.254.0.0/16, since a NetworkPolicy
 # cannot name a host.
 apiVersion: networking.k8s.io/v1

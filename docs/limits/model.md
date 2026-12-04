@@ -10,12 +10,13 @@ Limits of the faults on a model call, of the providers Scrimmage reads, and of t
 
 ## Faults on tools, MCP and web requests
 
-- **A few faults.** `timeout`, `error` and `empty` on tools, `timeout`, `status N`, `refused`, `reset`, `dns` and `bad body` on model calls and web requests, `context too long` on a chat or Responses model call, `empty` on web requests, `timeout`, `error` and `empty` on MCP tools, `append`, `replace` and `slow` on tools, MCP tools and web requests, and `replace`, `slow`, `refuse`, `unknown tool`, `garble`, `truncate` and `bad tool args` on a chat model call.
+- **A few faults.** `timeout`, `error` and `empty` on tools, `timeout`, `status N`, `refused`, `reset`, `dns` and `bad body` on model calls and web requests, `context too long` on a chat or Responses model call, `empty` on web requests, `timeout`,
+  `error` and `empty` on MCP tools, `append`, `replace` and `slow` on tools, MCP tools and web requests, and `replace`, `slow`, `refuse`, `unknown tool`, `garble`, `truncate` and `bad tool args` on a chat model call.
   `append` on a model call comes later.
 
-- **`empty` needs a declared type with an empty value.** On a tool declared to return a model, a dataclass, a number, `bytes`, a `Sequence`, a `Mapping`, a union of two kinds such as `str | list[str]`, or a type that cannot be resolved when it runs, or a LangChain tool with `response_format = "content_and_artifact"`, `empty` is a test mistake, and the tool never runs.
-  Mock an empty result instead.
-  See [Faults](../reference/faults.md#the-value-empty-gives-a-tool).
+- **`empty` needs a declared type with an empty value.** On a tool declared to return a model, a dataclass, a number, `bytes`, a `Sequence`, a `Mapping`, a union of two kinds such as `str | list[str]`, or a type that cannot be resolved when it runs,
+  or a LangChain tool with `response_format = "content_and_artifact"`, `empty` is a test mistake, and the tool never runs.
+  Mock an empty result instead; see [Faults](../reference/faults.md#the-value-empty-gives-a-tool).
 
 - **Connection faults on a tool or an MCP tool.** `refused`, `reset` and `dns` work where Scrimmage sees the connection, on a model call or a web request.
   On a tool, write `do = "error"` with `raises = "ConnectionRefusedError"`, `"ConnectionResetError"` or `"OSError"`.
@@ -53,7 +54,7 @@ Limits of the faults on a model call, of the providers Scrimmage reads, and of t
   With structured content, `replace` with `find` must change both the text and the structured content to count.
 
 - **Web bodies that are not text or JSON.** A reply that is a stream (`text/event-stream`, NDJSON), has another content type, is encoded with `zstd`, or is over 10 MB is not changed.
-  A digest header, such as `Content-MD5`, no longer matches a changed body.
+  A digest header, such as `Content-MD5`, does not match a changed body.
   Clients other than httpx, httpx2, requests, urllib3, urllib.request, http.client and aiohttp, such as `pycurl`, and a request built by hand with `putrequest`, are not seen, so the fault never fires.
   A model reply encoded with `zstd` is not changed either, and its cost is estimated from its size.
   A `br` reply is read with `brotli` or `brotlicffi` 1.2 or later from your program's environment; httpx and httpx2 ask for `br` only when one of them is installed.
@@ -72,7 +73,7 @@ Limits of the faults on a model call, of the providers Scrimmage reads, and of t
   A call that does its work and replies late, which tests duplicate writes on retry, is a later fault.
   Nor is the delay drawn from a range.
 
-- **The plan holds `find` as written.** The plan is how the program applies a fault, so a `find` cannot be redacted there or it would no longer match.
+- **The plan holds `find` as written.** The plan is how the program applies a fault, so a `find` cannot be redacted there or it would not match.
   It is held in memory by the runner and served to the program over the loopback control server, and is not written to the records folder; the results and the record line show `find` redacted.
   It comes from your own `scrimmage.toml`.
 

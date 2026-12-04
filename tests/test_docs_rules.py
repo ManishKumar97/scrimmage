@@ -29,7 +29,6 @@ from test_docs_examples import DOCS, FENCE
 PAGES = [
     "quickstart.md",
     "judging.md",
-    "kubernetes.md",
 ]
 FILES = [EXAMPLE / "scrimmage.toml", Path(__file__).parent / "k8s" / "scrimmage.toml"]
 README = Path(__file__).parents[1] / "packages" / "scrimmage" / "README.md"
@@ -43,7 +42,6 @@ FORBID_SETS = {
 ROWS_PER_PAGE = {
     "quickstart.md": 1,
     "judging.md": 3,  # the order row, and the refund and stock lists
-    "kubernetes.md": 1,
     "scrimmage.toml": 2,
 }
 REAL = [

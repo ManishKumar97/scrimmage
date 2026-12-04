@@ -30,11 +30,13 @@ Limits of judging an answer, and of what a record keeps and removes.
 
 - **One `runs` for every row.** A row cannot run more times than another.
 
-- **A write is linked to a failed call by the data it holds when it can, and by time when it cannot.** The finding for [a write after a failed read](../reference/write-check.md) compares the ids, reference numbers and paths in the arguments of the two calls, so it is a heuristic and never fails a row.
+- **A write is linked to a failed call by the data it holds when it can, and by time when it cannot.** The finding for [a write after a failed read](../reference/write-check.md) compares the ids, reference numbers and paths in the arguments of the two calls,
+  so it is a heuristic and never fails a row.
   A write that holds a value the failed read held is linked by `data`.
   A pair that has nothing to compare, or that the check cannot tell apart, is linked by `time`, and is flagged.
   A write whose values were all read and none is the read's is unlinked: it is not flagged, and the report counts it in one note.
-  The check misses, and is wrong about, what it cannot see: a letters-only locator under keys that do not match, an id inside a JSON string argument, a percent-encoded tool argument, an id split across two arguments, an id that is a mapping key, and an id in a URL's query string are all called unlinked.
+  The check misses, and is wrong about, what it cannot see: a letters-only locator under keys that do not match, an id inside a JSON string argument, a percent-encoded tool argument, an id split across two arguments, an id that is a mapping key,
+  and an id in a URL's query string are all called unlinked.
   A later success clears the failed read at once when it is the same call with the same arguments, and also when it is the same label with any arguments and a model call came between.
   So the check can miss a write after a failed read when a successful read of another object, on the same label, came after a model call: that read clears it.
   That is a choice of precision over recall, so it gives fewer false alarms and can miss a write.
@@ -46,7 +48,8 @@ Limits of judging an answer, and of what a record keeps and removes.
 ## Records and secrets
 
 - **A Vault secret read at a nested mount.** Scrimmage knows Vault's paths at the top of the API (`/v1/secret/`, `/v1/*/data/*` and `/v1/*/creds/*`), any request that carries `X-Vault-Token`, and any reply in Vault's envelope (`request_id`, `lease_id`, `renewable`, `lease_duration`).
-  A mount under a namespace read with a Bearer token or through a proxy that adds the token itself, whose reply a proxy has also unwrapped, on a path like `/v1/team/kv/data/db`, looks like an ordinary API path, so `scrimmage record` can write its reply as a mock, with only the secret patterns and the key names removed.
+  A mount under a namespace read with a Bearer token or through a proxy that adds the token itself, whose reply a proxy has also unwrapped, on a path like `/v1/team/kv/data/db`, looks like an ordinary API path, so `scrimmage record` can write its reply as a mock,
+  with only the secret patterns and the key names removed.
   A two-segment path rule would treat `/v1/stations/KSEA/data/latest` as a secret too.
 
 - **A live session cookie under `session_id` is kept.** The key-name rule treats `session_id`, like every name about a secret, as not a secret, so a value that is really a session cookie goes into the recorded file.

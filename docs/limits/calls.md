@@ -44,7 +44,8 @@ Limits of the tools Scrimmage gates, of MCP tools, and of web requests and recor
   So a class whose `invoke` or `run` is assigned after that, between the model's reply and the call or with no model request at all, runs unchecked.
   A `_run` set on a tool in that gap is still refused.
 
-- **Code written to get around the gate.** None of these is caught: `object.__setattr__` on a copy, a false `__module__` on a class, `BaseTool.invoke = f` patching the library itself, a `__getattribute__` that shows the check a fake `_run`, and a gated tool offered for its schema while a custom node calls a plain function.
+- **Code written to get around the gate.** None of these is caught: `object.__setattr__` on a copy, a false `__module__` on a class, `BaseTool.invoke = f` patching the library itself, a `__getattribute__` that shows the check a fake `_run`,
+  and a gated tool offered for its schema while a custom node calls a plain function.
   See [Safety](../safety.md#what-the-gates-assume).
 
 - **A tool made with `model_construct`.** Its class is checked, but its name is not known, so offering it to the model stops the test.
@@ -76,13 +77,16 @@ Limits of the tools Scrimmage gates, of MCP tools, and of web requests and recor
   It stops even if nothing calls through the container, such as a list of tools kept only to build a schema, or a command table; keep names there, not functions.
   The fix is to call the tool through its module when the agent calls it, such as `tools.refund_order(...)` or `getattr(tools, name)(...)`, and keep names in the registry, not functions.
   For a method, look it up on the instance or the class at the call.
-  The scan does not find these, which keep the original function: a closure, an object's or a class's attribute, a default argument, a `functools.partial`, a dictionary key, a container two or more levels down, a mapping or sequence that is not one of those types or a subclass of one, such as `types.MappingProxyType`, `collections.UserDict` or `collections.UserList`, and a container in an installed package that is not the tool module's own, such as a library's registry.
+  The scan does not find these, which keep the original function: a closure, an object's or a class's attribute, a default argument, a `functools.partial`, a dictionary key, a container two or more levels down,
+  a mapping or sequence that is not one of those types or a subclass of one, such as `types.MappingProxyType`, `collections.UserDict` or `collections.UserList`, and a container in an installed package that is not the tool module's own, such as a library's registry.
   Each of them holds the function only if it was made while the tools module loaded; one made later, from the module attribute, holds the gate.
   A framework that keeps the function on its own tool object, as LangChain, the Agents SDK and MCP servers do, is not reported, because its adapter gates the call.
   A second check, in the run, catches most of the rest after the fact: see the next entry.
 
-- **A listed tool the model asked for, found after the call.** When a real model reply asks for a listed tool, and a later model request carries that tool call back with its answer, while no call to the tool reached the gate in between, the whole test stops as a mistake that names the tool; see [Safety](../safety.md#a-tool-the-gate-cannot-reach).
-  It finds a tool held on an object, in a `functools.partial` or anywhere else, but the call it finds has already run: a mocked or refused tool ran for real in each run that reached it before the stop, once with `parallel = 1` and in at most N runs with `parallel = N` (4 by default for a function or script agent), and once for each call when a reply calls it several times.
+- **A listed tool the model asked for, found after the call.** When a real model reply asks for a listed tool, and a later model request carries that tool call back with its answer, while no call to the tool reached the gate in between,
+  the whole test stops as a mistake that names the tool; see [Safety](../safety.md#a-tool-the-gate-cannot-reach).
+  It finds a tool held on an object, in a `functools.partial` or anywhere else, but the call it finds has already run: a mocked or refused tool ran for real in each run that reached it before the stop,
+  once with `parallel = 1` and in at most N runs with `parallel = N` (4 by default for a function or script agent), and once for each call when a reply calls it several times.
   A reply whose tool call the agent never answers, such as when it asks the model again without it, is not a finding.
   Each call a reply asks for needs its own call at the gate, so a reply that asks for a tool twice needs two.
   A gate call answers the oldest open ask for that tool in the run, so when two conversations ask for the same tool at once, a gated call in one can answer the other's ask; the count stays exact, so a call past the gate is still found, but the stop can come when the other conversation answers.
@@ -153,8 +157,9 @@ Limits of the tools Scrimmage gates, of MCP tools, and of web requests and recor
 
 ## Web requests and recorded mocks
 
-- **POSTs a library sends by itself.** Everything through httpx, httpx2, requests, urllib3, urllib.request, http.client or aiohttp is gated, so these are refused too until listed: the SDK of another model provider, telemetry exporters, and credential requests such as an OAuth token POST, including one an MCP client sends, even to the MCP server's own host.
-  A release that gates requests, urllib3, urllib.request, http.client and aiohttp refuses writes through them that used to run, so a program that sent a POST through requests, urllib.request or aiohttp, such as a tracing exporter or a Slack webhook, must now list it under `real` or `background_real`, or mock it.
+- **POSTs a library sends by itself.** Everything through httpx, httpx2, requests, urllib3, urllib.request, http.client or aiohttp is gated, so these are refused too until listed: the SDK of another model provider, telemetry exporters,
+  and credential requests such as an OAuth token POST, including one an MCP client sends, even to the MCP server's own host.
+  A POST through requests, urllib.request or aiohttp, such as a tracing exporter or a Slack webhook, must be listed under `real` or `background_real`, or mocked.
 
 - **Clients that are not gated.** The gates sit in the clients of httpx, httpx2, aiohttp and urllib3, which requests uses, and in `http.client`, which urllib.request and slack_sdk use.
   A request sent with a raw socket or pycurl, or handed to a transport object by your own code, is not gated, so nothing refuses or mocks it, and a write there is not stopped.
@@ -198,7 +203,8 @@ Limits of the tools Scrimmage gates, of MCP tools, and of web requests and recor
 - **A transport that sends the request again during one send writes one line.** A client built on a gated one, such as an httpx transport on aiohttp, that repeats the same request, with any body, while httpx's send lasts, as a retry does, is the one call httpx decided.
   The same request sent after the send ends, or from another task or thread, is decided on its own.
 
-- **Under trio, the tasks of one thread are not told apart.** Scrimmage tells tasks apart by asyncio's current task, which trio has none of, so a request another trio task of the same thread sends, with the same method, host, path and query as the one httpx decided, while that send lasts, is one line.
+- **Under trio, the tasks of one thread are not told apart.** Scrimmage tells tasks apart by asyncio's current task, which trio has none of, so a request another trio task of the same thread sends, with the same method, host, path and query as the one httpx decided,
+  while that send lasts, is one line.
   A request to anywhere else, or from another thread, is decided.
 
 - **An aiohttp connector or resolver of your own.** The gate decides the host in the request's URL, and the connector decides where the socket goes.
@@ -265,7 +271,7 @@ Limits of the tools Scrimmage gates, of MCP tools, and of web requests and recor
 
 - **Mocks with `args` match arguments exactly.** A model that sends `2.0` for `2`, adds an optional argument, or sends a list in another order misses the mock.
   No looser form exists: no subset, no ignored key, no pattern.
-  The miss is reported with the arguments sent and the nearest mock, as a warning when the tool is under `real` by name; otherwise the call is refused, as before.
+  The miss is reported with the arguments sent and the nearest mock, as a warning when the tool is under `real` by name; otherwise the call is refused.
   The evidence is cleaned by a heuristic, and a secret that fits no pattern under an ordinary key name may print.
   A mock with no `args` answers every call to its tool; see [Mocks that miss](../reference/config/mock.md#mocks-that-miss).
 
