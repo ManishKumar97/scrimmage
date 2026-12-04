@@ -97,7 +97,9 @@ def main(argv: list[str] | None = None, *, process: bool = False) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     test = commands.add_parser("test", help="run every test in scrimmage.toml", allow_abbrev=False)
     check = commands.add_parser(
-        "check", help="check scrimmage.toml without running anything", allow_abbrev=False
+        "check",
+        help="check scrimmage.toml for mistakes, without running any tests",
+        allow_abbrev=False,
     )
     record = commands.add_parser(
         "record", help="run each test's baseline and write its calls as mocks", allow_abbrev=False
@@ -114,9 +116,11 @@ def main(argv: list[str] | None = None, *, process: bool = False) -> int:
             nargs="?",
             default="scrimmage.toml",
             type=Path,
-            help="the test file; default scrimmage.toml in the current folder",
+            help="path to the scrimmage.toml file, scrimmage.toml by default",
         )
-        command.add_argument("--json", action="store_true", help="print one JSON document")
+        command.add_argument(
+            "--json", action="store_true", help="print the result as one JSON document"
+        )
     test.add_argument(
         "--compare",
         type=Path,
@@ -133,7 +137,7 @@ def main(argv: list[str] | None = None, *, process: bool = False) -> int:
     check.add_argument(
         "--service",
         action="store_true",
-        help="also probe the service in the file and read its report; sends no run",
+        help="check that the agent service named in the file is running and reachable",
     )
     commands.add_parser("schema", help="print the JSON Schema of scrimmage.toml")
     init = commands.add_parser(
