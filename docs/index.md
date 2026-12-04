@@ -9,7 +9,7 @@ It needs no change to the agent's code, as long as the agent looks each tool up 
 See [A function agent](examples/function-agent.md).
 Then it checks the answer against rules you write.
 
-For each call your agent makes through a [gate](concepts.md#gate), a test decides what it gets:
+For each call your agent makes through a [gate](concepts/calls.md#gate), a test decides what it gets:
 
 - **real**: the call runs as normal, if the test allows it;
 - **mock**: a fixed answer, and the real call never happens;
@@ -17,7 +17,7 @@ For each call your agent makes through a [gate](concepts.md#gate), a test decide
 
 Scrimmage does not detect writes.
 It decides by the kind of call.
-Every [gated](concepts.md#gate) call goes into a record on your machine, so you can see what the agent was given and what it did next.
+Every [gated](concepts/calls.md#gate) call goes into a record on your machine, so you can see what the agent was given and what it did next.
 
 ## What a test can run
 

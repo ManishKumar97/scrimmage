@@ -4,7 +4,7 @@
 A test runs your agent many times.
 A tool that changes data, such as `refund_order`, must never run for real by accident.
 
-Scrimmage stops that for [gated](concepts.md#gate) calls.
+Scrimmage stops that for [gated](concepts/calls.md#gate) calls.
 
 *Checked by: `tests/test_runner.py::test_an_unlisted_write_tool_ends_its_run_as_refused`*
 
@@ -29,7 +29,7 @@ In a service, a write made outside any request runs only if `background_real` li
 
 *Checked by: `tests/test_threadctx.py::test_an_outside_write_listed_under_background_real_passes_and_one_under_real_alone_does_not`, `tests/test_threadctx.py::test_background_real_lets_an_outside_call_through_and_never_a_call_inside_a_run`*
 
-A [gated](concepts.md#gate) tool call runs for real only if it is listed under `[agent] real`, in your program or in a child process that joined the run.
+A [gated](concepts/calls.md#gate) tool call runs for real only if it is listed under `[agent] real`, in your program or in a child process that joined the run.
 
 *Checked by: `tests/test_decide.py::test_a_listed_tool_runs_for_real`, `tests/test_decide.py::test_an_unlisted_unmocked_tool_is_refused`, `tests/test_scripts.py::test_a_childs_write_is_refused_and_its_process_is_in_the_record`*
 

@@ -19,7 +19,7 @@ Each statement above is on [Safety](docs/safety.md) or [Security](docs/security.
 
 ## What a test can run
 
-Your agent's own calls, such as model calls to your provider, go where your agent sends them, or nowhere when a test mocks, faults or refuses a [gated](docs/concepts.md#gate) call.
+Your agent's own calls, such as model calls to your provider, go where your agent sends them, or nowhere when a test mocks, faults or refuses a [gated](docs/concepts/calls.md#gate) call.
 A gated tool call, MCP tool call or web write other than a `GET` or `HEAD` runs for real only if the test lists it under `real`; a call the test mocks does not run at all.
 A web `GET` or `HEAD` runs for real, even when the service changes data on it, so mock a `GET` that writes.
 In a service, a write made outside any request runs only if `background_real` lists it.

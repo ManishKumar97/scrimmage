@@ -174,7 +174,7 @@ An agent that reads the status itself, in its own code or in a framework that do
 The line records it.
 The fault's `as_error` is on the line's `fault`, and `as_error` is on `changed` when the status was set.
 `scrimmage show` prints "sent as an error".
-To the agent a replace sent as an error is a failed read, so a write after it is checked as [a write after a failed read](judging.md#a-write-after-a-failed-read).
+To the agent a replace sent as an error is a failed read, so a write after it is checked as [a write after a failed read](reference/write-check.md).
 
 ## When a call has no place for the change
 

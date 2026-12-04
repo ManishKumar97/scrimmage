@@ -28,7 +28,7 @@ For `answer`: See [Agents on a framework](../../frameworks.md).
 For `children`: See [Faults in children](../../scripts.md#faults-in-children).
 For `evaluator`: Scrimmage wraps it when its module is imported, and marks every call made while it runs with `"evaluator": true` in the record.
 For `evaluator`: A fault never fires on a marked call, a mock still answers it, and its line says `"fault_skipped": true` when a fault names it.
-For `evaluator`: The finding for [a write after a failed read](../../judging.md#a-scorer-in-the-agents-process), the count of tool calls and whether the fault fired read only the agent's own calls.
+For `evaluator`: The finding for [a write after a failed read](../evaluator.md), the count of tool calls and whether the fault fired read only the agent's own calls.
 For `evaluator`: A note says so when no run recorded a call inside it.
 For `evaluator`: Its package is added to the imports the agent may make.
 For `evaluator`: Not with `service`.
@@ -53,10 +53,10 @@ For `tools`: When the model sees a different name, write `{path = "package.tools
 For `tools`: See [A tool with another name](#a-tool-with-another-name) and [Tools that are methods](#tools-that-are-methods).
 For `real`: Model calls are not listed: they are real unless a fault names them.
 For `writes`: Scrimmage does not guess what a call does, so you say.
-For `writes`: With it, a fault row gets a finding when the agent makes one of these after the faulted call failed, before a successful retry of it: a heuristic, never a failure and never a change to the exit code; see [A write after a failed read](../../judging.md#a-write-after-a-failed-read).
+For `writes`: With it, a fault row gets a finding when the agent makes one of these after the faulted call failed, before a successful retry of it: a heuristic, never a failure and never a change to the exit code; see [A write after a failed read](../write-check.md).
 For `writes`: `"tool:*"` and model calls are refused.
 For `writes`: `[]` says the agent has none; unset says nothing, so no row is checked for it and `scrimmage check` notes it.
-For `reads`: With `writes` set too, a run that makes a listed write with no successful listed read before it, in the same process, gets a finding: a heuristic, never a failure and never a change to the exit code, labelled so wherever it shows; see [Findings](../../judging.md#findings).
+For `reads`: With `writes` set too, a run that makes a listed write with no successful listed read before it, in the same process, gets a finding: a heuristic, never a failure and never a change to the exit code, labelled so wherever it shows; see [Findings](../findings.md).
 For `reads`: Scrimmage does not compare arguments, so the read need not be of the same thing.
 For `reads`: `[]`, `"tool:*"` and model calls are refused, and a call cannot be in both lists.
 For `reads`: Unset, or with `writes` unset, the finding is off, and `scrimmage check` notes a file that sets only one of the two.
