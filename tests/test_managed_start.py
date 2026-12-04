@@ -562,16 +562,18 @@ def test_a_child_that_never_answers_is_stopped_after_the_wait(shop: Shop) -> Non
 
 
 def test_ready_timeout_lets_a_slow_service_pass_and_a_short_one_fail(shop: Shop) -> None:
-    """The copy answers at about 3 s: 10 s of probing is enough and 1 s is not, and the
+    """The copy answers at about 3 s: 60 s of probing is enough and 1 s is not, and the
     message names the wait the file set."""
     code, out = shop.test(
-        f"{UVICORN} slow:app --port {{port}} --loop asyncio", extra="ready_timeout = 10"
+        f"{UVICORN} slow:app --port {{port}} --loop asyncio", extra="ready_timeout = 60"
     )
     assert code == 0, out
+    began = time.monotonic()
     code, out = shop.test(
         f"{UVICORN} slow:app --port {{port}} --loop asyncio", extra="ready_timeout = 1"
     )
     assert code == 3, out
+    assert time.monotonic() - began < 15, "the probe waited the default 30 s, not 1 s"
     assert "did not answer a probe in 1 s" in out, out
 
 

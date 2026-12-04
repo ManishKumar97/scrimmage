@@ -12,6 +12,7 @@ import json
 import pickle
 import re
 from pathlib import Path
+from types import SimpleNamespace
 from urllib.parse import quote, quote_plus
 
 import pytest
@@ -565,6 +566,15 @@ def test_a_token_file_of_another_user_names_both_uids_and_the_user_setting(
     # The file's own user meets a permission error for another reason: it is not rewritten.
     monkeypatch.setattr(os, "getuid", lambda: owner)
     assert "owned by uid" not in bootstrap.other_owner(str(token), PermissionError(13, "no"))
+
+
+def test_ready_s_is_the_setting_or_the_default(tmp_path: Path) -> None:
+    def waits(extra: str) -> float:
+        cfg = load_text(tmp_path, SERVICE + extra + TEST)
+        return runner.Runner.ready_s(SimpleNamespace(config=cfg))  # type: ignore[arg-type]
+
+    assert waits("") == runner.READY_S == 30.0
+    assert waits("ready_timeout = 7\n") == 7.0
 
 
 def test_parallel_defaults_to_one_for_a_service_and_four_for_a_function_agent(
