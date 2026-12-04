@@ -47,7 +47,6 @@ ROWS_PER_PAGE = {
     "frameworks.md": 2,
     "kubernetes.md": 1,
     "scrimmage.toml": 2,
-    "README.md": 1,
 }
 REAL = [
     tuple(line.split(" | ", 3)[2:])

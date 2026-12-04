@@ -78,7 +78,6 @@ FRONT_SECTIONS = ("Your data stays on your machine", "What a test can run")
 # Sentences of the front pages that only point to a page, listed one by one.
 POINTERS = {
     "Each statement above is on Safety or Security, which names its test.",
-    "See Safety for what is gated, and Limits for the calls and tools neither check finds.",
     "See Safety for what is gated, and Limits for what is not.",
 }
 
@@ -286,8 +285,10 @@ def test_every_sentence_of_the_front_pages_safety_sections_is_a_cited_statement(
             if not block.citation and not block.context and blocks[i + 1].citation:
                 cited.update(block.sentences())
     missing = []
-    for page in (ROOT / "README.md", DOCS / "index.md"):
-        for heading in FRONT_SECTIONS:
+    # The README says where your data goes and links the rest; the home page has both sections.
+    front = {ROOT / "README.md": FRONT_SECTIONS[:1], DOCS / "index.md": FRONT_SECTIONS}
+    for page, headings in front.items():
+        for heading in headings:
             for block in page_blocks(section(page.read_text(), heading)):
                 for sentence in block.sentences():
                     if sentence not in POINTERS and sentence not in cited:
