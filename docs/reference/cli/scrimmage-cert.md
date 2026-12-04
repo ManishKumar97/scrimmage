@@ -83,4 +83,4 @@ See [Security](../../security.md) for how the control server uses them.
 
 - [A service in Docker Compose](../../docker.md) uses the certificates for a service in a container.
 - [A service in Kubernetes](../../kubernetes.md) makes them once per test namespace.
-- [An agent inside a web service](../../services.md) explains the control server.
+- [An agent inside a web service](../../agents/service.md) explains the control server.

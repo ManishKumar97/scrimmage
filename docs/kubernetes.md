@@ -1,6 +1,6 @@
 # A service in Kubernetes
 
-This page runs an agent's web service as a Deployment and the runner as a Job in a cluster; how to start the service and its settings are on [An agent inside a web service](services.md).
+This page runs an agent's web service as a Deployment and the runner as a Job in a cluster; how to start the service and its settings are on [An agent inside a web service](agents/service.md).
 
 ## The token and the key in a Kubernetes pod
 
@@ -518,7 +518,7 @@ spec:
 
 ### The agent without `scrimmage-run`
 
-A Deployment that keeps its own `command` sets `PYTHONPATH` instead, as in [Start it without `scrimmage-run`](services.md#start-it-without-scrimmage-run).
+A Deployment that keeps its own `command` sets `PYTHONPATH` instead, as in [Start it without `scrimmage-run`](agents/service.md#start-it-without-scrimmage-run).
 This file is `agent.yaml` with that one change, and the tests run the same test against it.
 Read the path from your own image with `docker run --rm <image> scrimmage path`.
 

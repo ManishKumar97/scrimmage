@@ -6,7 +6,7 @@ A reader ignores a field it does not know.
 ## A service run's summary line
 
 The last line of a run's record, in the records folder, is its summary.
-A run of an agent [inside a web service](../../services.md) carries three more fields in it.
+A run of an agent [inside a web service](../../agents/service.md) carries three more fields in it.
 They are added to version 1 and a reader that does not know them ignores them.
 
 | Field | Meaning |

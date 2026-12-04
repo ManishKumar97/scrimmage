@@ -195,7 +195,7 @@ What the runner's requests to the service expose is on [A service in Docker Comp
 
 ## A web service's token and run header
 
-When Scrimmage [starts the service](services.md#let-scrimmage-start-the-service) with `start`, the token is one the runner makes for that test.
+When Scrimmage [starts the service](agents/service.md#let-scrimmage-start-the-service) with `start`, the token is one the runner makes for that test.
 It is in a mode `600` file in a mode `700` folder the runner made, never in an environment variable, and the folder is deleted when the test ends.
 
 *Checked by: `tests/test_managed_start.py::test_the_token_file_is_private_and_gone_after`*
@@ -209,7 +209,7 @@ On this path the control server listens on `127.0.0.1` only, over `http://`.
 *Checked by: `tests/test_managed_start.py::test_the_child_gets_the_settings_and_no_other_scrimmage_variable`, `tests/test_security_claims.py::test_the_control_server_listens_on_loopback_only`*
 
 <!-- context -->
-When you [start the service yourself](services.md#attach-to-a-service-you-started), it runs before and after the test, so the token is yours, not one the runner makes.
+When you [start the service yourself](agents/service.md#attach-to-a-service-you-started), it runs before and after the test, so the token is yours, not one the runner makes.
 Keep it as you keep a production secret.
 
 The service and the runner read it from the file `SCRIMMAGE_TOKEN_FILE` names, which must be a plain file you own, with mode `0600`, and hold 32 characters or more.

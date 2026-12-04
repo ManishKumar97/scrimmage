@@ -720,36 +720,38 @@ def test_the_mcp_server_page_says_what_it_guards_and_what_it_does_not() -> None:
 def test_the_service_shape_its_placeholders_and_its_limits_are_documented() -> None:
     from scrimmage import asgi_gate
 
-    guide = page("services.md")
-    assert "An agent inside a web service: services.md" in (DOCS.parent / "mkdocs.yml").read_text()
+    guide = page("agents/service.md")
+    protocol = page("reference/service-protocol.md")
+    assert (
+        "An agent inside a web service: agents/service.md"
+        in (DOCS.parent / "mkdocs.yml").read_text()
+    )
     for word in ("SCRIMMAGE_SERVICE", "SCRIMMAGE_TOKEN_FILE", "SCRIMMAGE_CONTROL_URL"):
         assert f"| `{word}` |" in guide, word
     for word in ("SCRIMMAGE_TOOLS", "SCRIMMAGE_ALLOW_IMPORTS", "scrimmage-run uvicorn"):
         assert word in guide, word
+    # The settings and the placeholders each have one home, on the configuration reference.
+    settings = config_page("service") + config_page("agent")
     for key in ("service", *config.SERVICE_KEYS, "answer", "parallel"):
-        assert f"| `{key}` |" in guide, key
+        assert f"| `{key}` |" in settings, key
     for form in ("`{question}`", "`{session}`", "`${TEST_TOKEN}`", "exit 2"):
-        assert form in guide or form.strip("`") in guide, form
+        assert form.strip("`") in config_page("placeholders"), form
     # Every code the gate can answer 503 with has its row, and nothing else has one.
     codes = set(re.findall(r'Unavailable\("([a-z-]+)"\)', Path(asgi_gate.__file__).read_text()))
     codes |= {*asgi_gate.CLAIM_REFUSALS.values(), asgi_gate.NO_SUCH_RUN}
     rows = set(
-        re.findall(r"^\| `([a-z-]+)` \| ", guide.split("## When the gate answers 503")[1], re.M)
+        re.findall(r"^\| `([a-z-]+)` \| ", protocol.split("## When the gate answers 503")[1], re.M)
     )
     assert rows == codes, rows ^ codes
-    for words in (
-        "## Before the first run",
-        "**The probe.**",
-        "**The setup request.**",
-        "## Workers",
-        "## What is not covered",
-        "rising toward 80 ms",
-        "record_wait_s",
-    ):
+    for words in ("## Before the first run", "### The probe", "### The setup request"):
+        assert words in protocol, words
+    for words in ("## Workers", "## What is not covered"):
         assert words in guide, words
+    assert "rising toward 80 ms" in protocol
+    assert "record_wait_s" in config_page("service")
     from scrimmage import runner as running
 
-    assert f"it asks again for up to {running.READY_S:g} seconds" in guide
+    assert f"it asks again for up to {running.READY_S:g} seconds" in protocol
     assert "--loop asyncio" in guide and "process:<command>" in guide
     limits = limits_pages()
     safety = page("safety.md")
@@ -771,7 +773,7 @@ def test_the_service_shape_its_placeholders_and_its_limits_are_documented() -> N
     assert "rewrites the private parts of Python's objects or of Scrimmage's own" in security
     assert "out of scope" in limits_pages()
     assert "replayed once to each other worker within 60 seconds" in security
-    assert "[An agent inside a web service](../../services.md)" in config_page("placeholders")
+    assert "[An agent inside a web service](../../agents/service.md)" in config_page("placeholders")
     assert "service-agent.md" in page("examples/index.md")
 
 
@@ -947,7 +949,7 @@ def test_each_service_use_case_has_its_own_page() -> None:
     """Docker Compose and Kubernetes each have a page in the nav, the service guide links to
     both, and neither page's sections is left in the guide."""
     nav = (DOCS.parent / "mkdocs.yml").read_text().split("\nnav:\n")[1]
-    guide = page("services.md")
+    guide = page("agents/service.md")
     moved = {
         "docker.md": (
             "A service in Docker Compose",
@@ -963,7 +965,7 @@ def test_each_service_use_case_has_its_own_page() -> None:
     for name, (title, *headings) in moved.items():
         assert f"      - {title}: {name}\n" in nav, name
         assert page(name).startswith(f"# {title}\n"), name
-        assert f"]({name})" in guide, name
+        assert f"](../{name})" in guide, name
         for heading in headings:
             assert re.search(rf"(?m)^{re.escape(heading)}$", page(name)), heading
             assert not re.search(rf"(?m)^{re.escape(heading)}$", guide), heading

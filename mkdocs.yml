@@ -107,7 +107,7 @@ nav:
           - A LangGraph agent: agents/langgraph.md
           - A Deep Agents agent: agents/deep-agents.md
           - An OpenAI Agents SDK agent: agents/openai-agents.md
-          - An agent inside a web service: services.md
+          - An agent inside a web service: agents/service.md
           - A service in Docker Compose: docker.md
           - A service in Kubernetes: kubernetes.md
   - Failing calls:
@@ -152,6 +152,7 @@ nav:
       - Faults: reference/faults.md
       - Labels: reference/labels.md
       - Exit codes: reference/exit-codes.md
+      - Service protocol: reference/service-protocol.md
       - JSON output:
           - JSON output: json-output.md
           - The result: reference/json/result.md
@@ -178,5 +179,6 @@ nav:
   - Moved pages:
       - An agent run as a script: scripts.md
       - Agents on a framework: frameworks.md
+      - An agent inside a web service: services.md
   - License: license.md
   - Changelog: changelog.md

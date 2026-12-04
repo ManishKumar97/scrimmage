@@ -23,6 +23,7 @@ For `command`: See [A command-line agent](../../agents/script.md).
 For `service`: `https` is not read in this version.
 For `service`: See [An agent inside a web service](placeholders.md#an-agent-inside-a-web-service).
 For `answer`: A `command` agent refuses it: `answer` works only with `function` or `service`.
+For `answer`: With `service` and no `answer`, the reply must be `text/plain` or a JSON string.
 For `answer`: Required when the function returns anything but text, as the whole value would hold tool results too.
 For `answer`: See [A Python function agent](../../agents/function.md#the-answer).
 For `children`: See [Faults in children](../../agents/child-processes.md#faults-in-children).

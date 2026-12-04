@@ -24,7 +24,7 @@ Every other limit is on one of the pages listed below, by area.
   The openai SDK uses httpx2, so model calls are covered, and a model call through requests, urllib3, urllib.request, http.client or aiohttp is refused.
   Move the call to httpx or requests, or list the tool that makes it under `tools`; see [What is covered](web-requests.md#what-is-covered).
 - **No streaming replies.** A service that streams its answer stops the test with exit 2, and a streamed model or web reply cannot take `replace` or `append`.
-  Test a route that returns one reply; see [Each run](services.md#each-run).
+  Test a route that returns one reply; see [Each run](reference/service-protocol.md#each-run).
 - **Rules match text, not meaning.** `expect` finds text, so "shipped" passes inside "has not shipped".
   Write a `forbid` for the wrong answer too; see [How text is compared](judging.md#how-text-is-compared).
 

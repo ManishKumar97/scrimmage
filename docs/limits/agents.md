@@ -317,7 +317,7 @@ Also read the control-path limits under An agent inside a web service.
 ## Programs and processes
 
 - **Three agent shapes.** The agent is a Python function, a Python script, or an ASGI web service under uvicorn, such as a FastAPI app.
-  See [An agent inside a web service](../services.md).
+  See [An agent inside a web service](../agents/service.md).
 
 - **Code that rewrites private internals is out of scope.** Scrimmage guards code that uses public APIs.
   Code that rewrites the private parts of Python's objects, such as a queue's `_buffer` or `_writer`, or Scrimmage's own state, can get around a gate; see [Security](../security.md#who-scrimmage-defends-against).
