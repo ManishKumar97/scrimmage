@@ -147,7 +147,7 @@ def test_a_cell_of_a_configuration_table_holds_at_most_two_sentences() -> None:
 FAULT_ROW = re.compile(r"^\| `([^`]+)` \|")
 # The section of this page that says what a reply fault does on each provider's wire. Its tables
 # are not a list of faults. A fault table anywhere else on the page is still checked.
-WIRE_SECTIONS = {"model-faults.md": "## A reply that comes back wrong"}
+WIRE_SECTIONS = {"reference/providers.md": "## A reply that comes back wrong"}
 
 
 def fault_word(cell: str) -> str | None:
@@ -272,7 +272,7 @@ def test_every_page_is_in_the_site_navigation_and_every_link_works() -> None:
 @pytest.mark.design("docs.model_name")
 def test_a_fault_on_one_model_and_its_limits_are_documented() -> None:
     assert "| `model` | text | none | On a model call" in config_page("fault")
-    guide = page("model-faults.md")
+    guide = page("faults/model-calls.md")
     for word in ("gpt-4.1", "gpt-4o-mini-2024-07-18", "unreadable_model"):
         assert word in guide, word
     limits = limits_pages()
@@ -646,7 +646,7 @@ def test_the_changing_results_page_covers_the_faults_the_rules_and_the_lines() -
     for cut in ("client timeout", "run stopped", "time limit", "cancelled"):
         assert f"`{cut}`" in text, cut
     assert "invented" not in text.lower()
-    assert "model-faults.md" in text
+    assert "faults/model-calls.md" in text
     nav = (DOCS.parent / "mkdocs.yml").read_text()
     assert "Changing a result: changing-results.md" in nav
 
@@ -655,7 +655,7 @@ def test_the_changing_results_page_covers_the_faults_the_rules_and_the_lines() -
 def test_the_limits_page_names_each_gap_of_the_carried_faults() -> None:
     limits = limits_pages()
     assert "runs a listed real write twice" in limits
-    faults = page("model-faults.md")
+    faults = page("faults/model.md")
     assert "`append` does not work on a model call" in faults
     assert "`replace` needs `model`" in faults
     later = config_page("index").split("## Coming in later versions")[1]
@@ -681,7 +681,7 @@ def test_the_guardrails_page_covers_the_two_questions_and_what_is_not_covered() 
     assert "invented" not in text.lower()
     nav = (DOCS.parent / "mkdocs.yml").read_text()
     assert "Testing your guardrails: guardrails.md" in nav
-    assert "## A guard model" in page("model-faults.md")
+    assert "## A guard model" in page("faults/model-calls.md")
 
 
 @pytest.mark.design("docs.suggestions")

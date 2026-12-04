@@ -39,7 +39,7 @@ Each start is also decided by the [process gate](../safety.md#child-processes), 
 Its `task` tool runs a sub-agent in the same process.
 The sub-agent's model calls share the test's budget and the call counters of each label, so `when = "call 2"` on `model` may land on the sub-agent's call.
 The default general-purpose sub-agent uses the main agent's model, so give a sub-agent its own `model` in `subagents` to aim a fault at one of them.
-Then name that model, as in [Failing one model](../model-faults.md#failing-one-model): `call = "model"` with `model = "gpt-4.1"` counts only the calls to that model.
+Then name that model, as in [Failing one model](../faults/model-calls.md#failing-one-model): `call = "model"` with `model = "gpt-4.1"` counts only the calls to that model.
 Two agents on the same model still share that count.
 
 ## The budget

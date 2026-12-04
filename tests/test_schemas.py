@@ -201,9 +201,10 @@ CONFIG_TABLES = {
 def toml_blocks() -> list[tuple[str, str]]:
     """Every TOML block in the docs, by page."""
     blocks: list[tuple[str, str]] = []
-    for page in sorted(DOCS.glob("*.md")):
+    pages = [*DOCS.glob("*.md"), *DOCS.glob("agents/*.md"), *DOCS.glob("faults/*.md")]
+    for page in sorted(pages):
         found = re.findall(r"```toml\n(.*?)```", page.read_text(), flags=re.S)
-        blocks += [(f"{page.name} {i}", block) for i, block in enumerate(found, 1)]
+        blocks += [(f"{page.relative_to(DOCS)} {i}", block) for i, block in enumerate(found, 1)]
     return blocks
 
 
@@ -266,7 +267,7 @@ def test_every_file_the_parser_accepts_fits_the_schema(
         accepted.append(name)
     assert {"example/scrimmage.toml", *GOOD} <= set(accepted)
     checked = {name.partition(":")[0] for name in accepted if ".md " in name}
-    # Only model-faults.md 4 is left: two keys of a fault, shown on their own.
+    # Only faults/model-calls.md 2 is left: two keys of a fault, shown on their own.
     assert len(checked) == len(toml_blocks()) - 1, sorted(checked)
 
 

@@ -36,7 +36,7 @@ See [Tools that are methods](config/agent.md#tools-that-are-methods).
 A fault on `model` leaves embeddings alone, so you can fail the chat and keep your retrieval working, or the other way around.
 The providers are `openai` and `anthropic`, and `*` stands for any provider before an operation.
 The operations are `embeddings`, `moderations` and `input_tokens`.
-To tell two models apart, add `model` to the fault; see [Failing one model](../model-faults.md#failing-one-model).
+To tell two models apart, add `model` to the fault; see [Failing one model](../faults/model-calls.md#failing-one-model).
 Model calls never need listing under `real`, and they cannot be mocked: the test exists to see how the real model reacts.
 A host that is not OpenAI's or Anthropic's names its format under `model_hosts`; see [The agent table](config/agent.md#model-hosts).
 

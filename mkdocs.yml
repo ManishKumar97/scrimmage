@@ -110,12 +110,13 @@ nav:
           - An agent inside a web service: agents/service.md
           - A service in Docker Compose: docker.md
           - A service in Kubernetes: kubernetes.md
-  - Failing calls:
-      - Failing the model: model-faults.md
-      - Web requests: web-requests.md
-      - MCP tools: mcp.md
-      - Changing a result: changing-results.md
-      - Testing your guardrails: guardrails.md
+      - Fail calls:
+          - Failing the model: faults/model.md
+          - Model names, gateways and guard models: faults/model-calls.md
+          - Web requests: web-requests.md
+          - MCP tools: mcp.md
+          - Changing a result: changing-results.md
+          - Testing your guardrails: guardrails.md
   - Spending:
       - The budget: budget.md
       - Prices: prices.md
@@ -150,6 +151,7 @@ nav:
           - The service keys: reference/config/service.md
           - Placeholders and service settings: reference/config/placeholders.md
       - Faults: reference/faults.md
+      - Providers: reference/providers.md
       - Labels: reference/labels.md
       - Exit codes: reference/exit-codes.md
       - Service protocol: reference/service-protocol.md
@@ -180,5 +182,6 @@ nav:
       - An agent run as a script: scripts.md
       - Agents on a framework: frameworks.md
       - An agent inside a web service: services.md
+      - Failing the model: model-faults.md
   - License: license.md
   - Changelog: changelog.md

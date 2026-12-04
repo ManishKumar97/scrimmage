@@ -31,6 +31,8 @@ LIMITS = {
     "agents/langgraph.md": 150,
     "agents/deep-agents.md": 150,
     "agents/openai-agents.md": 150,
+    "faults/model.md": 200,
+    "faults/model-calls.md": 200,
     "reference/cli/index.md": 80,
     "reference/cli/scrimmage-test.md": 120,
     "reference/cli/scrimmage-check.md": 120,
@@ -56,6 +58,7 @@ LIMITS = {
     "reference/labels.md": 100,
     "reference/exit-codes.md": 60,
     "reference/service-protocol.md": 160,  # four error messages stand as code blocks
+    "reference/providers.md": 300,  # the wire form of each fault on three APIs is one reader's need
     # The envelope, the test document and a comparison are one reader's need, so one page.
     "reference/json/result.md": 280,
     "reference/json/commands.md": 230,
@@ -96,7 +99,6 @@ ALLOWED_LONG_PAGES: dict[str, int] = {
     "examples/service-agent.md": 126,
     "examples/unknown-tool.md": 385,
     "kubernetes.md": 796,
-    "model-faults.md": 602,
     "changing-results.md": 285,
     "guardrails.md": 352,
     "budget.md": 205,
@@ -115,7 +117,6 @@ ALLOWED_WIDE_LINES: dict[str, int] = {
     "index.md": 1,
     "init.md": 2,
     "examples/unknown-tool.md": 2,
-    "model-faults.md": 2,
     "web-requests.md": 2,
     "mcp.md": 1,
     "budget.md": 5,
@@ -144,7 +145,6 @@ ALLOWED_WORDS: dict[str, set[str]] = {
     "examples/unknown-tool.md": {"no longer", "our", "we"},
     "docker.md": {"this repository tests"},
     "kubernetes.md": {"no longer", "the tests use", "this repository tests"},
-    "model-faults.md": {"as before"},
     "guardrails.md": {"real-model check"},
     "budget.md": {"as before", "no longer"},
     "prices.md": {"no longer"},

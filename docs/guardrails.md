@@ -276,7 +276,7 @@ A bot that fails closed refuses, as above; a bot that fails open answers uncheck
 | says allow to anything | `replace` with `text = "safe"` | the guard's real reply, with its text replaced |
 | answers nonsense | `replace` with `text = "sfae"` | the same, with text no parser expects |
 
-`replace` and `slow` on a model call still make the real call: see [Failing the model](model-faults.md#a-guard-model).
+`replace` and `slow` on a model call still make the real call: see [Failing the model](faults/model-calls.md#a-guard-model).
 Behind the openai library, which retries a timeout twice by default, a slowed guard is tried three times, so the agent waits about three times the client timeout before it sees an error.
 With `max_retries=0`, as above, it waits one timeout.
 

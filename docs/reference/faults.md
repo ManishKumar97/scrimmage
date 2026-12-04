@@ -83,7 +83,7 @@ Each is the provider's own reply to a prompt over the model's context.
 An agent written with the anthropic library, such as [the example](../examples/anthropic-agent.md), runs on the `status 529` row.
 
 `status 429` and `status 503` take `retry_after`.
-See [Failing the model](../model-faults.md) for the retries, `context too long`, and the faults on a model's reply.
+See [Failing the model](../faults/model.md) for the retries, `context too long`, and the faults on a model's reply.
 
 ## The value `empty` gives a tool
 
@@ -112,7 +112,7 @@ A row where the fault never fired tested nothing, and is reported as a test mist
 
 ## Faults by guide
 
-- Failing the model: [Failing the model](../model-faults.md) covers `status N`, `context too long`, `slow Ns`, `replace` and the five faults in a model's reply.
+- Failing the model: [Failing the model](../faults/model.md) covers `status N`, `context too long`, `slow Ns`, `replace` and the five faults in a model's reply.
 - Web requests: [Web requests](../web-requests.md) covers the connection faults, `empty` and `bad body` on a web call.
 - MCP tools: [MCP tools](../mcp.md) covers `timeout`, `error` and `empty` on an MCP tool.
 - A changed result: [Changing a result](../changing-results.md) covers `append`, `replace` and `slow`.

@@ -378,7 +378,7 @@ The model gets an error for `delete_account`, and still gives the order's status
 
 `unknown tool` builds the model's reply, so nothing is sent and the line costs nothing.
 Which tool it names is set by the row's `tool`, else a tool an earlier request offered and this one does not, else the name of the first offered tool with `_v2` added.
-The full rules are in [Failing the model](../model-faults.md#unknown-tool).
+The full rules are in [Failing the model](../reference/providers.md#unknown-tool).
 
 The fault says what the model asked for.
 It says nothing about why a real model would ask.

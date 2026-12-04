@@ -7,9 +7,9 @@ Check them first.
 Every other limit is on one of the pages listed below, by area.
 
 - **OpenAI and Anthropic only.** Model calls are understood for OpenAI's API, for Anthropic's Messages API, and for gateways that speak either format; a call to another provider stops the test until you list it.
-  Either name a gateway that speaks OpenAI's or Anthropic's format under `model_hosts`, or list the provider's host under `real`, where its calls run with no budget and no faults; see [Use a gateway](model-faults.md#use-a-gateway).
+  Either name a gateway that speaks OpenAI's or Anthropic's format under `model_hosts`, or list the provider's host under `real`, where its calls run with no budget and no faults; see [Use a gateway](faults/model-calls.md#use-a-gateway).
   Anthropic's Messages API is recognized and its calls are counted, and the shipped price file prices the current Claude models, so a call with a budget on runs; a model it does not list is refused until you add a price under `[agent.prices]`.
-  `replace`, `garble`, `truncate`, `refuse` and `unknown tool` work on an Anthropic reply, and `bad tool args` never will be: see [Reply faults on an Anthropic call](model-faults.md#reply-faults-on-an-anthropic-call) and [`bad tool args` on an Anthropic call](model-faults.md#bad-tool-args-on-an-anthropic-call).
+  `replace`, `garble`, `truncate`, `refuse` and `unknown tool` work on an Anthropic reply, and `bad tool args` never will be: see [Reply faults on an Anthropic call](reference/providers.md#reply-faults-on-an-anthropic-call) and [`bad tool args` on an Anthropic call](reference/providers.md#bad-tool-args-on-an-anthropic-call).
 - **LangChain and the Agents SDK only.** LangChain tools, which LangGraph runs, and the OpenAI Agents SDK's function tools are found by themselves; a tool on another framework is not gated.
   List each tool's function under `tools`; see [the `tools` setting](reference/config/agent.md#tools-and-calls).
 - **A listed tool called past its gate with no model reply asking for it.** A tool under `tools` is gated through its module attribute.

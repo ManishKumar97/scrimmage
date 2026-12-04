@@ -173,7 +173,7 @@ What else a model request carries is checked as follows:
 
   *Checked by: `tests/test_http_gate.py::test_a_chat_body_the_gate_cannot_read_is_refused`*
 
-- When a fault names a model, a gated call its label names with no model name Scrimmage can read is refused with `unreadable_model`, because the fault could hit the wrong call. See [Failing one model](model-faults.md#a-request-with-no-name-scrimmage-can-read).
+- When a fault names a model, a gated call its label names with no model name Scrimmage can read is refused with `unreadable_model`, because the fault could hit the wrong call. See [Failing one model](faults/model-calls.md#a-request-with-no-name-scrimmage-can-read).
 
   *Checked by: `tests/test_decide.py::test_a_call_with_no_readable_name_is_refused_when_a_fault_names_a_model`, `tests/test_http_gate.py::test_a_call_with_no_readable_name_is_refused_and_never_sent`*
 
