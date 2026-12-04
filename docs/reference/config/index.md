@@ -32,6 +32,7 @@ Then make this the first line of `scrimmage.toml`:
 ```
 
 Taplo, the TOML language server behind VS Code's Even Better TOML extension, reads that comment and checks each key, type, label, schedule and fault word as you type.
+Rust and Python teams use it the same way for `Cargo.toml` and `pyproject.toml`.
 Scrimmage reads the line as a comment, so it changes nothing.
 The schema checks the shape of the file only.
 It cannot check what needs the whole file, your folder or your machine: a tool name against `tools`, a mock on a model call, a `type` outside your packages, a program on your `PATH`, or a test name used twice.

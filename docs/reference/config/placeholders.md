@@ -31,7 +31,7 @@ Each run is one `POST` to that address, with `body` as JSON and `headers` added.
 How to start the service, and what happens before and during each run, is on [An agent inside a web service](../../services.md).
 `scrimmage check` prints the two lines the service's environment needs, `SCRIMMAGE_TOOLS` and `SCRIMMAGE_ALLOW_IMPORTS`, built from the file.
 `scrimmage record` and `scrimmage init --probe` do not work with a service: record or probe the same agent as a function.
-Every key that goes with `service` has its row in [The agent table](agent.md#a-service).
+Every key that goes with `service` has its row in [The service keys](service.md).
 
 ```toml
 [agent]
