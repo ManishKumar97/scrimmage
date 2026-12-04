@@ -174,7 +174,9 @@ def test_a_factory_that_raises_is_a_mistake_naming_it_and_not_its_message(
     chain = [caught.value.__cause__, caught.value.__context__]
     assert chain == [None, None], chain
     assert lines.lines[0]["mistake"] == message
-    leaked = SECRET in json.dumps(lines.lines) or SECRET in str(caught.value)
+    # A cut-off preview of the message counts too, so the check looks for its first word.
+    first = SECRET.split("-")[0]
+    leaked = first in json.dumps(lines.lines) or first in str(caught.value)
     assert not leaked, "the factory's error message reached a line"
 
 
