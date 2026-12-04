@@ -619,7 +619,7 @@ def test_each_tool_gives_one_result_per_exit_code(
         doc = doc_of(result)
         assert (doc["command"], doc["exit"]) == (name, code), (name, code, texts(result))
         assert result.is_error is (code in (2, 3)), (name, code)
-        assert doc["status"] == cli.STATUS[name][code]
+        assert doc["status"] == cli.STATUS[code]
         assert texts(result)[0].startswith(f"{name}: {doc['status']} (exit {code})")
         assert json.loads(texts(result)[1]) == doc  # the same document, as text
 
@@ -702,13 +702,13 @@ def test_junk_on_the_childs_stdout_is_a_child_failure_and_the_server_goes_on(
     junk, after = call(bed, ("check", {}), ("check", {}))
     assert junk.is_error and junk.structured_content is None
     assert "not JSON" in texts(junk)[0]
-    assert not after.is_error and doc_of(after)["status"] == "valid"
+    assert not after.is_error and doc_of(after)["status"] == "ok"
 
 
 def test_a_team_json_py_in_the_project_does_not_reach_the_child(bed: Bed) -> None:
     (bed.root / "json.py").write_text("raise SystemExit('the team json.py was imported')\n")
     (result,) = call(bed, ("check", {}))
-    assert not result.is_error and doc_of(result)["status"] == "valid", texts(result)
+    assert not result.is_error and doc_of(result)["status"] == "ok", texts(result)
 
 
 def test_the_child_reads_nothing_from_the_protocol_stream(bed: Bed, modes: Modes) -> None:
@@ -727,7 +727,7 @@ def test_the_child_reads_nothing_from_the_protocol_stream(bed: Bed, modes: Modes
     # mcp 2.3 a child that inherited it would see /dev/null too, as stdio_server puts it on fd 0
     # while it serves, so this guards the server's own choice against a later SDK.
     assert seen.read_text() == "/dev/null\n"
-    assert doc_of(first)["status"] == doc_of(second)["status"] == "valid"
+    assert doc_of(first)["status"] == doc_of(second)["status"] == "ok"
 
 
 def test_record_with_several_runs_gives_its_run_count_as_a_note(
@@ -752,7 +752,7 @@ def test_a_child_that_fills_its_stderr_does_not_block(bed: Bed, modes: Modes) ->
                 return await session.call_tool("check", {})
 
     result = anyio.run(go)
-    assert not result.is_error and doc_of(result)["status"] == "valid"
+    assert not result.is_error and doc_of(result)["status"] == "ok"
     assert f", {4 * 2**20} bytes on standard error" in bed.log.read_text()
 
 
@@ -897,7 +897,7 @@ def test_the_cap_entry_and_real_are_in_every_check_test_and_record_result(
         guard = guard_of(result)
         assert guard["max_cost_usd"] == usd and guard["file_max_cost_usd"] == 5.0
         assert guard["entry"] == point and guard["real"] == [real]
-        assert guard["checked_by"]["status"] == "valid"
+        assert guard["checked_by"]["status"] == "ok"
         assert guard["prices"] == {}  # the example names no price of its own
         assert guard["session_cap_usd"] == 10.0
         said = texts(result)[0]
@@ -1042,7 +1042,7 @@ def test_check_and_show_run_while_a_test_runs(bed: Bed) -> None:
         return reads
 
     check, shown = anyio.run(go)
-    assert doc_of(check)["status"] == "valid"
+    assert doc_of(check)["status"] == "ok"
     assert doc_of(shown)["command"] == "show"  # a document, not a refusal
 
 
@@ -1484,7 +1484,7 @@ def test_the_server_answers_the_next_call_after_a_cancel(bed: Bed) -> None:
             return await session.call_tool("check", {})
 
     after = anyio.run(go)
-    assert doc_of(after)["status"] == "valid"
+    assert doc_of(after)["status"] == "ok"
 
 
 def test_the_docs_mcp_json_starts_the_server_and_lists_its_tools(bed: Bed) -> None:

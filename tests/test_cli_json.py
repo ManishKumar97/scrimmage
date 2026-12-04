@@ -100,7 +100,7 @@ def closed_schema() -> dict[str, object]:
     # Only the commands this release has: the open envelope is for a later one.
     closed["allOf"] = [
         *cast(list[object], closed["allOf"])[1:],
-        {"required": ["command"], "properties": {"command": {"enum": list(cli.STATUS)}}},
+        {"required": ["command"], "properties": {"command": {"enum": list(cli.EXITS)}}},
     ]
     return closed
 
@@ -203,13 +203,13 @@ def test_each_command_prints_one_document_for_each_exit_code(
     for code, done in tests.items():
         assert done.code == code, done.out + done.err
         doc = one_document(done, "test")
-        assert doc["status"] == cli.STATUS["test"][code]
+        assert doc["status"] == cli.STATUS[code]
     project.edit("[agent]\nbogus = 1\n", "[agent]\n")
     checks = check_runs(project)
     for code, done in checks.items():
         assert done.code == code, done.out + done.err
         doc = one_document(done, "check")
-        assert doc["status"] == cli.STATUS["check"][code]
+        assert doc["status"] == cli.STATUS[code]
     assert "the reader broke" in messages(checks[3].doc, "infra")[0]
     assert checks[0].doc["summary"] == {
         "tests": 1,
@@ -520,10 +520,10 @@ def broken_kinds(path: Path) -> set[str]:
 def test_each_enum_lists_every_value_the_code_gives() -> None:
     found = enums(CLI_SCHEMA)
     defs = cast(dict[str, dict[str, object]], CLI_SCHEMA["$defs"])
-    for command, words in cli.STATUS.items():
+    for command, codes in cli.EXITS.items():
         status = cast(dict[str, object], defs[command]["properties"])["status"]
-        assert enums(status) == {"": list(words.values())}, command
-    assert found["command"] == [*cli.STATUS, *cli.STATUS]  # each command's own, then the envelope's
+        assert enums(status) == {"": [cli.STATUS[code] for code in codes]}, command
+    assert found["command"] == [*cli.EXITS, *cli.EXITS]  # each command's own, then the envelope's
     assert found["result"] == list(judge.VERDICTS) * 3  # a row's, and a compared side's two
     assert found["judged"] == list(judge.RUN_VERDICTS)
     assert found["outcome"] == list(outcomes.OUTCOMES)
@@ -1320,7 +1320,7 @@ def test_a_miss_on_a_listed_tool_warns_and_the_test_still_passes(
 ) -> None:
     with orders_system(monkeypatch):
         text, doc = missing(project, '["tool:get_order"]', fake_openai(ACME))
-    assert (doc["exit"], doc["status"]) == (0, "passed")
+    assert (doc["exit"], doc["status"]) == (0, "ok")
     [miss] = cast(list[dict[str, Any]], doc["mock_misses"])
     assert (miss["call"], miss["reason"], miss["action"]) == ("tool:get_order", "arguments", "real")
     assert miss["seen"] == '{"order_id": "1234"}' and miss["runs"] == 3
@@ -1601,7 +1601,7 @@ def test_one_document(
     doc = json.loads(captured.out)
     validate(doc)
     assert doc["command"] == "show" and doc["exit"] == code
-    assert doc["status"] == cli.STATUS["show"][code]
+    assert doc["status"] == cli.STATUS[code]
     assert doc["config"] == str(target)
     if code == 0:
         assert doc["records"] == str(folder) and len(doc["runs"]) == 2

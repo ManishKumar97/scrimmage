@@ -269,7 +269,7 @@ def answer(question):
     assert all(line.get("row", "baseline") == "baseline" for line in lines)
     call = next(line for line in lines if "call" in line)
     assert "recorded" in call and call["action"] == "real" and "fault" not in call
-    assert done.doc["status"] == "complete" and done.doc["out"] == str(team.out_path)
+    assert done.doc["status"] == "ok" and done.doc["out"] == str(team.out_path)
     assert done.counts == {"calls_seen": 1, "calls_written": 1}
     assert any("customer data" in w["message"] for w in done.doc["warnings"])
     # the output is the team's file plus exactly this mock, its comments kept in order.

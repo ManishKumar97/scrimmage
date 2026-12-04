@@ -60,7 +60,7 @@ A reader that gets a value it does not know reads it as other.
 | Field | Values today | A value it does not know |
 |---|---|---|
 | `command` | `test`, `check`, `record`, `init`, `show` | read as other |
-| `status` | `passed`, `failed`, `valid`, `complete`, `incomplete`, `written`, `shown`, `mistake`, `infra` | read as other |
+| `status` | `ok`, `failed`, `mistake`, `infra` | read as other |
 | `result` | `pass`, `fail`, `no result`, `baseline failed` | read as other |
 | `outcome` | `answered`, `crashed`, `timed out`, `refused call`, `budget reached`, `not reserved`, `infrastructure error`, `stopped` | read as other |
 | `judged` | `pass`, `fail`, `left out` | read as other |

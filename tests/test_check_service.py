@@ -275,7 +275,7 @@ def test_check_service_json_matches_the_schema(lab: Lab) -> None:
     lab.bench.capsys.readouterr()
     code = cli.main(["check", str(path), "--service", "--json"])
     doc = json.loads(lab.bench.capsys.readouterr().out)
-    assert code == 0 and doc["exit"] == 0 and doc["status"] == "valid", json.dumps(doc)
+    assert code == 0 and doc["exit"] == 0 and doc["status"] == "ok", json.dumps(doc)
     validate(doc)
     service = doc["service"]
     assert service["tools_match"] is True and service["sdk"] == service["runner_sdk"]

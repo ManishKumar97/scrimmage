@@ -121,7 +121,7 @@ def test_json_names_the_files_and_fits_the_schema(
     assert main(["init", "--example", str(folder), "--json"]) == 0
     doc = json.loads(capsys.readouterr().out)
     validate(doc)
-    assert doc["status"] == "written"
+    assert doc["status"] == "ok"
     assert doc["out"] == str(folder / "scrimmage.toml")
     assert doc["example"]["folder"] == str(folder)
     assert doc["example"]["files"][0] == "scrimmage.toml"

@@ -8,7 +8,7 @@ Every document starts with the envelope on [the result page](result.md#the-envel
 
 ```json
 {
-  "v": 1, "scrimmage": "0.1.0", "command": "check", "exit": 0, "status": "valid", "config": "scrimmage.toml",
+  "v": 1, "scrimmage": "0.1.0", "command": "check", "exit": 0, "status": "ok", "config": "scrimmage.toml",
   "summary": {"tests": 2, "rows": 5, "runs": 15, "tools": 4, "budget_usd": 5.0, "real": ["tool:check_inventory"], "entry": {"kind": "function", "value": "acme.agent:answer"}},
   "mistakes": [], "notes": [], "warnings": [], "infra": []
 }
@@ -47,7 +47,7 @@ For `price_sources`: `provider` and `as_of` are `null` for `[agent.prices]`, whi
 
 ```json
 {
-  "v": 1, "scrimmage": "0.1.0", "command": "record", "exit": 1, "status": "incomplete", "config": "scrimmage.toml",
+  "v": 1, "scrimmage": "0.1.0", "command": "record", "exit": 1, "status": "failed", "config": "scrimmage.toml",
   "out": "scrimmage.recorded.toml",
   "records": "scrimmage-runs/20261107T101500Z-a1b2c3",
   "cost_usd": 0.0012,
@@ -78,7 +78,7 @@ For `price_sources`: `provider` and `as_of` are `null` for `[agent.prices]`, whi
 
 | Field | Meaning |
 |---|---|
-| `out` | The file written, whole. `null` means nothing was written. The reason is in `mistakes` or `infra`, or, for a record with no mocks that keeps an earlier file, in `notes`, and that alone does not change the exit code, so it can be 0 and `complete`. |
+| `out` | The file written, whole. `null` means nothing was written. The reason is in `mistakes` or `infra`, or, for a record with no mocks that keeps an earlier file, in `notes`, and that alone does not change the exit code, so it can be 0 and `ok`. |
 | `records` | The folder that holds this record's run, or `null` when no run started. |
 | `cost_usd` | What the model calls cost, in dollars. |
 | `budget_usd` | The cost cap the record ran under: `max_cost_usd`, or the lower `--max-cost-usd`. `null` when the budget is off or no run started. |
@@ -112,7 +112,7 @@ With `--runs` above 1, the line the text form prints before the first run, how m
 
 ```json
 {
-  "v": 1, "scrimmage": "0.1.0", "command": "init", "exit": 0, "status": "written", "config": "scrimmage.toml",
+  "v": 1, "scrimmage": "0.1.0", "command": "init", "exit": 0, "status": "ok", "config": "scrimmage.toml",
   "out": "scrimmage.toml",
   "entry": {"kind": "function", "value": "support.agent:answer", "guess": false, "candidates": [{"value": "support.agent:answer", "why": "one argument, named question, in a module that imports openai"}]},
   "probe": {"ran": true, "function": "support.agent:answer", "outcome": "stopped at POST /v1/chat/completions on gateway.acme.internal, refused before it was sent"},
@@ -141,7 +141,7 @@ With `--runs` above 1, the line the text form prints before the first run, how m
 
 ```json
 {
-  "v": 1, "scrimmage": "0.1.0", "command": "show", "exit": 0, "status": "shown",
+  "v": 1, "scrimmage": "0.1.0", "command": "show", "exit": 0, "status": "ok",
   "config": "scrimmage-runs/20261111T101500Z-a1b2c3",
   "records": "scrimmage-runs/20261111T101500Z-a1b2c3",
   "result": {"v": 1, "command": "test", "rows": ["..."]},
@@ -216,7 +216,7 @@ Each item in `lines`:
 | `mock_miss` | `true` when the call had a mock on its label and matched none. |
 | `marks` | What the run's record says of this call, as text: a finding that names it, such as `a write after a failed read; a heuristic` or `the same call again; a heuristic`. A finding's mark says it is a heuristic. Empty for most calls. |
 
-Exit 0 is `shown`, whatever the test's own result was.
+Exit 0 is `ok`, whatever the test's own result was.
 Exit 2 is `mistake`: no folder, no such run, a bad run id, a folder with no run records, a record or result of a version Scrimmage does not read, or a file it refuses to open because it is a link, another user's, not a plain file or too large.
 Exit 3 is `infra`.
 `show`'s output can hold customer data from the records; see [Reading a finished test](../../show.md#redaction-and-what-can-still-be-in-the-output).

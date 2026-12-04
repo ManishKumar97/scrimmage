@@ -433,13 +433,13 @@ def test_every_command_flag_exit_code_and_json_field_is_documented() -> None:
         assert word in index, word
     check, cli_page = command_page("check"), index
     assert "usage: scrimmage check [-h] [--json]" in check
-    assert all(f"| {code} |" in check for code in cli.STATUS["check"])
+    assert all(f"| {code} |" in check for code in cli.EXITS["check"])
     assert "| 1 |" not in check
     missing = sorted(name for name in property_names(CLI_SCHEMA) if f"`{name}`" not in output)
     assert not missing, f"JSON fields with no entry in docs/reference/json: {missing}"
     lines = {re.sub(r"\s+", " ", line) for line in output.splitlines()}
-    for command, words in cli.STATUS.items():
-        cells = [f"`{words[code]}`" if code in words else "" for code in range(4)]
+    for command, codes in cli.EXITS.items():
+        cells = [f"`{cli.STATUS[code]}`" if code in codes else "" for code in range(4)]
         row = re.sub(r"\s+", " ", f"| `{command}` | {' | '.join(cells)} |")
         assert row in lines, row
     assert "a reader may check a document against any version 1 copy of the schema" in output
@@ -522,7 +522,7 @@ def test_recording_its_codes_and_its_limits_are_documented() -> None:
     )
     assert "Recording replies: recording.md" in (DOCS.parent / "mkdocs.yml").read_text()
     assert "usage: scrimmage record [-h] [--json] [--test NAME] [--refresh LABEL]" in cli_page
-    assert all(f"| {code} |" in cli_page for code in cli.STATUS["record"])
+    assert all(f"| {code} |" in cli_page for code in cli.EXITS["record"])
     for flag in ("--test NAME", "--refresh LABEL", "--json"):
         assert flag in guide, flag
     for word in ("`recorded = true`", "outside_tool", "credential", "`kept`", "64 KiB"):
@@ -538,7 +538,7 @@ def test_init_its_probe_and_the_probe_s_limits_are_documented() -> None:
     guide, commands, limits = page("quickstart.md"), command_page("init"), limits_pages()
     assert guide.index("scrimmage init") < guide.index("## 1."), "the quickstart starts with init"
     assert "usage: scrimmage init [-h] [--out OUT] [--probe MODULE:FUNCTION]" in commands
-    assert all(f"| {code} |" in commands for code in cli.STATUS["init"])
+    assert all(f"| {code} |" in commands for code in cli.EXITS["init"])
     assert "| 1 |" not in commands
     text = page("init.md")
     for words in (
@@ -1278,8 +1278,8 @@ def test_the_exit_code_page_links_each_commands_codes() -> None:
         match = re.match(r"^\| \[`scrimmage ([a-z -]+)`\]\(cli/[^)]*\) \|(.*)\|$", line)
         if match:
             rows[match.group(1)] = [cell.strip() for cell in match.group(2).split("|")]
-    # The commands without a status word: the codes each one can end with.
-    codes = {command: set(words) for command, words in cli.STATUS.items()}
+    # The --json commands from cli.EXITS, then the others: the codes each one can end with.
+    codes = {command: set(exits) for command, exits in cli.EXITS.items()}
     codes |= {"prices update": {0, 2, 3}, "cert": {0, 2}, "schema": {0}, "path": {0, 2}}
     for command, has in codes.items():
         assert command in rows, command

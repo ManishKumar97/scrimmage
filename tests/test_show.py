@@ -75,7 +75,7 @@ def test_a_failing_row_shows_its_first_failing_runs_timeline(
     runs = cast("list[Doc]", as_json.doc["runs"])
     assert [r["run"] for r in runs] == [BASELINE_FAIL, FAULT_CRASH]
     assert as_json.doc["result"] == doc and as_json.doc["records"] == str(folder)
-    assert as_json.doc["status"] == "shown" and as_json.doc["compare"] is None
+    assert as_json.doc["status"] == "ok" and as_json.doc["compare"] is None
     first_run = runs[0]
     assert first_run["judged"] == "fail" and first_run["outcome"] == "answered"
     assert cast("list[Doc]", first_run["lines"])[1] == {
@@ -312,7 +312,7 @@ def test_a_folder_without_a_result_file_shows_its_runs_and_says_why(
     assert f"refunds fault 1: {third}" in done.out
     assert "note: result.json is not in" in done.out and "so there is no table" in done.out
     as_json = shown(capsys, str(folder), "--json")
-    assert as_json.doc["result"] is None and as_json.doc["status"] == "shown"
+    assert as_json.doc["result"] is None and as_json.doc["status"] == "ok"
     assert [r["run"] for r in cast("list[Doc]", as_json.doc["runs"])] == sorted([first, third])
     notes = [n["message"] for n in cast("list[Doc]", as_json.doc["notes"])]
     assert len(notes) == 1 and "no table" in str(notes[0])

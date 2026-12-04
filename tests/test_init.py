@@ -113,7 +113,7 @@ def test_the_read_imports_nothing_from_the_folder(
     write(tmp_path, {"bot.py": ENTRY, "tools_mod.py": bomb, "pkg/__init__.py": bomb})
     before = set(sys.modules)
     code, doc = run(capsys, str(tmp_path))
-    assert code == OK and doc["status"] == "written"
+    assert code == OK and doc["status"] == "ok"
     assert not marker.exists()
     new = set(sys.modules) - before
     assert not new & {"bot", "tools_mod", "pkg"}, new
@@ -2007,7 +2007,7 @@ def test_json_is_one_document_on_a_real_process_for_every_exit_code(tmp_path: Pa
         assert returned == code and err == "", (code, err)
         doc = json.loads(out)
         jsonschema.validate(doc, SCHEMA)
-        assert doc["exit"] == code and doc["status"] == cli.STATUS["init"][code]
+        assert doc["exit"] == code and doc["status"] == cli.STATUS[code]
 
 
 def test_a_function_named_in_a_tool_spec_is_not_an_entry_point(

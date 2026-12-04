@@ -38,7 +38,7 @@ Every command's document starts with the same fields:
 | `scrimmage` | The installed Scrimmage version, so a document can be traced to the release that made it. `unknown` when Scrimmage runs with no package metadata, such as from a source tree. |
 | `command` | `test`, `check`, `record`, `init` or `show`. |
 | `exit` | The process's exit code. Always equal to it. |
-| `status` | A word for the exit code, per command; see below. |
+| `status` | A word for the exit code, the same for every command; see below. |
 | `config` | The file read, as given on the command line. |
 | `mistakes` | One item per line the text prints after `test mistake:`, or per problem in the file. |
 | `notes` | One item per line the text prints after `note:`. |
@@ -55,11 +55,11 @@ The text of a message can change in any release.
 
 | Command | 0 | 1 | 2 | 3 |
 |---|---|---|---|---|
-| `test` | `passed` | `failed` | `mistake` | `infra` |
-| `check` | `valid` | | `mistake` | `infra` |
-| `record` | `complete` | `incomplete` | `mistake` | `infra` |
-| `init` | `written` | | `mistake` | `infra` |
-| `show` | `shown` | | `mistake` | `infra` |
+| `test` | `ok` | `failed` | `mistake` | `infra` |
+| `check` | `ok` | | `mistake` | `infra` |
+| `record` | `ok` | `failed` | `mistake` | `infra` |
+| `init` | `ok` | | `mistake` | `infra` |
+| `show` | `ok` | | `mistake` | `infra` |
 
 ## scrimmage test --json
 

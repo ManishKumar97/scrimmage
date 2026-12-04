@@ -46,18 +46,16 @@ if TYPE_CHECKING:
 SCHEMAS = Path(__file__).parent / "schemas"
 ENVELOPE_VERSION = 1
 LISTS = (MISTAKES, NOTES, WARNINGS, INFRA_ERRORS)
-# The word for each exit code, per command. A command never gives a code it has no word for.
-STATUS = {
-    "test": {OK: "passed", ROW_FAILED: "failed", MISTAKE: "mistake", INFRA: "infra"},
-    "check": {OK: "valid", MISTAKE: "mistake", INFRA: "infra"},
-    "record": {
-        OK: "complete",
-        ROW_FAILED: "incomplete",
-        MISTAKE: "mistake",
-        INFRA: "infra",
-    },
-    "init": {OK: "written", MISTAKE: "mistake", INFRA: "infra"},
-    "show": {OK: "shown", MISTAKE: "mistake", INFRA: "infra"},
+# The word for each exit code: the same for every command; the document's `command` says which ran.
+STATUS = {OK: "ok", ROW_FAILED: "failed", MISTAKE: "mistake", INFRA: "infra"}
+# The commands that print a JSON document, and the codes each can give. The schema and the docs
+# list only those, so a command never gives a code it has no word for.
+EXITS = {
+    "test": (OK, ROW_FAILED, MISTAKE, INFRA),
+    "check": (OK, MISTAKE, INFRA),
+    "record": (OK, ROW_FAILED, MISTAKE, INFRA),
+    "init": (OK, MISTAKE, INFRA),
+    "show": (OK, MISTAKE, INFRA),
 }
 # With --json these stop the command with a document, wherever they arrive. The runner sets
 # its own handlers while runs go, and puts these back when they end.
@@ -444,7 +442,7 @@ def document(
         "scrimmage": version,
         "command": command,
         "exit": code,
-        "status": STATUS[command][code],
+        "status": STATUS[code],
         "config": path,
         **fields,
     }
