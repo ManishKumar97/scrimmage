@@ -12,13 +12,14 @@ import json
 import pickle
 import re
 from pathlib import Path
+from types import SimpleNamespace
 from urllib.parse import quote, quote_plus
 
 import pytest
 
 from conftest import ACME, EXAMPLE, Project
 from fakes.openai_server import FakeOpenAI
-from scrimmage import config, plan, record, redact, results, state, toml_write
+from scrimmage import config, plan, record, redact, results, runner, state, toml_write
 from scrimmage.cli import main
 from scrimmage.errors import ConfigError
 from scrimmage.redact import REMOVED
@@ -517,6 +518,15 @@ def test_service_with_children_record_or_probe_is_refused(
         load_text(tmp_path, SERVICE + "record_wait_s = 0\n" + TEST)
     cfg = load_text(tmp_path, SERVICE + TEST)
     assert (cfg.agent.parallel, cfg.agent.record_grace_s, cfg.agent.record_wait_s) == (1, 5.0, 10.0)
+    assert cfg.agent.ready_timeout is None and runner.READY_S == 30.0  # the default
+    assert (
+        load_text(tmp_path, SERVICE + "ready_timeout = 600\n" + TEST).agent.ready_timeout == 600.0
+    )
+    for bad in ("0", "-1", "601", "true", '"30"', "nan"):
+        with pytest.raises(ConfigError, match=r"ready_timeout: expected seconds, above 0 to 600"):
+            load_text(tmp_path, SERVICE + f"ready_timeout = {bad}\n" + TEST)
+    with pytest.raises(ConfigError, match="ready_timeout: works only with service"):
+        load_text(tmp_path, '[agent]\nfunction = "acme.agent:answer"\nready_timeout = 5\n' + TEST)
     path = tmp_path / "scrimmage.toml"
     path.write_text(SERVICE + TEST)
     capsys.readouterr()
@@ -556,6 +566,15 @@ def test_a_token_file_of_another_user_names_both_uids_and_the_user_setting(
     # The file's own user meets a permission error for another reason: it is not rewritten.
     monkeypatch.setattr(os, "getuid", lambda: owner)
     assert "owned by uid" not in bootstrap.other_owner(str(token), PermissionError(13, "no"))
+
+
+def test_ready_s_is_the_setting_or_the_default(tmp_path: Path) -> None:
+    def waits(extra: str) -> float:
+        cfg = load_text(tmp_path, SERVICE + extra + TEST)
+        return runner.Runner.ready_s(SimpleNamespace(config=cfg))  # type: ignore[arg-type]
+
+    assert waits("") == runner.READY_S == 30.0
+    assert waits("ready_timeout = 7\n") == 7.0
 
 
 def test_parallel_defaults_to_one_for_a_service_and_four_for_a_function_agent(
