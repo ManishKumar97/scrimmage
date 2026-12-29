@@ -1,6 +1,7 @@
 # scrimmage schema
 
-`scrimmage schema` prints the JSON Schema of `scrimmage.toml` that ships with your installed Scrimmage.
+Print the JSON Schema of `scrimmage.toml`.
+Code editors can use it to complete keys and mark mistakes.
 
 ## Usage
 
@@ -8,51 +9,26 @@
 usage: scrimmage schema [-h]
 ```
 
-## Description
-
-It prints the schema to standard output and exits 0.
-An editor uses it to check the file as you type; see [Checking the file in your editor](../config/index.md#checking-the-file-in-your-editor).
-The schema checks the shape of the file: keys, types, label forms and fault words.
-[`scrimmage check`](scrimmage-check.md) decides, because it also reads the whole file, the folder and the machine.
-It reads no file of yours, makes no model call and no connection, and costs $0.
-
 ## Options
 
-| Option | Default | Description |
-|---|---|---|
-| `-h`, `--help` | | Print the usage and the options, then exit 0. |
-
-## Arguments
-
-None.
-
-## Exit codes
-
-| Code | Meaning |
+| Option | Description |
 |---|---|
-| 0 | The schema was printed. |
+| `-h`, `--help` | Show help. |
 
-## Examples
+## Example
 
-### Save the schema for your editor
+Save the schema to a file:
 
-```text
-$ scrimmage schema > scrimmage.schema.json
-$ head -4 scrimmage.schema.json
-{
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:scrimmage:schema:scrimmage-toml:v1",
-  "title": "scrimmage.toml, version 1",
+```bash
+scrimmage schema > scrimmage.schema.json
 ```
 
-## Files and network
+!!! tip
+    Add this as the first line of `scrimmage.toml`, so editors that support JSON Schema can find it:
 
-It reads the schema file inside the installed package and writes it to standard output.
-It writes no file and makes no connection.
-See [Security](../../security.md) for the connections Scrimmage makes.
+    ```toml
+    #:schema ./scrimmage.schema.json
+    ```
 
-## See also
-
-- [Configuration](../config/index.md) explains each key.
-- [Schemas](../../schemas.md) lists the schemas Scrimmage ships.
-- [scrimmage check](scrimmage-check.md) decides whether a file is valid.
+The schema covers the shape of the file, such as its keys and types.
+Run [`scrimmage check`](scrimmage-check.md) to check the whole file.

@@ -28,7 +28,7 @@ pip install scrimmage
 ```
 
 Then follow the [quickstart](docs/quickstart.md).
-The [install page](docs/install.md) has uv, a clone, a wheel and the extras.
+The [install page](docs/install.md) covers uv and the extras.
 
 ## An example
 

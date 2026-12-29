@@ -123,7 +123,7 @@ They sit inside hashed bodies and grant no access.
 Only a request id in an error text is changed.
 
 - Line 1 of `first-1-opus-rest.toml` is inherited from the full-run file, so it says "the 12 tasks", though this file runs 3.
-  The file's `[[tests]]` rows are what ran.
+  The file's `[[test]]` rows are what ran.
 
 No setting changed.
 `tests/test_real_runs.py::test_each_published_config_hashes_to_its_result` loads each file, recomputes each row's `test_sha256` with Scrimmage's own `row_hash`, and compares it with the row in that run's `result.json`.

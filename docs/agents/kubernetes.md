@@ -98,7 +98,7 @@ Read the path from your own image with `docker run --rm <image> scrimmage path`.
 
 The Job's file is the ConfigMap `scrimmage-config`.
 `control` is the runner pod's own address, from the downward API, and the Service `scrimmage` points at it.
-The pod's address is removed from the records, as is any `${NAME}` value of 8 characters or more.
+The pod's address is removed from the records, as are the values [`${NAME}` fills in](../reference/config/index.md#values-from-the-environment).
 
 ??? example "scrimmage.toml"
 

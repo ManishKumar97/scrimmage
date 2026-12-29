@@ -25,7 +25,7 @@ Each command's own page has the full list of causes.
 | [`scrimmage show`](cli/scrimmage-show.md#exit-codes) | Something was shown. | | No such folder or run, a bad run id, a folder with no run records, an unread version, or a file `show` refuses to open. | Scrimmage's own failure. |
 | [`scrimmage prices update`](cli/scrimmage-prices-update.md#exit-codes) | The file was fetched, checked and written. | | The fetched file fails its checks. | The fetch failed. |
 | [`scrimmage cert`](cli/scrimmage-cert.md#exit-codes) | The three files were written. | | A name, an address or a folder that cannot be used. | |
-| [`scrimmage schema`](cli/scrimmage-schema.md#exit-codes) | The schema was printed. | | | |
+| [`scrimmage schema`](cli/scrimmage-schema.md) | The schema was printed. | | | |
 | [`scrimmage path`](cli/scrimmage-path.md#exit-codes) | The path was printed. | | The folder is not a real folder on disk. | |
 
 `scrimmage` with no command prints the usage and exits 2.

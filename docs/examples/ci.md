@@ -6,8 +6,6 @@ The job runs `scrimmage check`, then `scrimmage test`, and a failed row fails th
 Runs offline: no. Cost: about $0.0002 a run, and under the file's `max_cost_usd`, $5 by default.
 It needs `openai`, checked with openai 3.46, and an OpenAI key stored as a secret.
 Read [Running Scrimmage in CI](../ci.md) first: `scrimmage.toml` names code, so the job runs a pull request's code with the job's key.
-The workflow was run step by step on a scripted stand-in for the model, not on GitHub and not on a real model.
-The `uv sync` step is the one not run: it installs your own environment, which a test cannot stand in for.
 
 ## The agent
 
@@ -54,7 +52,6 @@ The job runs only for a branch in your own repository, reads the code and nothin
 
 ## Run it
 
-This page has no separate The test, What you see or Why it passes sections: the test is the function agent's, and each step shows its own output.
 The second step runs nothing, so it needs no key:
 
 ```bash
@@ -62,11 +59,15 @@ uv run scrimmage check
 ```
 
 ```text title="Output"
-scrimmage check: scrimmage.toml is valid: 1 test, 2 rows, 6 runs, 2 tools, a budget of $5, OpenAI prices as of 2026-12-01, Anthropic prices as of 2026-11-25
-note: order-status: no row would be checked for a write after a failed read, as [agent] has no writes; list the calls that change something, such as writes = ["tool:refund_order"], or writes = [] if there are none
-```
+scrimmage.toml is valid
 
-It exits 0.
+  tests    1 test, 2 rows, 6 runs
+  tools    2
+  budget   $5
+  prices   OpenAI 2026-12-01, Anthropic 2026-11-25
+
+note: writes is not set. List the tools that change data, or use [] if there are none.
+```
 
 The third step, with the key from the secret:
 
@@ -84,7 +85,6 @@ model calls cost $0.0002 of a budget of $5
 ```
 
 It exits 0, and the job passes.
-The last line shows the cap from the file, `max_cost_usd` in `[agent]`, $5 by default.
 
 ## A failed row fails the job
 

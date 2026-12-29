@@ -2,6 +2,7 @@
 
 `scrimmage test --json`, `scrimmage check --json`, `scrimmage record --json`, `scrimmage init --json` and `scrimmage show --json` print one JSON document on standard output and nothing else.
 They are for a coding agent or a CI step that reads the result, not the table.
+A mistake in the command line itself, such as an unknown flag, is printed as text on standard error, with exit 2.
 Its fields are on these pages:
 
 | Page | What it lists |

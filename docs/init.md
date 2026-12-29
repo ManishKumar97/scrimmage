@@ -120,7 +120,7 @@ It never writes:
 - a `[[test]]`, a question, an `expect` or a mock. An expected answer must come from you;
 - over a file. If the target exists, nothing runs, nothing is written, and the command exits 2. Use `--out` to write somewhere else.
 
-So the draft does not load until you add a test. `scrimmage check` says `at least one [[test]] is required`, then, once you add one, whether the rest is valid.
+So the draft does not load until you add a test. `scrimmage check` says `[[test]] is required` until then.
 
 ## --probe
 

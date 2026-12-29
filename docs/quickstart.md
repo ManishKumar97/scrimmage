@@ -22,10 +22,8 @@ cd order-bot
 ```
 
 `scrimmage init --example order-bot` writes the bot and its test file into the new folder `order-bot`.
-The files come with the package, so nothing is downloaded.
 It stops without writing anything if the folder holds any file, so it never replaces your work.
 The bot calls OpenAI through the `openai` library, so that library is installed too.
-Scrimmage itself needs nothing outside Python's standard library.
 See [Install](install.md) for other ways to install it.
 
 ## 2. The agent
@@ -109,7 +107,12 @@ scrimmage check
 ```
 
 ```text title="Output"
-scrimmage check: scrimmage.toml is valid: 1 test, 2 rows, 6 runs, 3 tools, a budget of $5, OpenAI prices as of 2026-12-01, Anthropic prices as of 2026-11-25
+scrimmage.toml is valid
+
+  tests    1 test, 2 rows, 6 runs
+  tools    3
+  budget   $5
+  prices   OpenAI 2026-12-01, Anthropic 2026-11-25
 ```
 
 Then run the test:
@@ -177,8 +180,6 @@ The log of a run ends with the error your agent raised:
 openai.RateLimitError: Error code: 429 - Rate limit reached for default-codex in organization org-{id} on requests per min. ...
 ```
 
-The body of that 429 is a saved real reply, so it names that reply's model and not yours.
-
 The bot builds its client with `max_retries=0`, so the first busy reply ends the whole answer.
 
 ## 6. Fix the bot
@@ -219,8 +220,7 @@ Each run has a record in `scrimmage-runs/`, one JSON object per line:
 {"summary": {"outcome": "answered", "answer": "...", "fault_fired": true, "judged": "pass", ...}}
 ```
 
-The last line is the summary.
-It holds the answer, and `judged` says how that run counted.
+The last line is the summary, which holds the answer, and `judged` says how that run counted.
 See [Judging an answer](judging.md) for the rules, and [Concepts](concepts.md) for rows, runs and records.
 
 ## Exit codes

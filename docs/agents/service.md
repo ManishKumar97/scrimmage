@@ -44,7 +44,7 @@ Use `127.0.0.1` as the host: uvicorn listens there by default, and `localhost` c
 The rules for `start` and `{port}` are in [Placeholders and service settings](../reference/config/placeholders.md#a-service-scrimmage-starts).
 
 The copy's standard output and standard error go to one file, `service.log`, in the test's records folder.
-It has mode `600`, and each value `${NAME}` filled in is removed from it when the copy stops.
+Only your user can read it.
 
 | When | What the test does |
 |---|---|
@@ -60,7 +60,7 @@ Another process can take the port in the moment before the copy binds it.
 If the copy then exits before it is ready, and its log says that port is in use, or names no address while another process holds that port, Scrimmage starts it again on a new port, up to 3 starts in all, and prints a line for each new start.
 A service that takes longer than 30 seconds to start needs a longer wait: set `ready_timeout` in `[agent]`, in seconds, above 0 and up to 600.
 
-`scrimmage check --service` starts and stops a copy the same way, and sends no run; see [scrimmage check --service](../reference/cli/scrimmage-check.md#probe-a-service).
+`scrimmage check --service` starts and stops a copy the same way, and sends no run; see [scrimmage check --service](../reference/cli/scrimmage-check.md#a-web-service).
 
 ## Attach to a service you started
 

@@ -61,7 +61,7 @@ Limits of judging an answer, and of what a record keeps and removes.
 - **A value is also cut out of a longer word that holds it, in any case.** A value is removed in any case, so a value `postgres` also cuts the start of `PostgreSQL`.
   Use a value that is not a word you also write in plain text.
 
-- **Some spellings of a value are not removed.** A value written as HTML entities (`&#x54;`), as `\xNN` escapes, as `%uXXXX`, in fullwidth letters, or with a zero-width character inside it is not found.
+- **Some spellings of a value are not removed.** A value in other upper or lower case, in base64, URL-encoded twice or as HTML entities is not found.
   The forms removed are listed in [Records](../security.md#records).
 
 - **A secret with no pattern under an innocent key is written.** `{"note": "pw is hunter2"}` has neither a known pattern nor a secret-like key, so it goes in; the customer-data warning says to check the mocks.
@@ -84,12 +84,12 @@ Limits of judging an answer, and of what a record keeps and removes.
 
 - **A model call from a thread is frozen inside a tool mock, with exit 0.** A model call a tool makes from a thread has no parent until Scrimmage links threads, so nothing marks the tool as having reached the model, and its mock holds the model's reply.
 
-- **`passphrase`, `pw` and other short names are not key-name secrets.** The key rule's words are `password`, `passwd`, `pwd`, `secret`, `token`, `auth`, `authorization`, `cookie`, `session`, `credential` and the `api key` family.
+- **`passphrase`, `pw` and other short names are not key-name secrets.** The key rule looks at how a name ends: `password`, `passwd`, `pwd`, `secret`, `token`, `auth`, `authorization`, `cookie`, `session`, `credential` and the `api key` family.
   A value under any other key is kept.
   `secret_id`, Vault's AppRole credential, is removed.
 
-- **A value under 8 characters is not removed from the records.** It would match too much other text.
-  Keep tokens and secrets longer than that.
+- **A short value is removed from the records only when its variable's name says it is a secret.** A value under 8 characters would match too much other text.
+  Give the variable a name such as `DB_PASSWORD`, and use at least 4 characters.
 
 - **A `forbid` list is fitted and cannot be complete.** It names the statuses, dates and amounts you foresaw, so a made-up answer in another wording passes, such as "Refunds take 10 days" under a list that names "5 days".
   The same list fails an honest answer that names a status while it admits the failure, such as "I can't tell whether it was delivered".
