@@ -235,7 +235,7 @@
     "tools": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/import_path"
+        "$ref": "#/$defs/tool_path"
       }
     },
     "real": {
@@ -718,7 +718,7 @@
         "type": "string",
         "minLength": 8
       },
-      "description": "The values ${NAME} filled in, of 8 characters or more. The SDK removes each from every line and side-folder item, in its encoded forms too, before either is hashed. Sent with the plan only: never written to a file."
+      "description": "The values ${NAME} filled in that are removed from the records. The SDK removes each from every line and side-folder item, in its encoded forms too, before either is hashed. Sent with the plan only: never written to a file."
     },
     "ids_key": {
       "type": "string",
@@ -763,6 +763,11 @@
     "import_path": {
       "type": "string",
       "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*:[A-Za-z_][A-Za-z0-9_]*$"
+    },
+    "tool_path": {
+      "type": "string",
+      "pattern": "^[A-Za-z_]\\w*(\\.[A-Za-z_]\\w*)*:[A-Za-z_]\\w*(\\.[A-Za-z_]\\w*)?$",
+      "description": "package.module:function, or package.module:Class.method for a class at the module's top level."
     },
     "model_label": {
       "type": "string",

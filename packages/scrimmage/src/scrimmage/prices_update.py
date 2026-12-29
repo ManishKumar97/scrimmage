@@ -210,7 +210,8 @@ def fetch(url: str) -> str:
             exc.close()  # an error reply holds a file until it is closed
         if expired.is_set():
             raise FetchError(f"{url} took longer than {TIMEOUT_S:g} seconds") from None
-        raise FetchError(f"cannot fetch {url}: {getattr(exc, 'reason', None) or exc!r}") from None
+        reason = getattr(exc, "reason", None) or repr(exc)
+        raise FetchError(f"cannot fetch {url}: {reason}") from None
     finally:
         timer.cancel()
         for connection in opened:

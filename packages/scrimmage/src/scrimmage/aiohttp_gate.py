@@ -211,13 +211,14 @@ def refused_upgrade(bound: Bound, step: Step, view: RequestView, mode: str) -> s
 
 
 def timeouts_of(module: ModuleType, session: Any, called: dict[str, Any]) -> tuple[Any, Any]:
-    """The total and the socket read timeout this call runs under: its own, else the session's."""
+    """The total and the socket read timeout this call runs under: its own, else the session's.
+    aiohttp reads 0 as no timeout, so 0 is given back as None."""
     given: Any = called.get("timeout", MISSING)
     if given is MISSING:
         given = getattr(session, "timeout", None)
     kind: Any = module.ClientTimeout
     found: Any = given if isinstance(given, kind) else kind(total=given)  # a number or None
-    return found.total, found.sock_read
+    return found.total or None, found.sock_read or None
 
 
 def another_host(req: Any) -> str | None:
@@ -254,10 +255,9 @@ def view_of(req: Any) -> RequestView:
 
 
 def read_timed_out(module: ModuleType, total: Any, sock_read: Any) -> Exception:
-    """The error for a server that did not answer: the socket's own timeout when the call set
-    one, else the total timeout's, which cancels the task and is raised from that."""
-    del total
-    if sock_read is not None:
+    """The error for a server that did not answer, from the timeout that ends first. The total
+    timeout cancels the task, and its error is raised from that."""
+    if sock_read is not None and (total is None or sock_read <= total):
         return module.SocketTimeoutError("Timeout on reading data from socket")
     cancelled = sys.modules["asyncio"].CancelledError()
     return chained(TimeoutError(), cause=cancelled, context=cancelled)

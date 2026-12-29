@@ -12,47 +12,15 @@ import dataclasses
 import json
 import math
 import os
-import re
 from collections.abc import Callable, Sequence
 from typing import Any, cast
 
 from scrimmage import mocks
 from scrimmage.config import IMPORT_PATH
 from scrimmage.errors import ScrimmageMockError
-from scrimmage.redact import REMOVED, hide_header_credentials, numbered, redacted
+from scrimmage.redact import REMOVED, hide_header_credentials, numbered, redacted, secret_key
 
 INT64 = (-(2**63), 2**63 - 1)  # TOML integers are 64 bits
-# A string value under a key with one of these whole word parts is a secret by its name.
-SECRET_WORDS = frozenset(
-    {
-        "password",
-        "passwd",
-        "pwd",
-        "secret",
-        "token",
-        "auth",
-        "authorization",
-        "cookie",
-        "session",
-        "credential",
-        "credentials",
-    }
-)
-SECRET_PAIRS = frozenset({("api", "key"), ("private", "key"), ("access", "key")})
-# A pair written as one word, as in PRIVATEKEY or apikey.
-SECRET_JOINED = frozenset(a + b for a, b in SECRET_PAIRS)
-# A secret word followed by one of these names something about the secret, not the secret:
-# session_id, token_count, auth_type. A session or paging tool takes these as arguments, and
-# any removal from arguments means the call can never be recorded.
-ABOUT = frozenset({"id", "count", "total", "type", "mode", "used", "left", "remaining", "limit"})
-# A secret word after one of these counts it: max_tokens, num_tokens.
-COUNTING = frozenset({"max", "min", "num", "total"})
-# A token after one of these is a cursor for the next page, not a credential: page_token,
-# next_page_token, next_token (AWS's NextToken), continuation_token.
-PAGING = frozenset({"page", "next", "continuation", "pagination", "sync", "cursor"})
-# Word parts: a run of capitals before a capitalised word (API in APIKey), a word, or a run
-# of capitals. Anything that is not a letter, such as _, -, ., a space or a digit, splits.
-WORD = re.compile(r"[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+")
 KEY_NAME, PATTERN = "key_name", "pattern"
 UNSAVABLE, SECRET_CHANGED_SHAPE, STATUS = "unsavable", "secret_changed_shape", "status"
 # Scrimmage itself failed while recording: a bug, never the team's value. J3b2 exits 3 on it.
@@ -234,38 +202,6 @@ def differ(real: object, built: object, place: str) -> str | None:
     return None if equal else f"{place}: the {kind_of(real)} differs"
 
 
-# Words a final s is dropped from, so tokens is token and api_keys holds the pair api key.
-PLURALS = SECRET_WORDS | SECRET_JOINED | {word for pair in SECRET_PAIRS for word in pair}
-
-
-def singular(part: str) -> str:
-    """A word part in lower case, without the s of a plural, so access stays access."""
-    part = part.lower()
-    return part[:-1] if part.endswith("s") and part[:-1] in PLURALS else part
-
-
-def secret_key(key: str) -> bool:
-    """Whether a key names a secret by a whole word part, as a heuristic.
-
-    access_token, apiKey, refresh_tokens and PRIVATEKEY do; author, max_tokens, session_id,
-    token_count and next_page_token do not. A plural matches as its singular.
-    """
-    parts = ["", *map(singular, WORD.findall(key)), "", ""]
-    for i in range(1, len(parts) - 2):
-        last, part, then, later = parts[i - 1 : i + 3]
-        word = part in SECRET_WORDS or part in SECRET_JOINED
-        if (
-            word
-            and (then not in ABOUT or (part == "secret" and then == "id"))  # Vault's AppRole
-            and last not in COUNTING
-            and not (part == "token" and last in PAGING)
-        ):
-            return True
-        if (part, then) in SECRET_PAIRS and later not in ABOUT:  # access_key_id is an id
-            return True
-    return False
-
-
 def clean(value: object) -> tuple[object, list[Removed]]:
     """The value with secrets removed, and one entry per removal.
 
@@ -387,6 +323,16 @@ def without_json_secrets(value: object) -> object:
     return value
 
 
+def without_secret_numbers(value: object, secret: bool) -> object:
+    """Replace each number under a secret's name, such as a PIN. clean keeps every number."""
+    if isinstance(value, dict):
+        table = cast(dict[str, object], value)
+        return {k: without_secret_numbers(v, secret or secret_key(k)) for k, v in table.items()}
+    if isinstance(value, list):
+        return [without_secret_numbers(v, secret) for v in cast(list[object], value)]
+    return REMOVED if secret and isinstance(value, int | float) else value
+
+
 def shown_args(value: object, differing: Sequence[str]) -> str | None:
     """A call's arguments as display text for a miss, or None if they are not a table.
 
@@ -403,12 +349,8 @@ def shown_args(value: object, differing: Sequence[str]) -> str | None:
     for key in order:
         name = cleaned_text(key, decoded=True)
         held = table[key]
-        if key in differing and secret_key(key) and isinstance(held, int | float):
-            # clean keeps a number, as it is never a secret pattern, but a PIN under a
-            # secret's name would print to a CI log here.
-            shown = f"<{type(held).__name__}>"
-        elif key in differing:
-            cleaned, _ = clean({key: table[key]})
+        if key in differing:
+            cleaned, _ = clean({key: without_secret_numbers(held, secret_key(key))})
             shown = json.dumps(without_json_secrets(cast(dict[str, object], cleaned)[name]))
         else:
             shown = f"<{type(table[key]).__name__}>"

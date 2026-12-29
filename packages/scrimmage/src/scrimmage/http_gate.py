@@ -2053,14 +2053,16 @@ def capture(
         ctx.open.discard(finish)
         if not complete:
             extra["reply_incomplete"] = True
-        usd = 0.0
+        held = None if reservation is None else ctx.run.holds.get(reservation)
         try:
             usd = record(ctx, step, request, response, extra, b"".join(chunks), size[0])
         except Exception:  # the agent's own call must never fail because of the arithmetic
-            extra.update(status=response.status_code, cost_usd=None, cost_estimated=False)
+            usd = held or 0.0  # the real cost is unknown, so the budget keeps what was held
+            extra.update(
+                status=response.status_code, cost_usd=held, cost_estimated=held is not None
+            )
         if after_reply_fault(step, extra):
             extra["after_reply_fault"] = True
-        held = None if reservation is None else ctx.run.holds.get(reservation)
         if held is not None and usd > held + OVER_EPS:
             extra["held_usd"] = round(held, 8)  # this call cost more than it held
             extra["reservation"] = reservation  # the ledger names a late settle by it
