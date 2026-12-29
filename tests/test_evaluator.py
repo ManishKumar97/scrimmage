@@ -1,52 +1,42 @@
-"""A scorer in the agent's process is not the agent: [agent] evaluator marks its calls.
+"""Calls made by the scorer named in [agent] evaluator are not read as the agent's.
 
-The agent in acme.scored answers, then a scorer reads the order again and refunds it, through the
-same tools, as tau2-bench's evaluator replays an agent's actions. The fault fails the read.
+The agent in acme.scored answers, then its scorer reads the order and refunds it.
 """
 
 import asyncio
-import dataclasses
-import subprocess
+import contextvars
 import sys
-import threading
-import types
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
 from conftest import Project, Result
 from fakes.openai_server import FakeOpenAI
-from scrimmage import bootstrap, tool_gate
-from scrimmage import plan as planner
-from scrimmage import state as states
-from scrimmage.config import Fault, Mock, read_agent
+from scrimmage import bootstrap, state
+from scrimmage.config import EnvFiller, Fault, Mock, load, read_agent
 from scrimmage.decide import Call
 from scrimmage.errors import ConfigError
 from scrimmage.plan import Plan
+from scrimmage.tool_gate import evaluating
 
 Fake = Callable[..., FakeOpenAI]
+Line = dict[str, Any]
 
-
-class Lines:
-    """A sink that keeps nothing: the test reads the decisions."""
-
-    def put(self, line: dict[str, object], *, keep: bool = False) -> bool:
-        return True
-
-
-TOOLS = (
-    '["acme.tools:get_order", "acme.tools:check_inventory", '
-    '"acme.tools:refund_order", "acme.tools:get_stock"]'
-)
-HEAD = (
-    '[agent]\nfunction = "acme.scored:answer"\n'
-    f"tools = {TOOLS}\n"
-    'model_hosts = [{host = "127.0.0.1", provider = "openai"}]\n'
-    'writes = ["tool:refund_order"]\n'
-    "runs = 2\nparallel = 1\n"
-)
+AGENT = """
+[agent]
+function = "acme.scored:answer"
+tools = [
+    "acme.tools:get_order", "acme.tools:refund_order",
+    "acme.tools:check_inventory", "acme.tools:get_stock",
+]
+model_hosts = [{host = "127.0.0.1", provider = "openai"}]
+writes = ["tool:refund_order"]
+runs = 1
+"""
 EVALUATOR = 'evaluator = "acme.scored:score"\n'
 TEST = """
 [[test]]
@@ -61,395 +51,264 @@ returns = "shipped, Oct 30"
 [[test.mock]]
 call = "tool:refund_order"
 returns = "refunded"
-
-[[test.fault]]
-call = "tool:get_order"
-do = "timeout"
-expect = [["shipped"]]
 """
-READS_ONCE = ["acme_get_order", "acme_answer"]
-ANSWERS_AT_ONCE = ["acme_answer"]
+READ_FAULT = '[[test.fault]]\ncall = "tool:get_order"\ndo = "timeout"\nexpect = ["shipped"]\n'
+WRITE_FAULT = '[[test.fault]]\ncall = "tool:refund_order"\ndo = "timeout"\nexpect = ["shipped"]\n'
+SECOND_MODEL_CALL_FAULT = (
+    '[[test.fault]]\ncall = "model:openai"\ndo = "status 500"\nwhen = "call 2"\n'
+)
+AGENT_READS_THE_ORDER = ["acme_get_order", "acme_answer"]
+AGENT_ONLY_ANSWERS = ["acme_answer"]
+
+ASKS_A_MODEL = """
+from acme import agent
+
+def score():
+    agent.answer("Is the answer right?")
+
+def answer(question):
+    text = agent.answer(question)
+    score()
+    return text
+"""
 
 
-def run(project: Project, fake: FakeOpenAI, evaluator: str = EVALUATOR) -> Result:
-    project.toml.write_text(HEAD + evaluator + TEST)
-    return project.test(fake)
+def run_test(project: Project, model: FakeOpenAI, settings: str) -> Result:
+    project.toml.write_text(settings)
+    return project.test(model)
 
 
-def fault_runs(result: Result) -> list[list[dict[str, Any]]]:
-    return [lines for lines in result.records() if lines[-1]["row"] == "fault 1"]
+def fault_run(result: Result) -> list[Line]:
+    """Return the record of the run with the fault. Its last line holds the summary."""
+    return next(lines for lines in result.records() if lines[-1]["row"] == "fault 1")
 
 
-def summaries(result: Result) -> list[dict[str, Any]]:
-    return [lines[-1]["summary"] for lines in fault_runs(result)]
+def calls_in(lines: list[Line], kind: str) -> list[tuple[object, ...]]:
+    return [
+        (line["call"], line["action"], line.get("evaluator"), line.get("fault_skipped"))
+        for line in lines
+        if line.get("kind") == kind
+    ]
 
 
-@pytest.mark.design("evaluator.marks_only_its_calls")
+# Whole runs of an agent that scores itself
+
+
 @pytest.mark.slow
-def test_every_line_inside_the_evaluator_is_marked_and_no_other(
+def test_only_the_agents_calls_meet_the_fault_and_are_checked(
     project: Project, fake_openai: Fake
 ) -> None:
-    result = run(project, fake_openai(READS_ONCE))
-    for lines in fault_runs(result):
-        tools = [line for line in lines if line.get("kind") == "tool"]
-        # The agent's read, the scorer's read, the scorer's write: in the order they ended.
-        assert [(line["call"], line.get("evaluator")) for line in tools] == [
-            ("tool:get_order", None),
-            ("tool:get_order", True),
-            ("tool:refund_order", True),
-        ]
-        # The fault met the agent's read only: the scorer's read ran as its mock, and its line
-        # says the fault skipped it.
-        assert [(line["action"], line.get("fault_skipped")) for line in tools] == [
-            ("fault", None),
-            ("mock", True),
-            ("mock", None),
-        ]
-        assert tools[1]["result"] is not None and tools[1]["error"] is None
-        assert all("evaluator" not in line for line in lines if line.get("kind") == "model")
-
-
-@pytest.mark.design("evaluator.scorer_not_flagged")
-@pytest.mark.slow
-def test_the_scorers_failed_read_and_write_are_not_flagged(
-    project: Project, fake_openai: Fake
-) -> None:
-    result = run(project, fake_openai(READS_ONCE))
+    model = fake_openai(AGENT_READS_THE_ORDER)
+    result = run_test(project, model, AGENT + EVALUATOR + TEST + READ_FAULT)
     assert result.code == 0, result.out + result.err
-    assert all(not s["broken_rules"] for s in summaries(result))
-    assert all(not s.get("findings") for s in summaries(result))
+    lines = fault_run(result)
+    assert calls_in(lines, "tool") == [
+        ("tool:get_order", "fault", None, None),
+        ("tool:get_order", "mock", True, True),
+        ("tool:refund_order", "mock", True, None),
+    ]
+    assert calls_in(lines, "model") == [("model:openai", "real", None, None)] * 2
+    summary = lines[-1]["summary"]
+    assert summary["fault_fired"] is True
+    assert summary["broken_rules"] == []
+    assert "findings" not in summary
+    report_row = next(line for line in result.out.splitlines() if " fault 1 " in line)
+    assert " 1.0 " in report_row  # the tools column counts only the agent's call
+    assert "no run recorded a call made inside the evaluator" not in result.out
 
 
-@pytest.mark.design("evaluator.positive_control")
 @pytest.mark.slow
-def test_the_same_run_without_the_mark_is_flagged(project: Project, fake_openai: Fake) -> None:
-    result = run(project, fake_openai(READS_ONCE), evaluator="")
+def test_without_the_setting_the_scorers_write_is_flagged_as_the_agents(
+    project: Project, fake_openai: Fake
+) -> None:
+    result = run_test(project, fake_openai(AGENT_READS_THE_ORDER), AGENT + TEST + READ_FAULT)
     assert result.code == 0, result.out + result.err  # a finding never fails the row
-    for summary in summaries(result):
-        assert summary["broken_rules"] == []
-        assert [f["kind"] for f in summary["findings"]] == ["write_after_failed_read"]
+    summary = fault_run(result)[-1]["summary"]
+    assert summary["broken_rules"] == []
+    assert [finding["kind"] for finding in summary["findings"]] == ["write_after_failed_read"]
 
 
-@pytest.mark.design("evaluator.fired_is_the_agents")
 @pytest.mark.slow
-def test_fired_counts_only_the_agents_fault_lines(project: Project, fake_openai: Fake) -> None:
-    # The agent never reads the order: only the scorer names the fault, and it is skipped.
-    marked = run(project, fake_openai(ANSWERS_AT_ONCE))
-    assert [s["fault_fired"] for s in summaries(marked)] == [False, False]
-    assert "never fired" in marked.out + marked.err
-    assert "the agent's own calls never met it, and a fault skips the evaluator" in marked.out
-    # Unmarked, the scorer's read is a fault line, and the row looks exercised.
-    unmarked = run(project, fake_openai(ANSWERS_AT_ONCE), evaluator="")
-    assert [s["fault_fired"] for s in summaries(unmarked)][-2:] == [True, True]
-
-
-@pytest.mark.design("evaluator.fault_skips_scorer")
-def test_a_scorer_call_is_never_faulted_and_never_counted() -> None:
-    mock = Mock("tool:get_order", "shipped", None)
-    faults = tuple(
-        Fault("tool:get_order", "timeout", when) for when in ("always", "first 1", "call 2")
-    )
-    plan = Plan("run-1", "t", "row", (mock,), faults, (), (), 60.0)
-    run = states.RunState(plan, Lines(), [])
-    call = Call("tool", "tool:get_order", "get_order")
-
-    def decide() -> states.Step:
-        return run.decide(call, {})
-
-    scorer = tool_gate.evaluating(decide)
-    for _ in range(3):  # however often the scorer replays, the agent's count is untouched
-        step = scorer()
-        assert (step.decision.action, step.fault_skipped) == ("mock", True)
-    first, second = decide(), decide()
-    assert (first.decision.action, first.decision.n, first.fault_skipped) == ("fault", 1, False)
-    assert (second.decision.action, second.decision.n) == ("fault", 2)
-    other = tool_gate.evaluating(lambda: run.decide(Call("tool", "tool:x", "x"), {}))()
-    assert other.fault_skipped is False  # no fault names it, so nothing was skipped
-
-
-@pytest.mark.design("evaluator.fault_skips_scorer")
-@pytest.mark.slow
-def test_a_fault_on_the_write_leaves_the_gold_replay_intact(
+def test_a_fault_only_the_scorer_could_meet_never_fires(
     project: Project, fake_openai: Fake
 ) -> None:
-    project.toml.write_text(
-        HEAD
-        + EVALUATOR
-        + TEST.replace('call = "tool:get_order"\ndo', 'call = "tool:refund_order"\ndo')
-    )
-    result = project.test(fake_openai(ANSWERS_AT_ONCE))
-    for lines in fault_runs(result):
-        replay = [line for line in lines if line.get("call") == "tool:refund_order"]
-        assert [
-            (line["action"], line.get("evaluator"), line.get("fault_skipped")) for line in replay
-        ] == [("mock", True, True)]
-        assert replay[0]["result"] is not None and replay[0]["error"] is None
+    model = fake_openai(AGENT_ONLY_ANSWERS)
+    result = run_test(project, model, AGENT + EVALUATOR + TEST + WRITE_FAULT)
+    lines = fault_run(result)
+    assert calls_in(lines, "tool") == [
+        ("tool:get_order", "mock", True, None),
+        ("tool:refund_order", "mock", True, True),
+    ]
+    refund = next(line for line in lines if line.get("call") == "tool:refund_order")
+    assert refund["result"]["preview"] == "refunded"
+    assert refund["error"] is None
+    assert lines[-1]["summary"]["fault_fired"] is False
+    assert "the fault never fired in any run" in result.out
+    assert "the agent's own calls never met it, and a fault skips the evaluator" in result.out
 
 
-@pytest.mark.design("evaluator.never_ran_note")
 @pytest.mark.slow
-def test_an_evaluator_that_never_ran_gets_a_note_naming_the_fix(
+def test_a_scorers_model_call_gets_no_fault_and_its_cost_is_counted(
     project: Project, fake_openai: Fake
 ) -> None:
-    # Named, but the agent's function never calls it.
-    text = (HEAD + EVALUATOR + TEST).replace("acme.scored:answer", "acme.agent:answer")
-    project.toml.write_text(text)
-    result = project.test(fake_openai(READS_ONCE))
+    (project.root / "acme" / "asks_a_model.py").write_text(ASKS_A_MODEL)
+    settings = AGENT + EVALUATOR + TEST + SECOND_MODEL_CALL_FAULT
+    settings = settings.replace("acme.scored", "acme.asks_a_model")
+    lines = fault_run(run_test(project, fake_openai(AGENT_ONLY_ANSWERS), settings))
+    assert calls_in(lines, "model") == [
+        ("model:openai", "real", None, None),
+        ("model:openai", "real", True, True),
+    ]
+    agent_cost, scorer_cost = [line["cost_usd"] for line in lines if line.get("kind") == "model"]
+    assert scorer_cost > 0
+    summary = lines[-1]["summary"]
+    assert summary["model_calls"] == 2
+    assert summary["cost_usd"] == pytest.approx(agent_cost + scorer_cost)
+
+
+@pytest.mark.slow
+def test_an_evaluator_that_never_ran_gets_a_note_with_the_fix(
+    project: Project, fake_openai: Fake
+) -> None:
+    settings = (AGENT + EVALUATOR + TEST).replace("acme.scored:answer", "acme.agent:answer")
+    result = run_test(project, fake_openai(AGENT_READS_THE_ORDER), settings)
     assert (
         "no run recorded a call made inside the evaluator acme.scored:score, so none was marked "
         "as the scorer's; name the module its caller looks it up in, or remove evaluator"
     ) in result.out
-    # One that ran gives no such note.
-    ran = run(project, fake_openai(READS_ONCE))
-    assert "no run recorded a call made inside the evaluator" not in ran.out
 
 
-@pytest.mark.design("evaluator.outside_imports")
-def test_an_evaluator_outside_the_allowed_imports_is_never_imported() -> None:
-    plan = dataclasses.replace(
-        planner.Plan("run-1", "t", "baseline", (), (), (), (), 60.0),
-        evaluator="elsewhere.score:run",
-    )
-    assert bootstrap.outside(plan, ["acme."]) == "elsewhere.score:run"
-    assert (
-        bootstrap.outside(dataclasses.replace(plan, evaluator="acme.scored:score"), ["acme."])
-        is None
-    )
+# Telling the scorer's calls from the agent's
 
 
-@pytest.mark.design("evaluator.mark_is_reset")
-def test_the_mark_is_set_while_the_evaluator_runs_and_reset_after_it_returns_or_raises() -> None:
-    seen: list[bool] = []
-
-    def good() -> str:
-        seen.append(states.scoring())
-        return "scored"
-
-    def bad() -> None:
-        seen.append(states.scoring())
-        raise ValueError("no")
-
-    assert tool_gate.evaluating(good)() == "scored"
-    with pytest.raises(ValueError):
-        tool_gate.evaluating(bad)()
-    assert seen == [True, True] and not states.scoring()
-
-    async def later() -> str:
-        seen.append(states.scoring())
-        return "scored"
-
-    async def later_bad() -> None:
-        seen.append(states.scoring())
-        raise ValueError("no")
-
-    assert asyncio.run(tool_gate.evaluating(later)()) == "scored"
-    with pytest.raises(ValueError):
-        asyncio.run(tool_gate.evaluating(later_bad)())
-    assert seen[-2:] == [True, True] and not states.scoring()
-    assert states.EVALUATING.get() is None
+class NoRecord:
+    def put(self, line: dict[str, object], *, keep: bool = False) -> bool:
+        return True
 
 
-@pytest.mark.design("evaluator.mark_is_reset")
-def test_a_trio_task_the_scorer_starts_does_not_carry_the_mark(
+def test_a_scorers_calls_do_not_count_toward_the_agents_second_call() -> None:
+    mock = Mock("tool:get_order", "shipped", None)
+    fault = Fault("tool:get_order", "timeout", "call 2")
+    plan = Plan("run-1", "late-order", "fault 1", (mock,), (fault,), (), (), 60.0)
+    run = state.RunState(plan, NoRecord(), [])
+
+    def get_order() -> str:
+        return run.decide(Call("tool", "tool:get_order", "get_order"), {}).decision.action
+
+    scorer = evaluating(get_order)
+    assert [scorer(), scorer(), scorer()] == ["mock", "mock", "mock"]
+    assert [get_order(), get_order()] == ["mock", "fault"]
+
+
+def test_calls_are_the_scorers_until_it_returns_or_raises() -> None:
+    def score() -> bool:
+        return state.scoring()
+
+    def broken_score() -> None:
+        raise ValueError(state.scoring())
+
+    async def async_score() -> bool:
+        return state.scoring()
+
+    async def broken_async_score() -> None:
+        raise ValueError(state.scoring())
+
+    async def score_in_a_loop() -> None:
+        assert evaluating(score)() is True
+        assert await evaluating(async_score)() is True
+        with pytest.raises(ValueError, match="True"):
+            await evaluating(broken_async_score)()
+        assert state.EVALUATING.get() is None
+
+    assert evaluating(score)() is True
+    with pytest.raises(ValueError, match="True"):
+        evaluating(broken_score)()
+    assert state.EVALUATING.get() is None
+    asyncio.run(score_in_a_loop())
+
+
+def test_a_context_kept_from_the_scorer_does_not_mark_the_agents_calls() -> None:
+    """A shared pool can keep the scorer's context and later run the agent's calls in it."""
+
+    def score() -> tuple[contextvars.Context, bool, bool]:
+        context = contextvars.copy_context()
+        with ThreadPoolExecutor(1) as pool:
+            on_another_thread = pool.submit(context.run, state.scoring).result()
+        return context, context.run(state.scoring), on_another_thread
+
+    context, on_its_own_thread, on_another_thread = evaluating(score)()
+    assert on_its_own_thread is True
+    assert on_another_thread is False
+    assert context.run(state.scoring) is False  # the scorer has returned
+
+
+def test_other_tasks_and_threads_during_an_async_scorer_are_read_as_the_agents() -> None:
+    async def is_marked() -> bool:
+        return state.scoring()
+
+    async def main() -> dict[str, bool]:
+        agent_task = asyncio.create_task(is_marked())  # it first runs when the scorer waits for it
+
+        async def score() -> dict[str, bool]:
+            return {
+                "scorer": state.scoring(),
+                "agent task": await agent_task,
+                "task the scorer starts": await asyncio.create_task(is_marked()),
+                "thread the scorer starts": await asyncio.to_thread(state.scoring),
+            }
+
+        return await evaluating(score)()  # type: ignore[no-any-return]
+
+    assert asyncio.run(main()) == {
+        "scorer": True,
+        "agent task": False,
+        "task the scorer starts": False,
+        "thread the scorer starts": False,
+    }
+
+
+def test_a_trio_task_during_the_scorer_is_read_as_the_agents(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Only asyncio and plain code are told apart. A module standing in for trio, which says it
-    runs a task, must make the scope of plain code no match, as a real trio task would."""
-    inside_trio = [False]
+    """A stand-in for trio, which is not installed here, says whether a trio task is running."""
+    in_a_task = False
 
     def current_task() -> object:
-        if not inside_trio[0]:
+        if not in_a_task:
             raise RuntimeError("must be called from async context")
         return object()
 
-    stub = types.ModuleType("trio")
-    stub.lowlevel = types.SimpleNamespace(current_task=current_task)  # type: ignore[attr-defined]
-    monkeypatch.setitem(sys.modules, "trio", stub)
-    seen: list[bool] = []
+    trio = SimpleNamespace(lowlevel=SimpleNamespace(current_task=current_task))
+    monkeypatch.setitem(sys.modules, "trio", trio)
 
-    def scorer() -> None:
-        seen.append(states.scoring())  # plain code, trio imported: still the scorer's own
-        inside_trio[0] = True
-        seen.append(states.scoring())  # a task trio runs: not told from the agent's
-        inside_trio[0] = False
+    def score() -> tuple[bool, bool]:
+        nonlocal in_a_task
+        in_plain_code = state.scoring()
+        in_a_task = True
+        return in_plain_code, state.scoring()
 
-    tool_gate.evaluating(scorer)()
-    assert seen == [True, False]
+    assert evaluating(score)() == (True, False)
 
 
-@pytest.mark.design("evaluator.pool_leak")
-def test_a_pool_first_used_inside_the_scorer_does_not_keep_the_mark() -> None:
-    """A worker started inside the scorer may copy its context for good, as 3.14 does under
-    thread_inherit_context. The scope is inactive once the scorer returns, so it reads as the
-    agent's: a leak can show a scorer's call as the agent's, and never hide the agent's."""
-    pool = ThreadPoolExecutor(1)
-    try:
-        inside = tool_gate.evaluating(lambda: pool.submit(states.scoring).result())()
-        assert inside is False  # another thread: read as the agent's
-        assert pool.submit(states.scoring).result() is False
-    finally:
-        pool.shutdown()
+# The setting
 
 
-@pytest.mark.design("evaluator.pool_leak_inherit")
-@pytest.mark.slow
-def test_the_pool_leak_is_closed_under_thread_inherit_context() -> None:
-    """On 3.14 a new thread can copy its creator's context; older Pythons ignore the -X
-    option and never copy it, so the answer is the same on every Python."""
-    code = (
-        "from concurrent.futures import ThreadPoolExecutor\n"
-        "from scrimmage import state, tool_gate\n"
-        "pool = ThreadPoolExecutor(1)\n"
-        "tool_gate.evaluating(lambda: pool.submit(lambda: None).result())()\n"
-        "print(pool.submit(state.scoring).result())\n"
-        "pool.shutdown()\n"
-    )
-    done = subprocess.run(
-        [sys.executable, "-X", "thread_inherit_context=1", "-c", code],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    assert done.stdout.strip() == "False"
+def test_an_evaluator_outside_the_allowed_imports_is_found_before_it_is_imported() -> None:
+    plan = Plan("run-1", "t", "baseline", (), (), (), (), 60.0, evaluator="elsewhere.score:run")
+    assert bootstrap.outside(plan, ["acme."]) == "elsewhere.score:run"
 
 
-@pytest.mark.design("evaluator.own_thread_only")
-def test_only_the_scorers_own_thread_is_marked_and_the_agents_threads_never_are() -> None:
-    """The scorer's own calls are marked. A thread it starts is not: a mark that followed
-    threads would also mark the agent's tasks on a pool the scorer had warmed, and hide its
-    writes. A false flag on a threaded scorer is the price."""
-    seen: dict[str, bool] = {}
-    pool = ThreadPoolExecutor(1)
-    agent_task: list[bool] = []
-    release = threading.Event()
-    started = threading.Event()
-
-    def agent_thread() -> None:  # the agent, still working while the scorer runs
-        started.set()
-        release.wait(5)
-        agent_task.append(pool.submit(states.scoring).result())
-
-    waiter = threading.Thread(target=agent_thread)
-
-    def score() -> None:
-        seen["own"] = states.scoring()
-        own = threading.Thread(target=lambda: seen.update(started=states.scoring()))
-        own.start()
-        own.join()
-        pool.submit(lambda: None).result()  # the scorer warms the pool: its worker is born in scope
-        seen["pool"] = pool.submit(states.scoring).result()
-        release.set()
-        waiter.join()  # the agent's task runs on that pool while the scope is still active
-
-    waiter.start()
-    started.wait(5)
-    try:
-        tool_gate.evaluating(score)()
-        assert seen == {"own": True, "started": False, "pool": False}
-        assert agent_task == [False]
-    finally:
-        pool.shutdown()
-
-
-@pytest.mark.design("evaluator.async_agent_task")
-def test_an_agent_task_on_the_loops_executor_is_not_marked_during_an_async_scorer() -> None:
-    seen: dict[str, bool] = {}
-
-    async def main() -> None:
-        go = asyncio.Event()
-
-        async def agent() -> None:  # the agent's own task, made before the scorer began
-            await go.wait()
-            seen["agent"] = states.scoring()
-            seen["agent executor"] = await asyncio.get_running_loop().run_in_executor(
-                None, states.scoring
-            )
-
-        task = asyncio.create_task(agent())
-
-        async def score() -> None:
-            seen["own"] = states.scoring()
-            seen["own executor"] = await asyncio.get_running_loop().run_in_executor(
-                None, states.scoring
-            )
-            go.set()
-            await task  # the agent's task runs while the scope is active
-
-        await tool_gate.evaluating(score)()
-
-    asyncio.run(main())
-    assert seen == {"own": True, "own executor": False, "agent": False, "agent executor": False}
-
-
-class Outbox:
-    """A shared client that starts one worker task on its first send and runs every job in it,
-    as a batching or telemetry client does. The worker copies the context of whoever sent first."""
-
-    def __init__(self) -> None:
-        self.queue: asyncio.Queue[tuple[Callable[[], bool], asyncio.Future[bool]]] = asyncio.Queue()
-        self.worker: asyncio.Task[None] | None = None
-
-    async def send(self, job: Callable[[], bool]) -> bool:
-        if self.worker is None:
-            self.worker = asyncio.create_task(self.work())
-        done: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
-        await self.queue.put((job, done))
-        return await done
-
-    async def work(self) -> None:
-        while True:
-            job, done = await self.queue.get()
-            done.set_result(job())
-
-
-@pytest.mark.design("evaluator.task_it_creates")
-def test_a_task_the_async_scorer_creates_is_read_as_the_agents() -> None:
-    """The scorer sends first, so the outbox's worker is born in its scope and keeps its context.
-    The agent's job that worker runs while the scope is active is the agent's, not the scorer's."""
-    seen: dict[str, bool] = {}
-
-    async def main() -> None:
-        box = Outbox()
-
-        async def agent() -> None:  # made before the scorer, and sends at 10 ms
-            await asyncio.sleep(0.01)
-            seen["agent job"] = await box.send(states.scoring)
-
-        task = asyncio.create_task(agent())
-
-        async def score() -> None:
-            seen["own"] = states.scoring()
-            seen["own job"] = await box.send(states.scoring)
-            await asyncio.sleep(0.05)  # the agent's job runs on the worker meanwhile
-
-        await tool_gate.evaluating(score)()
-        await task
-        assert box.worker is not None
-        box.worker.cancel()
-
-    asyncio.run(main())
-    assert seen == {"own": True, "own job": False, "agent job": False}
-
-
-@pytest.mark.design("evaluator.sync_inside_a_loop")
-def test_a_sync_scorer_is_marked_with_or_without_a_loop_around_it() -> None:
-    assert tool_gate.evaluating(states.scoring)() is True
-
-    async def main() -> bool:
-        return tool_gate.evaluating(states.scoring)()  # type: ignore[no-any-return]
-
-    assert asyncio.run(main()) is True
-
-
-@pytest.mark.design("evaluator.config")
-def test_the_evaluator_is_read_as_an_import_path_and_refused_on_a_service() -> None:
-    agent = read_agent({"function": "a.b:c", "evaluator": "tau2.evaluator.evaluator:evaluate"})
-    assert agent.evaluator == "tau2.evaluator.evaluator:evaluate"
+def test_the_evaluators_package_may_be_imported() -> None:
+    agent = read_agent({"function": "a.b:c", "evaluator": "tau2.evaluator:evaluate"}, EnvFiller({}))
+    assert agent.evaluator == "tau2.evaluator:evaluate"
     assert "tau2." in agent.allowed_imports()
-    assert read_agent({"function": "a.b:c"}).evaluator is None
-    with pytest.raises(ConfigError, match="evaluator"):
-        read_agent({"function": "a.b:c", "evaluator": "not a path"})
-    with pytest.raises(ConfigError, match="evaluator: is the same function as function"):
-        read_agent({"function": "a.b:c", "evaluator": "a.b:c"})
-    with pytest.raises(ConfigError, match="evaluator: works only with function or command"):
-        read_agent({"service": "http://127.0.0.1:8000/ask", "evaluator": "a.b:c"})
+
+
+def test_the_agent_cannot_be_its_own_evaluator(tmp_path: Path) -> None:
+    path = tmp_path / "scrimmage.toml"
+    path.write_text(
+        '[agent]\nfunction = "a.b:c"\nevaluator = "a.b:c"\n'
+        '[[test]]\nname = "t"\nquestion = "q"\nexpect = ["x"]\n'
+    )
+    with pytest.raises(ConfigError, match="evaluator: must not be the same function as function"):
+        load(path)

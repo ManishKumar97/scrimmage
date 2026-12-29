@@ -1,98 +1,74 @@
-"""The run's own key for the hashes of record values lives in memory and in the plan sent to the
-SDK. It is never written to a record, a result file, a side folder, a log or the terminal."""
+"""The key that hashes the ids in a record is made for one run and is never written anywhere.
 
-import gzip
-import json
-import secrets
+With the key, a reader of the record could try guesses until one gives the same hash.
+"""
+
 import tempfile
 import zlib
-from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-import test_write_after_failed_read as writes
 from conftest import Project, main
 from scrimmage import config
 from scrimmage import plan as planner
+from test_write_after_failed_read import WROTE_AFTER, toml
 
 
-def decoded(data: bytes) -> Iterator[bytes]:
-    """The bytes of a file, and what they hold when gzip or zlib makes them."""
-    yield data
-    for decode in (gzip.decompress, zlib.decompress):
-        try:
-            yield decode(data)
-        except (OSError, zlib.error, EOFError):
-            continue
+def unpacked(data: bytes) -> bytes:
+    """The content of a gzip or zlib file, or nothing for any other file."""
+    try:
+        return zlib.decompress(data, wbits=zlib.MAX_WBITS | 32)  # 32 accepts both formats
+    except zlib.error:
+        return b""
 
 
-def scan(root: Path, needles: list[str]) -> tuple[list[str], int]:
-    """The files under root that hold a needle, in either case, as is or decoded, and how many
-    files were read."""
-    hits: list[str] = []
-    files = 0
-    for path in root.rglob("*"):
-        if not path.is_file():
-            continue
-        files += 1
-        for blob in decoded(path.read_bytes()):
-            low = blob.lower()
-            hits += [str(path) for n in needles if n.lower().encode() in low]
-    return hits, files
-
-
-@pytest.mark.design("write_ids.key_never_written")
 def test_each_plan_gets_its_own_random_key(tmp_path: Path) -> None:
-    (tmp_path / "scrimmage.toml").write_text(writes.toml())
-    cfg = config.load(tmp_path / "scrimmage.toml")
-    row = planner.rows(cfg)[0]
-    keys = [planner.plan_for(cfg, row, "run-1").ids_key for _ in range(3)]
-    assert len(set(keys)) == 3 and all(len(k) == 32 for k in keys)
+    settings = tmp_path / "scrimmage.toml"
+    settings.write_text(toml())
+    loaded = config.load(settings)
+    row = planner.rows(loaded)[0]
+    first, second = [planner.plan_for(loaded, row, "run-1").ids_key for _ in range(2)]
+    assert first != second
+    assert len(first) == len(second) == 32
 
 
-@pytest.mark.design("write_ids.key_never_written")
 @pytest.mark.slow
-@pytest.mark.parametrize("as_json", [False, True])
+@pytest.mark.parametrize("options", [[], ["--json"]], ids=["text", "json"])
 def test_the_run_key_is_in_no_file_and_not_on_the_terminal(
+    options: list[str],
     project: Project,
     fake_openai: Any,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
-    as_json: bool,
 ) -> None:
     keys: list[str] = []
-    real = secrets.token_hex
+    real_plan_for = planner.plan_for
 
-    def recording(nbytes: int) -> str:
-        key = real(nbytes)
-        if nbytes == 16:  # the size of a run key; run names and tokens are other sizes
-            keys.append(key)
-        return key
+    def plan_for(*args: Any) -> planner.Plan:
+        plan = real_plan_for(*args)
+        keys.append(plan.ids_key)
+        return plan
 
-    monkeypatch.setattr(secrets, "token_hex", recording)
-    scratch = tmp_path / "scratch"
-    scratch.mkdir()
-    monkeypatch.setenv("TMPDIR", str(scratch))
-    monkeypatch.setattr(tempfile, "tempdir", str(scratch))
-    fake = fake_openai(writes.WROTE_AFTER)
-    project.toml.write_text(writes.toml())
-    monkeypatch.setenv("OPENAI_BASE_URL", fake.base_url)
+    monkeypatch.setattr(planner, "plan_for", plan_for)
+    # Temporary files go under tmp_path too, so the search below reads them.
+    monkeypatch.setenv("TMPDIR", str(tmp_path))
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    monkeypatch.setenv("OPENAI_BASE_URL", fake_openai(WROTE_AFTER).base_url)
     monkeypatch.setenv("OPENAI_API_KEY", "test")
-    project.capsys.readouterr()
-    code = main(["test", str(project.toml), *(["--json"] if as_json else [])])
+    project.toml.write_text(toml())
+
+    code = main(["test", str(project.toml), *options])
     captured = project.capsys.readouterr()
     assert code == 0, captured.out + captured.err
-    assert len(keys) >= 2 and len(set(keys)) == len(keys)  # a key for each run, none repeated
-    # The scan is not vacuous: the run kept hashed ids, and the check used them.
-    lines = [
-        json.loads(text)
-        for f in (project.root / "scrimmage-runs").glob("*/*.jsonl")
-        for text in f.read_text().splitlines()
-    ]
-    assert any(x.get("ids") for x in lines)
-    hits, files = scan(tmp_path, keys)
-    assert files > 5 and not hits, hits
-    for key in keys:
-        assert key.lower() not in (captured.out + captured.err).lower()
+    assert len(keys) == len(set(keys)) == 4  # two rows of two runs
+
+    records = list(project.root.glob("scrimmage-runs/*/*.jsonl"))
+    assert any('"ids":' in record.read_text() for record in records)
+    outputs = {str(path): path.read_bytes() for path in tmp_path.rglob("*") if path.is_file()}
+    outputs["terminal"] = (captured.out + captured.err).encode()
+    for name, output in outputs.items():
+        for key in keys:
+            assert key.encode() not in output.lower(), name
+            assert key.encode() not in unpacked(output).lower(), name

@@ -6,8 +6,8 @@
 
 ```text
 usage: scrimmage-mcp [-h] --config CONFIG [--root ROOT]
-                     [--max-session-usd MAX_SESSION_USD] [--allow-no-budget]
-                     [--allow-probe] [--call-timeout CALL_TIMEOUT]
+                     [--max-session-usd MAX_SESSION_USD] [--allow-probe]
+                     [--call-timeout CALL_TIMEOUT]
 ```
 
 ## Description
@@ -26,7 +26,6 @@ The paths a tool call names are confined to the root, but your agent's own files
 | `--config CONFIG` | required | The `scrimmage.toml` every tool reads, relative to the root. It must be inside the root. It may not exist yet, so `init` can write it. |
 | `--root ROOT` | the working folder | The project folder. It may not be `/`. |
 | `--max-session-usd MAX_SESSION_USD` | `10` | The most this server's calls may spend in all, in dollars, a number above 0. |
-| `--allow-no-budget` | off | Run `test` and `record` on a file with `max_cost_usd = "none"`. The call's own `max_cost_usd` is then the only cap. |
 | `--allow-probe` | off | Let `init` take a `probe`, which runs a function of your code. |
 | `--call-timeout CALL_TIMEOUT` | `1800` | Stop a command that runs longer than this, in seconds, a number above 0. |
 
@@ -60,8 +59,8 @@ $ claude mcp add scrimmage --scope project -- .venv/bin/scrimmage-mcp --config s
 ```text
 $ scrimmage-mcp
 usage: scrimmage-mcp [-h] --config CONFIG [--root ROOT]
-                     [--max-session-usd MAX_SESSION_USD] [--allow-no-budget]
-                     [--allow-probe] [--call-timeout CALL_TIMEOUT]
+                     [--max-session-usd MAX_SESSION_USD] [--allow-probe]
+                     [--call-timeout CALL_TIMEOUT]
 scrimmage-mcp: error: the following arguments are required: --config
 $ echo $?
 2

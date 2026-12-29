@@ -108,12 +108,6 @@ def check_web(text: str, where: str, *, pattern: bool) -> str:
     return f"http:{host} {parts[1].upper()} {parts[2]}"
 
 
-def method_of(value: str, where: str) -> str:
-    if not WEB_METHOD.fullmatch(value):
-        raise ConfigError(f"{where} method: {value!r} is not an HTTP method")
-    return value.upper()
-
-
 def web_host(text: str, label: str, where: str) -> str:
     """A host as a request's URL has it: lowercase, no port, an IPv6 address unbracketed."""
     host = text.lower()

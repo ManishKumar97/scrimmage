@@ -1,7 +1,8 @@
-"""The scrimmage command: scrimmage test, check, record, init, show, schema, cert and path.
+"""The scrimmage command line, with one function for each command.
 
-With --json, standard output holds one JSON document and nothing else. Every command's
-document starts with the same envelope; schemas/cli.v1.json describes it.
+The commands are test, check, record, init, show, schema, prices, cert and path. The
+--version flag prints the version. With --json, standard output holds one JSON document and
+nothing else. Every document starts with the same fields, described in schemas/cli.v1.json.
 """
 
 from __future__ import annotations
@@ -10,9 +11,7 @@ import argparse
 import dataclasses
 import io
 import json
-import math
 import os
-import re
 import shlex
 import signal
 import sys
@@ -21,9 +20,9 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, TextIO, cast
 
-from scrimmage import build, entry, example, prices, redact, shadow, versions
 from scrimmage import compare as comparing
 from scrimmage import config as settings
+from scrimmage import entry, example, prices, redact, shadow, versions
 from scrimmage import plan as planner
 from scrimmage import results as results_file
 from scrimmage.errors import ConfigError
@@ -46,18 +45,17 @@ if TYPE_CHECKING:
 SCHEMAS = Path(__file__).parent / "schemas"
 ENVELOPE_VERSION = 1
 LISTS = (MISTAKES, NOTES, WARNINGS, INFRA_ERRORS)
-# The word for each exit code, per command. A command never gives a code it has no word for.
-STATUS = {
-    "test": {OK: "passed", ROW_FAILED: "failed", MISTAKE: "mistake", INFRA: "infra"},
-    "check": {OK: "valid", MISTAKE: "mistake", INFRA: "infra"},
-    "record": {
-        OK: "complete",
-        ROW_FAILED: "incomplete",
-        MISTAKE: "mistake",
-        INFRA: "infra",
-    },
-    "init": {OK: "written", MISTAKE: "mistake", INFRA: "infra"},
-    "show": {OK: "shown", MISTAKE: "mistake", INFRA: "infra"},
+# The word for each exit code, the same for every command. The document's `command` field says
+# which command ran.
+STATUS = {OK: "ok", ROW_FAILED: "failed", MISTAKE: "mistake", INFRA: "infra"}
+# The commands that print a JSON document, and the codes each can give. The schema and the docs
+# list only those, so a command never gives a code it has no word for.
+EXITS = {
+    "test": (OK, ROW_FAILED, MISTAKE, INFRA),
+    "check": (OK, MISTAKE, INFRA),
+    "record": (OK, ROW_FAILED, MISTAKE, INFRA),
+    "init": (OK, MISTAKE, INFRA),
+    "show": (OK, MISTAKE, INFRA),
 }
 # With --json these stop the command with a document, wherever they arrive. The runner sets
 # its own handlers while runs go, and puts these back when they end.
@@ -65,17 +63,19 @@ STOP_SIGNALS = entry.STOP_SIGNALS
 
 
 class Stopped(BaseException):
-    """scrimmage test or check got SIGINT or SIGTERM outside the runs, with --json.
+    """Raised by stop_point when SIGINT or SIGTERM arrived during test or check with --json,
+    outside the runs (the runner handles signals while runs go).
 
-    The signal handler never raises it: it only notes the signal, and stop_point raises it
-    in plain code. An exception raised in a handler that fires inside a __del__, a weakref
-    callback or a generator's close is printed and dropped by Python, and the signal lost.
+    A BaseException, so no `except Exception` in this file can catch it by mistake.
     """
 
 
 class PrintVersion(argparse.Action):
-    """--version: print `scrimmage <version> (commit <hash>, clean)` and stop. The metadata and
-    the build are read only when asked."""
+    """Print scrimmage and its version, then exit.
+
+    argparse has its own version action, but that one needs the version for every command.
+    This one reads it only when the user types --version.
+    """
 
     def __init__(self, option_strings: Sequence[str], dest: str, **kwargs: object) -> None:
         super().__init__(option_strings, dest, nargs=0, help="print the version and exit")
@@ -88,20 +88,32 @@ class PrintVersion(argparse.Action):
         option_string: str | None = None,
     ) -> None:
         del namespace, values, option_string  # the flag takes no value and sets nothing
-        sys.stdout.write(f"scrimmage {versions.installed()} {build.describe(build.current())}\n")
+        sys.stdout.write(f"scrimmage {versions.installed()}\n")
         parser.exit()
 
 
 def main(argv: list[str] | None = None, *, process: bool = False) -> int:
-    """The scrimmage command. process: this is the scrimmage process itself, which exits on the
-    code returned, so signals stay ignored after the document is printed."""
-    # No abbreviations: entry.py looks for --json itself, so --js would skip its handlers.
+    """Run one scrimmage command and return its exit code.
+
+    argv is the list of words after scrimmage, such as ["check", "--json"]. None means argparse
+    reads them from sys.argv, the list Python fills with what the user typed. Tests pass their
+    own list, because their sys.argv holds the words that started pytest.
+
+    process is True when main runs as the scrimmage command, which exits right after main
+    returns. With --json, Ctrl-C and SIGTERM then stay ignored, so a late signal cannot cut the
+    JSON document. Tests run main inside the pytest process and leave process False, so the
+    signal handlers that were there before come back after each call.
+    """
+    # Only full flag names. A short form such as --js could stop working when a new flag is
+    # added, and entry.py looks for the exact word --json.
     parser = argparse.ArgumentParser(prog="scrimmage", allow_abbrev=False)
     parser.add_argument("--version", action=PrintVersion)
     commands = parser.add_subparsers(dest="command", required=True)
     test = commands.add_parser("test", help="run every test in scrimmage.toml", allow_abbrev=False)
     check = commands.add_parser(
-        "check", help="check scrimmage.toml without running anything", allow_abbrev=False
+        "check",
+        help="check scrimmage.toml for mistakes, without running any tests",
+        allow_abbrev=False,
     )
     record = commands.add_parser(
         "record", help="run each test's baseline and write its calls as mocks", allow_abbrev=False
@@ -118,9 +130,11 @@ def main(argv: list[str] | None = None, *, process: bool = False) -> int:
             nargs="?",
             default="scrimmage.toml",
             type=Path,
-            help="the test file; default scrimmage.toml in the current folder",
+            help="path to the scrimmage.toml file, scrimmage.toml by default",
         )
-        command.add_argument("--json", action="store_true", help="print one JSON document")
+        command.add_argument(
+            "--json", action="store_true", help="print the result as one JSON document"
+        )
     test.add_argument(
         "--compare",
         type=Path,
@@ -135,25 +149,13 @@ def main(argv: list[str] | None = None, *, process: bool = False) -> int:
     )
     record.add_argument("--runs", default="1", metavar="N", help="run each test's baseline N times")
     check.add_argument(
-        "--runs", metavar="N", help="count the runs scrimmage record --runs N would start"
-    )
-    check.add_argument(
         "--service",
         action="store_true",
-        help="also probe the service in the file and read its report; sends no run",
+        help="check that the agent service named in the file is running and reachable",
     )
-    for command in (test, record):
-        command.add_argument(
-            "--max-cost-usd",
-            metavar="USD",
-            help="lower the file's max_cost_usd to this for this command; it never raises it",
-        )
-    check.add_argument(
-        "--max-cost-usd",
-        metavar="USD",
-        help="check --runs N under this cap, as record would run; budget_usd stays the file's",
+    commands.add_parser(
+        "schema", help="print the JSON Schema of scrimmage.toml", allow_abbrev=False
     )
-    commands.add_parser("schema", help="print the JSON Schema of scrimmage.toml")
     init = commands.add_parser(
         "init", help="draft a scrimmage.toml by reading the code", allow_abbrev=False
     )
@@ -234,10 +236,6 @@ def main(argv: list[str] | None = None, *, process: bool = False) -> int:
         allow_abbrev=False,
     )
     args = parser.parse_args(argv)
-    if args.command in STATUS:
-        # Read the build now, once: a commit or an edit made while the command runs is not the
-        # build that ran it.
-        build.current()
     if args.command == "cert":
         return cert_command(args)
     if args.command == "prices":
@@ -254,38 +252,34 @@ def main(argv: list[str] | None = None, *, process: bool = False) -> int:
     if args.command == "show":
         return show_command(args, process)
     if args.command == "schema":
-        sys.stdout.write((SCHEMAS / "scrimmage-toml.v1.json").read_text())
+        sys.stdout.write((SCHEMAS / "scrimmage-toml.v1.json").read_text(encoding="utf-8"))
         return OK
     run = chosen_command(args)
     if not args.json:
-        return run(args.path, None)
+        return run(None)
     return as_json(args.command, args.path, run, process)
 
 
-def chosen_command(args: argparse.Namespace) -> Callable[[Path, Found | None], int]:
+def chosen_command(args: argparse.Namespace) -> Callable[[Found | None], int]:
     """The function that runs this command, with a command's own flags already bound."""
     if args.command == "test":
-        compare, cap, records = args.compare, args.max_cost_usd, args.records
 
-        def test(path: Path, found: Found | None) -> int:
-            return run_test(path, found, compare, cap, records)
+        def test(found: Found | None) -> int:
+            return run_test(args.path, found, args.compare, args.records)
 
         return test
     if args.command == "check":
-        record_runs, check_cap = args.runs, args.max_cost_usd
 
-        def check(path: Path, found: Found | None) -> int:
-            code = run_check(path, found, record_runs, check_cap, hint=not args.service)
+        def check(found: Found | None) -> int:
+            code = run_check(args.path, found, hint=not args.service)
             if code != OK or not args.service:
                 return code
-            return run_check_service(path, found)
+            return run_check_service(args.path, found)
 
         return check
-    names, refresh, runs = list(args.test), list(args.refresh), str(args.runs)
-    record_cap = args.max_cost_usd
 
-    def record(path: Path, found: Found | None) -> int:
-        return run_record(path, found, names, refresh, runs, record_cap)
+    def record(found: Found | None) -> int:
+        return run_record(args.path, found, args.test, args.refresh, args.runs)
 
     return record
 
@@ -312,14 +306,16 @@ stop = entry.note
 
 
 def stop_point() -> None:
-    """Stop here if a signal was noted. Called in plain code, where nothing can swallow it."""
+    """Stop here if a signal was noted. Called in plain code, where nothing can swallow it.
+
+    The handler only notes the signal. Python prints and drops an exception raised in a
+    handler that fires inside a __del__, a weakref callback or a generator's close.
+    """
     if entry.pending:
         raise Stopped(entry.pending[0])
 
 
-def as_json(
-    command: str, path: Path, run: Callable[[Path, Found | None], int], process: bool
-) -> int:
+def as_json(command: str, path: Path, run: Callable[[Found | None], int], process: bool) -> int:
     """Run a command for --json: one document on standard output, whatever happens."""
     version = versions.installed()
     found = Found(command, str(path))
@@ -331,7 +327,7 @@ def as_json(
                 for sig in STOP_SIGNALS:
                     signal.signal(sig, stop)
             stop_point()  # a signal that came while Scrimmage was still loading
-            code = run(path, found)
+            code = run(found)
             stop_point()  # one that came after the last stop point inside the command
         except (Stopped, KeyboardInterrupt) as exc:
             code = found.fail(f"stopped by {str(exc) or 'SIGINT'}")  # Ctrl-C has no name
@@ -446,10 +442,9 @@ def document(
     doc: dict[str, object] = {
         "v": ENVELOPE_VERSION,
         "scrimmage": version,
-        "build": build.current(),
         "command": command,
         "exit": code,
-        "status": STATUS[command][code],
+        "status": STATUS[code],
         "config": path,
         **fields,
     }
@@ -459,7 +454,7 @@ def document(
 
 
 def read(path: Path) -> tuple[settings.Config | None, list[str]]:
-    """The file, or its problems: the one reading both scrimmage test and scrimmage check do."""
+    """Return the config and no problems, or None and the problems found in the file."""
     try:
         config = settings.load(path.resolve())
     except ConfigError as exc:
@@ -467,26 +462,6 @@ def read(path: Path) -> tuple[settings.Config | None, list[str]]:
     if (shadowed := shadow.problem(config.root)) is not None:
         return None, [shadowed]
     return config, []
-
-
-# A dollar amount as Python's repr prints a float: digits, a point, an exponent. Not float()
-# alone, which takes "nan", "inf", " 5" and full-width digits.
-AMOUNT = re.compile(r"(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][-+]?[0-9]+)?", flags=re.ASCII)
-
-
-def capped(config: settings.Config, cap: str | None) -> tuple[settings.Config | None, list[str]]:
-    """The config with max_cost_usd lowered to --max-cost-usd, once, right after the file is
-    read. Every reader takes the cap from the config, so the flag holds for all of them. The
-    lower of the two wins, so the flag never raises a cap; a file with no budget takes it."""
-    if cap is None:
-        return config, []
-    usd = float(cap) if AMOUNT.fullmatch(cap) else math.nan
-    if not (math.isfinite(usd) and usd > 0):
-        return None, [f"--max-cost-usd: expected a number of dollars above 0, got {cap!r}"]
-    file_cap = config.agent.max_cost_usd
-    lower = usd if file_cap is None else min(file_cap, usd)
-    agent = dataclasses.replace(config.agent, max_cost_usd=lower)
-    return dataclasses.replace(config, agent=agent), []
 
 
 def say(problems: list[str], err: TextIO) -> None:
@@ -509,7 +484,6 @@ def run_test(
     path: Path,
     found: Found | None,
     compare: Path | None = None,
-    cap: str | None = None,
     records: Path | None = None,
 ) -> int:
     from scrimmage import runner as running  # the heavy import waits until a test runs
@@ -520,8 +494,6 @@ def run_test(
     except Exception as exc:  # Scrimmage's own failure, not a mistake in the file
         return unreadable("test", exc, found)
     stop_point()
-    if config is not None:
-        config, problems = capped(config, cap)
     if config is None:
         return test_mistakes(problems, found)
     earlier: dict[str, object] | None = None
@@ -754,7 +726,6 @@ def run_record(
     names: list[str],
     refresh: list[str],
     runs: str = "1",
-    cap: str | None = None,
 ) -> int:
     """One real baseline run per test, its real calls written as mocks beside the team's file."""
     from scrimmage import record as recording
@@ -765,8 +736,6 @@ def run_record(
     except Exception as exc:  # Scrimmage's own failure, not a mistake in the file
         return unreadable("record", exc, found)
     stop_point()
-    if config is not None:
-        config, problems = capped(config, cap)
     if config is None:
         return record_mistakes(problems, found)
     plan, problems = recording.prepare(config, names, refresh, runs)
@@ -840,16 +809,12 @@ def record_mistakes(problems: list[str], found: Found | None) -> int:
 def run_check(
     path: Path,
     found: Found | None,
-    record_runs: str | None = None,
-    cap: str | None = None,
     hint: bool = True,
 ) -> int:
-    """The checks scrimmage test makes before its first run. It starts nothing.
+    """Check scrimmage.toml and return the exit code.
 
-    record_runs: --runs, so the runs counted are those scrimmage record --runs N would start.
-    cap: --max-cost-usd, so --runs is checked under the cap that record would run with. The
-    summary's budget_usd stays the file's own, which is what a caller compares a cap with.
-    hint: say how to start a service, which scrimmage check --service has running already.
+    With found, for --json, the result goes into found and nothing is printed.
+    With hint, it also prints how to start the agent's web service.
     """
     try:
         config, problems = read(path)
@@ -866,21 +831,6 @@ def run_check(
     agent = config.agent
     rows = len(planner.rows(config))
     runs = rows * agent.runs
-    under, problems = capped(config, cap)  # a bad --max-cost-usd is a mistake, with --runs or not
-    if under is None or record_runs is not None:
-        count = 1
-        if under is not None and record_runs is not None:
-            from scrimmage import record as recording  # only for --runs: it brings the runner
-
-            count, problems = recording.runs_problems(under, record_runs)
-        if problems:
-            if found is not None:
-                found.messages += [(MISTAKES, problem) for problem in problems]
-                return MISTAKE
-            say(problems, sys.stderr)
-            print(f"scrimmage check: {plural(len(problems), 'problem')}; nothing was run")
-            return MISTAKE
-        runs = len(config.tests) * count  # one baseline per test, N times
     # As the file writes them: a value from the environment is never printed.
     entry_kind, entry_value = (
         (
@@ -906,21 +856,23 @@ def run_check(
         "service_tier": agent.service_tier,
         "price_sources": prices.source_list(agent.prices, config.team_prices),
     }
-    setup_notes = [*settings.writes_unset_notes(config), *settings.reads_unset_notes(config)]
+    note = settings.unset_note(config)
     if found is not None:
         found.fields["summary"] = summary
-        found.messages += [(NOTES, n) for n in setup_notes]
+        if note is not None:
+            found.messages.append((NOTES, note))
         return OK
-    tools = plural(len(agent.tools), "tool") if agent.tools else "no tools list"
-    budget = "no budget"
-    if agent.max_cost_usd is not None:
-        budget = f"a budget of ${agent.max_cost_usd:g}, {prices.age(config.team_prices)}"
-    print(
-        f"scrimmage check: {path} is valid: {plural(len(config.tests), 'test')}, "
-        f"{plural(rows, 'row')}, {plural(runs, 'run')}, {tools}, {budget}"
+    budget = "none" if agent.max_cost_usd is None else f"${agent.max_cost_usd:g}"
+    counts = ", ".join(
+        (plural(len(config.tests), "test"), plural(rows, "row"), plural(runs, "run"))
     )
-    for line in prices.sources(agent.prices, config.team_prices):
-        print(line)
+    print(f"{path} is valid\n")
+    print(f"  tests    {counts}")
+    print(f"  tools    {len(agent.tools) or 'none'}")
+    print(f"  budget   {budget}")
+    print(f"  prices   {prices.age(config.team_prices)}")
+    if sources := prices.sources(agent.prices, config.team_prices):
+        print("", *sources, sep="\n")
     for unused in prices.unused_fees(config.team_prices):
         print(
             f"scrimmage: warning: {prices.RUNS}/{prices.SHIPPED} sets the fee {unused}, which "
@@ -933,12 +885,12 @@ def run_check(
             "names no provider Scrimmage knows, so no price in it is used",
             file=sys.stderr,
         )
-    for note in setup_notes:
-        print(f"note: {note}")
+    if note is not None:
+        print(f"\nnote: {note}")
     if agent.start:  # the runner starts it, with every setting: nothing is set by hand
-        print(f"the service starts with: {agent.start_written}")
+        print(f"\nthe service starts with: {agent.start_written}")
     elif agent.service and hint:
-        print("start the service with these two set, with scrimmage-run and SCRIMMAGE_SERVICE=1:")
+        print("\nstart the service with these two set, with scrimmage-run and SCRIMMAGE_SERVICE=1:")
         for line in service_lines(agent):
             print(f"  {line}")
     return OK
@@ -1005,6 +957,7 @@ def run_check_service(path: Path, found: Found | None) -> int:
         service_check.INFRA_LEVEL: INFRA_ERRORS,
     }
     if found is None:
+        print()
         for line in result.lines:
             line.text = redact.remove_values(line.text, scrub)[0]
         service_check.print_lines(result.lines, sys.stdout)
@@ -1073,19 +1026,18 @@ def init_command(args: argparse.Namespace, process: bool) -> int:
     folder, probe = args.folder or Path(), args.probe
     out = args.out if args.out is not None else folder / "scrimmage.toml"
 
-    def run(path: Path, found: Found | None) -> int:
-        return run_init(folder, path, probe, found)
+    def run(found: Found | None) -> int:
+        return run_init(folder, out, probe, found)
 
-    return as_json("init", out, run, process) if args.json else run(out, None)
+    return as_json("init", out, run, process) if args.json else run(None)
 
 
 def example_command(folder: Path, as_document: bool, process: bool) -> int:
-    def run(path: Path, found: Found | None) -> int:
-        del path
+    def run(found: Found | None) -> int:
         return run_example(folder, found)
 
     out = folder / "scrimmage.toml"
-    return as_json("init", out, run, process) if as_document else run(out, None)
+    return as_json("init", out, run, process) if as_document else run(None)
 
 
 def run_example(folder: Path, found: Found | None) -> int:
@@ -1114,12 +1066,11 @@ def run_example(folder: Path, found: Found | None) -> int:
 def show_command(args: argparse.Namespace, process: bool) -> int:
     target, run_id, compare = args.target, args.run, args.compare
 
-    def run(path: Path, found: Found | None) -> int:
-        del path
+    def run(found: Found | None) -> int:
         return run_show(target, run_id, compare, found)
 
     shown_path = target if target is not None else Path()
-    return as_json("show", shown_path, run, process) if args.json else run(shown_path, None)
+    return as_json("show", shown_path, run, process) if args.json else run(None)
 
 
 def run_show(

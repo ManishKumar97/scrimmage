@@ -105,7 +105,6 @@ class Managed:
         self.config = config
         self.port = port
         self.token = token
-        self.store = store
         self.log = store.folder / "service.log"
         self.keep_log = keep_log
         self.proc: subprocess.Popen[bytes] | None = None
@@ -310,8 +309,8 @@ class Managed:
         return self.failed(f"exited with {how} {when}")
 
     def stop(self) -> None:
-        """SIGTERM to the copy's group, SIGKILL after the runner's grace, then reap it; then the
-        log is scrubbed and the token's folder removed, only once the group is gone.
+        """SIGTERM to the copy's group, SIGKILL after the runner's grace, then reap it. The
+        token's folder is removed only once the group is gone.
 
         The runner's stop thread calls it on Ctrl-C or SIGTERM, so a run in flight ends at
         once, and the test's end calls it too: the second call waits for the first, and does
@@ -327,15 +326,12 @@ class Managed:
         with self.lock:
             if self.stopped or self.token_folder is None:  # stopped, or not started yet
                 return
-            try:
-                if self.proc is not None:
-                    held = signal.pthread_sigmask(signal.SIG_BLOCK, STOP_SIGNALS)
-                    try:
-                        stop_groups([self.proc])
-                    finally:
-                        signal.pthread_sigmask(signal.SIG_SETMASK, held)
-            finally:
-                self.store.scrub_file(self.log)
+            if self.proc is not None:
+                held = signal.pthread_sigmask(signal.SIG_BLOCK, STOP_SIGNALS)
+                try:
+                    stop_groups([self.proc])
+                finally:
+                    signal.pthread_sigmask(signal.SIG_SETMASK, held)
             # Not after a failed stop: a worker may still run.
             shutil.rmtree(self.token_folder, ignore_errors=True)
             self.stopped = True

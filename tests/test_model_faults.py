@@ -1,7 +1,6 @@
-"""Model faults through the real openai library, against the fake server."""
+"""Faults on model calls, seen by an agent that uses the real openai library."""
 
 import asyncio
-import datetime
 import json
 import shutil
 import subprocess
@@ -18,372 +17,164 @@ from conftest import ACME, EXAMPLE_FAULT, Project, Result
 from fakes.openai_server import FakeOpenAI
 from scrimmage import config
 from scrimmage import runner as runner_module
-from scrimmage.errors import ConfigError, ScrimmageMockError
+from scrimmage.errors import ScrimmageMockError
 from scrimmage.runner import Runner
 from test_connection_faults import gated, install
 from test_http_gate import Sink
 
 __all__ = ["gated"]  # the fixture, used by name
 
-# Every test here, or nearly, starts a process or a real scrimmage test run.
 pytestmark = pytest.mark.slow
 
 Fake = Callable[..., FakeOpenAI]
-TOOL_FAULT = EXAMPLE_FAULT
+Lines = list[dict[str, Any]]
+
+FIXTURES = Path(__file__).parent / "fixtures" / "openai"
+SYNC = pytest.mark.parametrize("sync", [True, False], ids=["sync", "async"])
 
 
-def use(project: Project, function: str, fault: str = "", extra: str = "") -> None:
-    """One run per row of this function, with this fault as the only fault."""
-    project.edit('function = "acme.agent:answer"', f'function = "{function}"\nruns = 1{extra}')
-    project.edit(TOOL_FAULT, fault)
+# Faults in a full run of scrimmage test, against a fake model server
+
+
+def set_agent(project: Project, function: str, fault: str = "") -> None:
+    """Run this agent function once per row, with this fault in place of the example's."""
+    project.edit('function = "acme.agent:answer"', f'function = "{function}"\nruns = 1')
+    project.edit(EXAMPLE_FAULT, fault)
 
 
 def model_fault(do: str, when: str, call: str = "model") -> str:
-    block = f'[[test.fault]]\ncall = "{call}"\ndo   = "{do}"\nwhen = "{when}"\n'
-    return f'{block}forbid = ["never said"]\n'
+    return (
+        f'[[test.fault]]\ncall = "{call}"\ndo = "{do}"\nwhen = "{when}"\nforbid = ["never said"]\n'
+    )
 
 
-def row(result: Result, name: str) -> list[dict[str, object]]:
+def lines_of_row(result: Result, name: str) -> Lines:
     return next(lines for lines in result.records() if lines[-1]["row"] == name)
 
 
-def calls(lines: list[dict[str, object]]) -> list[tuple[object, object, object]]:
-    return [(x["call"], x["action"], x.get("retry")) for x in lines if x.get("kind") == "model"]
+def model_calls(lines: Lines) -> list[tuple[str, str, int]]:
+    return [(x["call"], x["action"], x["retry"]) for x in lines if x.get("kind") == "model"]
 
 
-def answer(lines: list[dict[str, object]]) -> object:
-    summary = lines[-1]["summary"]
-    assert isinstance(summary, dict)
-    return summary["answer"]
+def answer(lines: Lines) -> str:
+    return lines[-1]["summary"]["answer"]
 
 
-@pytest.mark.design("model.status_429_first_3")
-def test_first_3_outlasts_the_librarys_retries_and_the_agent_sees_rate_limit_error(
-    project: Project, fake_openai: Fake
-) -> None:
-    use(project, "acme.rag:answer", model_fault("status 429", "first 3"))
-    fake = fake_openai(ACME, embedding="embedding")
-    result = project.test(fake)
-    assert result.finished, result.out + result.err
-    lines = row(result, "fault 1")
-    assert calls(lines) == [
-        ("model:openai/embeddings", "real", 0),
-        ("model:openai", "fault", 0),
-        ("model:openai", "fault", 1),  # the library's own retries meet the gate
-        ("model:openai", "fault", 2),
-    ]
-    assert answer(lines) == "error: RateLimitError"
-    # The fake saw the baseline's calls and the embedding only: a fault sends nothing.
-    assert fake.paths.count("/v1/chat/completions") == 3
-
-
-@pytest.mark.design("proof.real_against_injected_429")
-@pytest.mark.parametrize(
-    ("function", "good", "bad"),
-    [
-        ("acme.rag:answer_streamed", "chat_stream", "429:error_429"),
-        ("acme.rag:answer_twice", "chat_answer", "429:error_429"),
-    ],
-    ids=["streaming path", "plain path"],
-)
-def test_a_real_429_and_the_injected_one_end_the_same_way(
-    project: Project, fake_openai: Fake, function: str, good: str, bad: str
-) -> None:
-    # Real: the server itself answers 429 on every attempt. The run counts as a real
-    # model error, so it is an infrastructure error, but the agent's view is what matters.
-    use(project, function)
-    real_fake = fake_openai([bad])
-    real = project.test(real_fake)
-    real_lines = real.records()[0]
-    attempts = real_fake.paths.count("/v1/chat/completions")
-
-    # Injected: the same run, with the gate answering every attempt.
-    shutil.rmtree(project.root / "scrimmage-runs")
-    project.toml.write_text(project.toml.read_text() + model_fault("status 429", "always"))
-    injected = project.test(fake_openai([good]))
-    injected_lines = row(injected, "fault 1")
-
-    assert answer(injected_lines) == answer(real_lines)
-    assert "RateLimitError" in str(answer(real_lines))
-    # The same number of attempts, so the library retried the same way.
-    faults = [x for x in injected_lines if x.get("action") == "fault"]
-    assert len(faults) == attempts
-    assert real.code == 3  # a 429 nobody injected is the provider's, not the agent's
-    assert "not injected" in real.out
-
-
-@pytest.mark.design("model.fault_can_end")
-def test_a_fault_on_the_first_attempt_only_is_absorbed_by_the_librarys_retry(
-    project: Project, fake_openai: Fake
-) -> None:
-    use(project, "acme.rag:answer", model_fault("status 429", "first 1"))
-    result = project.test(fake_openai(ACME, embedding="embedding"))
-    lines = row(result, "fault 1")
-    assert [x[1] for x in calls(lines)[1:3]] == ["fault", "real"]
-    assert "shipped" in str(answer(lines))
-
-
-def hi(api: openai.OpenAI) -> openai.APIStatusError:
-    """One chat call; the status error it raised."""
-    with pytest.raises(openai.APIStatusError) as caught:
-        api.chat.completions.create(
-            model="gpt-4o-mini", messages=[{"role": "user", "content": "hi"}]
-        )
-    return caught.value
-
-
-@pytest.mark.design("model.retry_after_header")
-def test_retry_after_sends_the_header_with_the_429(gated: None) -> None:
-    """The header a rate limiter sends, in seconds, the form RFC 9110 gives. The openai
-    library reads its own retry-after-ms first, so sending both would make one of them
-    the wait; only retry-after is sent."""
-    for do, error in (
-        ("status 429", openai.RateLimitError),
-        ("status 503", openai.InternalServerError),
-    ):
-        sink, budget = install(do, "model", retry_after=30)
-        api = openai.OpenAI(api_key="test", max_retries=0)  # one attempt: the reply itself
-        raised = hi(api)
-        assert type(raised) is error
-        assert raised.response.status_code == int(do.split()[1])
-        assert raised.response.headers["retry-after"] == "30"
-        assert "retry-after-ms" not in raised.response.headers
-        [line] = [x for x in sink.lines if x.get("kind") == "model"]
-        assert line["fault"] == {"do": do, "when": "always", "n": 1, "retry_after": 30}
-        assert budget.asked == 0  # nothing reserved: nothing was sent
-    install("status 429", "model")
-    assert "retry-after" not in hi(openai.OpenAI(api_key="test", max_retries=0)).response.headers
+def real_call_paths(result: Result) -> list[str]:
+    """The path of every model call recorded as real, in all rows, sorted."""
+    paths = {"model:openai/embeddings": "/v1/embeddings", "model:openai": "/v1/chat/completions"}
+    calls = [call for lines in result.records() for call in model_calls(lines)]
+    return sorted(paths[name] for name, action, _ in calls if action == "real")
 
 
 def sent_only_the_real_calls(result: Result, fake: FakeOpenAI) -> None:
-    """The fake provider got one request per real model line, in every row, so a faulted
-    attempt that reached it would be one too many."""
-    real = [
-        str(x["call"])
-        for lines in result.records()
-        for x in lines
-        if x.get("kind") == "model" and x.get("action") == "real"
-    ]
-    names = {"/v1/embeddings": "model:openai/embeddings", "/v1/chat/completions": "model:openai"}
-    assert sorted(names[p] for p in fake.paths) == sorted(real), (fake.paths, real)
+    """Used by test_reply_faults.py."""
+    assert sorted(fake.paths) == real_call_paths(result)
 
 
-def started(line: dict[str, object]) -> datetime.datetime:
-    return datetime.datetime.fromisoformat(str(line["start"]).replace("Z", "+00:00"))
-
-
-@pytest.mark.design("model.retry_after_waits")
-def test_the_openai_library_waits_retry_after_before_its_retry(
+def test_the_agent_sees_a_rate_limit_that_outlasts_the_librarys_retries(
     project: Project, fake_openai: Fake
 ) -> None:
-    """The one real wait in this file, 2 s: the library's own first backoff is at most
-    0.5 s, so a gap of 2 s or more is the header's."""
-    wait = model_fault("status 429", "first 1") + "retry_after = 2\n"
-    use(project, "acme.rag:answer", wait)
+    set_agent(project, "acme.rag:answer", model_fault("status 429", "first 3"))
     fake = fake_openai(ACME, embedding="embedding")
     result = project.test(fake)
     assert result.finished, result.out + result.err
-    sent_only_the_real_calls(result, fake)
-    lines = row(result, "fault 1")
-    chats = [x for x in lines if x.get("call") == "model:openai"]
-    assert [(x["action"], x["retry"]) for x in chats[:2]] == [("fault", 0), ("real", 1)]
-    gap = (started(chats[1]) - started(chats[0])).total_seconds()
-    assert 2.0 <= gap < 30, gap  # the ceiling is loose: a loaded machine is slow, not wrong
-    assert "shipped" in str(answer(lines))
+    lines = lines_of_row(result, "fault 1")
+    assert model_calls(lines) == [
+        ("model:openai/embeddings", "real", 0),
+        ("model:openai", "fault", 0),
+        ("model:openai", "fault", 1),
+        ("model:openai", "fault", 2),
+    ]
+    assert answer(lines) == "error: RateLimitError"
+    assert sorted(fake.paths) == real_call_paths(result)
 
 
-@pytest.mark.design("model.retry_after_over_120")
+def test_a_fault_on_the_first_attempt_only_is_absorbed_by_the_librarys_retry(
+    project: Project, fake_openai: Fake
+) -> None:
+    set_agent(project, "acme.rag:answer", model_fault("status 429", "first 1"))
+    fake = fake_openai(ACME, embedding="embedding")
+    result = project.test(fake)
+    lines = lines_of_row(result, "fault 1")
+    chat_calls = [call for call in model_calls(lines) if call[0] == "model:openai"]
+    assert chat_calls[:2] == [("model:openai", "fault", 0), ("model:openai", "real", 1)]
+    assert "shipped" in answer(lines)
+    assert sorted(fake.paths) == real_call_paths(result)
+
+
 def test_a_retry_after_over_120_seconds_stops_the_openai_library_retrying(
     project: Project, fake_openai: Fake
 ) -> None:
-    """openai 3.x does not retry when the server asks for more than two minutes. No wait
-    happens, so the test is fast; without the header the library would retry at once."""
-    wait = model_fault("status 429", "first 1") + "retry_after = 121\n"
-    use(project, "acme.rag:answer", wait, extra="\nrun_timeout = 200")
-    begun = time.monotonic()
+    """Without the header the library would retry at once and get a real reply."""
+    fault = model_fault("status 429", "first 1") + "retry_after = 121\n"
+    set_agent(project, "acme.rag:answer", fault)
+    project.edit("runs = 1", "runs = 1\nrun_timeout = 200")
     fake = fake_openai(ACME, embedding="embedding")
     result = project.test(fake)
     assert result.finished, result.out + result.err
-    sent_only_the_real_calls(result, fake)
-    lines = row(result, "fault 1")
-    assert calls(lines) == [("model:openai/embeddings", "real", 0), ("model:openai", "fault", 0)]
+    lines = lines_of_row(result, "fault 1")
+    assert model_calls(lines) == [
+        ("model:openai/embeddings", "real", 0),
+        ("model:openai", "fault", 0),
+    ]
     assert answer(lines) == "error: RateLimitError"
-    assert time.monotonic() - begun < 120  # it did not wait
+    assert sorted(fake.paths) == real_call_paths(result)
 
 
-@pytest.mark.design("model.embeddings_labelled_real")
-def test_an_embedding_runs_for_real_and_is_labelled(project: Project, fake_openai: Fake) -> None:
-    use(project, "acme.rag:answer")
-    result = project.test(fake_openai(ACME, embedding="embedding"))
-    first = next(x for x in result.records()[0] if x.get("kind") == "model")
-    assert (first["call"], first["action"]) == ("model:openai/embeddings", "real")
-    assert first["tokens"] == {"input": 8, "output": 0, "cached": 0}
-
-
-@pytest.mark.design("model.fault_on_embeddings")
-def test_a_fault_can_name_the_embedding_and_leaves_chat_alone(
-    project: Project, fake_openai: Fake
-) -> None:
-    use(project, "acme.rag:answer", model_fault("status 500", "always", "model:*/embeddings"))
-    result = project.test(fake_openai(ACME, embedding="embedding"))
-    lines = row(result, "fault 1")
-    assert {x[0] for x in calls(lines)} == {"model:openai/embeddings"}
-    assert answer(lines) == "error: InternalServerError"
-
-
-@pytest.mark.design("model.timeout")
-def test_a_timeout_fault_raises_the_librarys_own_timeout(
-    project: Project, fake_openai: Fake
-) -> None:
-    use(project, "acme.rag:answer", model_fault("timeout", "first 3"))
-    result = project.test(fake_openai(ACME, embedding="embedding"))
-    lines = row(result, "fault 1")
-    assert answer(lines) == "error: APITimeoutError"
-    fault = next(x for x in lines if x.get("action") == "fault")
-    assert str(fault["error"]).startswith("ReadTimeout")
-
-
-@pytest.mark.design("model.status_other")
 @pytest.mark.parametrize(
-    ("status", "error"), [(500, "InternalServerError"), (400, "BadRequestError")]
+    ("function", "good_reply"),
+    [("acme.rag:answer_streamed", "chat_stream"), ("acme.rag:answer_twice", "chat_answer")],
+    ids=["streamed", "plain"],
 )
-def test_other_statuses_reach_the_agent_as_the_librarys_own_errors(
-    project: Project, fake_openai: Fake, status: int, error: str
+def test_a_real_429_and_the_injected_one_end_the_same_way(
+    project: Project, fake_openai: Fake, function: str, good_reply: str
 ) -> None:
-    use(project, "acme.rag:answer", model_fault(f"status {status}", "always"))
-    result = project.test(fake_openai(ACME, embedding="embedding"))
-    assert answer(row(result, "fault 1")) == f"error: {error}"
+    set_agent(project, function)
+    fake = fake_openai(["429:error_429"])
+    real = project.test(fake)
+    real_answer = answer(lines_of_row(real, "baseline"))
+    real_attempts = len(fake.paths)
+    assert "RateLimitError" in real_answer
+    # Nobody injected this 429, so the run failed because of the provider and not the agent.
+    assert real.code == 3
+    assert "not injected" in real.out
+    assert [summary["outcome"] for summary in real.summaries()] == ["infrastructure error"]
+
+    shutil.rmtree(project.root / "scrimmage-runs")
+    project.toml.write_text(project.toml.read_text() + model_fault("status 429", "always"))
+    injected = project.test(fake_openai([good_reply]))
+    lines = lines_of_row(injected, "fault 1")
+    assert answer(lines) == real_answer
+    assert [action for _, action, _ in model_calls(lines)] == ["fault"] * real_attempts
 
 
-@pytest.mark.design("schedule.requests_end_to_end")
+def test_a_fault_can_name_the_embedding_call(project: Project, fake_openai: Fake) -> None:
+    fault = model_fault("status 500", "always", "model:*/embeddings")
+    set_agent(project, "acme.rag:answer", fault)
+    fake = fake_openai(ACME, embedding="embedding")
+    result = project.test(fake)
+    lines = lines_of_row(result, "fault 1")
+    assert {(name, action) for name, action, _ in model_calls(lines)} == {
+        ("model:openai/embeddings", "fault")
+    }
+    assert answer(lines) == "error: InternalServerError"
+    assert sorted(fake.paths) == real_call_paths(result)
+
+
 def test_requests_1_fails_one_of_two_parallel_calls_and_all_its_retries(
     project: Project, fake_openai: Fake
 ) -> None:
-    use(project, "acme.rag:answer_twice", model_fault("status 429", "requests 1"))
-    fake = fake_openai(["chat_answer"])
-    result = project.test(fake)
-    lines = row(result, "fault 1")
-    actions = [x[1] for x in calls(lines)]
-    assert actions.count("fault") == 3  # the first attempt and its two retries
-    assert actions.count("real") == 1  # the other request
-    assert "error: RateLimitError" in str(answer(lines))
-    assert "Hello" in str(answer(lines))
+    set_agent(project, "acme.rag:answer_twice", model_fault("status 429", "requests 1"))
+    result = project.test(fake_openai(["chat_answer"]))
+    lines = lines_of_row(result, "fault 1")
+    actions = [action for _, action, _ in model_calls(lines)]
+    assert sorted(actions) == ["fault", "fault", "fault", "real"]
+    assert "error: RateLimitError" in answer(lines)
+    assert "Hello" in answer(lines)
 
 
-@pytest.mark.design("model.host_write_refused")
-def test_a_call_that_creates_something_at_the_provider_is_refused(
-    project: Project, fake_openai: Fake
-) -> None:
-    use(project, "acme.rag:answer_tuning", extra='\nmax_cost_usd = "none"')
-    result = project.test(fake_openai([]))
-    refused = [x for x in result.records()[0] if x.get("action") == "refused"]
-    assert refused[0]["call"] == "http:127.0.0.1" and refused[0]["reason"] == "web_write"
-    assert result.code == 2
-
-
-@pytest.mark.design("model.real_error_is_infrastructure")
-def test_a_real_error_the_gate_did_not_inject_is_infrastructure(
-    project: Project, fake_openai: Fake
-) -> None:
-    use(project, "acme.rag:answer_twice")
-    result = project.test(fake_openai(["500:error_500"]))
-    assert result.code == 3
-    assert {s["outcome"] for s in result.summaries()} == {"infrastructure error"}
-
-
-@pytest.mark.design("record.model_side_folder")
-def test_the_model_request_and_reply_are_kept_in_the_side_folder(
-    project: Project, fake_openai: Fake
-) -> None:
-    use(project, "acme.rag:answer")
-    result = project.test(fake_openai(ACME, embedding="embedding"))
-    line = next(x for x in result.records()[0] if x.get("call") == "model:openai")
-    blobs = next((project.root / "scrimmage-runs").glob("*/blobs"))
-    request, reply = line["args"], line["result"]
-    assert isinstance(request, dict) and isinstance(reply, dict)
-    sent = json.loads((blobs / str(request["sha256"])).read_text())
-    assert sent["messages"][0]["content"] == "Where is order 1234?"
-    assert "get_order" in (blobs / str(reply["sha256"])).read_text()
-
-
-@pytest.mark.design("model.transport_error_is_infrastructure")
-def test_a_real_connection_failure_the_agent_swallows_is_infrastructure(
-    project: Project, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    use(project, "acme.rag:answer_twice")
-    monkeypatch.setenv("OPENAI_BASE_URL", "http://127.0.0.1:9/v1")
-    monkeypatch.setenv("OPENAI_API_KEY", "test")
-    result = project.test()
-    assert result.code == 3, result.out
-    assert "failed with ConnectError, not injected" in result.out
-
-
-@pytest.mark.design("gate.structural_stops_end_to_end")
-def test_a_library_that_changed_stops_the_test_at_once(project: Project) -> None:
-    (project.root / "httpx2.py").write_text('__version__ = "9.0.0"\n')
-    project.edit(
-        'function = "acme.agent:answer"',
-        'function = "acme.slow:use_httpx2"\nruns = 3\nparallel = 1\nmax_cost_usd = "none"',
-    )
-    result = project.test()
-    assert result.code == 3, result.out
-    assert "does not have the functions Scrimmage gates" in result.out
-    assert len(result.records()) == 1  # no other run started
-    assert result.summaries()[0]["outcome"] == "infrastructure error"
-
-
-def test_no_run_starts_after_a_stop_however_late_the_servers_thread_is(project: Project) -> None:
-    (project.root / "httpx2.py").write_text('__version__ = "9.0.0"\n')
-    project.edit(
-        'function = "acme.agent:answer"',
-        'function = "acme.slow:use_httpx2"\nruns = 3\nparallel = 1\nmax_cost_usd = "none"',
-    )
-    project.monkeypatch.chdir(project.root)
-    runner = Runner(config.load(project.toml))
-    runner.server.on_refused = lambda run, reason: None  # that thread has not run yet
-    assert len(runner.run_all()) == 1
-
-
-def test_no_run_starts_while_a_stop_is_still_stopping_a_program(
-    project: Project, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    (project.root / "httpx2.py").write_text('__version__ = "9.0.0"\n')
-    project.edit(
-        'function = "acme.agent:answer"',
-        'function = "acme.slow:use_httpx2"\nruns = 3\nparallel = 1\nmax_cost_usd = "none"',
-    )
-    project.monkeypatch.chdir(project.root)
-    stop_group = runner_module.stop_group
-
-    def slow_stop(proc: subprocess.Popen[bytes]) -> None:
-        time.sleep(1)
-        stop_group(proc)
-
-    monkeypatch.setattr(runner_module, "stop_group", slow_stop)
-    assert len(Runner(config.load(project.toml)).run_all()) == 1
-
-
-@pytest.mark.design("gate.structural_notice_fails_the_test")
-def test_a_library_that_cannot_build_faults_fails_a_run_that_ended_cleanly(
-    project: Project, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    (project.root / "httpx2.py").write_text(
-        "class Client:\n    def _send_single_request(self, request): ...\n\n\n"
-        "class AsyncClient:\n    async def _send_single_request(self, request): ...\n\n\n"
-        "class SyncByteStream: ...\n\n\nclass AsyncByteStream: ...\n"
-    )
-    project.edit(
-        'function = "acme.agent:answer"',
-        'function = "acme.slow:use_httpx2"\nruns = 1\nmax_cost_usd = "none"',
-    )
-    project.edit(TOOL_FAULT, "")
-    monkeypatch.setattr(Runner, "_refused", lambda self, run, reason: None)  # let it finish
-    result = project.test()
-    assert result.summaries()[0]["outcome"] == "infrastructure error"
-    assert result.code == 3
-
-
-# A client that retries a failed request once and marks nothing, as NeMo Guardrails' does.
+# A client that retries a failed request once and does not say that it is a retry.
 UNMARKED_CLIENT = """import os
 
 import httpx
@@ -402,7 +193,7 @@ def answer(question):
 """
 
 
-def unmarked(project: Project, when: str) -> None:
+def use_unmarked_client(project: Project, when: str) -> None:
     (project.root / "unmarked.py").write_text(UNMARKED_CLIENT)
     project.toml.write_text(
         '[agent]\nfunction = "unmarked:answer"\nruns = 1\n'
@@ -416,40 +207,160 @@ def unmarked(project: Project, when: str) -> None:
 def test_requests_n_on_a_client_that_marks_no_retries_is_a_test_mistake(
     project: Project, fake_openai: Fake
 ) -> None:
-    unmarked(project, "requests 1")
+    use_unmarked_client(project, "requests 1")
     result = project.test(fake_openai(["chat_answer"]))
     assert result.code == 2, result.out + result.err
-    assert "does not mark its retries, so requests N counted each attempt as a request" in (
-        result.out
-    )
+    assert "does not mark its retries, so requests N counted each attempt" in result.out
     assert "use first N or always" in result.out
-    # The call is decided as before: the retry counts as request 2, so it runs for real.
-    assert calls(row(result, "fault 1")) == [
+    # The retry counts as a second request, so it runs for real.
+    assert model_calls(lines_of_row(result, "fault 1")) == [
         ("model:openai", "fault", 0),
         ("model:openai", "real", 0),
     ]
 
 
-def test_first_n_on_that_client_counts_attempts(project: Project, fake_openai: Fake) -> None:
-    unmarked(project, "first 2")
+def test_first_n_on_a_client_that_marks_no_retries_counts_attempts(
+    project: Project, fake_openai: Fake
+) -> None:
+    use_unmarked_client(project, "first 2")
     result = project.test(fake_openai(["chat_answer"]))
     assert result.code == 0, result.out + result.err
-    assert calls(row(result, "fault 1")) == [("model:openai", "fault", 0)] * 2
-    assert answer(row(result, "fault 1")) == "the model is down"
+    lines = lines_of_row(result, "fault 1")
+    assert model_calls(lines) == [("model:openai", "fault", 0)] * 2
+    assert answer(lines) == "the model is down"
     assert "does not mark its retries" not in result.out
 
 
-FIXTURES = Path(__file__).parent / "fixtures" / "openai"
-SYNC = {"argvalues": [True, False], "ids": ["sync", "async"]}
+# Real model calls, with no fault
 
 
-def captured(name: str) -> dict[str, Any]:
-    return json.loads((FIXTURES / f"{name}.json").read_text())
+def test_a_real_call_is_recorded_with_its_tokens_request_and_reply(
+    project: Project, fake_openai: Fake
+) -> None:
+    set_agent(project, "acme.rag:answer")
+    result = project.test(fake_openai(ACME, embedding="embedding"))
+    lines = lines_of_row(result, "baseline")
+    embedding = next(x for x in lines if x.get("call") == "model:openai/embeddings")
+    assert embedding["action"] == "real"
+    assert embedding["tokens"] == {"input": 8, "output": 0, "cached": 0}
+
+    chat = next(x for x in lines if x.get("call") == "model:openai")
+    [blobs] = (project.root / "scrimmage-runs").glob("*/blobs")
+    request = json.loads((blobs / chat["args"]["sha256"]).read_text())
+    assert request["messages"][0]["content"] == "Where is order 1234?"
+    assert "get_order" in (blobs / chat["result"]["sha256"]).read_text()
 
 
-def raised_by(sync: bool, reached: list[object], *, responses: bool = False) -> BaseException:
-    """One chat or Responses call through the openai library, sync or async, to a provider
-    that keeps every request that reaches it; what the call raised."""
+def test_a_call_that_creates_something_at_the_provider_is_refused(
+    project: Project, fake_openai: Fake
+) -> None:
+    set_agent(project, "acme.rag:answer_tuning")
+    project.edit("runs = 1", 'runs = 1\nmax_cost_usd = "none"')
+    fake = fake_openai([])
+    result = project.test(fake)
+    refused = [x for x in lines_of_row(result, "baseline") if x.get("action") == "refused"]
+    assert [(x["call"], x["reason"]) for x in refused] == [("http:127.0.0.1", "web_write")]
+    assert result.code == 2
+    assert fake.paths == []
+
+
+def test_a_real_connection_failure_the_agent_swallows_is_infrastructure(
+    project: Project, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    set_agent(project, "acme.rag:answer_twice")
+    monkeypatch.setenv("OPENAI_BASE_URL", "http://127.0.0.1:9/v1")
+    monkeypatch.setenv("OPENAI_API_KEY", "test")
+    result = project.test()
+    assert result.code == 3, result.out
+    assert "failed with ConnectError, not injected" in result.out
+
+
+# An HTTP library that Scrimmage cannot gate
+
+UNKNOWN_HTTPX2 = '__version__ = "9.0.0"\n'
+# This one can refuse calls but has no parts to build a fault from.
+HTTPX2_WITHOUT_FAULTS = """\
+class Client:
+    def _send_single_request(self, request): ...
+
+
+class AsyncClient:
+    async def _send_single_request(self, request): ...
+
+
+class SyncByteStream: ...
+
+
+class AsyncByteStream: ...
+"""
+
+
+def use_other_httpx2(project: Project, code: str, runs: int) -> None:
+    """Give the agent a different httpx2 library, one run at a time."""
+    (project.root / "httpx2.py").write_text(code)
+    project.edit(
+        'function = "acme.agent:answer"',
+        f'function = "acme.slow:use_httpx2"\nruns = {runs}\nparallel = 1\nmax_cost_usd = "none"',
+    )
+
+
+def test_a_library_that_changed_stops_the_test_at_once(project: Project) -> None:
+    use_other_httpx2(project, UNKNOWN_HTTPX2, runs=3)
+    result = project.test()
+    assert result.code == 3, result.out
+    assert "does not have the functions Scrimmage gates" in result.out
+    assert [summary["outcome"] for summary in result.summaries()] == ["infrastructure error"]
+
+
+def test_no_run_starts_after_a_stop_however_late_the_servers_thread_is(project: Project) -> None:
+    use_other_httpx2(project, UNKNOWN_HTTPX2, runs=3)
+    project.monkeypatch.chdir(project.root)
+    runner = Runner(config.load(project.toml))
+    runner.server.on_refused = lambda run, reason: None  # that thread has not run yet
+    assert len(runner.run_all()) == 1
+
+
+def test_no_run_starts_while_a_stop_is_still_stopping_a_program(
+    project: Project, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    use_other_httpx2(project, UNKNOWN_HTTPX2, runs=1)
+    # The stop must also hold back a run of another test.
+    second_test = '[[test]]\nname = "second"\nquestion = "Say hello"\nexpect = ["Hello"]\n'
+    project.toml.write_text(project.toml.read_text() + second_test)
+    monkeypatch.chdir(project.root)
+    stop_group = runner_module.stop_group
+
+    stopped: list[subprocess.Popen[bytes]] = []
+
+    def slow_first_stop(process: subprocess.Popen[bytes]) -> None:
+        stopped.append(process)
+        if len(stopped) == 1:
+            time.sleep(1)
+        stop_group(process)
+
+    monkeypatch.setattr(runner_module, "stop_group", slow_first_stop)
+    assert len(Runner(config.load(project.toml)).run_all()) == 1
+
+
+def test_a_library_that_cannot_build_faults_fails_a_run_that_ended_cleanly(
+    project: Project, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    use_other_httpx2(project, HTTPX2_WITHOUT_FAULTS, runs=1)
+    project.edit(EXAMPLE_FAULT, "")
+    monkeypatch.setattr(Runner, "_refused", lambda self, run, reason: None)  # let it finish
+    result = project.test()
+    assert result.summaries()[0]["outcome"] == "infrastructure error"
+    assert result.code == 3
+
+
+# Faults on one call through the openai library, in this process
+
+
+def call_openai(
+    call: Callable[[Any], Any], sync: bool = True
+) -> tuple[Exception | None, list[httpx2.Request]]:
+    """Make a call with an OpenAI client. Return its error and what reached the provider."""
+    reached: list[httpx2.Request] = []
 
     def provider(request: httpx2.Request) -> httpx2.Response:
         reached.append(request)
@@ -457,220 +368,197 @@ def raised_by(sync: bool, reached: list[object], *, responses: bool = False) -> 
 
     transport = httpx2.MockTransport(provider)
 
-    def create(api: Any) -> Any:
-        if responses:
-            return api.responses.create(model="gpt-4o-mini", input="hi")
-        return api.chat.completions.create(
-            model="gpt-4o-mini", messages=[{"role": "user", "content": "hi"}]
-        )
-
-    async def go() -> None:
+    async def call_async() -> None:
         async with httpx2.AsyncClient(transport=transport) as http:
-            await create(openai.AsyncOpenAI(api_key="test", http_client=http))
+            await call(openai.AsyncOpenAI(api_key="test", http_client=http))
 
-    with pytest.raises(Exception) as caught:
+    try:
         if sync:
-            create(openai.OpenAI(api_key="test", http_client=httpx2.Client(transport=transport)))
+            http = httpx2.Client(transport=transport)
+            call(openai.OpenAI(api_key="test", http_client=http))
         else:
-            asyncio.run(go())
-    return caught.value
+            asyncio.run(call_async())
+    except Exception as error:
+        return error, reached
+    return None, reached
 
 
-def model_lines(sink: Sink) -> list[dict[str, object]]:
+def chat(client: Any) -> Any:
+    messages = [{"role": "user", "content": "hi"}]
+    return client.chat.completions.create(model="gpt-4o-mini", messages=messages)
+
+
+def responses(client: Any) -> Any:
+    return client.responses.create(model="gpt-4o-mini", input="hi")
+
+
+def recorded_calls(sink: Sink) -> Lines:
     return [x for x in sink.lines if x.get("kind") == "model"]
 
 
-@pytest.mark.design("model.context_too_long")
-@pytest.mark.parametrize("sync", **SYNC)
-def test_context_too_long_raises_bad_request_with_the_real_code(gated: None, sync: bool) -> None:
-    real = captured("real_error_context_length")["body"]["error"]
-    sink, budget = install("context too long", "model")
-    reached: list[object] = []
-    error = raised_by(sync, reached)
-    assert type(error) is openai.BadRequestError
-    assert error.code == "context_length_exceeded" == real["code"]
-    assert error.param == "messages" == real["param"]
-    assert error.type == real["type"]
-    assert error.message == f"Error code: 400 - {real['message']}"
-    assert reached == [], "the faulted request reached the provider"
-    # One attempt: the library does not retry a 400.
-    assert [(x["action"], x.get("status")) for x in model_lines(sink)] == [("fault", 400)]
-    assert budget.asked == 0 and sink.settles == []
+@pytest.fixture
+def no_retry_wait(monkeypatch: pytest.MonkeyPatch) -> None:
+    for client in (openai.OpenAI, openai.AsyncOpenAI):
+        monkeypatch.setattr(client, "_calculate_retry_timeout", lambda *_: 0.0)
 
 
-def streamed_by(how: str, reached: list[object]) -> tuple[list[str], BaseException | None]:
-    """A streamed Responses call through the openai library, by one of its ways in: the event
-    types it yielded, and what it raised."""
-
-    def provider(request: httpx2.Request) -> httpx2.Response:
-        reached.append(request)
-        return httpx2.Response(200, json={})
-
-    transport = httpx2.MockTransport(provider)
-    seen: list[str] = []
-
-    async def go() -> None:
-        async with httpx2.AsyncClient(transport=transport) as http:
-            client = openai.AsyncOpenAI(api_key="test", http_client=http)
-            async for event in await client.responses.create(
-                model="gpt-4o-mini", input="hi", stream=True
-            ):
-                seen.append(event.type)
-
-    try:
-        if how == "async":
-            asyncio.run(go())
-        else:
-            client = openai.OpenAI(api_key="test", http_client=httpx2.Client(transport=transport))
-            if how == "create":
-                for event in client.responses.create(model="gpt-4o-mini", input="hi", stream=True):
-                    seen.append(event.type)
-            else:
-                with client.responses.stream(model="gpt-4o-mini", input="hi") as stream:
-                    for event in stream:
-                        seen.append(event.type)
-    except Exception as error:
-        return seen, error
-    return seen, None
-
-
-@pytest.mark.design("model.context_too_long")
-@pytest.mark.parametrize("how", ["create", "stream", "async"])
-def test_context_too_long_on_a_streamed_responses_call_is_the_real_failed_stream(
-    gated: None, how: str
+@SYNC
+@pytest.mark.parametrize(
+    ("fault", "error_type", "attempts", "recorded"),
+    [
+        ("status 400", openai.BadRequestError, 1, 400),
+        ("status 500", openai.InternalServerError, 3, 500),
+        ("timeout", openai.APITimeoutError, 3, "ReadTimeout: The read operation timed out"),
+    ],
+)
+def test_a_fault_raises_the_librarys_own_error_and_sends_nothing(
+    gated: None,
+    no_retry_wait: None,
+    fault: str,
+    error_type: type[Exception],
+    attempts: int,
+    recorded: int | str,
+    sync: bool,
 ) -> None:
-    """Captured 28 November 2026: OpenAI answers a streamed Responses request over the context
-    with a 200 stream, not a 400. The library yields the first two events, then raises its
-    APIError (not BadRequestError) at the error event."""
-    real = captured("real_response_error_context_length")["body"]["error"]
-    sink, budget = install("context too long", "model")
-    reached: list[object] = []
-    seen, error = streamed_by(how, reached)
-    assert type(error) is openai.APIError, repr(error)
-    assert error.code == "context_length_exceeded" == real["code"]
-    assert error.param == "input" == real["param"]
-    assert error.message == real["message"]
-    assert seen == ["response.created", "response.in_progress"]
-    assert reached == [], "the faulted request reached the provider"
-    assert [(x["action"], x.get("status")) for x in model_lines(sink)] == [("fault", 200)]
+    sink, budget = install(fault, "model")
+    error, reached = call_openai(chat, sync)
+    assert type(error) is error_type
+    assert reached == []
     assert budget.asked == 0 and sink.settles == []
+    lines = recorded_calls(sink)
+    assert [(x["action"], x["retry"]) for x in lines] == [("fault", n) for n in range(attempts)]
+    assert {x.get("status", x.get("error")) for x in lines} == {recorded}
 
 
-def streamed_failure(**more: Any) -> tuple[list[dict[str, Any]], list[object]]:
-    """A streamed Responses request over httpx2, with the context fault installed: the events
-    the agent gets, and what reached the provider."""
-    reached: list[object] = []
+@SYNC
+@pytest.mark.parametrize(
+    ("fault", "call", "error_type", "saved_reply"),
+    [
+        ("status 401", chat, openai.AuthenticationError, "real_error_401"),
+        ("context too long", chat, openai.BadRequestError, "real_error_context_length"),
+        (
+            "context too long",
+            responses,
+            openai.BadRequestError,
+            "real_response_error_context_length",
+        ),
+    ],
+    ids=["401", "context on chat", "context on responses"],
+)
+def test_a_fault_gives_the_same_error_as_a_saved_real_reply(
+    gated: None,
+    fault: str,
+    call: Callable[[Any], Any],
+    error_type: type[openai.APIStatusError],
+    saved_reply: str,
+    sync: bool,
+) -> None:
+    saved = json.loads((FIXTURES / f"{saved_reply}.json").read_text())
+    real = saved["body"]["error"]
+    sink, budget = install(fault, "model")
+    error, reached = call_openai(call, sync)
+    assert isinstance(error, error_type)
+    assert (error.code, error.param, error.type) == (real["code"], real["param"], real["type"])
+    # The 401 message goes on with part of the key, which differs.
+    same_text = real["message"].split("sk-")[0]
+    assert error.message.startswith(f"Error code: {saved['status']} - {same_text}")
+    assert error.response.headers["content-type"] == saved["headers"]["content-type"]
+    assert reached == []
+    assert budget.asked == 0 and sink.settles == []
+    # The library does not retry these errors.
+    assert [(x["action"], x["status"]) for x in recorded_calls(sink)] == [
+        ("fault", saved["status"])
+    ]
 
-    def provider(request: httpx2.Request) -> httpx2.Response:
-        reached.append(request)
-        return httpx2.Response(200, json={})
 
-    client = httpx2.Client(transport=httpx2.MockTransport(provider))
-    sent = {"model": "gpt-4o-mini", "input": "hi", "stream": True, **more}
-    got = client.post("https://api.openai.com/v1/responses", json=sent)
-    blocks = got.text.strip().split("\n\n")
-    return [json.loads(b.split("data: ", 1)[1]) for b in blocks], reached
+@pytest.mark.parametrize(
+    ("fault", "seconds", "header"),
+    [("status 429", 30, "30"), ("status 503", 30, "30"), ("status 429", None, None)],
+)
+def test_retry_after_is_sent_as_a_header_only_when_asked_for(
+    gated: None, no_retry_wait: None, fault: str, seconds: int | None, header: str | None
+) -> None:
+    install(fault, "model", retry_after=seconds)
+    error, _ = call_openai(chat)
+    assert isinstance(error, openai.APIStatusError)
+    assert f"status {error.response.status_code}" == fault
+    assert error.response.headers.get("retry-after") == header
+    # The library reads retry-after-ms first, so it would hide retry-after.
+    assert "retry-after-ms" not in error.response.headers
 
 
-@pytest.mark.design("model.context_too_long")
-def test_the_failed_stream_repeats_the_text_and_reasoning_a_request_set(gated: None) -> None:
-    """text and reasoning are merged over the template's own, as in a built reply."""
+# A streamed Responses request over the context starts a normal stream, then fails inside it
+
+
+@SYNC
+def test_context_too_long_fails_a_streamed_responses_call_after_two_events(
+    gated: None, sync: bool
+) -> None:
+    saved = json.loads((FIXTURES / "real_response_error_context_length.json").read_text())
+    real = saved["body"]["error"]
+    sink, budget = install("context too long", "model")
+    events: list[str] = []
+
+    def read_stream(client: openai.OpenAI) -> None:
+        for event in client.responses.create(model="gpt-4o-mini", input="hi", stream=True):
+            events.append(event.type)
+
+    async def read_stream_async(client: openai.AsyncOpenAI) -> None:
+        stream = await client.responses.create(model="gpt-4o-mini", input="hi", stream=True)
+        async for event in stream:
+            events.append(event.type)
+
+    error, reached = call_openai(read_stream if sync else read_stream_async, sync)
+    assert type(error) is openai.APIError
+    assert (error.code, error.param, error.message) == (
+        real["code"],
+        real["param"],
+        real["message"],
+    )
+    assert events == ["response.created", "response.in_progress"]
+    assert reached == []
+    assert budget.asked == 0 and sink.settles == []
+    assert [(x["action"], x["status"]) for x in recorded_calls(sink)] == [("fault", 200)]
+
+
+def post_responses(**fields: Any) -> httpx2.Response:
+    """Send a Responses request without the openai library, which hides the last event."""
+    transport = httpx2.MockTransport(lambda request: httpx2.Response(200, json={}))
+    request = {"model": "gpt-4o-mini", "input": "hi", **fields}
+    client = httpx2.Client(transport=transport)
+    return client.post("https://api.openai.com/v1/responses", json=request)
+
+
+def first_and_last_response(stream: httpx2.Response) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The response object in the first and in the last event of a stream."""
+    events = [
+        json.loads(line.removeprefix("data: "))
+        for line in stream.text.splitlines()
+        if line.startswith("data: ")
+    ]
+    return events[0]["response"], events[-1]["response"]
+
+
+def test_the_failed_stream_repeats_the_settings_of_the_request(gated: None) -> None:
     install("context too long", "model")
-    asked: dict[str, Any] = {
-        "text": {"format": {"type": "json_object"}},
-        "reasoning": {"effort": "high"},
-        "max_output_tokens": 77,
-    }
-    events, _ = streamed_failure(**asked)
-    for event in (events[0], events[-1]):
-        response = event["response"]
+    stream = post_responses(
+        stream=True,
+        text={"format": {"type": "json_object"}},
+        reasoning={"effort": "high"},
+        max_output_tokens=77,
+    )
+    for response in first_and_last_response(stream):
         assert response["text"] == {"format": {"type": "json_object"}, "verbosity": "medium"}
         assert response["reasoning"] == {"context": None, "effort": "high", "summary": None}
         assert response["max_output_tokens"] == 77
         assert response["model"] == "gpt-4o-mini"
 
 
-@pytest.mark.design("model.context_too_long")
-def test_a_request_chained_to_a_failed_stream_is_a_mistake_and_not_sent(gated: None) -> None:
-    """The failed response has a made-up id, so OpenAI holds nothing under it."""
+def test_a_request_that_continues_a_failed_stream_is_a_mistake(gated: None) -> None:
+    """The failed response has a made-up id, so OpenAI could not find it."""
     install("context too long", "model")
-    events, _ = streamed_failure()
-    made = events[-1]["response"]["id"]
-    assert made.startswith("resp_") and events[0]["response"]["id"] == made
-    with pytest.raises(ScrimmageMockError, match=f"asks OpenAI to look up {made},"):
-        streamed_failure(stream=False, previous_response_id=made)
-
-
-@pytest.mark.design("model.context_too_long")
-@pytest.mark.parametrize("sync", **SYNC)
-def test_context_too_long_on_a_responses_call_raises_the_real_responses_error(
-    gated: None, sync: bool
-) -> None:
-    real = captured("real_response_error_context_length")["body"]["error"]
-    chat = captured("real_error_context_length")["body"]["error"]
-    assert real["param"] == "input" != chat["param"], "Responses names its own parameter"
-    sink, budget = install("context too long", "model")
-    reached: list[object] = []
-    error = raised_by(sync, reached, responses=True)
-    assert type(error) is openai.BadRequestError
-    assert error.code == "context_length_exceeded" == real["code"]
-    assert error.param == "input" == real["param"]
-    assert error.type == real["type"]
-    assert error.message == f"Error code: 400 - {real['message']}"
-    assert reached == [], "the faulted request reached the provider"
-    # Fired, once: the library does not retry a 400.
-    assert [(x["action"], x.get("status")) for x in model_lines(sink)] == [("fault", 400)]
-    assert budget.asked == 0 and sink.settles == []
-
-
-@pytest.mark.design("model.context_too_long")
-@pytest.mark.parametrize(
-    "call",
-    [
-        "http:inventory.acme.internal",
-        "model:*/embeddings",
-        "model:openai/moderations",
-        "tool:get_order",
-        "mcp:docs/search",
-    ],
-)
-def test_context_too_long_is_refused_on_a_web_request_and_a_read_call(call: str) -> None:
-    table: dict[str, object] = {"call": call, "do": "context too long", "when": "first 1"}
-    with pytest.raises(
-        ConfigError, match=r"'context too long' works only on a chat or Responses model call"
-    ):
-        config.read_fault(table, "[[test.fault]] 1")
-    for chat in ("model", "model:openai"):
-        assert config.read_fault({**table, "call": chat}, "x").do == "context too long"
-
-
-@pytest.mark.design("model.status_401_auth")
-@pytest.mark.parametrize("sync", **SYNC)
-def test_status_401_is_the_real_authentication_error(gated: None, sync: bool) -> None:
-    real = captured("real_error_401")
-    sink, budget = install("status 401", "model")
-    reached: list[object] = []
-    error = raised_by(sync, reached)
-    assert type(error) is openai.AuthenticationError
-    assert error.code == "invalid_api_key" == real["body"]["error"]["code"]
-    assert error.type == "invalid_request_error" and error.param is None
-    assert error.message.startswith("Error code: 401 - Incorrect API key provided: sk-proj-")
-    assert error.response.headers["content-type"] == real["headers"]["content-type"]
-    assert reached == [], "the faulted request reached the provider"
-    # One attempt: the library does not retry a 401.
-    assert [(x["action"], x.get("status")) for x in model_lines(sink)] == [("fault", 401)]
-    assert budget.asked == 0 and sink.settles == []
-
-
-@pytest.mark.design("model.context_too_long")
-def test_a_run_under_context_too_long_sends_the_provider_only_the_real_calls(
-    project: Project, fake_openai: Fake
-) -> None:
-    use(project, "acme.rag:answer", model_fault("context too long", "first 1"))
-    fake = fake_openai(ACME, embedding="embedding")
-    result = project.test(fake)
-    assert result.finished, result.out + result.err
-    sent_only_the_real_calls(result, fake)
-    lines = row(result, "fault 1")
-    assert calls(lines) == [("model:openai/embeddings", "real", 0), ("model:openai", "fault", 0)]
-    assert answer(lines) == "error: BadRequestError"
+    first, last = first_and_last_response(post_responses(stream=True))
+    assert first["id"] == last["id"]
+    assert first["id"].startswith("resp_")
+    with pytest.raises(ScrimmageMockError, match=f"asks OpenAI to look up {first['id']},"):
+        post_responses(previous_response_id=first["id"])

@@ -21,7 +21,6 @@ Every command's document starts with the same fields:
 {
   "v": 1,
   "scrimmage": "0.1.0",
-  "build": {"commit": "5bc2ce00c89d46bf3f7d7778d30c923093af52a7", "dirty": false, "from": "stamp"},
   "command": "test",
   "exit": 1,
   "status": "failed",
@@ -37,10 +36,9 @@ Every command's document starts with the same fields:
 |---|---|
 | `v` | The version of this format, 1. |
 | `scrimmage` | The installed Scrimmage version, so a document can be traced to the release that made it. `unknown` when Scrimmage runs with no package metadata, such as from a source tree. |
-| `build` | The build of Scrimmage that wrote the document: its git `commit`, whether the package source differed from it (`dirty`), and `from`, how the commit was learned. See below. A document from a release before this field has none. |
 | `command` | `test`, `check`, `record`, `init` or `show`. |
 | `exit` | The process's exit code. Always equal to it. |
-| `status` | A word for the exit code, per command; see below. |
+| `status` | A word for the exit code, the same for every command; see below. |
 | `config` | The file read, as given on the command line. |
 | `mistakes` | One item per line the text prints after `test mistake:`, or per problem in the file. |
 | `notes` | One item per line the text prints after `note:`. |
@@ -57,29 +55,11 @@ The text of a message can change in any release.
 
 | Command | 0 | 1 | 2 | 3 |
 |---|---|---|---|---|
-| `test` | `passed` | `failed` | `mistake` | `infra` |
-| `check` | `valid` | | `mistake` | `infra` |
-| `record` | `complete` | `incomplete` | `mistake` | `infra` |
-| `init` | `written` | | `mistake` | `infra` |
-| `show` | `shown` | | `mistake` | `infra` |
-
-### The build
-
-`build` names the exact build behind a document, because a version number can stand for many builds.
-It has three fields.
-
-| Field | Meaning |
-|---|---|
-| `commit` | The 40 hex digits of the git commit the package was built from, or 64 for a SHA-256 repository. `null` when it is not known. |
-| `dirty` | `true` when the package source differed from that commit, `false` when it matched, `null` when not known. Only the files the source distribution holds count: `src`, `pyproject.toml`, `README.md`, `LICENSE` and the build hook. A change to a test or a doc does not. |
-| `from` | How the commit was learned. `stamp`: a file written when the package was built, which a wheel, a source distribution and an install straight from a git URL carry. `checkout`: an editable install, read from git when the command started. |
-
-For `from`: `none`: neither, such as a copy of `src/` put on `PYTHONPATH`.
-
-`null` means unknown, never clean.
-A source tree with no git history, such as a downloaded ZIP, builds with `commit` and `dirty` both `null`.
-The same object is in the `summary` of the last line of every run's record, and in `result.json`.
-For `show`, the envelope's `build` is that of the Scrimmage that ran `show`, not of the one that wrote the records it reads.
+| `test` | `ok` | `failed` | `mistake` | `infra` |
+| `check` | `ok` | | `mistake` | `infra` |
+| `record` | `ok` | `failed` | `mistake` | `infra` |
+| `init` | `ok` | | `mistake` | `infra` |
+| `show` | `ok` | | `mistake` | `infra` |
 
 ## scrimmage test --json
 
@@ -124,7 +104,7 @@ For `show`, the envelope's `build` is that of the Scrimmage that ran `show`, not
 | `rows` | One object per table row, in the table's order. Empty when the file did not load, when a signal stopped the test before any run ended, or when Scrimmage itself failed. After a signal, it holds the rows of the runs that had ended. |
 | `cost_usd` | What the model calls cost, in dollars. A model call the provider refused before the model ran adds nothing; see [the budget](../../budget.md). With a service, it includes the setup request's model call, which no row counts, so it can be above the sum of the rows. |
 | `not_billed_calls` | Only when above 0: how many model calls the provider refused before the model ran. They settled at $0 and are not in `cost_usd`. |
-| `budget_usd` | The cost cap the test ran under: `max_cost_usd`, or the lower `--max-cost-usd`, or `null` when the budget is off. |
+| `budget_usd` | The cost cap the test ran under, the file's `max_cost_usd`, or `null` when the budget is off. |
 | `stopped_by` | The reason a refusal stopped the whole test, such as `budget`, or `null`. `interrupted` when SIGINT or SIGTERM stopped it after some runs had ended: the rows count only those runs, and `result.json` is written. |
 | `mock_misses` | The calls that had a mock on their label and matched none, one object per distinct call, below. Absent in `scrimmage record --json`. At most 200, real calls first. |
 | `mock_misses_left_out` | How many more misses than the 200 listed. |

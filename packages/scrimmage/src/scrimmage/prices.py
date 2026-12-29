@@ -36,6 +36,9 @@ RATE_KEYS_ORDER = (
 )
 WRITE_KEYS = tuple(key for key in RATE_KEYS_ORDER if key.startswith("cache_write_"))
 RATE_KEYS = set(RATE_KEYS_ORDER)
+# What Anthropic charges to write a token to its cache, as a multiple of the input rate, from the
+# pricing table on its prompt caching page. It prices a write rate that a row leaves out.
+WRITE_MULTIPLE = {"cache_write_5m": 1.25, "cache_write_1h": 2.0}
 # What a provider charges for a request of a kind its reply counts, in dollars for each request,
 # not for a million tokens: a web search. A model's row may set one, which beats the provider's own.
 FEE_KEYS = ("web_search_request",)
@@ -56,11 +59,11 @@ COMPACT = re.compile(r"-(\d{8})$")
 class Rates:
     """Dollars per million tokens. With no cached rate, cached tokens cost the full input
     rate: a price that guesses must guess high, or the budget could let through more. With
-    no cache-write rate, a written token costs the full input rate, as on a model that
-    charges nothing extra to write its cache. tiers: the rates of each service tier, by name.
-    A tier not listed costs these rates. long: the rates of a call whose input is over `above`
-    tokens, for a model that charges more for a long prompt. OpenAI charges the whole call at
-    them, input and output, not only the tokens past the threshold."""
+    no cache-write rate, a written token costs what `effective` says. tiers: the rates of each
+    service tier, by name. A reply on a tier not listed is settled at the dearest rates listed.
+    long: the rates of a call whose input is over `above` tokens, for a model that charges more
+    for a long prompt. OpenAI charges the whole call at them, input and output, not only the
+    tokens past the threshold."""
 
     input: float
     output: float
@@ -212,7 +215,7 @@ def read_fees(value: object, where: str) -> tuple[tuple[str, float], ...]:
 
 def check_long(base: Rates, longer: Rates, item: str) -> None:
     """A long call may not cost less per token than a short one, in any kind of token. A rate
-    a table leaves out costs its input rate, so that is what is compared."""
+    a table leaves out is compared at what it costs."""
     for key in RATE_KEYS_ORDER:
         was, now = effective(base, key), effective(longer, key)
         if now < was:
@@ -223,9 +226,10 @@ def check_long(base: Rates, longer: Rates, item: str) -> None:
 
 
 def effective(rates: Rates, key: str) -> float:
-    """What a token of this kind costs: a rate left out costs the input rate."""
+    """What a token of this kind costs. A rate left out costs the input rate, or Anthropic's
+    multiple of it for a cache write."""
     value: float | None = getattr(rates, key)
-    return rates.input if value is None else value
+    return WRITE_MULTIPLE.get(key, 1.0) * rates.input if value is None else value
 
 
 def dollars(entry: dict[str, object], key: str, item: str) -> float:
@@ -256,7 +260,7 @@ def fee_dollars(entry: dict[str, object], key: str, item: str) -> float:
 def as_table(value: object, where: str) -> dict[str, object]:
     if not isinstance(value, dict):
         raise ConfigError(f"{where}: expected a table")
-    return {str(k): v for k, v in cast(dict[object, object], value).items()}
+    return cast(dict[str, object], value)
 
 
 def dashed_family(model: str) -> str:
@@ -494,17 +498,19 @@ def unused_fees(file: PriceFile | None) -> list[str]:
 
 
 def age(file: PriceFile | None) -> str:
-    """Each provider's price date, as `scrimmage check` shows it: 'OpenAI prices as of
-    2026-11-22'. A section of the team's file stands for the shipped one, as it is read first."""
+    """Each provider's price date, such as OpenAI 2026-11-22.
+
+    A section of the team's file stands for the shipped one, as it is read first.
+    """
     dates = {provider: section.as_of for provider, section in shipped().sections}
     if file is not None:
         dates.update({provider: section.as_of for provider, section in file.sections})
-    return ", ".join(f"{shown(p)} prices as of {as_of}" for p, as_of in dates.items())
+    return ", ".join(f"{shown(p)} {as_of}" for p, as_of in dates.items())
 
 
 def sources(agent: tuple[tuple[str, Rates], ...], file: PriceFile | None) -> list[str]:
     """The lines `scrimmage check` adds when the team has its own prices: each source, and how
-    old each provider's prices in a file are. With none, the one budget line says it all."""
+    old each provider's prices in a file are. With none, the prices line says it all."""
     if not agent and file is None:
         return []
     lines = [f"price {model}: [agent.prices]" for model, _ in agent]

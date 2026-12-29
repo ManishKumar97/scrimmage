@@ -335,7 +335,7 @@ def read_timed_out(pool: Any, url: str, called: dict[str, Any]) -> Exception:
 
     asked = read_timeout(pool, called)
     error = ReadTimeoutError(pool, url, f"Read timed out. (read timeout={asked})")
-    below = TimeoutError("timed out")
+    below = TimeoutError("The read operation timed out" if pool.scheme == "https" else "timed out")
     return chained(error, cause=below, context=below)
 
 

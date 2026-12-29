@@ -6,7 +6,7 @@
 
 ```text
 usage: scrimmage record [-h] [--json] [--test NAME] [--refresh LABEL]
-                        [--runs N] [--max-cost-usd USD]
+                        [--runs N]
                         [path]
 ```
 
@@ -28,7 +28,6 @@ The mocks can hold customer data, so check them before you commit them.
 | `--test NAME` | every test | Record only this test. Repeat it to name more. |
 | `--refresh LABEL` | none | Record this label again, though it already has a mock. Repeat it for more. |
 | `--runs N` | `1` | Run each test's baseline `N` times, a whole number from 1 to 1000, and write one exact mock for each set of arguments the runs sent. The file's `runs` is not read. |
-| `--max-cost-usd USD` | the file's `max_cost_usd` | Lower the cost cap to `USD` dollars, as for [`scrimmage test`](scrimmage-test.md). It never raises the cap. |
 
 ## Arguments
 
@@ -84,10 +83,10 @@ scrimmage: --runs 3 with no max_cost_usd would call tool:get_order for real 3 ti
 scrimmage: nothing was recorded
 ```
 
-With a cap, each run is listed and one mock holds the arguments they sent:
+With `max_cost_usd = 1` in `[agent]`, each run is listed and one mock holds the arguments they sent:
 
 ```text
-$ scrimmage record --runs 3 --max-cost-usd 1
+$ scrimmage record --runs 3
 scrimmage record: 3 runs of each of 1 test; each calls these for real: tool:get_order
 scrimmage record: 1 test, 3 runs each, 3 runs; records in /home/me/shop/scrimmage-runs/20261204T025921Z-c96921
 order-status  3 of 3 answered  wrote 1

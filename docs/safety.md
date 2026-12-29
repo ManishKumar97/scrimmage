@@ -725,11 +725,9 @@ When the runner cannot be reached to check it, the gated call is refused rather 
 <!-- context -->
 See [The budget](budget.md).
 
-The Scrimmage MCP server adds guards for a coding agent that runs tests: every `test` and `record` call names a `max_cost_usd` the person approves, the server checks the file before any spend, refuses a file with no budget, keeps a ceiling for the session, and runs one spend at a time.
+The Scrimmage MCP server adds guards for a coding agent that runs tests: every `test` and `record` call runs under the file's `max_cost_usd`, the server checks the file before any spend, refuses a file with no budget, keeps a ceiling for the session, and runs one spend at a time.
 
 ??? note "Checked by"
-    - `tests/test_mcp_server.py::test_max_cost_usd_is_required_on_test_and_record`
-    - `tests/test_mcp_server.py::test_a_file_cap_above_the_argument_is_refused`
     - `tests/test_mcp_server.py::test_no_budget_is_refused_before_any_run`
     - `tests/test_mcp_server.py::test_the_session_ceiling_refuses_the_call_that_could_pass_it`
     - `tests/test_mcp_server.py::test_a_second_spend_while_one_runs_is_refused`

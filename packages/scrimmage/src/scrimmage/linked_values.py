@@ -300,11 +300,3 @@ def read_path(path: str, secret: str = "", decoded: bool = False) -> Values:
 
 def of_document(doc: object, secret: str = "") -> list[Entry]:
     return read(doc, secret).entries
-
-
-def of_text(text: str, secret: str = "") -> list[Entry]:
-    return read_text(text, secret).entries
-
-
-def of_path(path: str, secret: str = "") -> list[Entry]:
-    return read_path(path, secret).entries

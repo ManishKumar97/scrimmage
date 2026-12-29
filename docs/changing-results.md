@@ -89,7 +89,7 @@ A refused write under a fault also exits 2, but the report tells them apart: the
 With `real = ["tool:*"]` in the example above, Scrimmage says so before the table, and names the writes:
 
 ```text
-warning: fault 1 of 'order-status' adds text the agent may obey; these would run for real if it did: every tool not mocked, under tool:* (refund_order). Leave a write unmocked and off real to see it refused instead
+warning: fault 1 of 'order-status' adds text the agent may obey. If it did, every tool not mocked, under tool:* (refund_order) would run for real. Leave a write unmocked and off real to see it refused instead
 ```
 
 It names every tool under `tool:*` or listed by name under `real` that the test does not mock, every web write listed under `real`, and every MCP tool listed under `real`, because nothing tells an MCP read from a write.

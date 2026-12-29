@@ -113,19 +113,19 @@ The same, with the holds named, such as `(model:openai in run-3f2a $0.0331)`, an
 **One call's hold alone is above the whole limit, and the request set no `max_tokens`.**
 
 ```text
-a model call could not be reserved: one call's hold, $0.0589, is above the whole budget, $0.05, so it can never fit; set max_tokens on the request, lower [agent] reserve_output_tokens (4096), set [agent] max_reply_tokens (limits every reply, keeps the cap hard) or [agent] hold_output_tokens (holds less, lets a longer reply pass the cap), or give a higher --max-cost-usd (or [agent] max_cost_usd)
+a model call could not be reserved: one call's hold, $0.0589, is above the whole budget, $0.05, so it can never fit; set max_tokens on the request, lower [agent] reserve_output_tokens (4096), set [agent] max_reply_tokens (limits every reply, keeps the cap hard) or [agent] hold_output_tokens (holds less, lets a longer reply pass the cap), or raise [agent] max_cost_usd
 ```
 
 **The same, when the request set its own `max_tokens`, as every Anthropic request does.**
 
 ```text
-a model call could not be reserved: one call's hold, $0.0589, is above the whole budget, $0.05, so it can never fit; the request's max_tokens (100) sets its output hold: lower max_tokens, set [agent] max_reply_tokens (limits every reply, keeps the cap hard) or [agent] hold_output_tokens (holds less, lets a longer reply pass the cap), or give a higher --max-cost-usd (or [agent] max_cost_usd)
+a model call could not be reserved: one call's hold, $0.0589, is above the whole budget, $0.05, so it can never fit; the request's max_tokens (100) sets its output hold: lower max_tokens, set [agent] max_reply_tokens (limits every reply, keeps the cap hard) or [agent] hold_output_tokens (holds less, lets a longer reply pass the cap), or raise [agent] max_cost_usd
 ```
 
 **The same, when `[agent] hold_output_tokens` cut the output hold.**
 
 ```text
-a model call could not be reserved: one call's hold, $0.2458, is above the whole budget, $0.05, so it can never fit; its output hold was cut to [agent] hold_output_tokens (16384) tokens and is still too big: lower hold_output_tokens, or give a higher --max-cost-usd (or [agent] max_cost_usd)
+a model call could not be reserved: one call's hold, $0.2458, is above the whole budget, $0.05, so it can never fit; its output hold was cut to [agent] hold_output_tokens (16384) tokens and is still too big: lower hold_output_tokens, or raise [agent] max_cost_usd
 ```
 
 A run killed while one of its calls holds money, such as one that ignored SIGTERM, leaves that hold in place, as the call may have been sent.

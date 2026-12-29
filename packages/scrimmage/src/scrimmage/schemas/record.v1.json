@@ -985,7 +985,7 @@
                 "dirty",
                 "from"
               ],
-              "description": "The build of Scrimmage that ran this test: its git commit, and whether the package source differed from it. Optional: a record from a release before this field has none, and a record cut short before its summary has none. null means unknown, never clean.",
+              "description": "Written by Scrimmage 0.1.0 and earlier, which named the git commit it was built from; no longer written. Listed so those records still fit. Optional.",
               "properties": {
                 "commit": {
                   "type": [

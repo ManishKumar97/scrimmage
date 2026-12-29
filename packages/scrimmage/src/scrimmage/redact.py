@@ -1,12 +1,9 @@
 """Remove known secret patterns from anything that is recorded."""
 
-import base64
-import bisect
 import functools
 import json
 import re
-from array import array
-from collections.abc import Callable, Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from typing import NamedTuple, cast
 
 REMOVED = "[secret removed]"
@@ -690,268 +687,53 @@ def structural(text: str) -> tuple[str, int] | None:
 
 
 SCRUB_MIN = 8  # a shorter value would match too much text that is not it
-# What URL encoding keeps as it is, as RFC 3986 and urllib.parse.quote have it. Written here, as
-# this module is read by code that must not import a network library.
-UNRESERVED = frozenset(b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-~")
+SECRET_MIN = 4  # the same limit when the variable's name says that it is a secret
+
+# A name that ends with one of these holds a secret, such as DB_PASSWORD or apiKey.
+SECRET_ENDINGS = (
+    "password", "passwords", "passwd", "pwd", "secret", "secrets", "secretid", "token", "auth",
+    "authorization", "cookie", "cookies", "session", "credential", "credentials", "apikey",
+    "apikeys", "privatekey", "privatekeys", "accesskey", "accesskeys", "secretkey",
+    "sessionkey", "privatekeypem", "passwordhash", "secretvalue", "tokenvalue", "accesstokens",
+    "refreshtokens", "authtokens", "authheader", "cookiejar",
+)  # fmt: skip
+# These end with token too, but only say which page of a list comes next.
+PAGE_ENDINGS = ("pagetoken", "nexttoken", "continuationtoken", "synctoken")
 
 
-def percent_encoded(data: bytes, safe: bytes = b"", *, plus: bool = False) -> str:
-    """data URL-encoded, as quote(data, safe) does, or quote_plus with plus."""
-    kept = UNRESERVED | frozenset(safe)
-    out: list[str] = []
-    for byte in data:
-        if plus and byte == 0x20:
-            out.append("+")
-        elif byte in kept:
-            out.append(chr(byte))
-        else:
-            out.append(f"%{byte:02X}")
-    return "".join(out)
+def secret_key(name: str) -> bool:
+    """True if a name says that its value is a secret."""
+    letters = re.sub("[^a-z]", "", name.lower())  # api_key, api-key and apiKey are all apikey
+    return letters.endswith(SECRET_ENDINGS) and not letters.endswith(PAGE_ENDINGS)
 
 
-def lower_hex(encoded: str) -> str:
-    """A URL encoding with its hex digits in lower case, as some encoders write it."""
-    return re.sub(r"%[0-9A-F]{2}", lambda found: found.group(0).lower(), encoded)
-
-
-@functools.lru_cache(maxsize=256)
-def scrub_forms(value: str) -> tuple[str, ...]:
-    """Every form a value can take in recorded text, longest first: as written, JSON-escaped
-    once and twice (a JSON string inside a JSON body, as tool arguments in a model request),
-    URL-encoded in upper and lower case hex, and in base64 at each of the three offsets a byte
-    string can put it at. A base64 form leaves off its edge characters, which the neighbouring
-    bytes decide."""
-    data = value.encode("utf-8", "surrogatepass")
-    once = json.dumps(value)[1:-1]
-    encoded_forms = [
-        percent_encoded(data),
-        percent_encoded(data, b"/"),
-        percent_encoded(data, plus=True),
-    ]
-    forms = {
-        value,
-        once,
-        json.dumps(once)[1:-1],
-        json.dumps(value, ensure_ascii=False)[1:-1],
-        *encoded_forms,
-        *(lower_hex(form) for form in encoded_forms),
-    }
-    for offset in range(3):
-        encoded = base64.b64encode(b"\0" * offset + data + b"\0\0").decode()
-        first = -(-8 * offset // 6)  # the first character made of the value's bits alone
-        last = (8 * (offset + len(data)) - 6) // 6  # and the last
-        core = encoded[first : last + 1]
-        forms |= {core, core.replace("+", "-").replace("/", "_")}  # standard and URL-safe
-    return tuple(sorted((f for f in forms if len(f) >= SCRUB_MIN), key=len, reverse=True))
-
-
-ESCAPE_RUN = re.compile(r"(?:%[0-9A-Fa-f]{2})++|(?:\\[uU][0-9A-Fa-f]{4})++")
-
-
-class View(NamedTuple):
-    """A text with its escapes read, and for each character of it where it began and ended in
-    the text it came from. The offsets are a range for a text that is not changed."""
-
-    text: str
-    starts: Sequence[int]
-    ends: Sequence[int]
-
-
-def read_run(run: str) -> list[tuple[str, int]]:
-    """The characters one run of %XX (as UTF-8) or \\uXXXX (as UTF-16) spells, each with the
-    number of escapes it took. An escape that does not spell a character stays as written."""
-    out: list[tuple[str, int]] = []
-    if run[0] == "%":
-        data = bytes.fromhex(run.replace("%", ""))
-        i = 0
-        while i < len(data):
-            lead = data[i]
-            size = 4 if lead >= 0xF0 else 3 if lead >= 0xE0 else 2 if lead >= 0xC0 else 1
-            try:
-                out.append((data[i : i + size].decode("utf-8"), size))
-                i += size
-            except UnicodeDecodeError:
-                out.append((f"%{data[i]:02X}", 1))
-                i += 1
-        return out
-    units = [int(run[k + 2 : k + 6], 16) for k in range(0, len(run), 6)]
-    i = 0
-    while i < len(units):
-        pair = (
-            0xD800 <= units[i] < 0xDC00 and i + 1 < len(units) and 0xDC00 <= units[i + 1] < 0xE000
-        )
-        if pair:
-            code = 0x10000 + ((units[i] - 0xD800) << 10) + (units[i + 1] - 0xDC00)
-            out.append((chr(code), 2))
-            i += 2
-        else:
-            out.append((chr(units[i]), 1))
-            i += 1
-    return out
-
-
-def unescaped(view: View) -> View | None:
-    """The view with each run of escapes read, or None if it has none."""
-    text, starts, ends = view
-    if "%" not in text and "\\u" not in text and "\\U" not in text:
-        return None
-    runs = list(ESCAPE_RUN.finditer(text))
-    if not runs:
-        return None
-    out: list[str] = []
-    new_starts = array("q")
-    new_ends = array("q")
-    at = 0
-    for run in runs:
-        a, b = run.span()
-        out.append(text[at:a])
-        new_starts.extend(starts[at:a])
-        new_ends.extend(ends[at:a])
-        if run.group()[0] == "%":
-            data = bytes.fromhex(run.group().replace("%", ""))
-            if data.isascii():  # one character for each escape, with no loop over them
-                out.append(data.decode("ascii"))
-                new_starts.extend(starts[a:b:3])
-                new_ends.extend(ends[a + 2 : b : 3])
-                at = b
-                continue
-        width = 3 if run.group()[0] == "%" else 6
-        done = a
-        for char, count in read_run(run.group()):
-            size = count * width
-            out.append(char)
-            if len(char) == 1:
-                new_starts.append(starts[done])
-                new_ends.append(ends[done + size - 1])
-            else:  # an escape that spells no character, kept as written
-                new_starts.extend(starts[done : done + size])
-                new_ends.extend(ends[done : done + size])
-            done += size
-        at = b
-    out.append(text[at:])
-    new_starts.extend(starts[at:])
-    new_ends.extend(ends[at:])
-    return View("".join(out), new_starts, new_ends)
-
-
-@functools.cache
-def expanding() -> re.Pattern[str]:
-    """The characters that casefold to more than one (ß, ﬁ, İ and the like), all in the BMP."""
-    chars = (c for c in map(chr, range(0x10000)) if len(c.casefold()) > 1)
-    return re.compile("[" + "".join(re.escape(c) for c in chars) + "]")
-
-
-def folded_spans(view: View, forms: Iterable[str]) -> list[tuple[int, int]]:
-    """Where any form (case-folded) is in the view's text when that is case-folded, as spans
-    of the text the view came from. The folded text is searched first and the way back
-    to the original is only worked out on a hit: a character that folds to several (ß is ss)
-    moves the later positions, and the list of those characters, not one entry for each
-    character, is what turns a position back."""
-    text, starts, ends = view
-    low = text.casefold()
-    found: list[tuple[int, int]] = []
-    for form in forms:
-        at = low.find(form)
-        while at != -1:
-            found.append((at, at + len(form)))
-            at = low.find(form, at + 1)
-    if not found:
-        return []
-    fstarts = array("q")  # where in the folded text each expanding character begins
-    fends = array("q")
-    origs = array("q")  # and where it was in the text
-    shifts = array("q")  # how far the folded text is ahead of the text after it
-    if len(low) != len(text):
-        shift = 0
-        for m in expanding().finditer(text):
-            width = len(m.group().casefold())
-            fstarts.append(m.start() + shift)
-            fends.append(m.start() + shift + width)
-            origs.append(m.start())
-            shift += width - 1
-            shifts.append(shift)
-
-    def back(at: int) -> int:
-        k = bisect.bisect_right(fstarts, at) - 1
-        if k < 0:
-            return at
-        return origs[k] if at < fends[k] else at - shifts[k]
-
-    return [(starts[back(a)], ends[back(b - 1)]) for a, b in found]
-
-
-@functools.lru_cache(maxsize=256)
-def folded_forms(value: str) -> frozenset[str]:
-    """Every form of a value, and of its upper and lower case, in case-folded text. The base64
-    forms are folded too, on purpose: a base64 text is not read in any case, but removing one that
-    only matches in another case removes too much, which is safe."""
-    return frozenset(
-        form.casefold()
-        for text in (value, value.upper(), value.lower())
-        for form in scrub_forms(text)
-    )
+def spellings(char: str) -> str:
+    """A pattern for one character as text, JSON or a URL can write it."""
+    in_json = json.dumps(char)[1:-1]
+    in_url = "".join(f"%{byte:02X}" for byte in char.encode("utf-8", "surrogatepass"))
+    # JSON may also write any character by its number, such as \u0026 for &.
+    units = char.encode("utf-16-be", "surrogatepass").hex(" ", 2).split()
+    lower = "".join(f"\\u{unit}" for unit in units)
+    upper = "".join(f"\\u{unit.upper()}" for unit in units)
+    forms = {char, in_url, in_url.lower()}
+    for text in (in_json, lower, upper):
+        forms |= {text, json.dumps(text)[1:-1]}
+    if char == " ":
+        forms.add("+")
+    return "(?:" + "|".join(map(re.escape, sorted(forms, key=len, reverse=True))) + ")"
 
 
 @functools.lru_cache(maxsize=64)
-def all_folded_forms(values: tuple[str, ...]) -> frozenset[str]:
-    forms: set[str] = set()
-    for value in values:
-        forms |= folded_forms(value)
-    return frozenset(forms)
-
-
-def hidden_spans(text: str, values: Sequence[str]) -> list[tuple[int, int]]:
-    """Where in the text a value is, in any case, and with any of its characters written as
-    %XX or \\uXXXX, read once or twice: spans in the text as it is, merged where they touch."""
-    forms = all_folded_forms(tuple(values))
-    low = text.casefold()
-    if (
-        "%" not in text
-        and "\\u" not in text
-        and "\\U" not in text
-        and not any(form in low for form in forms)
-    ):
-        return []  # the usual text: no value, and nothing to read
-    found = folded_spans(View(text, range(len(text)), range(1, len(text) + 1)), forms)
-    view: View | None = View(text, range(len(text)), range(1, len(text) + 1))
-    for _ in range(2):
-        view = unescaped(view)
-        if view is None:
-            break
-        found += folded_spans(view, forms)
-    merged: list[tuple[int, int]] = []
-    for a, b in sorted(found):
-        if merged and a <= merged[-1][1]:
-            merged[-1] = (merged[-1][0], max(b, merged[-1][1]))
-        else:
-            merged.append((a, b))
-    return merged
+def value_pattern(values: tuple[str, ...]) -> re.Pattern[str]:
+    """A pattern that finds any of the values, the longest first."""
+    longest_first = sorted(values, key=len, reverse=True)
+    return re.compile("|".join("".join(map(spellings, value)) for value in longest_first))
 
 
 def remove_values(text: str, scrub: Sequence[str]) -> tuple[str, int]:
-    """The text with each of the caller's own values removed, in every form, and how many
-    places were removed. A value under SCRUB_MIN characters is not removed. A value is also
-    removed in any case (as casefold has it), and with any of its characters written as %XX
-    or \\uXXXX (once or twice over), as a URL path or a JSON string can carry it: the whole
-    of the text that spells it is removed."""
-    count = 0
-    values = [value for value in scrub if len(value) >= SCRUB_MIN]
-    for value in values:
-        for form in scrub_forms(value):
-            if form in text:
-                count += text.count(form)
-                text = text.replace(form, REMOVED)
-    if values and len(text) >= SCRUB_MIN:
-        spans = hidden_spans(text, values)
-        kept: list[str] = []
-        at = 0
-        for a, b in spans:
-            kept += (text[at:a], REMOVED)
-            at = b
-        kept.append(text[at:])
-        text = "".join(kept)
-        count += len(spans)
-    return text, count
+    """Return the text without the values in scrub, and how many places were removed."""
+    values = tuple(value for value in scrub if value)
+    return value_pattern(values).subn(REMOVED, text) if values else (text, 0)
 
 
 def scrubbed(value: object, scrub: Sequence[str]) -> object:

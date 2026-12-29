@@ -131,7 +131,7 @@ A forbid-only row still fails an empty answer, a crash and a time-out; a non-emp
 A fault that fires on every call must have its own `expect` or a `forbid` with something in it, or Scrimmage refuses the file, with exit code 2.
 A fault with `when = "first N"` or `"requests N"` may use the test's rules. That is right for a recovery row, where the agent should retry and give the same answer as the baseline.
 
-If a row's rules cannot both be met, such as a fault that forbids a word the test expects, the file is refused before the first run.
+If a row's rules cannot both be met, such as a fault that forbids a word the test expects, the row fails.
 
 ## Set a pass rate
 

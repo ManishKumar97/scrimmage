@@ -99,7 +99,7 @@ The adapter is published as it ran, with one line shortened: the default path of
 | `20261201T080640Z-911b8f` | [`eed4f00`](https://github.com/ManishKumar97/scrimmage/commit/eed4f00c4a33dc2483a003f4307fc387b3dea884), main before pull request 236 | From our run log; the record says `0.1.0rc3` only |
 
 Every record and `result.json` here says `"scrimmage": "0.1.0rc3"`, because the version string was not bumped between builds.
-Records made before the build stamp carry only "0.1.0rc3", so the build commit cannot be backfilled from the records.
+The records carry only "0.1.0rc3", so each run's commit above comes from our run log.
 
 The build that ran a test also wrote its findings and its report notes into the records.
 Since then [pull request 236](https://github.com/ManishKumar97/scrimmage/pull/236) fixed two things, both shown below.
@@ -320,7 +320,7 @@ It cost $0.7318 in model calls, and the file's cap is $1.25.
 You need the demo cloned at the commit above, its requirements installed in a virtual environment together with Scrimmage, and an OpenAI key in the environment:
 
 ```sh
-CS_DEMO_BACKEND=/path/to/openai-cs-agents-demo/python-backend scrimmage test results/cs-demo/scrimmage-cs-full.toml --records my-records --max-cost-usd 1.25
+CS_DEMO_BACKEND=/path/to/openai-cs-agents-demo/python-backend scrimmage test results/cs-demo/scrimmage-cs-full.toml --records my-records
 ```
 
 A rerun will not match these runs: the model answers differ from run to run, and the build is newer.

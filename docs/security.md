@@ -60,30 +60,19 @@ It is the only place Scrimmage reads from the network, and its module is loaded 
     - `tests/test_security_claims.py::test_the_only_connections_are_to_the_control_server_and_the_service`
     - `tests/test_security_claims.py::test_loading_the_command_and_a_test_runs_modules_never_loads_the_fetch`
 
-The only processes it starts are the runs of your agent, the `git` described below, the test copy of a service that `start` names, and, in a service, Python's own resource tracker, once, in the process that serves the app or supervises its workers, before any request.
+The only processes it starts are the runs of your agent, the test copy of a service that `start` names, and, in a service, Python's own resource tracker, once, in the process that serves the app or supervises its workers, before any request.
 The Scrimmage MCP server, a command of its own, also starts the `scrimmage` command each of its tool calls runs; see [Driving Scrimmage from a coding agent](mcp-server.md).
 
 ??? note "Checked by"
     - `tests/test_security_claims.py::test_the_only_processes_scrimmage_starts_are_its_runs`
     - `tests/test_security_audit.py::test_a_watched_run_talks_only_to_loopback_starts_only_its_program_and_never_sends_the_token`
 
-The runner starts `git` only when Scrimmage runs from an editable checkout of its own source, to read the commit it runs from.
-That `git` has a fixed argument list, no shell and none of your `GIT_` variables, and is cut off after 5 seconds.
-It applies the checkout's own configured git filters, which are as trusted as the source you installed from.
-
-??? note "Checked by"
-    - `tests/test_build.py::test_the_git_it_runs_has_a_fixed_argument_list_and_no_inherited_repository`
-    - `tests/test_build.py::test_a_git_that_hangs_is_cut_at_the_deadline`
-    - `tests/test_security_audit.py::test_a_watched_run_talks_only_to_loopback_starts_only_its_program_and_never_sends_the_token`
-
 Scrimmage's start-up inside the agent is checked by a source scan, not watched.
-It runs before any watcher in that process could be installed, so the scan checks that no product module but the runner, its start of a service's test copy, `scrimmage-run`, the Scrimmage MCP server, a command of its own, and the one call that reads the commit, starts a process,
-and that only the SDK's client opens a connection.
+It runs before any watcher in that process could be installed, so the scan checks that no product module but the runner, its start of a service's test copy, `scrimmage-run`, and the Scrimmage MCP server, a command of its own, starts a process, and that only the SDK's client opens a connection.
 
 ??? note "Checked by"
     - `tests/test_security_claims.py::test_the_only_processes_scrimmage_starts_are_its_runs`
     - `tests/test_security_claims.py::test_the_only_connections_are_to_the_control_server_and_the_service`
-    - `tests/test_build.py::test_the_git_it_runs_has_a_fixed_argument_list_and_no_inherited_repository`
 
 The runner and the code inside your agent talk over one local connection, to a control server that listens on `127.0.0.1` only, on a port chosen for each test.
 A [service in a container](agents/docker.md#a-service-in-a-container) or in a [Kubernetes cluster](agents/kubernetes.md) is the exception: there `control` names the address the runner listens on, and the channel runs over TLS.
@@ -382,31 +371,15 @@ The report it holds has versions, gate names and tool names: no token, no plan a
     - `tests/test_service.py::test_a_probe_signed_with_another_token_reaches_the_app_and_the_runner_stops`
     - `tests/test_service_gate.py::test_the_probes_report_with_a_notice_matches_its_schema`
 
-Each value the file reads with `${NAME}`, of 8 characters or more, is removed from every record line, side-folder item, summary, report, `result.json` and the run's `.log` and `.out` files, as written, JSON-escaped, URL-encoded and in base64.
+Each value the file reads with `${NAME}` is removed from every record line, side-folder item, summary, report and `result.json`.
+It is found as written, JSON-escaped and URL-encoded.
+This covers a value of 8 characters or more, and a value of 4 or more when the variable's name says it is a secret, such as `DB_PASSWORD` or `SHOP_TOKEN`.
 
 ??? note "Checked by"
     - `tests/test_service_config.py::test_an_expanded_value_never_reaches_a_record_a_blob_the_summary_or_result_json`
-    - `tests/test_service_config.py::test_a_scrub_value_is_removed_json_escaped_url_encoded_and_in_base64_at_each_offset`
-    - `tests/test_scripts.py::test_a_runs_log_is_scrubbed_even_when_the_runs_end_fails`
-
-A value is also removed in any case, as Python's `casefold` has it (so `Straße` and `STRASSE` are the same), and with any of its characters written as `%XX` or `\uXXXX` in either case of hex, read once or twice over, as a URL path, a query string or a JSON string can carry it.
-The whole of the text that spells it is replaced, and the text around it stays, though a value that is also a word cuts it from a longer one (see [Limits](limits/judging.md#records-and-secrets)).
-A value under 8 characters is not removed in any form.
-
-??? note "Checked by"
-    - `tests/test_scrub_path_forms.py::test_a_secret_in_a_url_path_is_not_recorded_in_a_percent_escaped_or_cased_spelling`
-    - `tests/test_scrub_path_forms.py::test_the_span_that_spells_a_value_is_cut_out_and_its_neighbours_stay`
-    - `tests/test_scrub_path_forms.py::test_a_value_is_removed_where_only_its_case_folding_matches`
-    - `tests/test_scrub_path_forms.py::test_a_value_is_removed_from_a_json_blob_in_any_case_with_escaped_characters`
-
-A file of the run's program that cannot be scrubbed is never left holding a value.
-If reading it or checking it fails it is replaced by a note, and if writing the replacement fails it is deleted.
-Scrimmage prints one line on stderr that names the file and the error.
-
-??? note "Checked by"
-    - `tests/test_scrub_path_forms.py::test_a_file_that_cannot_be_read_is_replaced_by_a_note`
-    - `tests/test_scrub_path_forms.py::test_a_file_that_cannot_be_rewritten_is_deleted`
-    - `tests/test_scrub_path_forms.py::test_a_failed_scrub_of_the_log_still_scrubs_the_out_file`
+    - `tests/test_scrub_path_forms.py::test_a_secret_in_a_url_is_not_in_any_saved_file`
+    - `tests/test_scrub_path_forms.py::test_a_secret_is_removed_from_json_and_from_json_inside_json`
+    - `tests/test_config.py::test_which_values_are_removed_from_the_records`
 
 | Who | What they can do | What follows |
 |---|---|---|
@@ -574,7 +547,7 @@ It holds no code.
     `tests/test_schemas.py::test_the_sdk_rejects_a_bad_plan`
 
 Three settings name Python objects: a mock's `type` and `returns_from`, and a fault's `raises`.
-Scrimmage imports such a name only if it is under one of your agent's own top-level packages, the ones that `function` and `tools` name.
+Scrimmage imports such a name only if it is under one of your agent's own top-level packages, the ones that `function`, `tools` and `evaluator` name.
 
 ??? note "Checked by"
     - `tests/test_bootstrap.py::test_a_type_outside_the_allowed_prefixes_is_refused_before_import`
@@ -890,7 +863,7 @@ Redaction is a heuristic on known shapes.
 Model calls run for real, so a test has a budget, $5 unless you change `max_cost_usd`.
 
 ??? note "Checked by"
-    - `tests/test_cli_json.py::test_max_cost_usd_flag_is_the_cap_the_report_and_record_name`
+    - `tests/test_cli_json.py::test_the_files_cap_is_the_cap_the_report_and_record_name`
     - `tests/test_budget.py::test_a_budget_that_cannot_cover_a_call_stops_the_test`
 
 - Each model call holds an estimate of its cost before it is sent.
@@ -971,7 +944,7 @@ See [The budget](budget.md).
     ??? note "Checked by"
         `tests/test_security_claims.py::test_a_secret_with_no_known_shape_passes_through_redaction`
 
-- **Your agent's own output.** The per-run `.log` and `.out` files hold whatever your agent printed, and they are not cleaned, except of the values the file reads with `${NAME}`.
+- **Your agent's own output.** The per-run `.log` and `.out` files hold whatever your agent printed.
   They are readable only by you; keep them like any test log.
 - **A hostile `scrimmage.toml`.** `function`, `command` and `returns_from` name code that runs, so treat the file like code.
   What that means for a pull request is on [Running Scrimmage in CI](ci.md#scrimmagetoml-runs-code).

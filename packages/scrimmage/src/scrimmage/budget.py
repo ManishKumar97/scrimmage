@@ -53,7 +53,7 @@ def too_big_text(usd: float, limit: float, reserve: int, asked: int = 0, held_to
     """Said when one call's hold alone is above the whole limit: no call in flight is to blame,
     and waiting or closing a stream cannot help."""
     head = f"one call's hold, ${usd:.4f}, is above the whole budget, ${limit:g}, so it can never "
-    raise_it = "give a higher --max-cost-usd (or [agent] max_cost_usd)"
+    raise_it = "raise [agent] max_cost_usd"
     if held_to:  # [agent] hold_output_tokens cut the output hold, which is still too big
         return (
             f"{head}fit; its output hold was cut to [agent] hold_output_tokens ({held_to}) "

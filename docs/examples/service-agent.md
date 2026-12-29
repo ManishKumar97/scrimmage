@@ -65,8 +65,15 @@ scrimmage check
 ```
 
 ```text title="Output"
-scrimmage check: scrimmage.toml is valid: 1 test, 2 rows, 6 runs, 2 tools, a budget of $5, OpenAI prices as of 2026-12-01, Anthropic prices as of 2026-11-25
-note: order-status: no row would be checked for a write after a failed read, as [agent] has no writes; list the calls that change something, such as writes = ["tool:refund_order"], or writes = [] if there are none
+scrimmage.toml is valid
+
+  tests    1 test, 2 rows, 6 runs
+  tools    2
+  budget   $5
+  prices   OpenAI 2026-12-01, Anthropic 2026-11-25
+
+note: writes is not set. List the tools that change data, or use [] if there are none.
+
 the service starts with: uvicorn shop.service:app --port {port} --loop asyncio
 ```
 
@@ -89,9 +96,6 @@ model calls cost $0.0002 of a budget of $5
 ```
 
 Each run's record stays open 5 seconds after its reply, `record_grace_s`, for work the service does after it answers, so this test takes about half a minute.
-Before the first run, the runner checked that the service is gated with the same tools, and sent the first test's baseline once as a setup request.
-The `control server:` line counts what the runner sent, the setup request and the 6 runs, and the claims the service made for them; the two numbers match when every request reached a gated service.
-Each run then went to the service as its own request, under its own plan, while the service kept serving everything else.
 
 You made no token file, set no variable and started nothing in the background.
 The service's own output is in `service.log`, in the records folder.

@@ -1,4 +1,4 @@
-"""The starter calls the function, waits if it is async, and writes the answer to a file."""
+"""python -m scrimmage.start calls the agent's function and writes its answer to a file."""
 
 import os
 import subprocess
@@ -11,33 +11,23 @@ from scrimmage import mocks
 from scrimmage.start import main
 
 
-@pytest.mark.design("start.waits_for_async")
-def test_an_async_function_is_awaited(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    answer = tmp_path / "answer.txt"
-    monkeypatch.setenv("SCRIMMAGE_ANSWER_FILE", str(answer))
-    assert main(["start", "starter_agents:as_async", "hi"]) == 0
-    assert answer.read_text() == "async: hi"
+@pytest.fixture
+def answer_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    file = tmp_path / "answer.txt"
+    monkeypatch.setenv("SCRIMMAGE_ANSWER_FILE", str(file))
+    return file
 
 
-@pytest.mark.design("start.answer_file")
-def test_a_value_that_is_not_text_needs_a_path_and_writes_no_answer(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    answer = tmp_path / "answer.txt"
-    monkeypatch.setenv("SCRIMMAGE_ANSWER_FILE", str(answer))
+def test_a_value_that_is_not_text_needs_a_path_and_writes_no_answer(answer_file: Path) -> None:
     assert main(["start", "starter_agents:as_dict", "hi"]) == 1
-    assert not answer.exists()
+    assert not answer_file.exists()
     assert main(["start", "starter_agents:as_dict", "hi", "reply"]) == 0
-    assert answer.read_text() == "HI"
+    assert answer_file.read_text() == "HI"
 
 
-def test_a_text_enum_is_judged_by_its_value_not_its_name(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    answer = tmp_path / "answer.txt"
-    monkeypatch.setenv("SCRIMMAGE_ANSWER_FILE", str(answer))
+def test_a_text_enum_is_judged_by_its_value_not_its_name(answer_file: Path) -> None:
     assert main(["start", "starter_agents:as_text_enum", "hi"]) == 0
-    assert answer.read_text() == "still pending, no date"
+    assert answer_file.read_text() == "still pending, no date"
 
 
 def test_without_an_answer_file_the_answer_is_printed(
@@ -60,48 +50,29 @@ def test_an_annotation_that_cannot_be_resolved_leaves_the_value_as_written() -> 
     assert mocks.build({"a": 1}, None, tool, []) == {"a": 1}
 
 
-def test_a_stray_asyncio_beside_the_agent_does_not_crash_an_async_function(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    stray, agents = tmp_path / "stray", tmp_path / "agents"
-    stray.mkdir()
-    agents.mkdir()
-    (stray / "asyncio.py").write_text("raise RuntimeError('the stray asyncio ran')\n")
-    (agents / "stray_agent.py").write_text(
-        "import sys\n"
-        f"sys.path.insert(0, {str(stray)!r})\n"  # the folder of the team's script
-        "async def run(question):\n    return 'async: ' + question\n"
-    )
-    monkeypatch.syspath_prepend(str(agents))
-    monkeypatch.setattr(sys, "path", list(sys.path))  # the agent's insert is undone after
-    for name in [n for n in sys.modules if n == "asyncio" or n.startswith("asyncio.")]:
-        monkeypatch.delitem(sys.modules, name)  # as in a fresh process
-    answer = tmp_path / "answer.txt"
-    monkeypatch.setenv("SCRIMMAGE_ANSWER_FILE", str(answer))
-    try:
-        assert main(["start", "stray_agent:run", "hi"]) == 0
-    finally:
-        sys.modules.pop("stray_agent", None)
-    assert answer.read_text() == "async: hi"
-
-
 @pytest.mark.slow
-@pytest.mark.parametrize("kind", ["def", "async def"])
-def test_a_stray_asyncio_in_the_working_folder_never_runs(tmp_path: Path, kind: str) -> None:
-    # python -m puts the working folder first, so this is where a team's asyncio.py sits.
-    (tmp_path / "asyncio.py").write_text("raise RuntimeError('the stray asyncio ran')\n")
-    (tmp_path / "an_agent.py").write_text(f"{kind} run(question):\n    return 'ok: ' + question\n")
-    answer = tmp_path / "answer.txt"
-    env = {**os.environ, "SCRIMMAGE_ANSWER_FILE": str(answer)}
-    env.pop("SCRIMMAGE_TOKEN", None)
-    done = subprocess.run(
-        [sys.executable, "-m", "scrimmage.start", "an_agent:run", "hi"],
+@pytest.mark.parametrize("function", ["def run", "async def run"])
+def test_the_teams_own_asyncio_py_never_runs(
+    function: str, tmp_path: Path, answer_file: Path
+) -> None:
+    libs = tmp_path / "libs"
+    libs.mkdir()
+    for folder in (tmp_path, libs):
+        (folder / "asyncio.py").write_text("raise RuntimeError('the wrong asyncio was imported')\n")
+    (tmp_path / "bot.py").write_text(
+        "import sys\n"
+        f"sys.path.insert(0, {str(libs)!r})\n"
+        f"{function}(question):\n    return 'ok: ' + question\n"
+    )
+    env = {name: value for name, value in os.environ.items() if name != "SCRIMMAGE_TOKEN"}
+    # Python puts the working folder, which holds the first asyncio.py, on the import path.
+    result = subprocess.run(
+        [sys.executable, "-m", "scrimmage.start", "bot:run", "hi"],
         cwd=tmp_path,
         env=env,
         capture_output=True,
         text=True,
         timeout=60,
     )
-    assert done.returncode == 0, done.stderr
-    assert "the stray asyncio ran" not in done.stderr
-    assert answer.read_text() == "ok: hi"
+    assert result.returncode == 0, result.stderr
+    assert answer_file.read_text() == "ok: hi"

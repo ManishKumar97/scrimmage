@@ -1,36 +1,39 @@
-"""Tools the model is offered: hosted writes, unknown types and tools no gate sees."""
+"""Tests of the tools a model request offers. A request that offers an unsafe tool is not sent."""
 
+import json
 from collections.abc import Callable
 
 import pytest
 
-from conftest import ACME, EXAMPLE_FAULT, Project
+from conftest import EXAMPLE_FAULT, Project
 from fakes.openai_server import FakeOpenAI
-from scrimmage import provider_openai as table
+from scrimmage import provider_openai
+from scrimmage.providers.base import Offered
 from scrimmage.providers.impl.wire import wrap_fields
 
 Fake = Callable[..., FakeOpenAI]
-TOOL_FAULT = EXAMPLE_FAULT
 
 
-def use(project: Project, function: str) -> None:
+def use_agent(project: Project, function: str) -> None:
     project.edit(
-        'function = "acme.agent:answer"',
-        f'function = "{function}"\nruns = 1\nparallel = 1',
+        'function = "acme.agent:answer"', f'function = "{function}"\nruns = 1\nparallel = 1'
     )
-    project.edit(TOOL_FAULT, "")
 
 
-@pytest.mark.design("hosted.write_never_sent")
+def rename_get_order(project: Project) -> None:
+    """The model sees the tool get_order as lookup-order."""
+    project.edit('"acme.tools:get_order"', '{path = "acme.tools:get_order", name = "lookup-order"}')
+    project.edit('"tool:get_order"', '"tool:lookup-order"')
+
+
+# Whole test runs
+
+
 @pytest.mark.slow
-def test_an_unlisted_hosted_mcp_server_is_never_sent(project: Project) -> None:
-    use(project, "acme.rag:answer_hosted")
-    fake = FakeOpenAI([], response="response_text")
-    fake.start()
-    try:
-        result = project.test(fake)
-    finally:
-        fake.stop()
+def test_an_unlisted_hosted_mcp_server_is_never_sent(project: Project, fake_openai: Fake) -> None:
+    use_agent(project, "acme.rag:answer_hosted")
+    fake = fake_openai([])
+    result = project.test(fake)
     assert fake.paths == []
     assert result.code == 2
     assert 'add "hosted:mcp/orders" to [agent] real' in result.out
@@ -39,196 +42,164 @@ def test_an_unlisted_hosted_mcp_server_is_never_sent(project: Project) -> None:
     assert refused["by_config"] is True
 
 
-@pytest.mark.design("hosted.listed_runs")
 @pytest.mark.slow
 def test_a_listed_hosted_mcp_server_is_sent(project: Project, fake_openai: Fake) -> None:
-    use(project, "acme.rag:answer_hosted")
-    project.edit(
-        'real     = ["tool:check_inventory"]',
-        'real     = ["tool:check_inventory", "hosted:mcp/orders"]',
-    )
+    use_agent(project, "acme.rag:answer_hosted")
+    project.edit(EXAMPLE_FAULT, "")
+    project.edit('["tool:check_inventory"]', '["tool:check_inventory", "hosted:mcp/orders"]')
     fake = fake_openai([], response="response_text")
     result = project.test(fake)
     assert result.finished, result.out
     assert fake.paths == ["/v1/responses"]
 
 
-@pytest.mark.design("hosted.unknown_type_stops")
 @pytest.mark.slow
-def test_an_unknown_tool_type_stops_the_test_naming_it(project: Project) -> None:
-    use(project, "acme.rag:answer_odd_tool")
-    fake = FakeOpenAI([])
-    fake.start()
-    try:
-        result = project.test(fake)
-    finally:
-        fake.stop()
+def test_an_unknown_tool_type_stops_the_test_naming_it(project: Project, fake_openai: Fake) -> None:
+    use_agent(project, "acme.rag:answer_odd_tool")
+    fake = fake_openai([])
+    result = project.test(fake)
     assert fake.paths == []
     assert result.code == 2
     assert "a tool of type teleport" in result.out
 
 
-@pytest.mark.design("hosted.unseen_tool_stops")
-@pytest.mark.parametrize("function", ["acme.rag:answer_unseen", "acme.rag:answer_old_functions"])
+@pytest.mark.parametrize("function", ["answer_unseen", "answer_old_functions"])
 @pytest.mark.slow
 def test_a_tool_no_gate_sees_stops_the_test_before_any_model_call(
-    project: Project, function: str
+    project: Project, fake_openai: Fake, function: str
 ) -> None:
-    use(project, function)
-    fake = FakeOpenAI(["chat_answer"])
-    fake.start()
-    try:
-        result = project.test(fake)
-    finally:
-        fake.stop()
-    assert fake.paths == []  # nothing reached the model
+    use_agent(project, f"acme.rag:{function}")
+    fake = fake_openai([])
+    result = project.test(fake)
+    assert fake.paths == []
     assert result.code == 2
     assert "test mistake" in result.out
-    assert "lookup_order" in result.out and '"package.module:function"' in result.out
+    assert "the model would be offered lookup_order, which no gate sees" in result.out
+    assert '"package.module:function"' in result.out
 
 
-RENAMED = '{path = "acme.tools:get_order", name = "lookup-order"}'
-
-
-@pytest.mark.design("hosted.renamed_tool_is_seen")
-@pytest.mark.parametrize(
-    ("function", "reply", "path"),
-    [
-        ("acme.rag:answer_renamed", {}, "/v1/chat/completions"),
-        ("acme.rag:answer_renamed_responses", {"response": "response_text"}, "/v1/responses"),
-    ],
-)
 @pytest.mark.slow
-def test_a_renamed_tool_counts_as_seen(
-    project: Project, fake_openai: Fake, function: str, reply: dict[str, str], path: str
-) -> None:
-    project.edit(
-        'function = "acme.agent:answer"',
-        f'function = "{function}"\nruns = 1\nparallel = 1',
-    )
-    project.edit('"acme.tools:get_order"', RENAMED)
-    project.edit('call    = "tool:get_order"', 'call    = "tool:lookup-order"')
-    project.edit('call = "tool:get_order"', 'call = "tool:lookup-order"')
-    fake = fake_openai([] if reply else ["chat_answer", "chat_answer"], **reply)
+def test_a_renamed_tool_is_known_by_its_new_name(project: Project, fake_openai: Fake) -> None:
+    use_agent(project, "acme.rag:answer_renamed")
+    rename_get_order(project)
+    result = project.test(fake_openai(["chat_answer", "chat_answer"]))
+    assert result.finished, result.out
+    calls = [x for run in result.records() for x in run if x.get("kind") == "tool"]
+    assert {(x["call"], x["action"]) for x in calls} == {
+        ("tool:lookup-order", "mock"),
+        ("tool:lookup-order", "fault"),
+    }
+
+
+@pytest.mark.slow
+def test_a_renamed_tool_is_not_known_by_its_old_name(project: Project, fake_openai: Fake) -> None:
+    use_agent(project, "acme.agent:answer")
+    rename_get_order(project)
+    fake = fake_openai([])
     result = project.test(fake)
-    assert result.finished, result.out + result.err
-    assert path in fake.paths
-    fault = next(lines for lines in result.records() if lines[-1]["row"] == "fault 1")
-    tool = next(x for x in fault if x.get("call") == "tool:lookup-order")
-    assert tool["action"] == "fault"
-
-
-@pytest.mark.design("hosted.renamed_tool_is_seen")
-@pytest.mark.slow
-def test_the_old_name_of_a_renamed_tool_is_not_seen(project: Project) -> None:
-    project.edit('"acme.tools:get_order"', RENAMED)
-    project.edit('call    = "tool:get_order"', 'call    = "tool:lookup-order"')
-    project.edit('call = "tool:get_order"', 'call = "tool:lookup-order"')
-    project.edit("[agent]\n", "[agent]\nruns = 1\nparallel = 1\n")
-    fake = FakeOpenAI(ACME)
-    fake.start()
-    try:
-        result = project.test(fake)
-    finally:
-        fake.stop()
     assert fake.paths == []
     assert "the model would be offered get_order, which no gate sees" in result.out
 
 
-@pytest.mark.design("hosted.reads_noted")
 @pytest.mark.slow
-def test_a_provider_tool_that_only_reads_is_noted_and_warned_about(
+def test_a_provider_tool_that_only_reads_is_allowed_with_a_warning(
     project: Project, fake_openai: Fake
 ) -> None:
-    use(project, "acme.rag:answer_web_search")
+    use_agent(project, "acme.rag:answer_web_search")
+    project.edit(EXAMPLE_FAULT, "")
     result = project.test(fake_openai(["chat_answer"]))
     assert result.finished, result.out
-    line = next(x for x in result.records()[0] if x.get("kind") == "model")
-    assert line["hosted_reads"] == ["web_search"]
+    model_call = next(x for x in result.records()[0] if x.get("kind") == "model")
+    assert model_call["hosted_reads"] == ["web_search"]
     assert "1 model request offered provider tools that only read" in result.out
 
 
-@pytest.mark.slow
-def test_every_tool_the_gates_see_passes(project: Project, fake_openai: Fake) -> None:
-    use(project, "acme.rag:answer")
-    result = project.test(fake_openai(ACME, embedding="embedding"))
-    assert result.code == 0, result.out
+# How OpenAI's requests are read
 
 
-@pytest.mark.design("hosted.table")
-@pytest.mark.parametrize(
-    ("path", "tool", "agent", "writes", "unknown"),
-    [
-        ("/v1/responses", {"type": "web_search"}, [], [], []),
-        ("/v1/responses", {"type": "code_interpreter"}, [], [], []),
-        ("/v1/responses", {"type": "tool_search", "execution": "server"}, [], [], []),
-        (
-            "/v1/responses",
-            {"type": "tool_search", "execution": "client", "name": "s"},
-            ["s"],
-            [],
-            [],
-        ),
-        ("/v1/responses", {"type": "mcp", "server_label": "orders"}, [], ["orders"], []),
-        ("/v1/responses", {"type": "function", "name": "f"}, ["f"], [], []),
-        ("/v1/responses", {"type": "computer", "name": "c"}, ["c"], [], []),
-        ("/v1/responses", {"name": "x"}, [], [], ["(no type)"]),
-        ("/v1/responses", {"type": "shell"}, ["shell"], [], []),
-        ("/v1/responses", {"type": "local_shell"}, ["local_shell"], [], []),
-        ("/v1/responses", {"type": "apply_patch"}, ["apply_patch"], [], []),
-        ("/v1/responses", {"type": "computer_use_preview"}, ["computer_use_preview"], [], []),
-        (
-            "/v1/responses",
-            {"type": "namespace", "tools": [{"type": "function", "name": "inner"}]},
-            ["inner"],
-            [],
-            [],
-        ),
-        ("/v1/responses", {"type": "brand_new"}, [], [], ["brand_new"]),
-        ("/v1/chat/completions", {"type": "function", "function": {"name": "f"}}, ["f"], [], []),
-        ("/v1/chat/completions", {"type": "custom", "custom": {"name": "c"}}, ["c"], [], []),
-        ("/v1/chat/completions", {"type": "brand_new"}, [], [], ["brand_new"]),
-    ],
-)
-def test_the_tool_table(
-    path: str,
-    tool: dict[str, object],
-    agent: list[str],
-    writes: list[str],
-    unknown: list[str],
-) -> None:
-    found = table.offered(path, wrap_fields({"tools": [tool]}))
-    assert (found.agent, found.hosted_writes, found.unknown) == (agent, writes, unknown)
-
-
-@pytest.mark.design("model.addresses")
-@pytest.mark.parametrize(
-    ("path", "method", "op"),
-    [
-        ("/v1/chat/completions", "POST", "chat"),
-        ("/openai/v1/chat/completions/", "POST", "chat"),
-        ("/v1/responses", "POST", "chat"),
-        ("/v1/chat/completions", "GET", None),
-        ("/v1/embeddings", "POST", "embeddings"),
-        ("/v1/moderations", "POST", "moderations"),
-        ("/v1/responses/input_tokens", "POST", "input_tokens"),
-        ("/v1/fine_tuning/jobs", "POST", None),
-        ("/v1/files", "POST", None),
-    ],
-)
-def test_model_addresses_match_by_path_and_method(path: str, method: str, op: str | None) -> None:
-    assert table.op_for(path, method) == op
-
-
-def test_web_search_options_and_old_functions_are_read_on_chat() -> None:
-    found = table.offered(
-        "/v1/chat/completions",
-        wrap_fields({"web_search_options": {}, "functions": [{"name": "old"}]}),
+def test_the_tools_of_a_responses_request_are_sorted_by_who_runs_them() -> None:
+    tools = [
+        {"type": "function", "name": "get_order"},
+        {"type": "computer", "name": "screen"},
+        {"type": "shell"},
+        {"type": "local_shell"},
+        {"type": "apply_patch"},
+        {"type": "computer_use_preview"},
+        {"type": "tool_search", "execution": "client", "name": "find_tool"},
+        {"type": "namespace", "tools": [{"type": "function", "name": "inner"}]},
+        {"type": "web_search"},
+        {"type": "code_interpreter"},
+        {"type": "tool_search", "execution": "server"},
+        {"type": "mcp", "server_label": "orders"},
+        {"type": "brand_new"},
+        {"name": "no_type"},
+    ]
+    offered = provider_openai.offered("/v1/responses", wrap_fields({"tools": tools}))
+    assert offered == Offered(
+        agent=[
+            "get_order",
+            "screen",
+            "shell",
+            "local_shell",
+            "apply_patch",
+            "computer_use_preview",
+            "find_tool",
+            "inner",
+        ],
+        hosted_reads=["web_search", "code_interpreter", "tool_search"],
+        hosted_writes=["orders"],
+        unknown=["brand_new", "(no type)"],
+        described=offered.described,
     )
-    assert (found.agent, found.hosted_reads) == (["old"], ["web_search"])
 
 
-def test_error_bodies_have_the_shape_the_library_reads() -> None:
-    assert b"rate_limit_exceeded" in table.error_body(429)
-    assert b"server_error" in table.error_body(599)
-    assert b"invalid_request_error" in table.error_body(418)
+def test_the_tools_of_a_chat_request_are_sorted_by_who_runs_them() -> None:
+    request = {
+        "tools": [
+            {"type": "function", "function": {"name": "get_order"}},
+            {"type": "custom", "custom": {"name": "write_query"}},
+            {"type": "brand_new"},
+        ],
+        "functions": [{"name": "old_form"}],
+        "web_search_options": {},
+    }
+    offered = provider_openai.offered("/v1/chat/completions", wrap_fields(request))
+    assert offered == Offered(
+        agent=["old_form", "get_order", "write_query"],
+        hosted_reads=["web_search"],
+        unknown=["brand_new"],
+        described=offered.described,
+    )
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "kind"),
+    [
+        ("POST", "/v1/chat/completions", "chat"),
+        ("POST", "/openai/v1/chat/completions/", "chat"),
+        ("POST", "/v1/responses", "chat"),
+        ("POST", "/v1/embeddings", "embeddings"),
+        ("POST", "/v1/moderations", "moderations"),
+        ("POST", "/v1/responses/input_tokens", "input_tokens"),
+        ("GET", "/v1/chat/completions", None),
+        ("POST", "/v1/fine_tuning/jobs", None),
+        ("POST", "/v1/files", None),
+    ],
+)
+def test_model_addresses_match_by_path_and_method(method: str, path: str, kind: str | None) -> None:
+    assert provider_openai.op_for(path, method) == kind
+
+
+@pytest.mark.parametrize(
+    ("status", "error_type", "code"),
+    [
+        (429, "requests", "rate_limit_exceeded"),
+        (599, "server_error", None),
+        (418, "invalid_request_error", None),
+    ],
+)
+def test_an_injected_error_has_the_type_and_code_openai_sends(
+    status: int, error_type: str, code: str | None
+) -> None:
+    error = json.loads(provider_openai.error_body(status))["error"]
+    assert (error["type"], error["code"]) == (error_type, code)

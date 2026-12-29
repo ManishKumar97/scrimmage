@@ -28,10 +28,10 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
+from types import FrameType
 from typing import Any, TextIO, cast
 
 from scrimmage import (
-    build,
     findings,
     judge,
     labels,
@@ -277,9 +277,9 @@ REFUSED_ERRNOS = (errno.EACCES, errno.EPERM, errno.EROFS, errno.ENOTDIR, errno.E
 def records_folder(path: Path) -> bool:
     """Make --records DIR, or check the one that is there. True when this call made it.
 
-    A folder that exists is used as it is: it is the user's own and no wider than 0700, or the
-    test stops. A mistake in the path is exit 2, so a CI job does not retry it; a full disk or a
-    failing one stays an infrastructure error.
+    A folder that exists is used as it is: it is the user's own, the user can write into it, and
+    it is no wider than 0700, or the test stops. A mistake in the path is exit 2, so a CI job
+    does not retry it; a full disk or a failing one stays an infrastructure error.
     """
     try:
         found = path.stat()
@@ -310,6 +310,14 @@ def records_folder(path: Path) -> bool:
             2,
             f"--records {path} has mode {stat.S_IMODE(found.st_mode):o}, which lets others in; "
             f"run chmod 700 on it, or point it at a new folder inside it, such as {inside}",
+        )
+    # Making a file inside needs write and enter (w and x) for the owner. Without them the test
+    # would fail later with a bare PermissionError, as an infrastructure error.
+    if found.st_mode & 0o300 != 0o300:
+        raise service_client.Setup(
+            2,
+            f"--records {path} has mode {stat.S_IMODE(found.st_mode):o}, so you cannot write "
+            "into it; run chmod 700 on it",
         )
     return False
 
@@ -558,34 +566,24 @@ class Runner:
             os.close(log)
             if out != log:
                 os.close(out)
-        try:
-            with self.lock:
-                self.procs[run] = proc
-            # Refused, or the test was stopped, before this program was registered.
-            if self.server.runs[run].refused or self.cancelled:
-                stop_group(proc)
-            timed_out = wait_run(proc, self.config.agent.run_timeout)
-            stop_group(proc)  # at the time limit, or a child that outlived the program
-            left = kill_those_who_left(run, proc.pid)
-            with self.lock:
-                del self.procs[run]
-            state = self.server.close_run(run)
-            kept_out = self.other_python_lines(run, row)
-            # The server stops a test on a thread of its own, which this run's end can
-            # overtake. Settle it here, so the next run sees it.
-            if state.broken or state.refusals or kept_out:
-                reason = "other_python" if kept_out else (state.refusals or ["structure"])[0]
-                self._refused(run, "structure" if state.broken else reason)
-            answer = self.answer_of(run, proc.returncode)  # read first: judged as it was
-        finally:
-            failed: list[BaseException] = []
-            for written in ("log", "out"):  # even when the run's end failed, each on its own
-                try:
-                    self.store.scrub_file(self.folder / f"{run}.{written}")
-                except BaseException as exc:
-                    failed.append(exc)
-            if failed:
-                raise failed[0]
+        with self.lock:
+            self.procs[run] = proc
+        # Refused, or the test was stopped, before this program was registered.
+        if self.server.runs[run].refused or self.cancelled:
+            stop_group(proc)
+        timed_out = wait_run(proc, self.config.agent.run_timeout)
+        stop_group(proc)  # at the time limit, or a child that outlived the program
+        left = kill_those_who_left(run, proc.pid)
+        with self.lock:
+            del self.procs[run]
+        state = self.server.close_run(run)
+        kept_out = self.other_python_lines(run, row)
+        # The server stops a test on a thread of its own, which this run's end can
+        # overtake. Settle it here, so the next run sees it.
+        if state.broken or state.refusals or kept_out:
+            reason = "other_python" if kept_out else (state.refusals or ["structure"])[0]
+            self._refused(run, "structure" if state.broken else reason)
+        answer = self.answer_of(run, proc.returncode)  # read first: judged as it was
         ended = Ended(answer, timed_out, proc.returncode == 0, kept_out, left)
         result = self.concluded(run, row, state, ended)
         self.check_labels(result)
@@ -763,8 +761,6 @@ class Runner:
             "judged": result.judgement.verdict,
             "broken_rules": [broken_json(b) for b in result.judgement.broken],
             "left_out": result.judgement.left_out,
-            # The build that ran this test, read once when the command started.
-            "build": build.current(),
         }
         if write_check.skipped is not None:
             summary["write_check_skipped"] = write_check.skipped
@@ -1411,7 +1407,7 @@ class Runner:
             if known.service:
                 known.ended.set()
 
-    def _interrupted(self, signum: int, frame: object) -> None:
+    def _interrupted(self, signum: int, frame: FrameType | None) -> None:
         """The runner itself was told to stop, such as a cancelled CI job. Only notes it."""
         del frame
         if not self.stop_flag:
@@ -1538,6 +1534,18 @@ MISSING_KEY = (
     (re.compile(r"Could not resolve authentication method"), "ANTHROPIC_API_KEY"),
 )
 LOG_TAIL = 16 * 1024
+
+
+def start_errors(folder: Path, runs: Sequence[RunResult]) -> list[str]:
+    """What Scrimmage itself wrote last in the log of each run that could not start, each once."""
+    found: list[str] = []
+    for run in runs:
+        log = folder / f"{run.run}.log"
+        if run.outcome == INFRA_ERROR and log.exists():
+            line = last_line(log) or ""
+            if line.startswith(("scrimmage:", "scrimmage-run:")):
+                found.append(line)
+    return list(dict.fromkeys(found))
 
 
 def missing_key(folder: Path, runs: Sequence[RunResult]) -> str | None:
@@ -2346,6 +2354,7 @@ def build_report(
     ]
     if code == INFRA:
         messages += [(INFRA_ERRORS, text) for text in dict.fromkeys(infra_lines)]
+        messages += [(INFRA_ERRORS, text) for text in start_errors(folder, results)]
         messages.append((INFRA_ERRORS, INFRA_LINE))
     elif mistakes:
         code = MISTAKE

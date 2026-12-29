@@ -77,7 +77,6 @@ NAME = {
 }
 RUN_ID = re.compile(r"run-[0-9a-f]{12}")
 PROBE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*:[A-Za-z_][A-Za-z0-9_]*")
-USD = {"type": "number", "exclusiveMinimum": 0, "maximum": 1000}
 
 
 def described(schema: Mapping[str, object], text: str) -> dict[str, object]:
@@ -85,16 +84,10 @@ def described(schema: Mapping[str, object], text: str) -> dict[str, object]:
 
 
 COMPARE = described(PATH, "An earlier records folder, or its result.json, to compare with.")
-MAX_COST = described(
-    USD,
-    "The most this call may spend on model calls, in dollars. The cap used is the lower of "
-    "this and the file's max_cost_usd.",
-)
 PROPERTIES: dict[str, dict[str, dict[str, object]]] = {
     "check": {},
-    "test": {"max_cost_usd": MAX_COST, "compare": COMPARE},
+    "test": {"compare": COMPARE},
     "record": {
-        "max_cost_usd": MAX_COST,
         "tests": described(
             {"type": "array", "items": NAME, "maxItems": 100, "uniqueItems": True},
             "Record only these tests, by name.",
@@ -123,7 +116,6 @@ PROBE_PROPERTY = described(
     "offer none), which is refused before it is "
     "sent, to read the tools it offers. Importing the module runs its top-level code.",
 )
-REQUIRED = {"test": ["max_cost_usd"], "record": ["max_cost_usd"]}
 DESCRIPTIONS = {
     "check": (
         "Scrimmage: check scrimmage.toml the way test does before its first run. Reads the file "
@@ -132,13 +124,13 @@ DESCRIPTIONS = {
     ),
     "test": (
         "Scrimmage: run every test in scrimmage.toml against the team's agent. Runs the agent's "
-        "code, which spends money on model calls, up to max_cost_usd, and calls for real every "
-        "label under real. Call check first."
+        "code, which spends money on model calls, up to the file's max_cost_usd, and calls for "
+        "real every label under real. Call check first."
     ),
     "record": (
         "Scrimmage: run each test's baseline and write its real calls as mocks in "
         "scrimmage.recorded.toml, which it replaces whole. Runs the agent's code and spends "
-        "money on model calls, up to max_cost_usd."
+        "money on model calls, up to the file's max_cost_usd."
     ),
     "init": (
         "Scrimmage: draft a first scrimmage.toml by reading the agent's code. Never replaces "
@@ -175,8 +167,6 @@ def input_schema(name: str, probe: bool) -> dict[str, object]:
         "properties": properties,
         "additionalProperties": False,
     }
-    if name in REQUIRED:
-        schema["required"] = REQUIRED[name]
     return schema
 
 
@@ -232,7 +222,6 @@ class Settings:
     root: Path  # resolved once, at start
     config: Path  # absolute, inside the root
     max_session_usd: float
-    allow_no_budget: bool
     allow_probe: bool
     call_timeout: float
     aliases: tuple[str, ...] = ()  # the root as the person gave it, when that differs
@@ -474,11 +463,6 @@ def settings_from(argv: Sequence[str] | None) -> Settings:
         help="the most this server's calls may spend in all, in dollars (default 10)",
     )
     parser.add_argument(
-        "--allow-no-budget",
-        action="store_true",
-        help='run test and record on a file with max_cost_usd = "none"',
-    )
-    parser.add_argument(
         "--allow-probe", action="store_true", help="let init run a function with --probe"
     )
     parser.add_argument(
@@ -501,7 +485,6 @@ def settings_from(argv: Sequence[str] | None) -> Settings:
         root,
         config,
         args.max_session_usd,
-        args.allow_no_budget,
         args.allow_probe,
         args.call_timeout,
         (given,) if same else (),
@@ -662,12 +645,12 @@ class Scrimmage:
         if name == "check":
             return [config]
         if name == "test":
-            args = [config, f"--max-cost-usd={float(arguments['max_cost_usd'])!r}"]
+            args = [config]
             if "compare" in arguments:
                 args.append(f"--compare={self.path(arguments['compare'])}")
             return args
         if name == "record":
-            args = [config, f"--max-cost-usd={float(arguments['max_cost_usd'])!r}"]
+            args = [config]
             args += [f"--test={test}" for test in arguments.get("tests", [])]
             args += [f"--refresh={label}" for label in arguments.get("refresh", [])]
             if "runs" in arguments:
@@ -702,54 +685,40 @@ class Scrimmage:
             if name == "init":
                 ran = await self.run(name, args, report=report)
                 return self.result(ran, {})
-            return await self.spend(name, args, arguments, report)
+            return await self.spend(name, args, report)
         finally:
             self.spending = False
 
     async def spend(
-        self, name: str, args: list[str], arguments: Mapping[str, Any], report: Report | None
+        self, name: str, args: list[str], report: Report | None
     ) -> types.CallToolResult:
-        """test or record, after the checks a spend needs. The cap the person approved, the
-        max_cost_usd argument, goes to the child, whose ledger then holds it whatever the
-        file says by the time the child reads it."""
-        usd = float(arguments["max_cost_usd"])
+        """test or record, after the checks a spend needs. The file's max_cost_usd is the cap,
+        and the check reads it first, so the session ceiling counts it before any spend."""
         ceiling = self.settings.max_session_usd
-        if self.spent + usd > ceiling:
-            raise Refused(
-                f"this call may spend up to ${usd:g}, and this server has spent "
-                f"{spent_text(self.spent)} of its ${ceiling:g} ceiling for the session; call "
-                "with a lower max_cost_usd, or restart the server with a higher "
-                "--max-session-usd"
-            )
-        # --runs under the argument's cap, as the record would run: a file with no budget is not
-        # refused for N above 1 when the argument caps it.
-        runs = [f"--runs={arguments['runs']}"] if "runs" in arguments else []
-        check_args = [str(self.settings.config), *runs, f"--max-cost-usd={usd!r}"]
-        check = await self.run("check", check_args, limit=CHECK_LIMIT_S)
+        check = await self.run("check", [str(self.settings.config)], limit=CHECK_LIMIT_S)
         if check.doc is None or is_error(int(check.doc["exit"])):
             return self.result(check, {}, first=f"{name}: check found problems; nothing was run")
         guard = checked_guard(check.doc)
-        file_cap = guard["file_max_cost_usd"]
-        if file_cap is None and not self.settings.allow_no_budget:
+        usd = guard["file_max_cost_usd"]
+        if usd is None:
             raise Refused(
                 'scrimmage.toml has max_cost_usd = "none", and this server runs test and '
-                "record only with a cost cap in the file. Set max_cost_usd in [agent], or "
-                "start the server with --allow-no-budget"
+                "record only with a cost cap in the file. Set max_cost_usd in [agent]"
             )
-        if file_cap is not None and file_cap > usd:
+        usd = float(usd)
+        if self.spent + usd > ceiling:
             raise Refused(
-                f"the file's cost cap is ${file_cap:g}, above the ${usd:g} this call allows; "
-                f"lower max_cost_usd in the file, or call again with max_cost_usd of at least "
-                f"${file_cap:g}, which the person approves"
+                f"this call may spend up to the file's ${usd:g}, and this server has spent "
+                f"{spent_text(self.spent)} of its ${ceiling:g} ceiling for the session. Lower "
+                "max_cost_usd in the file, or restart the server with a higher "
+                "--max-session-usd"
             )
-        guard["max_cost_usd"] = usd
         ran = await self.run(name, args, spend=usd, report=report, cap=usd)
-        # The file may have changed since the check: the child's cap is still at most usd.
-        expected = usd if file_cap is None else min(file_cap, usd)
+        # The file may have changed since the check. Then the cap used differs, and it says so.
         used = None if ran.doc is None else ran.doc.get("budget_usd")
-        extra = [] if used in (None, expected) else [
-            f"the cost cap used, {cap_text(used)}, is not the {cap_text(expected)} the check "
-            "found: scrimmage.toml changed after the check"
+        extra = [] if used in (None, usd) else [
+            f"the cost cap used, {cap_text(used)}, is not the {cap_text(usd)} the check "
+            "found, so scrimmage.toml changed after the check"
         ]  # fmt: skip
         return self.result(ran, guard, extra=extra)
 
@@ -777,7 +746,6 @@ class Scrimmage:
         session = f"session: spent {spent_text(self.spent)} of ${ceiling:g}"
         meta = {
             GUARD: {
-                "max_cost_usd": guard.get("max_cost_usd"),
                 "file_max_cost_usd": guard.get("file_max_cost_usd"),
                 "entry": guard.get("entry"),
                 "real": guard.get("real"),

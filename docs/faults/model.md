@@ -129,7 +129,7 @@ when        = "first 1"
 
 The 429 carries `retry-after: 30`, and nothing is sent to the provider.
 `retry_after` works with `status 429` and `status 503`, in whole seconds from 0.
-It must be under `run_timeout`, or the test stops with a mistake: `retry_after 130 is not under run_timeout, 120`.
+Keep it under `run_timeout`, or the run ends before the retry.
 
 The openai library reads the header before it retries:
 

@@ -1,24 +1,16 @@
-"""A real scrimmage test, watched by Python's audit hooks in every process: the runner, the
-program each run starts, and the agent.
+"""Watches a real scrimmage test and checks where it connects, what it starts and what it sends.
 
-Each process loads a sitecustomize from a folder on PYTHONPATH. In the agent's process
-Scrimmage's own startup file runs first and then chains to it, so the hook sees everything
-after Scrimmage switched on. The hook logs every connection, every process start and every
-byte sent with http.client, which is the SDK's only client.
-
-The control server's side is watched too: the runner logs every request it receives,
-the plan fetch at the agent's start included. What Scrimmage's start-up itself does before
-the hook is installed is covered by a source scan, in test_security_claims.py.
+Python reports each connection, process start and http.client send to an audit hook.
+The hook is installed in the runner and in every process it starts, agents included.
+It starts after Scrimmage's own start-up, which test_security_claims.py checks in the source.
 """
 
 import json
 import os
 import subprocess
 import sys
-import textwrap
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
 
 import pytest
 
@@ -26,104 +18,76 @@ from conftest import ACME, Project
 from fakes.openai_server import FakeOpenAI
 from scrimmage import protocol
 
-# Every test here, or nearly, starts a process or a real scrimmage test run.
 pytestmark = pytest.mark.slow
 
-HOOK = textwrap.dedent(
-    """
-    import json, os, sys, sysconfig
+# Python runs a file named sitecustomize.py at the start of every process.
+AUDIT_HOOK = """
+import json, os, sys
 
-    _LOG = os.environ["AUDIT_LOG"]
-    _HERE = os.path.realpath(__file__)
-    _STDLIB = tuple(
-        os.path.realpath(sysconfig.get_paths()[k]) + os.sep for k in ("stdlib", "platstdlib")
-    )
+def write(event):
+    with open(os.environ["AUDIT_LOG"], "a") as log:
+        log.write(json.dumps(event, default=str) + "\\n")
 
-    def _origin():
-        # The innermost caller outside the standard library: who asked for this.
-        frame = sys._getframe(2)
-        while frame is not None:
-            code = frame.f_code.co_filename
-            name = os.path.realpath(code)
-            # A frozen module, such as os, is part of the standard library too.
-            if not code.startswith("<") and name != _HERE and not name.startswith(_STDLIB):
-                return name
-            frame = frame.f_back
-        return ""
+def hook(name, args):
+    if name == "socket.connect":
+        write({"event": "connect", "address": args[1]})
+    elif name in ("subprocess.Popen", "os.exec", "os.posix_spawn", "os.spawn"):
+        write({"event": "process", "command": [name, str(args[0]), *map(str, args[1][1:4])]})
+    elif name in ("os.system", "pty.spawn"):
+        write({"event": "process", "command": [name, str(args[0])]})
+    elif name == "http.client.send":
+        write({"event": "send", "data": bytes(args[1]).decode("latin-1")})
 
-    def _write(record):
-        record["pid"] = os.getpid()
-        with open(_LOG, "a") as out:
-            out.write(json.dumps(record) + "\\n")
+sys.addaudithook(hook)
+write({
+    "event": "start",
+    "argv": sys.orig_argv,
+    "token": os.environ.get("SCRIMMAGE_TOKEN"),
+    "control": os.environ.get("SCRIMMAGE_CONTROL_URL"),
+})
+"""
+# Runs scrimmage test, and logs its token and every request its control server receives.
+RUNNER = """
+import sys
+from scrimmage import protocol, runner
+from scrimmage.cli import main
+from sitecustomize import write
 
-    def _text(data):
-        if isinstance(data, (bytes, bytearray, memoryview)):
-            return bytes(data).decode("latin-1")
-        return str(data)
+start_runner = runner.Runner.__init__
+check_request = protocol.check_request
 
-    def _hook(event, args):
-        if event == "socket.connect":
-            _write({"event": event, "address": [str(a) for a in args[1]]
-                    if isinstance(args[1], tuple) else str(args[1])})
-        elif event in ("subprocess.Popen", "os.exec", "os.posix_spawn", "os.spawn"):
-            _write({"event": event, "program": str(args[0]),
-                    "args": [str(a) for a in (args[1] or [])], "origin": _origin()})
-        elif event in ("os.system", "pty.spawn"):
-            _write({"event": event, "program": str(args[0]), "args": [], "origin": _origin()})
-        elif event == "http.client.send":
-            _write({"event": event, "data": _text(args[1])})
+def logged_start(self, *args, **kwargs):
+    start_runner(self, *args, **kwargs)
+    write({"event": "runner", "token": self.token})
 
-    sys.addaudithook(_hook)
-    _write({"event": "start", "argv": list(sys.orig_argv),
-            "token": os.environ.get("SCRIMMAGE_TOKEN"),
-            "control": os.environ.get("SCRIMMAGE_CONTROL_URL")})
-    """
-)
-# The runner, started with the hook: it logs the token its Runner made, then runs the test.
-RUNNER = textwrap.dedent(
-    """
-    import json, os, sys
-    from scrimmage import protocol, runner
-    from scrimmage.cli import main
+def logged_check(token, nonces, method, path, headers, body, now):
+    text = str(dict(headers)) + bytes(body).decode("latin-1")
+    write({"event": "received", "path": path, "text": text})
+    return check_request(token, nonces, method, path, headers, body, now)
 
-    def log(record):
-        with open(os.environ["AUDIT_LOG"], "a") as out:
-            out.write(json.dumps(record) + "\\n")
-
-    made = runner.Runner.__init__
-
-    def init(self, *args, **kwargs):
-        made(self, *args, **kwargs)
-        log({"event": "runner", "token": self.token})
-
-    checked = protocol.check_request
-
-    def check(token, nonces, method, path, headers, body, now):
-        log({"event": "received", "method": method, "path": path,
-             "headers": dict(headers), "body": bytes(body).decode("latin-1")})
-        return checked(token, nonces, method, path, headers, body, now)
-
-    runner.Runner.__init__ = init
-    protocol.check_request = check
-    sys.exit(main(["test"]))
-    """
-)
+runner.Runner.__init__ = logged_start
+protocol.check_request = logged_check
+sys.exit(main(["test"]))
+"""
 
 
-def watched_run(project: Project, fake: FakeOpenAI, tmp_path: Path) -> list[dict[str, Any]]:
+def test_a_watched_run_talks_only_to_loopback_starts_only_its_program_and_never_sends_the_token(
+    project: Project, fake_openai: Callable[..., FakeOpenAI], tmp_path: Path
+) -> None:
+    model = fake_openai(ACME)
     hooks = tmp_path / "hooks"
     hooks.mkdir()
-    (hooks / "sitecustomize.py").write_text(HOOK)
+    (hooks / "sitecustomize.py").write_text(AUDIT_HOOK)
     log = tmp_path / "audit.jsonl"
     env = {
         **os.environ,
-        "PYTHONPATH": os.pathsep.join([str(hooks), *filter(None, [os.environ.get("PYTHONPATH")])]),
+        "PYTHONPATH": str(hooks),
         "AUDIT_LOG": str(log),
-        "OPENAI_BASE_URL": fake.base_url,
+        "OPENAI_BASE_URL": model.base_url,
         "OPENAI_API_KEY": "test",
         "ACME_DATABASE_PASSWORD": "env-only-value-7f3a",
     }
-    done = subprocess.run(
+    result = subprocess.run(
         [sys.executable, "-c", RUNNER],
         cwd=project.root,
         env=env,
@@ -131,76 +95,57 @@ def watched_run(project: Project, fake: FakeOpenAI, tmp_path: Path) -> list[dict
         text=True,
         timeout=240,
     )
-    assert done.returncode == 0, done.stdout + done.stderr
-    return [json.loads(line) for line in log.read_text().splitlines()]
+    assert result.returncode == 0, result.stdout + result.stderr
+    events = [json.loads(line) for line in log.read_text().splitlines()]
 
-
-@pytest.mark.design("security.audited_run")
-def test_a_watched_run_talks_only_to_loopback_starts_only_its_program_and_never_sends_the_token(
-    project: Project, fake_openai: Callable[..., FakeOpenAI], tmp_path: Path
-) -> None:
-    fake = fake_openai(ACME)
-    events = watched_run(project, fake, tmp_path)
-
-    # Positive control: the token the Runner made is the one every agent process holds, and
-    # the hook saw signed requests to the control server, so it was watching the right bytes.
-    (token,) = {e["token"] for e in events if e["event"] == "runner"}
+    # Every agent process holds the one token the runner made.
+    (token,) = [e["token"] for e in events if e["event"] == "runner"]
     agents = [e for e in events if e["event"] == "start" and e["token"]]
-    assert len(token) == 64 and agents and {e["token"] for e in agents} == {token}
-    sent = [e["data"] for e in events if e["event"] == "http.client.send"]
-    assert sum(protocol.SIGNATURE in data for data in sent) >= len(agents)
+    assert len(token) == 64
+    assert {e["token"] for e in agents} == {token}
 
-    # The token itself never leaves a process, in a header or a body.
+    # The agents sent signed requests, and none held the token.
+    sent = [e["data"] for e in events if e["event"] == "send"]
+    assert sum(protocol.SIGNATURE in data for data in sent) >= len(agents)
     assert not [data for data in sent if token in data]
 
-    # Nor does it reach the control server in any request it received, from the plan fetch
-    # at each agent's start, before that agent's hook was installed, to the last record.
+    # Each run's first request asks for its plan, before the hook starts in that process.
+    # The control server saw those requests too, and none of its requests held the token.
     received = [e for e in events if e["event"] == "received"]
     plans = [e for e in received if e["path"].startswith("/v1/plans/")]
     runs = [e for e in agents if e["argv"][1:4] == ["-P", "-m", "scrimmage.start"]]
-    assert len(plans) == len(runs) > 0 and len(received) > len(plans)
-    assert not [e for e in received if token in json.dumps(e["headers"]) + e["body"]]
+    assert len(received) > len(plans) == len(runs) > 0
+    assert not [e for e in received if token in e["text"]]
 
-    # Nor does it reach the model host. httpx sends through its own sockets, which neither
-    # the http.client hook nor the control server sees, so the fake model server keeps every
-    # request's headers and body, and they are checked here.
-    assert len(fake.received) >= len(runs)
-    leaks = [h for h, body in fake.received if token in json.dumps(h) or token.encode() in body]
-    assert not leaks
+    # The openai library does not use http.client, so the fake model checks its own requests.
+    assert len(model.received) >= len(runs)
+    assert not [
+        headers
+        for headers, body in model.received
+        if token in str(headers) or token.encode() in body
+    ]
 
-    # Every connection goes to 127.0.0.1: the control server or the fake model server.
-    control_ports = {e["control"].rsplit(":", 1)[1] for e in agents}
-    model_port = fake.base_url.split(":")[2].split("/")[0]
-    connects = [e["address"] for e in events if e["event"] == "socket.connect"]
-    assert connects
-    assert all(isinstance(a, list) and a[0] == "127.0.0.1" for a in connects), connects
-    assert {a[1] for a in connects} <= control_ports | {model_port}
+    # Every connection goes to the control server or the fake model, both on this machine.
+    allowed = [e["control"].removeprefix("http://") for e in agents]
+    allowed.append(model.base_url.removeprefix("http://").removesuffix("/v1"))
+    connections = [e["address"] for e in events if e["event"] == "connect"]
+    assert connections
+    for address in connections:
+        assert address[0] == "127.0.0.1"
+        assert f"127.0.0.1:{address[1]}" in allowed
 
-    # Every process any of them starts, from any thread, at exit or through any library, is
-    # one a clean run starts: the runner starts scrimmage-run, which becomes the agent's own
-    # program, and Python's platform module runs `uname -p` for the openai library.
-    # The one more: an editable checkout, as this run is, has the runner read its commit with
-    # git. It comes from the runner's own process and build.py, never from an agent's.
-    (runner_pid,) = {e["pid"] for e in events if e["event"] == "start" and e["argv"][1] == "-c"}
-    gits = [e for e in events if e.get("program") == "git"]
-    assert gits, "an editable checkout reads its commit with git"
-    for e in gits:
-        assert e["pid"] == runner_pid and e["origin"].endswith("scrimmage/build.py"), e
-        assert e["args"][1:4] == ["-c", "core.fsmonitor=false", "--no-optional-locks"], e
-    starts = {
-        (e["event"], e["program"], *e["args"][1:4])
-        for e in events
-        if "program" in e and e["program"] != "git"
-    }
-    ours = {
+    # The runner starts scrimmage-run, which becomes the agent's program.
+    started = {tuple(e["command"]) for e in events if e["event"] == "process"}
+    program = {
         ("subprocess.Popen", sys.executable, "-P", "-m", "scrimmage.run_command"),
         ("os.exec", sys.executable, "-P", "-m", "scrimmage.start"),
     }
-    assert ours <= starts <= ours | {("subprocess.Popen", "uname", "-p")}, starts
+    # The openai library asks for the machine's name with uname.
+    assert program <= started <= program | {("subprocess.Popen", "uname", "-p")}
 
-    # Nothing written for the run holds the token or the agent's environment.
-    files = [f for f in (project.root / "scrimmage-runs").rglob("*") if f.is_file()]
-    assert any(f.suffix == ".jsonl" for f in files) and any(f.suffix == ".log" for f in files)
+    # No record or log holds the token or the agent's environment.
+    files = [path for path in (project.root / "scrimmage-runs").rglob("*") if path.is_file()]
+    assert {".jsonl", ".log"} <= {path.suffix for path in files}
     for path in files:
         data = path.read_bytes()
         assert token.encode() not in data, path

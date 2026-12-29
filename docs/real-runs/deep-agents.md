@@ -106,8 +106,8 @@ The docstring of `_default_model` ended "Test-only difference, named on the resu
 | `20261201T213411Z-4d7e38` | [`d385c24`](https://github.com/ManishKumar97/scrimmage/commit/d385c24fc278fffeb90510c7f36ba0e491c66def), main with pull request 237 | From our run log; the record says `0.1.0rc3` only |
 
 Every record and `result.json` here says `"scrimmage": "0.1.0rc3"`, because the version string was not bumped between builds.
-Records made before the build stamp carry only "0.1.0rc3", so the build commit cannot be backfilled from the records.
-The published `0.1.0rc3` itself lacks pull request 237, and cannot change a tool's result message, so cite the build as the commit, not as the version.
+The records carry only "0.1.0rc3", so each run's commit above comes from our run log.
+The published `0.1.0rc3` itself lacks pull request 237, and cannot change a tool's result message, so for these runs cite the commit above, not the version.
 
 ## Results
 
@@ -304,7 +304,7 @@ The second run cost $0.1966 and the first $0.2723, both in model calls.
 You need the library cloned at the commit above, installed from `libs/deepagents` in a virtual environment together with Scrimmage, and an Anthropic key in the environment:
 
 ```sh
-scrimmage test results/deep-agents/scrimmage-da-replace.toml --records my-records --max-cost-usd 2.3
+scrimmage test results/deep-agents/scrimmage-da-replace.toml --records my-records
 ```
 
 Scrimmage starts the agent in the folder of the config file, so the adapter sits beside the config, where Scrimmage finds it.

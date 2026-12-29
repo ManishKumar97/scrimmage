@@ -209,7 +209,7 @@ It works only for a label under `real` by name: under `tool:*`, and for a label 
 | 2 | a mistake: the file, `--runs`, a refused call, an unseen tool, the budget (which writes nothing), or a file layout record cannot extend |
 | 3 | an infrastructure error; nothing is written for a test whose record is incomplete, a bug in Scrimmage while it recorded, or Ctrl-C |
 
-A refused call is listed `refused`, the run's calls before it are written, and a note says the calls after it were not seen. A test with a call under `skipped` or `kept` is still `complete`.
+A refused call is listed `refused`, the run's calls before it are written, and a note says the calls after it were not seen. A test with a call under `skipped` or `kept` is still `ok`.
 
 The `--json` document, with every code a call can be listed under, is in [JSON output](reference/json/commands.md#scrimmage-record-json).
 When the file writes a test's mocks as an inline array or has a `[[test]]` line inside a multi-line string, record cannot insert safely, so it exits 2, writes nothing, and prints the mocks for you to copy in.

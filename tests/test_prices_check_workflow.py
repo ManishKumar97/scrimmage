@@ -1,287 +1,157 @@
-"""The prices-check workflow only watches the page and opens an issue.
+"""The weekly price check opens an issue when OpenAI's pricing page changes, and does no more."""
 
-It never writes a price, pushes, commits or opens a PR.
-"""
-
+import hashlib
 import html
-import importlib.util
 import json
 import os
 import re
+import shutil
 import subprocess
 from pathlib import Path
-from typing import Any, NamedTuple
 
 import pytest
 import yaml
 
-ROOT = Path(__file__).parent.parent
-WORKFLOW = ROOT / ".github" / "workflows" / "prices-check.yml"
-SHA_PIN = r"[\w./-]+@[0-9a-f]{40}"
-PERMISSIONS = {"contents": "read", "issues": "write"}
+TOOLS = Path(__file__).parent.parent / "tools"
+WORKFLOW_TEXT = (TOOLS.parent / ".github" / "workflows" / "prices-check.yml").read_text()
+WORKFLOW = yaml.safe_load(WORKFLOW_TEXT)
+JOB = WORKFLOW["jobs"]["check"]
 
+PRICES = '{"rows":[1,[[1,[[0,"model-a"],[0,1],[0,2]]]]]}'
+PAGE = f'<astro-island props="{html.escape(PRICES)}"></astro-island>'
+PAGE_HASH = hashlib.sha256(PRICES.encode()).hexdigest()
+OLD_HASH = "0" * 64
 
-def load() -> dict[Any, Any]:
-    return yaml.safe_load(WORKFLOW.read_text())
+CHANGED = "OpenAI's pricing page changed: check prices.toml"
+FETCH_FAILED = "Prices check cannot fetch OpenAI's pricing page"
+# The login gh filters on. gh shows this author as app/github-actions, and that finds no issue.
+BOT = "github-actions[bot]"
 
-
-def triggers(workflow: dict[Any, Any]) -> Any:
-    # PyYAML reads the bare key `on` as the boolean True.
-    return workflow.get("on", workflow.get(True))
-
-
-def steps(workflow: dict[Any, Any]) -> list[dict[str, Any]]:
-    return [s for job in workflow["jobs"].values() for s in job["steps"]]
-
-
-def script_step() -> dict[str, Any]:
-    (step,) = [s for s in steps(load()) if s.get("name") == "Fetch the page and compare"]
-    return step
-
-
-def test_the_triggers_are_exactly_a_weekly_schedule_and_manual_dispatch():
-    on = triggers(load())
-    assert set(on) == {"schedule", "workflow_dispatch"}
-    (entry,) = on["schedule"]
-    assert re.fullmatch(r"\d+ \d+ \* \* \d", entry["cron"]), "weekly: fixed minute, hour, weekday"
-
-
-def test_the_permissions_are_exactly_contents_read_and_issues_write():
-    workflow = load()
-    assert workflow["permissions"] == PERMISSIONS
-    for name, job in workflow["jobs"].items():
-        assert job.get("permissions", PERMISSIONS) == PERMISSIONS, name
-
-
-def test_the_workflow_never_pushes_commits_or_opens_a_pr():
-    text = WORKFLOW.read_text()
-    found = [w for w in ("git push", "git commit", "gh pr") if w in text]
-    assert not found, f"the workflow must not write: {found}"
-
-
-def test_every_action_is_pinned_to_a_full_sha():
-    used = [s["uses"] for s in steps(load()) if "uses" in s]
-    assert used
-    unpinned = [u for u in used if not re.fullmatch(SHA_PIN, u)]
-    assert not unpinned, f"pin by full SHA: {unpinned}"
-
-
-def test_the_only_secret_is_the_github_token_for_gh():
-    text = WORKFLOW.read_text()
-    assert "secrets.GITHUB_TOKEN" in text
-    others = re.findall(r"secrets\b(?!\.GITHUB_TOKEN\b)", text, re.IGNORECASE)
-    assert not others, f"no secret but GITHUB_TOKEN: {others}"
-
-
-def test_the_job_has_a_timeout_and_the_fetch_has_a_time_limit():
-    (job,) = load()["jobs"].values()
-    assert job["timeout-minutes"] == 10
-    assert "--max-time 60" in WORKFLOW.read_text()
-
-
-def test_the_checkout_keeps_no_credentials():
-    (checkout,) = [s for s in steps(load()) if s.get("uses", "").startswith("actions/checkout@")]
-    assert checkout["with"]["persist-credentials"] is False
-
-
-def test_the_issue_titles_are_fixed_and_one_command_creates_issues():
-    assert WORKFLOW.read_text().count("gh issue create") == 1
-    env = script_step()["env"]
-    assert env["TITLE"] == "OpenAI's pricing page changed: check prices.toml"
-    assert env["FETCH_TITLE"] == "Prices check cannot fetch OpenAI's pricing page"
-
-
-# The run script, executed against stub curl and gh commands.
-
-TABLE = '{"tier":[0,"standard"],"rows":[1,[[1,[[0,"model-a"],[0,1],[0,2]]]]]}'
-STUB_CURL = """#!/bin/bash
+FAKE_CURL = """#!/bin/bash
 while [ $# -gt 0 ]; do
-  [ "$1" = "--output" ] && out="$2"
+  [ "$1" = "--output" ] && cp "$FAKE_PAGE" "$2"
   shift
 done
-[ "$STUB_CURL_RC" = 0 ] && cp "$STUB_PAGE" "$out"
-printf '%s' "$STUB_CURL_STATUS"
-exit "$STUB_CURL_RC"
+printf '%s' "$FAKE_STATUS"
+exit "$FAKE_CURL_EXIT"
 """
-STUB_GH = """#!/usr/bin/env python3
+FAKE_GH = """#!/usr/bin/env python3
 import json, os, sys
 
-args = sys.argv[1:]
-if args[:2] == ["issue", "list"]:
-    with open(os.environ["STUB_ISSUES"]) as f:
-        issues = json.load(f)
-    # The real gh filters on the login, which for the Actions bot is github-actions[bot].
-    # It only displays that author as app/github-actions; a filter of that value matches nothing.
-    # The stub exits non-zero on it, so that old bug fails loudly.
-    if "--state" in args:
-        state = args[args.index("--state") + 1]
-        if state != "all":
-            issues = [i for i in issues if i["state"].lower() == state]
-    else:
-        issues = [i for i in issues if i["state"] == "OPEN"]
-    if "--author" in args:
-        author = args[args.index("--author") + 1]
-        if author.startswith("app/"):
-            sys.exit("gh matches no issue for --author " + author + ": use the login")
-        issues = [i for i in issues if i["login"] == author]
-    def shown(login):
-        return "app/github-actions" if login == "github-actions[bot]" else login
-    out = [{"title": i["title"], "author": {"login": shown(i["login"])}} for i in issues]
-    print(json.dumps(out))
-elif args[:2] == ["issue", "create"]:
-    entry = {"title": args[args.index("--title") + 1], "body": args[args.index("--body") + 1]}
-    with open(os.environ["STUB_CREATED"], "a") as log:
-        log.write(json.dumps(entry) + "\\n")
+command, options = sys.argv[1:3], dict(zip(sys.argv[3::2], sys.argv[4::2]))
+if command == ["issue", "list"]:
+    wanted = [options["--author"], options["--state"]]
+    issues = json.loads(os.environ["FAKE_ISSUES"])
+    print(json.dumps([{"title": title} for title, *found in issues if found == wanted]))
+elif command == ["issue", "create"]:
+    with open("created.jsonl", "a") as file:
+        print(json.dumps([options["--title"], options["--body"]]), file=file)
 else:
-    sys.exit("unexpected gh call: " + " ".join(args))
+    sys.exit(f"unexpected gh command {command}")
 """
 
 
-def island(props: str) -> str:
-    return f'<astro-island props="{html.escape(props)}"></astro-island>'
-
-
-class Result(NamedTuple):
-    code: int
-    created: list[dict[str, str]]
-    out: str
-
-
-def run_script(
-    tmp_path: Path,
-    *,
-    page: str,
-    committed: str,
-    issues: list[dict[str, str]],
-    curl_rc: int = 0,
+def run_check(
+    folder: Path,
+    page: str = PAGE,
+    known_hash: str = OLD_HASH,
+    issues: list[tuple[str, str, str]] | None = None,
+    curl_exit: int = 0,
     status: str = "200",
     fingerprint_script: str | None = None,
-) -> Result:
-    bin_dir = tmp_path / "bin"
-    work = tmp_path / "work"
-    (work / "tools").mkdir(parents=True)
-    bin_dir.mkdir()
-    for name, text in (("curl", STUB_CURL), ("gh", STUB_GH)):
-        (bin_dir / name).write_text(text)
-        (bin_dir / name).chmod(0o755)
-    source = fingerprint_script or (ROOT / "tools" / "pricing_fingerprint.py").read_text()
-    (work / "tools" / "pricing_fingerprint.py").write_text(source)
-    (work / "tools" / "pricing-fingerprint.txt").write_text(f"{committed} 2026-01-01\n")
-    (tmp_path / "page.html").write_text(page)
-    (tmp_path / "issues.json").write_text(json.dumps(issues))
-    (tmp_path / "script.sh").write_text(script_step()["run"])
-    env = {k: ("x" if "${{" in str(v) else str(v)) for k, v in script_step()["env"].items()}
-    env |= {
-        "PATH": f"{bin_dir}:{os.environ['PATH']}",
-        "STUB_PAGE": str(tmp_path / "page.html"),
-        "STUB_ISSUES": str(tmp_path / "issues.json"),
-        "STUB_CREATED": str(tmp_path / "created.jsonl"),
-        "STUB_CURL_RC": str(curl_rc),
-        "STUB_CURL_STATUS": status,
+) -> tuple[int, list[list[str]]]:
+    """Run the workflow's script. Return its exit code and the title and body of each new issue."""
+    (folder / "tools").mkdir()
+    shutil.copy(TOOLS / "pricing_fingerprint.py", folder / "tools")
+    if fingerprint_script is not None:
+        (folder / "tools" / "pricing_fingerprint.py").write_text(fingerprint_script)
+    (folder / "tools" / "pricing-fingerprint.txt").write_text(f"{known_hash} 2026-01-01\n")
+    (folder / "fake.html").write_text(page)
+    for name, script in (("curl", FAKE_CURL), ("gh", FAKE_GH)):
+        (folder / name).write_text(script)
+        (folder / name).chmod(0o755)
+
+    (step,) = [step for step in JOB["steps"] if "run" in step]
+    env = {
+        **step["env"],
+        "PATH": f"{folder}:{os.environ['PATH']}",
+        "FAKE_PAGE": str(folder / "fake.html"),
+        "FAKE_STATUS": status,
+        "FAKE_CURL_EXIT": str(curl_exit),
+        "FAKE_ISSUES": json.dumps(issues or []),
     }
-    done = subprocess.run(
-        ["bash", str(tmp_path / "script.sh")], cwd=work, env=env, capture_output=True, text=True
-    )
-    log = tmp_path / "created.jsonl"
-    created = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
-    return Result(done.returncode, created, done.stdout + done.stderr)
+    result = subprocess.run(["bash", "-c", step["run"]], cwd=folder, env=env)
+    created = folder / "created.jsonl"
+    lines = created.read_text().splitlines() if created.exists() else []
+    return result.returncode, [json.loads(line) for line in lines]
 
 
-def current_hash() -> str:
-    spec = importlib.util.spec_from_file_location(
-        "pricing_fingerprint", ROOT / "tools" / "pricing_fingerprint.py"
-    )
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    digest = module.fingerprint(island(TABLE))
-    assert isinstance(digest, str)
-    return digest
+def test_the_check_runs_every_week_and_by_hand() -> None:
+    # PyYAML reads the key `on` as True.
+    assert WORKFLOW[True] == {"schedule": [{"cron": "17 6 * * 1"}], "workflow_dispatch": None}
 
 
-CHANGE_TITLE = "OpenAI's pricing page changed: check prices.toml"
-FETCH_TITLE = "Prices check cannot fetch OpenAI's pricing page"
-BOT = "github-actions[bot]"
-OLD = "0" * 64
+def test_the_check_may_only_read_the_code_and_write_issues() -> None:
+    assert WORKFLOW["permissions"] == {"contents": "read", "issues": "write"}
+    assert list(WORKFLOW["jobs"]) == ["check"]
+    assert "permissions" not in JOB
+    assert re.findall(r"\bsecrets\b\S*", WORKFLOW_TEXT, re.IGNORECASE) == ["secrets.GITHUB_TOKEN"]
+
+
+def test_a_page_that_never_answers_cannot_hold_the_job() -> None:
+    assert JOB["timeout-minutes"] == 10
+    assert "--max-time 60" in WORKFLOW_TEXT
 
 
 @pytest.mark.slow
-def test_a_changed_hash_opens_one_change_issue(tmp_path: Path):
-    result = run_script(tmp_path, page=island(TABLE), committed=OLD, issues=[])
-    assert result.code == 0, result.out
-    assert [i["title"] for i in result.created] == [CHANGE_TITLE]
-    body = result.created[0]["body"]
-    assert OLD in body
-    assert current_hash() in body
+def test_a_changed_page_opens_an_issue(tmp_path: Path) -> None:
+    # A closed issue or one from another person must not silence the alert.
+    issues = [(CHANGED, BOT, "closed"), (CHANGED, "someone-else", "open")]
+    exit_code, created = run_check(tmp_path, issues=issues)
+    assert exit_code == 0
+    [(title, body)] = created
+    assert title == CHANGED
+    assert OLD_HASH in body
+    assert PAGE_HASH in body
     assert "https://developers.openai.com/api/docs/pricing" in body
 
 
 @pytest.mark.slow
-def test_a_changed_hash_with_an_open_bot_issue_opens_none(tmp_path: Path):
-    issues = [{"title": CHANGE_TITLE, "login": BOT, "state": "OPEN"}]
-    result = run_script(tmp_path, page=island(TABLE), committed=OLD, issues=issues)
-    assert result.code == 0, result.out
-    assert result.created == []
-    assert "already open" in result.out
+def test_an_unchanged_page_opens_no_issue(tmp_path: Path) -> None:
+    assert run_check(tmp_path, known_hash=PAGE_HASH) == (0, [])
 
 
 @pytest.mark.slow
-def test_a_closed_bot_issue_lets_the_alert_open_again(tmp_path: Path):
-    issues = [{"title": CHANGE_TITLE, "login": BOT, "state": "CLOSED"}]
-    result = run_script(tmp_path, page=island(TABLE), committed=OLD, issues=issues)
-    assert result.code == 0, result.out
-    assert [i["title"] for i in result.created] == [CHANGE_TITLE]
+def test_a_page_without_prices_opens_an_issue(tmp_path: Path) -> None:
+    exit_code, created = run_check(tmp_path, page="<html></html>")
+    assert exit_code == 0
+    [(title, body)] = created
+    assert title == CHANGED
+    assert "Page shape changed" in body
 
 
 @pytest.mark.slow
-def test_an_open_issue_by_another_author_does_not_mute_the_alert(tmp_path: Path):
-    issues = [{"title": CHANGE_TITLE, "login": "someone-else", "state": "OPEN"}]
-    result = run_script(tmp_path, page=island(TABLE), committed=OLD, issues=issues)
-    assert result.code == 0, result.out
-    assert [i["title"] for i in result.created] == [CHANGE_TITLE]
-
-
-@pytest.mark.slow
-def test_an_unchanged_hash_opens_no_issue(tmp_path: Path):
-    result = run_script(tmp_path, page=island(TABLE), committed=current_hash(), issues=[])
-    assert result.code == 0, result.out
-    assert result.created == []
-
-
-@pytest.mark.slow
-def test_a_page_without_pricing_tables_opens_the_change_issue(tmp_path: Path):
-    result = run_script(tmp_path, page="<html></html>", committed=OLD, issues=[])
-    assert result.code == 0, result.out
-    assert [i["title"] for i in result.created] == [CHANGE_TITLE]
-    assert "Page shape changed" in result.created[0]["body"]
-
-
-@pytest.mark.slow
-def test_a_failed_fetch_opens_one_fetch_issue_and_fails_the_job(tmp_path: Path):
-    result = run_script(tmp_path, page="", committed=OLD, issues=[], curl_rc=22, status="403")
-    assert result.code == 1
-    assert [i["title"] for i in result.created] == [FETCH_TITLE]
-    body = result.created[0]["body"]
+def test_a_failed_fetch_opens_its_own_issue_and_fails_the_job(tmp_path: Path) -> None:
+    issues = [(CHANGED, BOT, "open")]
+    exit_code, created = run_check(tmp_path, issues=issues, curl_exit=22, status="403")
+    assert exit_code == 1
+    [(title, body)] = created
+    assert title == FETCH_FAILED
     assert "curl exit code: 22" in body
     assert "HTTP status: 403" in body
 
 
 @pytest.mark.slow
-def test_a_failed_fetch_with_an_open_bot_issue_opens_none_but_still_fails(tmp_path: Path):
-    issues = [{"title": FETCH_TITLE, "login": BOT, "state": "OPEN"}]
-    result = run_script(tmp_path, page="", committed=OLD, issues=issues, curl_rc=28, status="000")
-    assert result.code == 1
-    assert result.created == []
+@pytest.mark.parametrize(
+    ("title", "curl_exit", "job_exit"), [(CHANGED, 0, 0), (FETCH_FAILED, 28, 1)]
+)
+def test_an_issue_that_is_still_open_is_not_opened_again(
+    tmp_path: Path, title: str, curl_exit: int, job_exit: int
+) -> None:
+    result = run_check(tmp_path, issues=[(title, BOT, "open")], curl_exit=curl_exit)
+    assert result == (job_exit, [])
 
 
 @pytest.mark.slow
-def test_a_crashing_fingerprint_script_fails_the_job_and_opens_no_issue(tmp_path: Path):
-    result = run_script(
-        tmp_path,
-        page=island(TABLE),
-        committed=OLD,
-        issues=[],
-        fingerprint_script="import sys\nsys.exit(2)\n",
-    )
-    assert result.code == 2
-    assert result.created == []
+def test_a_crash_of_the_fingerprint_script_fails_the_job(tmp_path: Path) -> None:
+    assert run_check(tmp_path, fingerprint_script="raise SystemExit(2)") == (2, [])

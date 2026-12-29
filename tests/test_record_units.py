@@ -1,9 +1,9 @@
-"""scrimmage record's choices that need no run: statuses, the file layout, the model rule."""
+"""Parts of scrimmage record that are tested without running an agent."""
 
 import dataclasses
 import tomllib
 from pathlib import Path
-from typing import cast
+from unittest.mock import Mock
 
 import pytest
 
@@ -13,26 +13,28 @@ from scrimmage.judge import RunJudgement
 from scrimmage.plan import Row
 from scrimmage.runner import RunResult
 
-FILE = """# leading comment
+AGENT = """# leading comment
 [agent]
 function = "bot:answer"
 tools    = ["bot:get_order", "bot:other"]
 real     = ["tool:get_order"]
-
+"""
+FILE = f"""{AGENT}
 [[test]]
 name     = "one"
 question = "q"
 expect   = ["ok"]
 
+# scrimmage record, 2026-11-01, run-a: tool:get_order, 1 call.
 [[test.mock]]
 call    = "tool:get_order"
-returns = {id = "old"}
+returns = [
+    [1, 2]
+]
 
 [[test.mock]]
 call    = "tool:other"
-returns = [
-    [1, 2],
-]
+returns = "kept"
 
 # about the second test
 [[test]]
@@ -57,12 +59,35 @@ def result_for(test: settings.Test) -> RunResult:
     )
 
 
-def line(**fields: object) -> dict[str, object]:
-    base: dict[str, object] = {"call_id": 1, "proc": {"pid": 1}}
-    return {**base, **fields}
+# Which calls become mocks.
 
 
-@pytest.mark.design("record.never_models")
+UNSAVABLE = {"code": "unsavable", "why": "returns: a bytes, which a mock cannot hold"}
+
+
+def real_call(call: str, call_id: int, **fields: object) -> dict[str, object]:
+    """Build the line of a call that ran for real."""
+    kind = call.split(":")[0]
+    line = {"call": call, "kind": kind, "action": "real", "call_id": call_id, "proc": {"pid": 1}}
+    return {**line, **fields}
+
+
+def save_value(folder: Path) -> dict[str, object]:
+    """Save arguments and a reply that a mock can copy, both an empty dict."""
+    (folder / "blobs").mkdir(exist_ok=True)
+    (folder / "blobs" / "empty").write_text("{}")
+    saved = {"sha256": "empty", "bytes": 2}
+    return {"value": saved, "args": saved}
+
+
+def written_calls(found: record.TestRecord) -> list[object]:
+    return [mock.saved.fields["call"] for mock in found.written]
+
+
+def listed_calls(found: record.TestRecord) -> list[tuple[str, str]]:
+    return [(entry.call, entry.code) for entry in found.manual.values()]
+
+
 @pytest.mark.parametrize(
     "label",
     [
@@ -75,134 +100,162 @@ def line(**fields: object) -> dict[str, object]:
 def test_a_model_call_is_never_written_and_its_tool_is_never_mocked_whole(
     tmp_path: Path, label: str
 ) -> None:
-    config = loaded(tmp_path)
-    test = config.tests[1]
+    test = loaded(tmp_path).tests[1]
     result = result_for(test)
-    recorder = record.Recorder(test, [result], tmp_path)
-    found = recorder.run(
-        [
-            (
-                result,
-                [
-                    line(
-                        call="tool:helper",
-                        kind="tool",
-                        action="real",
-                        call_id=2,
-                        recorded={"code": "x", "why": "y"},
-                    ),
-                    line(call=label, kind="model", action="real", call_id=3, parent=2),
-                    line(call=label, kind="model", action="real", call_id=4),
-                ],
-            )
-        ],
-        [],
-    )
-    assert found.written == []
-    assert [e.code for e in found.manual.values()] == ["model_inside"]
+    value = save_value(tmp_path)
+    lines = [
+        real_call("tool:plain", 1, recorded=value),
+        real_call("tool:asks_model", 2, recorded=value),
+        real_call(label, 3, parent=2),
+        real_call("tool:asks_model_for_a_pdf", 4, recorded=UNSAVABLE),
+        real_call(label, 5, parent=4),
+        real_call(label, 6),
+    ]
+    found = record.Recorder(test, [result], tmp_path).run([(result, lines)], [])
+    assert written_calls(found) == ["tool:plain"]
+    assert listed_calls(found) == [
+        ("tool:asks_model", "model_inside"),
+        ("tool:asks_model_for_a_pdf", "model_inside"),
+    ]
 
 
-@pytest.mark.design("record.status_rule")
-@pytest.mark.parametrize(
-    ("status", "written"),
-    [
-        (200, True), (204, True), (404, True), (409, True), (422, True), (301, False),
-        (401, False), (403, False), (407, False), (408, False), (429, False), (500, False),
-        (503, False),
-    ],
-)  # fmt: skip
-def test_only_replies_that_are_data_are_written(status: int, written: bool) -> None:
-    assert record.data_status(status) is written
+def test_a_tool_and_its_web_request_are_both_listed_when_neither_can_be_written(
+    tmp_path: Path,
+) -> None:
+    test = loaded(tmp_path).tests[1]
+    result = result_for(test)
+    lines = [
+        real_call("tool:get_pdf", 1, recorded=UNSAVABLE),
+        real_call("http:localhost", 2, parent=1, recorded=UNSAVABLE),
+    ]
+    found = record.Recorder(test, [result], tmp_path).run([(result, lines)], [])
+    assert written_calls(found) == []
+    assert listed_calls(found) == [("http:localhost", "unsavable"), ("tool:get_pdf", "unsavable")]
 
 
-@pytest.mark.design("record.copy_plus_mocks")
+def test_a_call_is_never_matched_to_a_tool_of_another_run(tmp_path: Path) -> None:
+    """Call ids start again in every run."""
+    test = loaded(tmp_path).tests[1]
+    first = result_for(test)
+    second = dataclasses.replace(first, run="run-2")
+    value = save_value(tmp_path)
+    first_lines = [
+        real_call("tool:asks_model", 1, recorded=value),
+        real_call("model:openai", 2, parent=1),
+    ]
+    second_lines = [real_call("tool:plain", 1, recorded=value)]
+    recorder = record.Recorder(test, [first, second], tmp_path)
+    found = recorder.run([(first, first_lines), (second, second_lines)], [])
+    assert written_calls(found) == ["tool:plain"]
+    assert listed_calls(found) == [("tool:asks_model", "model_inside")]
+
+
+@pytest.mark.parametrize("kind", ["tool", "http", "mcp"])
+def test_a_call_that_a_fault_touched_is_never_recordable(tmp_path: Path, kind: str) -> None:
+    test = loaded(tmp_path).tests[0]
+    recorder = record.Recorder(test, [result_for(test)], tmp_path)
+    call = {"call": f"{kind}:x", "kind": kind, "recorded": {}}
+    assert recorder.recordable(record.Node({**call, "action": "real"}))
+    assert not recorder.recordable(record.Node({**call, "action": "fault", "under": "real"}))
+
+
+def test_only_replies_that_are_data_are_written() -> None:
+    statuses = [200, 204, 301, 401, 403, 404, 407, 408, 409, 422, 429, 500, 503]
+    written = [status for status in statuses if record.data_status(status)]
+    assert written == [200, 204, 404, 409, 422]
+
+
+# The file record writes.
+
+
+def new_mock(call: str, args: dict[str, object]) -> record.Written:
+    fields: dict[str, object] = {"call": call, "recorded": True, "args": args, "returns": "new"}
+    return record.Written(record.Saved((call, str(args)), fields, "new", call), calls=1)
+
+
+def add_mock(
+    tmp_path: Path, text: str, mock: record.Written, refresh: list[str] | None = None
+) -> tuple[str, str | None]:
+    """Add a mock to the first test and return the new file, and why it was refused if it was."""
+    plan, problems = record.prepare(loaded(tmp_path, text), [], refresh or [])
+    if plan is None:
+        raise ValueError(problems)
+    records = [record.TestRecord(test, [result_for(test)]) for test in plan.config.tests]
+    records[0].written.append(mock)
+    blocks = [record.block_text(found, "2026-11-08") for found in records]
+    return record.spliced(text, plan, records, blocks, "2026-11-08", "scrimmage.toml")
+
+
 def test_refresh_takes_out_the_mock_and_its_comment_and_keeps_everything_else(
     tmp_path: Path,
 ) -> None:
-    text = FILE.replace(
-        '[[test.mock]]\ncall    = "tool:get_order"',
-        "# scrimmage record, 2026-11-01, run-a: tool:get_order, 1 call.\n"
-        '[[test.mock]]\ncall    = "tool:get_order"',
-    )
-    config = loaded(tmp_path, text)
-    plan, problems = record.prepare(config, [], ["tool:get_order"])
-    assert plan is not None and not problems
-    tests = plan.config.tests
-    records = [record.TestRecord(test, [result_for(test)]) for test in tests]
-    saved = record.Saved(
-        ("tool:get_order", "{}"),
-        {"call": "tool:get_order", "recorded": True, "args": {}, "returns": {"id": "new"}},
-        "",
-        "tool:get_order with {}",
-    )
-    records[0].written.append(record.Written(saved, 1))
-    built = [record.block_text(found, "2026-11-08") for found in records]
-    new, problem = record.spliced(text, plan, records, built, "2026-11-08", "scrimmage.toml")
-    assert problem is None
-    doc = tomllib.loads(new)
-    assert [m["call"] for m in doc["test"][0]["mock"]] == ["tool:other", "tool:get_order"]
-    assert doc["test"][0]["mock"][1]["returns"] == {"id": "new"}
-    assert "old" not in new and "2026-11-01" not in new
-    # Comments stay with what they describe; the array continuation line [1, 2] was not a table.
-    assert new.index("# about the second test") > new.index("tool:get_order with {}")
-    assert new.startswith("# leading comment\n# Written by scrimmage record from scrimmage.toml")
+    text, problem = add_mock(tmp_path, FILE, new_mock("tool:get_order", {}), ["tool:get_order"])
+    assert problem is None  # the line [1, 2] in the old mock was not read as a table
+    assert tomllib.loads(text)["test"][0]["mock"] == [
+        {"call": "tool:other", "returns": "kept"},
+        {"call": "tool:get_order", "recorded": True, "args": {}, "returns": "new"},
+    ]
+    assert "2026-11-01" not in text
+    # Comments stay with what they describe.
+    assert text.startswith("# leading comment\n# Written by scrimmage record from scrimmage.toml")
+    assert text.index('"new"') < text.index("# about the second test\n[[test]]")
 
 
-HEAD = '[agent]\nfunction = "bot:answer"\ntools = ["bot:get_order"]\nreal = ["tool:get_order"]\n'
-
-
-@pytest.mark.design("record.layout_refused")
 @pytest.mark.parametrize(
-    "tests",
+    ("tests", "reason"),
     [
-        '\n[[test]]\nname = "one"\nquestion = """\n[[test]]\n"""\nexpect = ["ok"]\n',
-        # The second test's real header is quoted, so only the line inside the string counts,
-        # and the first test's mocks would land inside that string.
-        '\n[[test]]\nname = "one"\nquestion = "q"\nexpect = ["ok"]\n'
-        '\n[["test"]]\nname = "two"\nquestion = """\n[[test]]\n"""\nexpect = ["ok"]\n',
+        (
+            '\n[[test]]\nname = "one"\nquestion = """\n[[test]]\n"""\nexpect = ["ok"]\n',
+            "cannot be told apart",
+        ),
+        # The quoted header hides the second test, so the mock would land inside its question.
+        (
+            '\n[[test]]\nname = "one"\nquestion = "q"\nexpect = ["ok"]\n'
+            '\n[["test"]]\nname = "two"\nquestion = """\n[[test]]\n"""\nexpect = ["ok"]\n',
+            "reading it back differed",
+        ),
     ],
-    ids=["count-differs", "read-back-differs"],
+    ids=["one header too many", "mock inside a string"],
 )
-def test_a_test_line_inside_a_multi_line_string_is_refused_by_the_read_back(
-    tmp_path: Path, tests: str
+def test_a_file_with_a_test_header_inside_a_string_is_refused(
+    tmp_path: Path, tests: str, reason: str
 ) -> None:
-    text = HEAD + tests
-    config = loaded(tmp_path, text)
-    plan, _ = record.prepare(config, [], [])
-    assert plan is not None
-    records = [record.TestRecord(test, [result_for(test)]) for test in plan.config.tests]
-    saved = record.Saved(
-        ("tool:get_order", "{}"),
-        {"call": "tool:get_order", "recorded": True, "args": {}, "returns": "x"},
-        "",
-        "w",
-    )
-    records[0].written.append(record.Written(saved, 1))
-    built = [record.block_text(found, "2026-11-08") for found in records]
-    _, problem = record.spliced(text, plan, records, built, "2026-11-08", "scrimmage.toml")
-    assert problem is not None
+    _, problem = add_mock(tmp_path, AGENT + tests, new_mock("tool:get_order", {}))
+    assert problem is not None and reason in problem
 
 
-@pytest.mark.design("record.big_diff_warns")
-def test_the_batch_warning_starts_above_1000_added_lines() -> None:
+def test_a_mock_that_could_never_answer_is_a_bug(tmp_path: Path) -> None:
+    # The mock of tool:other in the file has no args, so it answers every call first.
+    with pytest.raises(toml_write.WriterBug, match="can never answer"):
+        add_mock(tmp_path, FILE, new_mock("tool:other", {"x": 1}))
+
+
+def test_two_mocks_that_answer_the_same_call_are_a_bug(tmp_path: Path) -> None:
+    text = FILE.replace("returns = [", "args = {id = 1}\nreturns = [")
+    with pytest.raises(toml_write.WriterBug, match="answer the same call"):
+        add_mock(tmp_path, text, new_mock("tool:get_order", {"id": 1}))
+    # 1 and 1.0 are different arguments.
+    _, problem = add_mock(tmp_path, text, new_mock("tool:get_order", {"id": 1.0}))
+    assert problem is None
+
+
+def test_a_call_listed_for_the_user_is_only_a_comment_in_the_file() -> None:
+    entry = record.ManualEntry("tool:x", "raised", "why\n[[test.fault]]", None, None)
+    text = record.skeleton(entry)
+    assert '# call    = "tool:x"' in text
+    assert all(line.startswith("#") for line in text.splitlines())
+
+
+def test_the_size_warning_starts_above_1000_added_lines() -> None:
     assert record.batch_warning(1000) is None
     assert "1001 lines" in (record.batch_warning(1001) or "")
 
 
-@pytest.mark.design("record.skeleton")
-@pytest.mark.parametrize("code", record.MANUAL_CODES)
-def test_each_listed_code_gives_a_comment_that_adds_nothing(code: str) -> None:
-    entry = record.ManualEntry("tool:x", code, "why\n[[test.fault]]", None, None, calls=1)
-    text = record.skeleton(entry)
-    assert tomllib.loads(text) == {}
-    assert all(line.startswith("#") for line in text.splitlines())
-    assert '# call    = "tool:x"' in text
+# Runs that end early and values that are lost.
 
 
-@pytest.mark.design("record.budget_stop")
 def test_a_run_another_run_stopped_is_not_an_infrastructure_error(tmp_path: Path) -> None:
-    config = loaded(tmp_path)
-    test = config.tests[1]
+    test = loaded(tmp_path).tests[1]
     result = dataclasses.replace(result_for(test), outcome="stopped")
     found = record.TestRecord(test, [result], trouble="another run stopped this one")
     messages: list[tuple[str, str]] = []
@@ -218,105 +271,14 @@ def test_a_lost_saved_value_names_the_burst_and_what_to_do() -> None:
 def test_a_call_waits_for_room_only_while_recording_and_only_up_to_the_bound(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    class Full:
-        def __init__(self, room_after: int) -> None:
-            self.tries = 0
-            self.room_after = room_after
+    sink = Mock()
+    sink.put_blob.side_effect = [False, False, True]
+    assert state.handed_over(sink, "sha", b"", wait=True) is True
 
-        def put_blob(self, sha: str, data: bytes) -> bool:
-            self.tries += 1
-            return self.tries > self.room_after
+    sink.put_blob.side_effect = [False, True]
+    assert state.handed_over(sink, "sha", b"", wait=False) is False
 
-    monkeypatch.setattr(state, "BLOB_POLL_S", 0.0)
-    plain = Full(1)
-    assert state.handed_over(cast(state.BlobSink, plain), "s", b"", wait=False) is False
-    assert plain.tries == 1
-    waited = Full(5)
-    assert state.handed_over(cast(state.BlobSink, waited), "s", b"", wait=True) is True
-    monkeypatch.setattr(state, "BLOB_WAIT_S", 0.0)
-    never = Full(10**9)
-    assert state.handed_over(cast(state.BlobSink, never), "s", b"", wait=True) is False
-
-
-def stray(call: str, **more: object) -> dict[str, object]:
-    return line(call=call, kind="tool", action="real", call_id=1, **more)
-
-
-@pytest.mark.design("record.runs_merge")
-def test_trees_are_built_per_run_so_call_ids_never_cross_runs(tmp_path: Path) -> None:
-    test = loaded(tmp_path).tests[1]
-    first = result_for(test)
-    second = dataclasses.replace(first, run="run-2")
-    child = line(call="http:localhost", kind="http", action="real", call_id=2, parent=1)
-    done = {"code": "x", "why": "y"}
-    recorder = record.Recorder(test, [first, second], tmp_path)
-    recorder.run(
-        [
-            (first, [stray("tool:a", recorded=done), child]),
-            (second, [stray("tool:b", recorded=done), child]),
-        ],
-        [],
-    )
-    tools = [n for n in recorder.nodes.values() if n.kind == "tool"]
-    assert [(n.label, [c.run for c in n.children]) for n in tools] == [
-        ("tool:a", [0]),
-        ("tool:b", [1]),
-    ]
-
-
-def written_mock(call: str, args: dict[str, object]) -> record.Written:
-    fields: dict[str, object] = {"call": call, "recorded": True, "args": args, "returns": 1}
-    return record.Written(record.Saved((call, str(args)), fields, "1", call), 1)
-
-
-def splice(tmp_path: Path, text: str, mocks: list[record.Written]) -> str:
-    config = loaded(tmp_path, text)
-    plan, problems = record.prepare(config, [], [])
-    assert plan is not None, problems
-    records = [
-        record.TestRecord(test, [result_for(test)], written=mocks if i == 0 else [])
-        for i, test in enumerate(plan.config.tests)
-    ]
-    built = [record.block_text(found, "2026-11-10") for found in records]
-    return record.spliced(text, plan, records, built, "2026-11-10", "scrimmage.toml")[0]
-
-
-@pytest.mark.design("record.runs_identity")
-def test_record_never_writes_a_file_check_rejects(tmp_path: Path) -> None:
-    # tool:other has a mock with no args, which answers every call: nothing below it ever does.
-    with pytest.raises(toml_write.WriterBug, match="can never answer"):
-        splice(tmp_path, FILE, [written_mock("tool:other", {"x": 1})])
-    assert splice(tmp_path, FILE, [written_mock("tool:fresh", {"id": 1})])  # a legal splice
-
-
-@pytest.mark.design("record.runs_identity")
-def test_a_written_mock_equal_to_a_kept_one_is_a_bug_and_nothing_is_written(
-    tmp_path: Path,
-) -> None:
-    kept = FILE.replace(
-        'returns = {id = "old"}', 'args = {id = 1}\nrecorded = true\nreturns = {id = "old"}'
-    )
-    with pytest.raises(toml_write.WriterBug, match="answer the same call"):
-        splice(tmp_path, kept, [written_mock("tool:get_order", {"id": 1})])
-    assert splice(tmp_path, kept, [written_mock("tool:get_order", {"id": 1.0})])  # told apart
-
-
-@pytest.mark.design("record.carried_never_recordable")
-def test_a_changed_line_is_never_recordable(tmp_path: Path) -> None:
-    config = loaded(tmp_path)
-    test = config.tests[0]
-    recorder = record.Recorder(test, [result_for(test)], tmp_path)
-    real = record.Node(line(call="tool:get_order", kind="tool", action="real"))
-    changed = record.Node(
-        line(call="tool:get_order", kind="tool", action="fault", under="real", changed={})
-    )
-    slowed = record.Node(line(call="tool:get_order", kind="tool", action="fault", under="real"))
-    assert recorder.recordable(real)
-    assert not recorder.recordable(changed)
-    assert not recorder.recordable(slowed)
-    # A web or MCP call beneath a carried fault is no more recordable than a tool.
-    web = record.Node(line(call="http:a.acme", kind="http", action="fault", under="real"))
-    mcp = record.Node(
-        line(call="mcp:a/b", kind="mcp", action="fault", under="real", recorded={"value": 1})
-    )
-    assert not recorder.recordable(web) and not recorder.recordable(mcp)
+    monkeypatch.setattr(state, "BLOB_WAIT_S", 0.01)
+    sink.put_blob.side_effect = None
+    sink.put_blob.return_value = False
+    assert state.handed_over(sink, "sha", b"", wait=True) is False

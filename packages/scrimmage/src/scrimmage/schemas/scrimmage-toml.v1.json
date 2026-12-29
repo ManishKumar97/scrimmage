@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:scrimmage:schema:scrimmage-toml:v1",
   "title": "scrimmage.toml, version 1",
-  "description": "The shape of scrimmage.toml, for an editor: keys, types, label forms, schedules and fault words. It cannot check what needs the whole file, the folder or the machine, such as a tool name against [agent] tools. scrimmage check decides.",
+  "description": "Every key of scrimmage.toml, with the values it takes. Scrimmage reads this file to check yours, and code editors can use it too. errorMessage is what Scrimmage says when a value does not fit.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -21,181 +21,10 @@
       }
     }
   },
-  "allOf": [
-    {
-      "$ref": "#/$defs/value"
-    }
-  ],
   "$defs": {
-    "text": {
-      "$ref": "#/$defs/plain_text",
-      "pattern": "\\S"
-    },
-    "texts": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/text"
-      }
-    },
-    "import_path": {
-      "type": "string",
-      "pattern": "^[A-Za-z_]\\w*(\\.[A-Za-z_]\\w*)*:[A-Za-z_]\\w*$"
-    },
-    "tool_path": {
-      "type": "string",
-      "pattern": "^[A-Za-z_]\\w*(\\.[A-Za-z_]\\w*)*:[A-Za-z_]\\w*(\\.[A-Za-z_]\\w*)?$",
-      "description": "package.module:function, or package.module:Class.method for a class at the module's top level."
-    },
-    "tool_name": {
-      "type": "string",
-      "pattern": "^[A-Za-z0-9_-]+$"
-    },
-    "whole": {
-      "type": "integer",
-      "minimum": 1
-    },
-    "tool_label": {
-      "type": "string",
-      "pattern": "^tool:[A-Za-z0-9_-]+$"
-    },
-    "mcp_label": {
-      "type": "string",
-      "pattern": "^mcp:[^\\s/*]([^*]*[^\\s/*])?$"
-    },
-    "web_label": {
-      "type": "string",
-      "pattern": "^http:([A-Za-z0-9][A-Za-z0-9._-]*|\\[?[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*\\]?)$"
-    },
-    "model_label": {
-      "type": "string",
-      "pattern": "^model(:(openai|anthropic)(/(embeddings|moderations|input_tokens))?|:\\*/(embeddings|moderations|input_tokens))?$"
-    },
-    "real_label": {
-      "type": "string",
-      "pattern": "^(tool:([A-Za-z0-9_-]+|\\*)|handoff:[A-Za-z0-9_-]+|mcp:[^\\s/*]([^*]*[^\\s/*])?|hosted:mcp/[A-Za-z0-9_.-]+|process:[A-Za-z0-9_][A-Za-z0-9._+-]*|http:([A-Za-z0-9][A-Za-z0-9._-]*|\\[?[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*\\]?)( [A-Za-z][A-Za-z-]*( /[!\"$->@-~]*)?)?)$"
-    },
-    "method": {
-      "type": "string",
-      "pattern": "^[A-Za-z][A-Za-z-]*$"
-    },
-    "path": {
-      "type": "string",
-      "pattern": "^/[!\"$->@-~]*$",
-      "description": "As a URL writes it: percent-encoded, with no query string."
-    },
-    "schedule": {
-      "type": "string",
-      "pattern": "^(always|(first|call) [1-9][0-9]*)$"
-    },
-    "expect": {
-      "type": "array",
-      "minItems": 1,
-      "items": {
-        "anyOf": [
-          {
-            "$ref": "#/$defs/text"
-          },
-          {
-            "type": "array",
-            "minItems": 1,
-            "items": {
-              "$ref": "#/$defs/text"
-            }
-          }
-        ]
-      }
-    },
-    "fault_expect": {
-      "type": "array",
-      "items": {
-        "anyOf": [
-          {
-            "$ref": "#/$defs/text"
-          },
-          {
-            "type": "array",
-            "minItems": 1,
-            "items": {
-              "$ref": "#/$defs/text"
-            }
-          }
-        ]
-      },
-      "description": "On a fault row, [] with a forbid judges the row by its forbid alone."
-    },
-    "pass_rate": {
-      "type": "number",
-      "exclusiveMinimum": 0,
-      "maximum": 1
-    },
-    "dollars": {
-      "type": "number",
-      "minimum": 0
-    },
-    "price": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "input",
-        "output"
-      ],
-      "properties": {
-        "web_search_request": {
-          "$ref": "#/$defs/dollars"
-        },
-        "input": {
-          "$ref": "#/$defs/dollars"
-        },
-        "output": {
-          "$ref": "#/$defs/dollars"
-        },
-        "cached_input": {
-          "$ref": "#/$defs/dollars"
-        },
-        "cache_write_30m": {
-          "$ref": "#/$defs/dollars"
-        },
-        "cache_write_12h": {
-          "$ref": "#/$defs/dollars"
-        },
-        "cache_write_5m": {
-          "$ref": "#/$defs/dollars"
-        },
-        "cache_write_1h": {
-          "$ref": "#/$defs/dollars"
-        },
-        "tiers": {
-          "type": "object",
-          "additionalProperties": {
-            "$ref": "#/$defs/tier_price"
-          },
-          "description": "The rates of each service tier, by name, such as flex or priority. A tier not listed costs the model's own rates."
-        },
-        "long": {
-          "$ref": "#/$defs/long_price"
-        }
-      }
-    },
     "agent": {
       "type": "object",
       "additionalProperties": false,
-      "oneOf": [
-        {
-          "required": [
-            "function"
-          ]
-        },
-        {
-          "required": [
-            "command"
-          ]
-        },
-        {
-          "required": [
-            "service"
-          ]
-        }
-      ],
       "dependentSchemas": {
         "answer": {
           "anyOf": [
@@ -209,82 +38,109 @@
                 "service"
               ]
             }
-          ]
+          ],
+          "errorMessage": "answer works only with function or service"
         },
         "body": {
           "required": [
             "service"
-          ]
+          ],
+          "errorMessage": "body works only with service"
         },
         "headers": {
           "required": [
             "service"
-          ]
+          ],
+          "errorMessage": "headers works only with service"
         },
         "record_grace_s": {
           "required": [
             "service"
-          ]
+          ],
+          "errorMessage": "record_grace_s works only with service"
         },
         "record_wait_s": {
           "required": [
             "service"
-          ]
+          ],
+          "errorMessage": "record_wait_s works only with service"
         },
         "ready_timeout": {
           "required": [
             "service"
-          ]
+          ],
+          "errorMessage": "ready_timeout works only with service"
         },
         "background_real": {
           "required": [
             "service"
-          ]
+          ],
+          "errorMessage": "background_real works only with service"
         },
         "control": {
           "required": [
             "service"
-          ]
+          ],
+          "errorMessage": "control works only with service"
         },
         "control_tls": {
           "required": [
             "service",
             "control"
-          ]
+          ],
+          "errorMessage": "control_tls works only with service and control"
         },
         "service": {
-          "required": [
-            "body"
-          ],
-          "not": {
-            "required": [
-              "children"
-            ]
-          }
-        },
-        "start": {
-          "required": [
-            "service"
-          ],
-          "not": {
-            "anyOf": [
-              {
+          "allOf": [
+            {
+              "required": [
+                "body"
+              ]
+            },
+            {
+              "not": {
                 "required": [
-                  "control"
+                  "children"
                 ]
               },
-              {
+              "errorMessage": "children does not work with service"
+            },
+            {
+              "not": {
                 "required": [
-                  "control_tls"
+                  "evaluator"
                 ]
-              }
-            ]
-          },
-          "properties": {
-            "service": {
-              "pattern": "^http://(127\\.0\\.0\\.1|\\[::1\\]|[Ll][Oo][Cc][Aa][Ll][Hh][Oo][Ss][Tt]):\\{port\\}(/[^#\\s]*)?$"
+              },
+              "errorMessage": "evaluator does not work with service"
             }
-          }
+          ]
+        },
+        "start": {
+          "allOf": [
+            {
+              "required": [
+                "service"
+              ],
+              "errorMessage": "start works only with service"
+            },
+            {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "control"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "control_tls"
+                    ]
+                  }
+                ]
+              },
+              "errorMessage": "control and control_tls do not work with start"
+            }
+          ]
         }
       },
       "properties": {
@@ -293,8 +149,9 @@
         },
         "command": {
           "type": "string",
-          "pattern": "\\{question\\}",
-          "description": "A script's command line. It must hold {question}."
+          "pattern": "(^|[^$])\\{question\\}",
+          "description": "A script's command line. It must hold {question}.",
+          "errorMessage": "must be a command that holds {question}"
         },
         "children": {
           "type": "boolean"
@@ -307,7 +164,8 @@
         },
         "run_timeout": {
           "type": "number",
-          "exclusiveMinimum": 0
+          "exclusiveMinimum": 0,
+          "errorMessage": "must be a number of seconds above 0"
         },
         "tools": {
           "type": "array",
@@ -338,8 +196,7 @@
         "writes": {
           "type": "array",
           "items": {
-            "type": "string",
-            "pattern": "^(tool|mcp|http):.+$"
+            "$ref": "#/$defs/write_label"
           },
           "description": "The calls that change something. A write after the faulted call failed, before a successful retry, is a heuristic finding; it never fails a row."
         },
@@ -347,14 +204,12 @@
           "type": "array",
           "minItems": 1,
           "items": {
-            "type": "string",
-            "pattern": "^(tool|mcp|http):.+$"
+            "$ref": "#/$defs/write_label"
           },
           "description": "The calls that only read. With writes, a write with no successful read before it in the same process is a finding, never a failure."
         },
         "evaluator": {
-          "type": "string",
-          "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*:[A-Za-z_][A-Za-z0-9_]*$",
+          "$ref": "#/$defs/import_path",
           "description": "A function in the agent's own process that scores the run, as package.module:function. The calls made while it runs are marked, so no check reads them as the agent's."
         },
         "real": {
@@ -372,7 +227,8 @@
             {
               "const": "none"
             }
-          ]
+          ],
+          "errorMessage": "must be dollars above 0, or \"none\" to turn the budget off"
         },
         "model_hosts": {
           "type": "array",
@@ -386,7 +242,8 @@
             "properties": {
               "host": {
                 "type": "string",
-                "pattern": "^[^:/]*[^:/\\s][^:/]*$"
+                "pattern": "^[^:/]*[^:/\\s][^:/]*$",
+                "errorMessage": "must be a host name with no port and no path"
               },
               "provider": {
                 "enum": [
@@ -419,11 +276,11 @@
         },
         "answer": {
           "type": "string",
-          "pattern": "^[A-Za-z_]\\w*(\\[-?\\d+\\]|\\.[A-Za-z_]\\w*)*$"
+          "pattern": "^[A-Za-z_]\\w*(\\[-?\\d+\\]|\\.[A-Za-z_]\\w*)*$",
+          "errorMessage": "must be a path into the result, such as messages[-1].text"
         },
         "service": {
           "type": "string",
-          "pattern": "^http://[^/?#\\s]+(/[^#\\s]*)?$",
           "description": "An agent inside a web service: http://host:port/path, sent one POST per run. https is not read in this version."
         },
         "body": {
@@ -432,7 +289,8 @@
             "object",
             "array"
           ],
-          "description": "A service run's body, sent as JSON. It must hold {question} in a text value; {session} is new for every run, and {{ and }} are a brace."
+          "description": "A service run's body, sent as JSON. It must hold {question} in a text value; {session} is new for every run, and {{ and }} are a brace.",
+          "errorMessage": "must be text, a table or a list"
         },
         "headers": {
           "type": "object",
@@ -440,7 +298,8 @@
             "pattern": "^[!#$%&'*+.^_`|~0-9A-Za-z-]+$",
             "not": {
               "pattern": "^([Xx]-[Ss][Cc][Rr][Ii][Mm][Mm][Aa][Gg][Ee]-.*|[Hh][Oo][Ss][Tt]|[Cc][Oo][Nn][Tt][Ee][Nn][Tt]-[Ll][Ee][Nn][Gg][Tt][Hh]|[Cc][Oo][Nn][Tt][Ee][Nn][Tt]-[Tt][Yy][Pp][Ee]|[Tt][Rr][Aa][Nn][Ss][Ff][Ee][Rr]-[Ee][Nn][Cc][Oo][Dd][Ii][Nn][Gg]|[Cc][Oo][Nn][Nn][Ee][Cc][Tt][Ii][Oo][Nn])$"
-            }
+            },
+            "errorMessage": "this header cannot be set here"
           },
           "additionalProperties": {
             "type": "string"
@@ -451,19 +310,22 @@
           "type": "number",
           "minimum": 0,
           "maximum": 60,
-          "description": "How long a service run's record stays open after its reply. Default 5."
+          "description": "How long a service run's record stays open after its reply. Default 5.",
+          "errorMessage": "must be seconds from 0 to 60"
         },
         "record_wait_s": {
           "type": "number",
           "exclusiveMinimum": 0,
           "maximum": 120,
-          "description": "How much longer the runner waits for a service run's last lines. Default 10."
+          "description": "How much longer the runner waits for a service run's last lines. Default 10.",
+          "errorMessage": "must be seconds above 0, up to 120"
         },
         "ready_timeout": {
           "type": "number",
           "exclusiveMinimum": 0,
           "maximum": 600,
-          "description": "How many seconds the runner waits for the service to answer its first probe, and for the service to reach the runner's control server, before it gives up. Default 30."
+          "description": "How many seconds the runner waits for the service to answer its first probe, and for the service to reach the runner's control server, before it gives up. Default 30.",
+          "errorMessage": "must be seconds above 0, up to 600"
         },
         "background_real": {
           "type": "array",
@@ -499,201 +361,178 @@
         },
         "start": {
           "type": "string",
-          "pattern": "\\{port\\}",
-          "description": "The command that starts a test copy of the service, such as uvicorn shop.service:app --port {port}. It must hold {port}, and service must then hold {port} as its port on 127.0.0.1, [::1] or localhost. Not with control or control_tls."
+          "pattern": "(^|[^$])\\{port\\}",
+          "description": "The command that starts a test copy of the service, such as uvicorn shop.service:app --port {port}. It must hold {port}, and service must then hold {port} as its port on 127.0.0.1, [::1] or localhost. Not with control or control_tls.",
+          "errorMessage": "must be a command that holds {port}"
         }
-      }
+      },
+      "allOf": [
+        {
+          "oneOf": [
+            {
+              "required": [
+                "function"
+              ]
+            },
+            {
+              "required": [
+                "command"
+              ]
+            },
+            {
+              "required": [
+                "service"
+              ]
+            }
+          ],
+          "errorMessage": "give exactly one of function, command and service"
+        },
+        {
+          "if": {
+            "required": [
+              "start"
+            ]
+          },
+          "then": {
+            "properties": {
+              "service": {
+                "pattern": "^http://(127\\.0\\.0\\.1|\\[::1\\]|[Ll][Oo][Cc][Aa][Ll][Hh][Oo][Ss][Tt]):\\{port\\}(/[^#\\s]*)?$",
+                "errorMessage": "with start, must be written as http://127.0.0.1:{port}/path"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "service": {
+                "pattern": "^http://([A-Za-z0-9._-]+|\\[[0-9A-Fa-f:.]+\\])(:[0-9]{1,5})?(/[^#\\s]*)?$",
+                "errorMessage": "must be of the form http://host:port/path"
+              }
+            }
+          }
+        }
+      ]
     },
-    "test": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "name",
-        "question",
-        "expect"
-      ],
-      "properties": {
-        "name": {
-          "$ref": "#/$defs/text"
-        },
-        "question": {
-          "$ref": "#/$defs/text"
-        },
-        "expect": {
-          "$ref": "#/$defs/expect"
-        },
-        "forbid": {
-          "$ref": "#/$defs/texts"
-        },
-        "pass_rate": {
-          "$ref": "#/$defs/pass_rate"
-        },
-        "mock": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/mock"
-          }
-        },
-        "fault": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/fault"
-          }
-        }
-      }
+    "change_find": {
+      "$ref": "#/$defs/change_text",
+      "pattern": "\\S",
+      "errorMessage": "must be text that is not blank"
     },
-    "mock": {
-      "type": "object",
-      "required": [
-        "call"
-      ],
-      "properties": {
-        "call": {
-          "type": "string"
-        }
-      },
-      "if": {
-        "properties": {
-          "call": {
-            "pattern": "^http:"
+    "change_rules": {
+      "description": "text goes with append and replace, and find with replace.",
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "do"
+            ],
+            "properties": {
+              "do": {
+                "enum": [
+                  "append",
+                  "replace"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "text"
+            ]
           }
-        }
-      },
-      "then": {
-        "$ref": "#/$defs/web_mock"
-      },
-      "else": {
-        "if": {
-          "properties": {
-            "call": {
-              "pattern": "^mcp:"
+        },
+        {
+          "if": {
+            "required": [
+              "do"
+            ],
+            "properties": {
+              "do": {
+                "const": "append"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "text": {
+                "pattern": "\\S",
+                "errorMessage": "must be text that is not blank"
+              }
             }
           }
         },
-        "then": {
-          "$ref": "#/$defs/mcp_mock"
-        },
-        "else": {
-          "$ref": "#/$defs/tool_mock"
-        }
-      }
-    },
-    "tool_mock": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "call"
-      ],
-      "oneOf": [
         {
-          "required": [
-            "returns"
-          ],
-          "not": {
+          "if": {
             "required": [
-              "returns_from"
-            ]
+              "do",
+              "text"
+            ],
+            "properties": {
+              "do": {
+                "const": "replace"
+              },
+              "text": {
+                "const": ""
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "find"
+            ],
+            "errorMessage": "an empty text needs find, the part to remove"
           }
         },
         {
-          "required": [
-            "returns_from"
-          ],
-          "not": {
-            "anyOf": [
-              {
-                "required": [
-                  "returns"
-                ]
+          "dependentSchemas": {
+            "text": {
+              "properties": {
+                "do": {
+                  "enum": [
+                    "append",
+                    "replace"
+                  ]
+                }
               },
-              {
-                "required": [
-                  "type"
-                ]
-              }
-            ]
+              "errorMessage": "text works only with do = append or replace"
+            },
+            "find": {
+              "properties": {
+                "do": {
+                  "const": "replace"
+                }
+              },
+              "errorMessage": "find works only with do = replace"
+            }
           }
         }
-      ],
-      "properties": {
-        "call": {
-          "$ref": "#/$defs/tool_label"
-        },
-        "returns": {},
-        "returns_from": {
-          "$ref": "#/$defs/import_path"
-        },
-        "type": {
-          "$ref": "#/$defs/import_path"
-        },
-        "recorded": {
-          "type": "boolean"
-        },
-        "args": {
-          "type": "object"
-        }
-      }
+      ]
     },
-    "mcp_mock": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "call",
-        "returns"
-      ],
-      "properties": {
-        "call": {
-          "$ref": "#/$defs/mcp_label"
-        },
-        "returns": {},
-        "recorded": {
-          "type": "boolean"
-        },
-        "args": {
-          "type": "object"
-        }
-      }
+    "change_text": {
+      "type": "string",
+      "maxLength": 65536,
+      "description": "Text. At most 64 KiB."
     },
-    "web_mock": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "call"
-      ],
-      "not": {
-        "required": [
-          "json",
-          "text"
+    "dollars": {
+      "type": "number",
+      "minimum": 0,
+      "errorMessage": "must be a number of dollars, 0 or more"
+    },
+    "expect": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/text"
+          },
+          {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/$defs/text"
+            }
+          }
         ]
-      },
-      "properties": {
-        "call": {
-          "$ref": "#/$defs/web_label"
-        },
-        "method": {
-          "$ref": "#/$defs/method"
-        },
-        "path": {
-          "$ref": "#/$defs/path"
-        },
-        "status": {
-          "type": "integer",
-          "minimum": 100,
-          "maximum": 599
-        },
-        "headers": {
-          "type": "object",
-          "additionalProperties": {
-            "type": "string"
-          }
-        },
-        "json": {},
-        "text": {
-          "$ref": "#/$defs/text"
-        },
-        "recorded": {
-          "type": "boolean"
-        }
       }
     },
     "fault": {
@@ -772,55 +611,90 @@
             }
           }
         ],
-        "description": "A fault that fires on every call needs its own expect or forbid."
+        "description": "A fault that fires on every call needs its own expect or forbid.",
+        "errorMessage": "this fault happens on every call, so it needs its own expect or forbid"
       },
       "allOf": [
         {
           "if": {
-            "properties": {
-              "call": {
-                "pattern": "^http:"
-              }
-            }
+            "required": [
+              "call"
+            ]
           },
           "then": {
-            "$ref": "#/$defs/web_fault"
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "call": {
+                      "pattern": "^http:"
+                    }
+                  }
+                },
+                "then": {
+                  "$ref": "#/$defs/web_fault"
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "call": {
+                      "pattern": "^mcp:"
+                    }
+                  }
+                },
+                "then": {
+                  "$ref": "#/$defs/mcp_fault"
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "call": {
+                      "pattern": "^model(:|$)"
+                    }
+                  }
+                },
+                "then": {
+                  "$ref": "#/$defs/model_fault"
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "call": {
+                      "pattern": "^(http|mcp|model):|^model$"
+                    }
+                  }
+                },
+                "else": {
+                  "$ref": "#/$defs/tool_fault"
+                }
+              }
+            ]
           }
         },
         {
           "if": {
+            "required": [
+              "expect"
+            ],
             "properties": {
-              "call": {
-                "pattern": "^mcp:"
+              "expect": {
+                "const": []
               }
             }
           },
           "then": {
-            "$ref": "#/$defs/mcp_fault"
-          }
-        },
-        {
-          "if": {
+            "required": [
+              "forbid"
+            ],
             "properties": {
-              "call": {
-                "pattern": "^model(:|$)"
+              "forbid": {
+                "minItems": 1
               }
-            }
-          },
-          "then": {
-            "$ref": "#/$defs/model_fault"
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "call": {
-                "pattern": "^(http|mcp|model):|^model$"
-              }
-            }
-          },
-          "else": {
-            "$ref": "#/$defs/tool_fault"
+            },
+            "errorMessage": "an empty expect needs a forbid"
           }
         },
         {
@@ -828,21 +702,73 @@
         }
       ]
     },
-    "tool_fault": {
-      "type": "object",
-      "additionalProperties": false,
-      "dependentSchemas": {
-        "raises": {
-          "properties": {
-            "do": {
-              "const": "error"
+    "fault_expect": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/text"
+          },
+          {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/$defs/text"
             }
           }
+        ]
+      },
+      "description": "On a fault row, [] with a forbid judges the row by its forbid alone."
+    },
+    "import_path": {
+      "type": "string",
+      "pattern": "^[A-Za-z_]\\w*(\\.[A-Za-z_]\\w*)*:[A-Za-z_]\\w*$",
+      "errorMessage": "must be an import path, such as shop.agent:answer"
+    },
+    "long_price": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "above",
+        "input",
+        "output"
+      ],
+      "properties": {
+        "above": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "A call with more input tokens than this is priced at these rates, whole: its input and its output, not only the tokens past it."
+        },
+        "input": {
+          "$ref": "#/$defs/dollars"
+        },
+        "output": {
+          "$ref": "#/$defs/dollars"
+        },
+        "cached_input": {
+          "$ref": "#/$defs/dollars"
+        },
+        "cache_write_30m": {
+          "$ref": "#/$defs/dollars"
+        },
+        "cache_write_12h": {
+          "$ref": "#/$defs/dollars"
+        },
+        "cache_write_5m": {
+          "$ref": "#/$defs/dollars"
+        },
+        "cache_write_1h": {
+          "$ref": "#/$defs/dollars"
         }
       },
+      "description": "The rates of a long prompt, for a model that charges more above a number of input tokens. Each rate is at least the model's own."
+    },
+    "mcp_fault": {
+      "type": "object",
+      "additionalProperties": false,
       "properties": {
         "call": {
-          "$ref": "#/$defs/tool_label"
+          "$ref": "#/$defs/mcp_label"
         },
         "do": {
           "anyOf": [
@@ -858,15 +784,11 @@
             {
               "$ref": "#/$defs/slow"
             }
-          ]
+          ],
+          "errorMessage": "on an MCP tool, must be timeout, error, empty, append, replace or slow <seconds>s"
         },
         "when": {
           "$ref": "#/$defs/schedule"
-        },
-        "raises": {
-          "type": "string",
-          "pattern": "^[A-Za-z_]\\w*((\\.[A-Za-z_]\\w*)*:[A-Za-z_]\\w*)?$",
-          "description": "A built-in exception, or package.module:Class."
         },
         "expect": {
           "$ref": "#/$defs/fault_expect"
@@ -891,6 +813,106 @@
           "type": "boolean",
           "description": "True when a whole replace sends its text as an error result, as the tool's framework sends a real failure. Only with do = \"replace\" and no find, on a tool or an MCP tool."
         }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "as_error"
+            ],
+            "properties": {
+              "as_error": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "do": {
+                "const": "replace"
+              }
+            },
+            "not": {
+              "required": [
+                "find"
+              ]
+            },
+            "errorMessage": "as_error works only with do = replace and no find"
+          }
+        }
+      ]
+    },
+    "mcp_label": {
+      "type": "string",
+      "pattern": "^mcp:[^\\s/*]([^*]*[^\\s/*])?$",
+      "errorMessage": "must be a label such as mcp:docs/search or mcp:search"
+    },
+    "mcp_mock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "call",
+        "returns"
+      ],
+      "properties": {
+        "call": {
+          "$ref": "#/$defs/mcp_label"
+        },
+        "returns": {},
+        "recorded": {
+          "type": "boolean"
+        },
+        "args": {
+          "type": "object"
+        }
+      }
+    },
+    "method": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z-]*$",
+      "errorMessage": "must be an HTTP method, such as POST"
+    },
+    "mock": {
+      "type": "object",
+      "required": [
+        "call"
+      ],
+      "properties": {
+        "call": {
+          "type": "string"
+        }
+      },
+      "if": {
+        "required": [
+          "call"
+        ]
+      },
+      "then": {
+        "if": {
+          "properties": {
+            "call": {
+              "pattern": "^http:"
+            }
+          }
+        },
+        "then": {
+          "$ref": "#/$defs/web_mock"
+        },
+        "else": {
+          "if": {
+            "properties": {
+              "call": {
+                "pattern": "^mcp:"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/mcp_mock"
+          },
+          "else": {
+            "$ref": "#/$defs/tool_mock"
+          }
+        }
       }
     },
     "model_fault": {
@@ -898,9 +920,6 @@
       "additionalProperties": false,
       "dependentSchemas": {
         "retry_after": {
-          "required": [
-            "do"
-          ],
           "properties": {
             "do": {
               "enum": [
@@ -908,27 +927,24 @@
                 "status 503"
               ]
             }
-          }
+          },
+          "errorMessage": "retry_after works only with do = status 429 or status 503"
         },
         "form": {
-          "required": [
-            "do"
-          ],
           "properties": {
             "do": {
               "const": "refuse"
             }
-          }
+          },
+          "errorMessage": "form works only with do = refuse"
         },
         "tool": {
-          "required": [
-            "do"
-          ],
           "properties": {
             "do": {
               "const": "unknown tool"
             }
-          }
+          },
+          "errorMessage": "tool works only with do = unknown tool"
         }
       },
       "properties": {
@@ -937,20 +953,19 @@
         },
         "do": {
           "type": "string",
-          "pattern": "^(timeout|refused|reset|dns|bad body|context too long|garble|truncate|unknown tool|bad tool args|refuse|replace|slow [0-9]+(\\.[0-9]+)?s|status [45][0-9][0-9])$"
+          "pattern": "^(timeout|refused|reset|dns|bad body|context too long|garble|truncate|unknown tool|bad tool args|refuse|replace|slow (0\\.[0-9]*[1-9][0-9]*|[1-9][0-9]?(\\.[0-9]+)?|[1-5][0-9][0-9](\\.[0-9]+)?|600)s|status [45][0-9][0-9])$",
+          "errorMessage": "on a model call, must be timeout, refused, reset, dns, bad body, context too long, garble, truncate, unknown tool, bad tool args, refuse, replace, slow <seconds>s or status <400 to 599>"
         },
         "when": {
           "type": "string",
-          "pattern": "^(always|(first|requests|call) [1-9][0-9]*)$"
-        },
-        "raises": {
-          "not": {},
-          "description": "raises works only with do = \"error\", which a model call does not take."
+          "pattern": "^(always|(first|requests|call) [1-9][0-9]*)$",
+          "errorMessage": "must be always, first N, requests N or call N, such as first 1"
         },
         "model": {
           "type": "string",
           "minLength": 1,
-          "pattern": "^[^\\s*]([^*]*[^\\s*])?$"
+          "pattern": "^[^\\s*]([^*]*[^\\s*])?$",
+          "errorMessage": "must be the whole name of a model, with no wildcard"
         },
         "retry_after": {
           "$ref": "#/$defs/retry_after"
@@ -999,7 +1014,8 @@
           "then": {
             "required": [
               "model"
-            ]
+            ],
+            "errorMessage": "this fault needs model, the name of one model"
           },
           "description": "replace and the faults in a model's reply need the model's name."
         },
@@ -1019,233 +1035,154 @@
               "do": {
                 "pattern": "^(timeout|refused|reset|dns|bad body|status [45][0-9][0-9])$"
               }
-            }
+            },
+            "errorMessage": "this call takes only timeout, refused, reset, dns, bad body and status"
           },
           "description": "replace, slow, context too long and the faults in a model's reply work on a chat call, not on a call that only reads."
         }
       ]
     },
-    "web_fault": {
-      "type": "object",
-      "additionalProperties": false,
-      "dependentSchemas": {
-        "retry_after": {
-          "required": [
-            "do"
-          ],
-          "properties": {
-            "do": {
-              "enum": [
-                "status 429",
-                "status 503"
-              ]
-            }
-          }
-        }
-      },
-      "properties": {
-        "call": {
-          "$ref": "#/$defs/web_label"
-        },
-        "do": {
-          "type": "string",
-          "pattern": "^(timeout|refused|reset|dns|empty|bad body|append|replace|slow [0-9]+(\\.[0-9]+)?s|status [45][0-9][0-9])$"
-        },
-        "when": {
-          "$ref": "#/$defs/schedule"
-        },
-        "method": {
-          "$ref": "#/$defs/method"
-        },
-        "path": {
-          "$ref": "#/$defs/path"
-        },
-        "retry_after": {
-          "$ref": "#/$defs/retry_after"
-        },
-        "expect": {
-          "$ref": "#/$defs/fault_expect"
-        },
-        "forbid": {
-          "$ref": "#/$defs/texts"
-        },
-        "pass_rate": {
-          "$ref": "#/$defs/pass_rate"
-        },
-        "allow_writes": {
-          "type": "boolean",
-          "description": "True when writing after this fault's failed call is right, so no finding is made for it."
-        },
-        "text": {
-          "$ref": "#/$defs/change_text"
-        },
-        "find": {
-          "$ref": "#/$defs/change_find"
-        }
-      }
+    "model_label": {
+      "type": "string",
+      "pattern": "^model(:(openai|anthropic)(/(embeddings|moderations|input_tokens))?|:\\*/(embeddings|moderations|input_tokens))?$",
+      "errorMessage": "must be model, model:openai or model:anthropic"
     },
-    "mcp_fault": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "call": {
-          "$ref": "#/$defs/mcp_label"
-        },
-        "do": {
-          "anyOf": [
-            {
-              "enum": [
-                "timeout",
-                "error",
-                "empty",
-                "append",
-                "replace"
-              ]
-            },
-            {
-              "$ref": "#/$defs/slow"
-            }
-          ]
-        },
-        "when": {
-          "$ref": "#/$defs/schedule"
-        },
-        "expect": {
-          "$ref": "#/$defs/fault_expect"
-        },
-        "forbid": {
-          "$ref": "#/$defs/texts"
-        },
-        "pass_rate": {
-          "$ref": "#/$defs/pass_rate"
-        },
-        "allow_writes": {
-          "type": "boolean",
-          "description": "True when writing after this fault's failed call is right, so no finding is made for it."
-        },
-        "text": {
-          "$ref": "#/$defs/change_text"
-        },
-        "find": {
-          "$ref": "#/$defs/change_find"
-        },
-        "as_error": {
-          "type": "boolean",
-          "description": "True when a whole replace sends its text as an error result, as the tool's framework sends a real failure. Only with do = \"replace\" and no find, on a tool or an MCP tool."
-        }
-      }
+    "pass_rate": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 1,
+      "errorMessage": "must be a number above 0 and up to 1"
+    },
+    "path": {
+      "type": "string",
+      "pattern": "^/[!\"$->@-~]*$",
+      "description": "As a URL writes it: percent-encoded, with no query string.",
+      "errorMessage": "must be a path as a URL writes it, such as /orders/1234, with no query string"
     },
     "plain_text": {
       "type": "string",
       "description": "Text. ${NAME} is read from the environment when the file is read, and $${ is a literal ${."
     },
-    "value": {
-      "description": "Any value the file holds, at any depth.",
-      "anyOf": [
-        {
-          "$ref": "#/$defs/plain_text"
+    "price": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "input",
+        "output"
+      ],
+      "properties": {
+        "web_search_request": {
+          "$ref": "#/$defs/dollars"
         },
-        {
-          "type": [
-            "number",
-            "boolean"
-          ]
+        "input": {
+          "$ref": "#/$defs/dollars"
         },
-        {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/value"
-          }
+        "output": {
+          "$ref": "#/$defs/dollars"
         },
-        {
+        "cached_input": {
+          "$ref": "#/$defs/dollars"
+        },
+        "cache_write_30m": {
+          "$ref": "#/$defs/dollars"
+        },
+        "cache_write_12h": {
+          "$ref": "#/$defs/dollars"
+        },
+        "cache_write_5m": {
+          "$ref": "#/$defs/dollars"
+        },
+        "cache_write_1h": {
+          "$ref": "#/$defs/dollars"
+        },
+        "tiers": {
           "type": "object",
           "additionalProperties": {
-            "$ref": "#/$defs/value"
-          }
+            "$ref": "#/$defs/tier_price"
+          },
+          "description": "The rates of each service tier, by name, such as flex or priority. A reply on a tier not listed is settled at the dearest rates listed."
+        },
+        "long": {
+          "$ref": "#/$defs/long_price"
         }
-      ]
+      }
     },
-    "retry_after": {
-      "type": "integer",
-      "minimum": 0,
-      "description": "Whole seconds for the reply's Retry-After header, under run_timeout. Only with do = \"status 429\" or \"status 503\"."
+    "real_label": {
+      "type": "string",
+      "pattern": "^(tool:([A-Za-z0-9_-]+|\\*)|handoff:[A-Za-z0-9_-]+|mcp:[^\\s/*]([^*]*[^\\s/*])?|hosted:mcp/[A-Za-z0-9_.-]+|process:[A-Za-z0-9_][A-Za-z0-9._+-]*|http:([A-Za-z0-9][A-Za-z0-9._-]*|\\[?[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*\\]?)( [A-Za-z][A-Za-z-]*( /[!\"$->@-~]*)?)?)$",
+      "errorMessage": "must be a label such as tool:get_order, mcp:docs/search or http:api.shop.com POST /refunds"
     },
     "refuse_form": {
       "enum": [
         "plain",
         "classifier"
       ],
-      "description": "How refuse declines: \"plain\" is the model's own words with stop reason end_turn, and is the default; \"classifier\" is a safety classifier's refusal with stop reason refusal. Only with do = \"refuse\" on a call to a provider that has both."
+      "description": "How refuse declines: \"plain\" is the model's own words with stop reason end_turn, and is the default; \"classifier\" is a safety classifier's refusal with stop reason refusal. Only with do = \"refuse\" on a call to a provider that has both.",
+      "errorMessage": "must be plain or classifier"
     },
-    "unknown_tool_name": {
+    "retry_after": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Whole seconds for the reply's Retry-After header, under run_timeout. Only with do = \"status 429\" or \"status 503\".",
+      "errorMessage": "must be whole seconds from 0"
+    },
+    "schedule": {
       "type": "string",
-      "pattern": "^[A-Za-z0-9_.-]{1,128}$",
-      "description": "The name unknown tool makes the model call. Only with do = \"unknown tool\". Left out, Scrimmage calls a tool the run offered earlier and no longer offers, or else an offered tool's name with _v2 added."
+      "pattern": "^(always|(first|call) [1-9][0-9]*)$",
+      "errorMessage": "must be always, first N or call N, such as first 1"
     },
     "slow": {
       "type": "string",
-      "pattern": "^slow [0-9]+(\\.[0-9]+)?s$"
+      "pattern": "^slow (0\\.[0-9]*[1-9][0-9]*|[1-9][0-9]?(\\.[0-9]+)?|[1-5][0-9][0-9](\\.[0-9]+)?|600)s$"
     },
-    "change_text": {
-      "type": "string",
-      "maxLength": 65536,
-      "description": "Text. At most 64 KiB."
-    },
-    "change_find": {
-      "$ref": "#/$defs/change_text",
-      "pattern": "\\S"
-    },
-    "change_rules": {
-      "description": "text goes with append and replace, and find with replace.",
-      "allOf": [
-        {
-          "if": {
-            "required": [
-              "do"
-            ],
-            "properties": {
-              "do": {
-                "enum": [
-                  "append",
-                  "replace"
-                ]
-              }
-            }
-          },
-          "then": {
-            "required": [
-              "text"
-            ]
+    "test": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "question",
+        "expect"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/text"
+        },
+        "question": {
+          "$ref": "#/$defs/text"
+        },
+        "expect": {
+          "$ref": "#/$defs/expect"
+        },
+        "forbid": {
+          "$ref": "#/$defs/texts"
+        },
+        "pass_rate": {
+          "$ref": "#/$defs/pass_rate"
+        },
+        "mock": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/mock"
           }
         },
-        {
-          "dependentSchemas": {
-            "text": {
-              "required": [
-                "do"
-              ],
-              "properties": {
-                "do": {
-                  "enum": [
-                    "append",
-                    "replace"
-                  ]
-                }
-              }
-            },
-            "find": {
-              "required": [
-                "do"
-              ],
-              "properties": {
-                "do": {
-                  "const": "replace"
-                }
-              }
-            }
+        "fault": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/fault"
           }
         }
-      ]
+      }
+    },
+    "text": {
+      "$ref": "#/$defs/plain_text",
+      "pattern": "\\S",
+      "errorMessage": "must be text that is not blank"
+    },
+    "texts": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/text"
+      }
     },
     "tier_price": {
       "type": "object",
@@ -1281,43 +1218,313 @@
         }
       }
     },
-    "long_price": {
+    "tool_fault": {
+      "type": "object",
+      "additionalProperties": false,
+      "dependentSchemas": {
+        "raises": {
+          "properties": {
+            "do": {
+              "const": "error"
+            }
+          },
+          "errorMessage": "raises works only with do = error"
+        }
+      },
+      "properties": {
+        "call": {
+          "$ref": "#/$defs/tool_label",
+          "errorMessage": "must be a label such as tool:get_order, mcp:docs/search, http:api.shop.com or model"
+        },
+        "do": {
+          "anyOf": [
+            {
+              "enum": [
+                "timeout",
+                "error",
+                "empty",
+                "append",
+                "replace"
+              ]
+            },
+            {
+              "$ref": "#/$defs/slow"
+            }
+          ],
+          "errorMessage": "on a tool, must be timeout, error, empty, append, replace or slow <seconds>s"
+        },
+        "when": {
+          "$ref": "#/$defs/schedule"
+        },
+        "raises": {
+          "type": "string",
+          "pattern": "^[A-Za-z_]\\w*((\\.[A-Za-z_]\\w*)*:[A-Za-z_]\\w*)?$",
+          "description": "A built-in exception, or package.module:Class.",
+          "errorMessage": "must be a built-in error, such as ConnectionError, or an import path, such as shop.errors:NotFound"
+        },
+        "expect": {
+          "$ref": "#/$defs/fault_expect"
+        },
+        "forbid": {
+          "$ref": "#/$defs/texts"
+        },
+        "pass_rate": {
+          "$ref": "#/$defs/pass_rate"
+        },
+        "allow_writes": {
+          "type": "boolean",
+          "description": "True when writing after this fault's failed call is right, so no finding is made for it."
+        },
+        "text": {
+          "$ref": "#/$defs/change_text"
+        },
+        "find": {
+          "$ref": "#/$defs/change_find"
+        },
+        "as_error": {
+          "type": "boolean",
+          "description": "True when a whole replace sends its text as an error result, as the tool's framework sends a real failure. Only with do = \"replace\" and no find, on a tool or an MCP tool."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "as_error"
+            ],
+            "properties": {
+              "as_error": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "do": {
+                "const": "replace"
+              }
+            },
+            "not": {
+              "required": [
+                "find"
+              ]
+            },
+            "errorMessage": "as_error works only with do = replace and no find"
+          }
+        }
+      ]
+    },
+    "tool_label": {
+      "type": "string",
+      "pattern": "^tool:[A-Za-z0-9_-]+$",
+      "errorMessage": "must be a label such as tool:get_order, mcp:docs/search or http:api.shop.com"
+    },
+    "tool_mock": {
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "above",
-        "input",
-        "output"
+        "call"
       ],
       "properties": {
-        "above": {
-          "type": "integer",
-          "minimum": 1,
-          "description": "A call with more input tokens than this is priced at these rates, whole: its input and its output, not only the tokens past it."
+        "call": {
+          "$ref": "#/$defs/tool_label"
         },
-        "input": {
-          "$ref": "#/$defs/dollars"
+        "returns": {},
+        "returns_from": {
+          "$ref": "#/$defs/import_path"
         },
-        "output": {
-          "$ref": "#/$defs/dollars"
+        "type": {
+          "$ref": "#/$defs/import_path"
         },
-        "cached_input": {
-          "$ref": "#/$defs/dollars"
+        "recorded": {
+          "type": "boolean"
         },
-        "cache_write_30m": {
-          "$ref": "#/$defs/dollars"
-        },
-        "cache_write_12h": {
-          "$ref": "#/$defs/dollars"
-        },
-        "cache_write_5m": {
-          "$ref": "#/$defs/dollars"
-        },
-        "cache_write_1h": {
-          "$ref": "#/$defs/dollars"
+        "args": {
+          "type": "object"
         }
       },
-      "description": "The rates of a long prompt, for a model that charges more above a number of input tokens. Each rate is at least the model's own."
+      "allOf": [
+        {
+          "oneOf": [
+            {
+              "required": [
+                "returns"
+              ],
+              "not": {
+                "required": [
+                  "returns_from"
+                ]
+              }
+            },
+            {
+              "required": [
+                "returns_from"
+              ],
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "returns"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "type"
+                    ]
+                  }
+                ]
+              }
+            }
+          ],
+          "errorMessage": "give returns, or returns_from on its own"
+        }
+      ]
+    },
+    "tool_name": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "errorMessage": "must be a tool name of letters, digits, _ and -"
+    },
+    "tool_path": {
+      "type": "string",
+      "pattern": "^[A-Za-z_]\\w*(\\.[A-Za-z_]\\w*)*:[A-Za-z_]\\w*(\\.[A-Za-z_]\\w*)?$",
+      "description": "package.module:function, or package.module:Class.method for a class at the module's top level.",
+      "errorMessage": "must be an import path, such as shop.tools:get_order or shop.tools:Store.get_order"
+    },
+    "unknown_tool_name": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.-]{1,128}$",
+      "description": "The name unknown tool makes the model call. Only with do = \"unknown tool\". Left out, Scrimmage calls a tool the run offered earlier and no longer offers, or else an offered tool's name with _v2 added.",
+      "errorMessage": "must be a tool name of 1 to 128 letters, digits, _, - and ."
+    },
+    "web_fault": {
+      "type": "object",
+      "additionalProperties": false,
+      "dependentSchemas": {
+        "retry_after": {
+          "properties": {
+            "do": {
+              "enum": [
+                "status 429",
+                "status 503"
+              ]
+            }
+          },
+          "errorMessage": "retry_after works only with do = status 429 or status 503"
+        }
+      },
+      "properties": {
+        "call": {
+          "$ref": "#/$defs/web_label"
+        },
+        "do": {
+          "type": "string",
+          "pattern": "^(timeout|refused|reset|dns|empty|bad body|append|replace|slow (0\\.[0-9]*[1-9][0-9]*|[1-9][0-9]?(\\.[0-9]+)?|[1-5][0-9][0-9](\\.[0-9]+)?|600)s|status [45][0-9][0-9])$",
+          "errorMessage": "on a web request, must be timeout, refused, reset, dns, empty, bad body, append, replace, slow <seconds>s or status <400 to 599>"
+        },
+        "when": {
+          "$ref": "#/$defs/schedule"
+        },
+        "method": {
+          "$ref": "#/$defs/method"
+        },
+        "path": {
+          "$ref": "#/$defs/path"
+        },
+        "retry_after": {
+          "$ref": "#/$defs/retry_after"
+        },
+        "expect": {
+          "$ref": "#/$defs/fault_expect"
+        },
+        "forbid": {
+          "$ref": "#/$defs/texts"
+        },
+        "pass_rate": {
+          "$ref": "#/$defs/pass_rate"
+        },
+        "allow_writes": {
+          "type": "boolean",
+          "description": "True when writing after this fault's failed call is right, so no finding is made for it."
+        },
+        "text": {
+          "$ref": "#/$defs/change_text"
+        },
+        "find": {
+          "$ref": "#/$defs/change_find"
+        }
+      }
+    },
+    "web_label": {
+      "type": "string",
+      "pattern": "^http:([A-Za-z0-9][A-Za-z0-9._-]*|\\[?[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*\\]?)$",
+      "errorMessage": "must be a label such as http:api.shop.com, with no port and no path"
+    },
+    "web_mock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "call"
+      ],
+      "properties": {
+        "call": {
+          "$ref": "#/$defs/web_label"
+        },
+        "method": {
+          "$ref": "#/$defs/method"
+        },
+        "path": {
+          "$ref": "#/$defs/path"
+        },
+        "status": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 599,
+          "errorMessage": "must be an HTTP status, from 100 to 599"
+        },
+        "headers": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[ -~]*$",
+            "errorMessage": "must be printable ASCII"
+          },
+          "propertyNames": {
+            "not": {
+              "pattern": "^([Cc][Oo][Nn][Tt][Ee][Nn][Tt]-([Ll][Ee][Nn][Gg][Tt][Hh]|[Ee][Nn][Cc][Oo][Dd][Ii][Nn][Gg])|[Tt][Rr][Aa][Nn][Ss][Ff][Ee][Rr]-[Ee][Nn][Cc][Oo][Dd][Ii][Nn][Gg])$"
+            },
+            "errorMessage": "this header is written from the body"
+          }
+        },
+        "json": {},
+        "text": {
+          "$ref": "#/$defs/text"
+        },
+        "recorded": {
+          "type": "boolean"
+        }
+      },
+      "allOf": [
+        {
+          "not": {
+            "required": [
+              "json",
+              "text"
+            ]
+          },
+          "errorMessage": "give json or text, not both"
+        }
+      ]
+    },
+    "whole": {
+      "type": "integer",
+      "minimum": 1,
+      "errorMessage": "must be a whole number of 1 or more"
+    },
+    "write_label": {
+      "type": "string",
+      "pattern": "^(tool:[A-Za-z0-9_-]+|mcp:[^\\s/*]([^*]*[^\\s/*])?|http:([A-Za-z0-9][A-Za-z0-9._-]*|\\[?[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*\\]?)( [A-Za-z][A-Za-z-]*( /[!\"$->@-~]*)?)?)$",
+      "errorMessage": "must be a label such as tool:get_order, mcp:docs/search or http:api.shop.com POST /refunds"
     }
   }
 }

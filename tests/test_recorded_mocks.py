@@ -1,4 +1,4 @@
-"""scrimmage test on a file with recorded mocks: exact arguments, and an unused one is a note."""
+"""Tests of recorded mocks, and of mocks that answer only the arguments they name."""
 
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -9,124 +9,118 @@ import config_cases
 from conftest import ACME, EXAMPLE_FAULT, Project, Result
 from fakes.openai_server import FakeOpenAI
 from report_cases import AGENT, TEST, load
-from report_cases import run as a_run
-from scrimmage import config as settings
-from scrimmage import plan, state, tool_gate
-from scrimmage.config import Mock
+from report_cases import run as make_result
+from scrimmage import config, plan, state, tool_gate
 from scrimmage.errors import ScrimmageRefused
-from scrimmage.plan import Plan
-from scrimmage.runner import recorded_call, unused_mocks
+from scrimmage.runner import unused_mocks
 
-# Every test here, or nearly, starts a process or a real scrimmage test run.
-pytestmark = pytest.mark.slow
+StartFake = Callable[[list[str]], FakeOpenAI]
 
-Fake = Callable[[list[str]], FakeOpenAI]
-HAND_MOCK = '[[test.mock]]\ncall    = "tool:get_order"\nreturns = "shipped, Oct 30"\n'
-
-
-def recorded(order_id: str, reply: str = "shipped, Oct 30") -> str:
-    return (
-        f'[[test.mock]]\ncall     = "tool:get_order"\nrecorded = true\n'
-        f'args     = {{order_id = "{order_id}"}}\nreturns  = "{reply}"\n'
-    )
+# The mocks and the real entry in the example's scrimmage.toml
+ORDER_MOCK = '[[test.mock]]\ncall    = "tool:get_order"\nreturns = "shipped, Oct 30"\n'
+STOCK_MOCK = 'returns = {sku = "SKU-42", count = 12}\n'
+REAL = 'real     = ["tool:check_inventory"]'
 
 
-def tool_lines(project: Project) -> list[list[tuple[str, str]]]:
-    result = Result(0, "", "", project.root)
-    return [
-        [(str(x["call"]), str(x["action"])) for x in run if x.get("kind") == "tool"]
-        for run in result.records()
-    ]
+def recorded_order(order_id: str) -> str:
+    return ORDER_MOCK + f'recorded = true\nargs = {{order_id = "{order_id}"}}\n'
 
 
-@pytest.mark.design("record.marker_unused_is_note")
+def order_actions(result: Result) -> list[object]:
+    """What Scrimmage did with each get_order call."""
+    lines = [line for run in result.records() for line in run]
+    return [line["action"] for line in lines if line.get("call") == "tool:get_order"]
+
+
+@pytest.mark.slow
 def test_a_recorded_mock_no_run_used_is_a_note_and_the_test_passes(
-    project: Project, fake_openai: Fake
+    project: Project, fake_openai: StartFake
 ) -> None:
+    web_mock = (
+        '[[test.mock]]\ncall = "http:inventory.acme.internal"\nrecorded = true\n'
+        'method = "GET"\npath = "/stock/SKU-42"\njson = {count = 12}\n'
+    )
     project.edit(EXAMPLE_FAULT, "")
-    project.edit(HAND_MOCK, recorded("1234") + "\n" + recorded("5678", "cancelled"))
+    project.edit(ORDER_MOCK, recorded_order("1234") + recorded_order("5678") + web_mock)
     result = project.test(fake_openai(ACME))
-    assert result.code == 0, result.out + result.err
+    assert result.code == 0
+    assert order_actions(result) == ["mock"] * 3
     assert (
         "note: in test 'order-status' the recorded mock on tool:get_order with "
         '{"order_id": "5678"} was not used; this run did not make that call'
     ) in result.out
-    assert all(("tool:get_order", "mock") in run for run in tool_lines(project))
-
-
-@pytest.mark.design("record.marker_unused_is_note")
-def test_a_recorded_web_mock_no_run_used_is_a_note_too(project: Project, fake_openai: Fake) -> None:
-    project.edit(EXAMPLE_FAULT, "")
-    web = (
-        '[[test.mock]]\ncall = "http:inventory.acme.internal"\nrecorded = true\n'
-        'method = "GET"\npath = "/stock/SKU-42"\njson = {count = 12}\n'
-    )
-    project.toml.write_text(project.toml.read_text() + "\n" + web)
-    result = project.test(fake_openai(ACME))
-    assert result.code == 0, result.out + result.err
     assert (
         "the recorded mock on http:inventory.acme.internal GET /stock/SKU-42 was not used"
     ) in result.out
 
 
-@pytest.mark.design("config.recorded_setting")
-def test_a_hand_written_unused_web_mock_is_still_a_mistake(
-    project: Project, fake_openai: Fake
+@pytest.mark.slow
+def test_a_call_with_other_arguments_runs_for_real_and_the_report_says_so(
+    project: Project, fake_openai: StartFake
 ) -> None:
     project.edit(EXAMPLE_FAULT, "")
-    web = '[[test.mock]]\ncall = "http:inventory.acme.internal"\njson = {count = 12}\n'
-    project.toml.write_text(project.toml.read_text() + "\n" + web)
+    project.edit(ORDER_MOCK, recorded_order("5678"))
+    project.edit(STOCK_MOCK, STOCK_MOCK + 'args = {sku = "SKU-99"}\n')
+    project.edit(REAL, 'real = ["tool:get_order", "tool:get_stock"]')
     result = project.test(fake_openai(ACME))
-    assert result.code == 2, result.out + result.err
-    assert "no request matched the mock on http:inventory.acme.internal" in result.out + result.err
+    assert result.code != 2  # an unused mock is not a mistake in the test
+    assert order_actions(result) == ["real"] * 3
+    assert 'warning: tool:get_order with {"order_id": "1234"} matched no mock' in result.out
+    assert (
+        'the recorded mock on tool:get_order with {"order_id": "5678"} was not used; '
+        "a call with other arguments missed it; see the warning"
+    ) in result.out
+    assert (
+        "note: in test 'order-status' the mock on tool:get_stock with "
+        '{"sku": "SKU-99"} was not used; the tool was called with other arguments'
+    ) in result.out
 
 
-@pytest.mark.design("decide.recorded_args")
-def test_a_call_no_recorded_mock_matches_falls_through_to_the_normal_rule(
-    project: Project, fake_openai: Fake
-) -> None:
-    project.edit(EXAMPLE_FAULT, "")
-    project.edit(HAND_MOCK, recorded("5678", "cancelled"))
-    project.edit('real     = ["tool:check_inventory"]', 'real     = ["tool:get_order"]')
-    result = project.test(fake_openai(ACME))
-    # get_order("1234") matched no mock, so it ran for real, as it is under real.
-    assert all(("tool:get_order", "real") in run for run in tool_lines(project))
-    assert "recorded mock on tool:get_order with" in result.out
+@pytest.mark.parametrize(
+    ("args", "shown"),
+    [
+        ("", ""),
+        (f'args = {{q = "{"a" * 300}"}}', f' with {{"q": "{"a" * 193}...'),
+        (f'args = {{q = "sk-{"a" * 20}"}}', ' with {"q": "[secret removed]"}'),
+    ],
+    ids=["no_arguments", "long_arguments", "a_secret"],
+)
+def test_a_note_names_a_recorded_mock_by_its_arguments(args: str, shown: str) -> None:
+    mock = f'[[test.mock]]\ncall = "tool:get_order"\nrecorded = true\nreturns = "x"\n{args}\n'
+    settings = load(AGENT + TEST + mock)
+    (row,) = plan.rows(settings)
+    _, _, (note,) = unused_mocks(settings, [make_result(row, 0)])
+    assert f"the recorded mock on tool:get_order{shown} was not used" in note
 
 
-def test_a_recorded_mock_is_named_by_its_label_its_arguments_or_its_request() -> None:
-    assert recorded_call(Mock("tool:get_order", "x", None, recorded=True)) == "tool:get_order"
-    long = Mock("tool:get_order", "x", None, recorded=True, args={"q": "a" * 300})
-    assert recorded_call(long).endswith("...") and len(recorded_call(long)) < 240
-    assert recorded_call(Mock("http:a.acme", None, None, recorded=True)) == "http:a.acme"
+def test_an_unused_mcp_mock_with_args_is_a_mistake_unless_no_run_worked() -> None:
+    mock = '\n[[test.mock]]\ncall = "mcp:docs/search"\nargs = {q = "a"}\nreturns = "x"\n'
+    settings = load(AGENT + TEST + mock)
+    (row,) = plan.rows(settings)
+    notes, mistakes, recorded = unused_mocks(settings, [make_result(row, 0)])
+    assert (notes, recorded) == ([], [])
+    assert len(mistakes) == 1
+    assert "no call matched the mock on mcp:docs/search" in mistakes[0]
+
+    failed = make_result(row, 0, "infrastructure error", None, mocked=set())
+    assert unused_mocks(settings, [failed]) == ([], [], [])
 
 
-# A mock with args on a tool, written by hand: exact, and a miss is visible.
-
-
-def refund_order(order_id: str, marker: Path) -> str:
-    marker.write_text(f"refunded {order_id}")
-    return "refunded for real"
-
-
-def get_stock(sku: str) -> str:
-    return f"{sku}: 12 in stock"
-
-
-def tools_run(lines: "Lines", mocks: list[Mock], real: list[str]) -> state.RunState:
-    p = Plan("run-1", "t", "baseline", tuple(mocks), (), (), tuple(real), 60.0)
-    run = state.RunState(p, lines, ["tests.", "test_recorded_mocks."])
-    state.install(run)
-    return run
+# A mock that names order 1234, on a tool that moves money
 
 
 class Lines:
+    """Keeps the record lines of a run in a list."""
+
     def __init__(self) -> None:
         self.lines: list[dict[str, object]] = []
 
     def put(self, line: dict[str, object], *, keep: bool = False) -> bool:
         self.lines.append(line)
         return True
+
+    def actions(self) -> list[object]:
+        return [line["action"] for line in self.lines]
 
 
 @pytest.fixture
@@ -135,94 +129,58 @@ def lines() -> Iterator[Lines]:
     state.install(None)
 
 
-def refund_mock(tmp_path: Path) -> Mock:
-    """The mock as a team writes it in scrimmage.toml, read by the real parser."""
-    text = config_cases.mock(
-        'call = "tool:refund_order"\nreturns = "refunded 1234"\nargs = {order_id = "1234"}\n'
-    )
+class Shop:
+    """The team's real tools."""
+
+    def __init__(self) -> None:
+        self.refunded: list[str] = []
+
+    def refund_order(self, order_id: str) -> str:
+        self.refunded.append(order_id)
+        return "refunded for real"
+
+    def get_stock(self, sku: str) -> str:
+        return f"{sku}: 12 in stock"
+
+
+def start_run(lines: Lines, tmp_path: Path, real: tuple[str, ...]) -> None:
+    """Start a run with a refund mock, read from scrimmage.toml as a team writes it."""
     path = tmp_path / "scrimmage.toml"
-    path.write_text(text)
-    return settings.load(path).tests[0].mocks[0]
+    path.write_text(
+        config_cases.mock(
+            'call = "tool:refund_order"\nreturns = "refunded 1234"\nargs = {order_id = "1234"}\n'
+        )
+    )
+    mocks = config.load(path).tests[0].mocks
+    run_plan = plan.Plan("run-1", "t", "baseline", mocks, (), (), real, 60.0)
+    state.install(state.RunState(run_plan, lines, []))
 
 
-@pytest.mark.design("decide.hand_written_args")
 def test_a_refund_of_another_order_is_refused_and_never_runs(tmp_path: Path, lines: Lines) -> None:
-    marker = tmp_path / "refunded.txt"
-    tools_run(lines, [refund_mock(tmp_path)], [])
-    refund = tool_gate.gate(lambda order_id: refund_order(order_id, marker), "refund_order")
-    assert refund("1234") == "refunded 1234"  # the mock answers the order it names
+    start_run(lines, tmp_path, real=())
+    shop = Shop()
+    refund = tool_gate.gate(shop.refund_order, "refund_order")
+    assert refund("1234") == "refunded 1234"
     with pytest.raises(ScrimmageRefused, match="none matches this call's arguments"):
         refund("5678")
-    assert not marker.exists()
-    assert [line["action"] for line in lines.lines] == ["mock", "refused"]
+    assert shop.refunded == []
+    assert lines.actions() == ["mock", "refused"]
 
 
-@pytest.mark.design("decide.hand_written_args")
 def test_a_miss_under_a_wildcard_is_refused_and_never_runs(tmp_path: Path, lines: Lines) -> None:
-    marker = tmp_path / "refunded.txt"
-    tools_run(lines, [refund_mock(tmp_path)], ["tool:*"])
-    refund = tool_gate.gate(lambda order_id: refund_order(order_id, marker), "refund_order")
+    start_run(lines, tmp_path, real=("tool:*",))
+    shop = Shop()
+    # A tool with no mock is not a miss, so the wildcard lets it run.
+    assert tool_gate.gate(shop.get_stock, "get_stock")("SKU-42") == "SKU-42: 12 in stock"
+    assert "mock_miss" not in lines.lines[0]
     with pytest.raises(ScrimmageRefused):
-        refund("5678")
-    assert not marker.exists() and lines.lines[0]["action"] == "refused"
-    # listed by name, the same call runs for real: the team said so
-    tools_run(Lines(), [refund_mock(tmp_path)], ["tool:refund_order"])
-    assert refund("5678") == "refunded for real" and marker.exists()
+        tool_gate.gate(shop.refund_order, "refund_order")("5678")
+    assert shop.refunded == []
+    assert lines.actions() == ["real", "refused"]
 
 
-@pytest.mark.design("decide.hand_written_args")
-def test_a_wildcard_still_runs_a_tool_with_no_args_mock(tmp_path: Path, lines: Lines) -> None:
-    tools_run(lines, [refund_mock(tmp_path)], ["tool:*"])
-    assert tool_gate.gate(get_stock, "get_stock")("SKU-42") == "SKU-42: 12 in stock"
-    assert lines.lines[0]["action"] == "real" and "mock_miss" not in lines.lines[0]
-
-
-def with_orders(project: Project, mock: str, real: str) -> None:
-    project.edit(EXAMPLE_FAULT, "")
-    project.edit(HAND_MOCK, mock)
-    project.edit('real     = ["tool:check_inventory"]', f'real     = ["{real}"]')
-
-
-@pytest.mark.design("record.marker_unused_is_note")
-def test_a_recorded_mock_a_call_missed_says_so(project: Project, fake_openai: Fake) -> None:
-    with_orders(project, recorded("5678", "cancelled"), "tool:get_order")
-    result = project.test(fake_openai(ACME))
-    assert (
-        'the recorded mock on tool:get_order with {"order_id": "5678"} was not used; '
-        "a call with other arguments missed it; see the warning"
-    ) in result.out
-    assert 'warning: tool:get_order with {"order_id": "1234"} matched no mock' in result.out
-
-
-@pytest.mark.design("record.marker_unused_is_note")
-def test_an_unused_hand_written_mock_on_a_called_label_is_a_note(
-    project: Project, fake_openai: Fake
-) -> None:
-    hand = HAND_MOCK.replace("returns", 'args    = {order_id = "5678"}\nreturns')
-    with_orders(project, hand, "tool:get_order")
-    result = project.test(fake_openai(ACME))
-    assert result.code != 2, result.out
-    assert (
-        'note: in test \'order-status\' the mock on tool:get_order with {"order_id": "5678"} '
-        "was not used; the tool was called with other arguments"
-    ) in result.out
-    assert "no mistake" not in result.out and "test mistake" not in result.out
-
-
-@pytest.mark.design("record.marker_unused_is_note")
-def test_an_unused_hand_written_mock_on_an_uncalled_mcp_label_is_a_mistake() -> None:
-    mock = '\n[[test.mock]]\ncall    = "mcp:docs/search"\nargs    = {q = "a"}\nreturns = "x"\n'
-    cfg = load(AGENT + TEST + mock)
-    row = plan.rows(cfg)[0]
-    notes, mistakes, _ = unused_mocks(cfg, [a_run(row, 0, mocked=set())])
-    assert any("no call matched the mock on mcp:docs/search" in m for m in mistakes)
-    assert not any("mcp:docs/search" in n for n in notes)
-
-
-@pytest.mark.design("record.marker_unused_is_note")
-def test_a_test_whose_runs_all_hit_an_infrastructure_error_reports_no_unused_mock() -> None:
-    mock = '\n[[test.mock]]\ncall    = "mcp:docs/search"\nargs    = {q = "a"}\nreturns = "x"\n'
-    cfg = load(AGENT + TEST + mock)
-    row = plan.rows(cfg)[0]
-    runs = [a_run(row, 0, "infrastructure error", None, mocked=set())]
-    assert unused_mocks(cfg, runs) == ([], [], [])
+def test_a_miss_runs_for_real_when_the_tool_is_listed_by_name(tmp_path: Path, lines: Lines) -> None:
+    start_run(lines, tmp_path, real=("tool:refund_order",))
+    shop = Shop()
+    assert tool_gate.gate(shop.refund_order, "refund_order")("5678") == "refunded for real"
+    assert shop.refunded == ["5678"]

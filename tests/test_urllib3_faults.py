@@ -1,159 +1,111 @@
-"""An injected connection fault is the failure a real one leaves, down to its exception chain.
-
-Each case sends the same request twice: once to a server that really fails that way (a closed
-port, a name that does not resolve, a server that resets, a server that stalls), and once with
-the fault injected on a request that would have succeeded. What the caller catches must match:
-the exception type, its message, and what its __cause__ and __context__ link to at each step.
-"""
+"""An injected connection fault gives requests and urllib3 the same error as a real failure."""
 
 import re
-from collections.abc import Iterator
-from typing import Any
+import ssl
+from collections.abc import Callable
+from pathlib import Path
 
 import pytest
 import requests
 import urllib3
-import urllib3.connectionpool
 
 from fakes.web_server import Web, closed_port
-from scrimmage import state
+from scrimmage.cert import make_certificates
 from scrimmage.config import Fault
-from test_urllib3_gate import ORIGINAL, POOL, gate
+from test_urllib3_gate import LOCAL, clean, gate, web
 
-WORDS = ["refused", "dns", "reset", "timeout"]
-CLIENTS = ["requests", "urllib3 with no retries", "urllib3 with Retry(3)"]
+__all__ = ["clean", "web"]  # the fixtures, used by name
 
-
-@pytest.fixture
-def web() -> Iterator[Web]:
-    server = Web()
-    yield server
-    server.stop()
+FAULTS = ["refused", "dns", "reset", "timeout"]
 
 
-@pytest.fixture(autouse=True)
-def clean() -> Iterator[None]:
-    yield
-    POOL._make_request = ORIGINAL  # type: ignore[method-assign]
-    state.install(None)
+def get_with_requests(url: str) -> None:
+    requests.get(url, timeout=0.5)
 
 
-def shape(error: BaseException | None) -> object:
-    """The exception as a raise leaves it: type, message, and the links it came from."""
+def get_with_urllib3(url: str) -> None:
+    urllib3.PoolManager(retries=False).request("GET", url, timeout=0.5)
+
+
+def describe(error: BaseException | None) -> object:
+    """The type and text of an error, and of every error Python links to it."""
     if error is None:
         return None
-    text = re.sub(r"0x[0-9a-f]+", "0x", str(error))
-    text = re.sub(r"\[Errno -?\d+\][^)',]*", "[Errno]", text)  # a resolver's own wording differs
+    # Machines word a failed name lookup differently. Only those errors have a negative number.
+    text = re.sub(r"\[Errno -\d+\] [^)]*", "[name lookup failed]", str(error))
     return (
-        type(error).__name__,
+        type(error),
         text,
-        shape(error.__cause__),
-        shape(error.__context__),
+        describe(error.__cause__),
+        describe(error.__context__),
         error.__suppress_context__,
     )
 
 
-def outcome(client: str, url: str) -> BaseException:
-    try:
-        if client == "requests":
-            requests.get(url, timeout=0.5)
-        elif client == "urllib3 with no retries":
-            urllib3.PoolManager(retries=False).request("GET", url, timeout=0.5)
-        else:
-            urllib3.PoolManager().request("GET", url, timeout=0.5)
-    except BaseException as exc:
-        return exc
-    raise AssertionError("the request did not fail")
-
-
-def real_target(word: str, web: Web) -> str:
-    return {
-        "refused": f"http://127.0.0.1:{closed_port()}/x",
-        "dns": "http://nothing.invalid/x",
-        "reset": web.url("/reset"),
-        "timeout": web.url("/stall"),
-    }[word]
-
-
-@pytest.mark.parametrize("client", CLIENTS)
-@pytest.mark.parametrize("word", WORDS)
+@pytest.mark.parametrize("get", [get_with_requests, get_with_urllib3])
+@pytest.mark.parametrize("fault", FAULTS)
 def test_an_injected_fault_raises_what_the_real_failure_raises(
-    web: Web, word: str, client: str
+    web: Web, fault: str, get: Callable[[str], None]
 ) -> None:
-    target = real_target(word, web)
-    real = outcome(client, target)
-    reached = len(web.hits)
-    host = target.split("/")[2].partition(":")[0]
-    # The same request again, with the fault in front of it: nothing is sent.
-    sink = gate(faults=(Fault(f"http:{host}", word, "always"),))
-    injected = outcome(client, target)
-    assert shape(injected) == shape(real)
-    assert {x["action"] for x in sink.calls()} == {"fault"}
-    assert len(web.hits) == reached
+    # The error names the host and the port, so both requests go to the same URL.
+    host, url = {
+        "refused": (LOCAL, f"http://127.0.0.1:{closed_port()}/"),
+        "dns": ("http:nothing.invalid", "http://nothing.invalid/"),
+        "reset": (LOCAL, web.url("/reset")),
+        "timeout": (LOCAL, web.url("/stall")),
+    }[fault]
+    with pytest.raises(Exception) as real:
+        get(url)
+    hits_before = len(web.hits)
+
+    sink = gate(faults=(Fault(host, fault, "always"),))
+    with pytest.raises(Exception) as injected:
+        get(url)
+    assert describe(injected.value) == describe(real.value)
+    assert [line["action"] for line in sink.calls()] == ["fault"]
+    assert len(web.hits) == hits_before
 
 
-@pytest.mark.parametrize(
-    ("word", "error"),
-    [
-        ("refused", requests.ConnectionError),
-        ("dns", requests.ConnectionError),
-        ("reset", requests.ConnectionError),
-        ("timeout", requests.ReadTimeout),
-    ],
-)
-def test_requests_maps_an_injected_fault_to_its_own_error_as_for_a_real_one(
-    web: Web, word: str, error: type[Exception]
+def test_an_injected_timeout_over_https_raises_what_a_server_that_stalls_raises(
+    tmp_path: Path,
 ) -> None:
-    gate(faults=(Fault("http:127.0.0.1", word, "always"),))
-    with pytest.raises(error) as caught:
-        requests.get(web.url("/x"), timeout=0.5)
-    assert type(caught.value) is error  # not ConnectTimeout, not a subclass of another kind
-    assert web.hits == []
+    files = make_certificates(tmp_path / "certificates", ips=("127.0.0.1",))
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(files.cert, files.key)
+    server = Web(tls=context)
+    pool = urllib3.PoolManager(retries=False, ca_certs=str(files.ca))
+    try:
+        with pytest.raises(urllib3.exceptions.ReadTimeoutError) as real:
+            pool.request("GET", server.url("/stall"), timeout=0.5)
+        gate(faults=(Fault(LOCAL, "timeout", "always"),))
+        with pytest.raises(urllib3.exceptions.ReadTimeoutError) as injected:
+            pool.request("GET", server.url("/stall"), timeout=0.5)
+    finally:
+        server.stop()
+    assert describe(injected.value) == describe(real.value)
 
 
-@pytest.mark.parametrize("word", WORDS)
-def test_a_fault_on_the_first_attempt_is_retried_and_the_second_attempt_runs(
-    web: Web, word: str
-) -> None:
-    """urllib3's Retry sits above the gate, so an injected failure meets it as a real one does."""
-    sink = gate(faults=(Fault("http:127.0.0.1", word, "first 1"),))
-    reply = urllib3.PoolManager(retries=urllib3.Retry(3, backoff_factor=0)).request(
-        "GET", web.url("/x"), timeout=2
-    )
+@pytest.mark.parametrize("fault", FAULTS)
+def test_a_retry_after_a_fault_reaches_the_server(web: Web, fault: str) -> None:
+    sink = gate(faults=(Fault(LOCAL, fault, "first 1"),))
+    # The retry fails if the fault kept the only connection of the pool.
+    pool = urllib3.HTTPConnectionPool("127.0.0.1", web.port, maxsize=1, block=True)
+    reply = pool.request("GET", "/works", timeout=2, pool_timeout=2)
     assert reply.status == 200
-    assert [h.path for h in web.hits] == ["/x"]
-    assert [x["action"] for x in sink.calls()] == ["fault", "real"]
+    assert [hit.path for hit in web.hits] == ["/works"]
+    assert [line["action"] for line in sink.calls()] == ["fault", "real"]
 
 
-def test_a_fault_is_decided_for_each_attempt_a_retry_makes(web: Web) -> None:
-    sink = gate(faults=(Fault("http:127.0.0.1", "refused", "always"),))
+def test_every_retry_meets_a_fault_that_is_always_on(web: Web) -> None:
+    sink = gate(faults=(Fault(LOCAL, "refused", "always"),))
     with pytest.raises(urllib3.exceptions.MaxRetryError):
-        urllib3.PoolManager(retries=urllib3.Retry(2, backoff_factor=0)).request(
-            "GET", web.url("/x")
-        )
-    assert [x["action"] for x in sink.calls()] == ["fault"] * 3  # the call and two retries
+        urllib3.PoolManager(retries=2).request("GET", web.url("/works"))
+    assert [line["action"] for line in sink.calls()] == ["fault"] * 3  # the call and two retries
     assert web.hits == []
 
 
-def test_a_timeout_fault_is_a_read_timeout_even_when_the_caller_set_none(web: Web) -> None:
-    gate(faults=(Fault("http:127.0.0.1", "timeout", "always"),))
-    with pytest.raises(urllib3.exceptions.ReadTimeoutError) as caught:
-        urllib3.PoolManager(retries=False).request("GET", web.url("/x"))
-    assert "read timeout=None" in str(caught.value)
-
-
-def test_a_fault_leaves_the_pool_able_to_send_the_next_request(web: Web) -> None:
-    gate(faults=(Fault("http:127.0.0.1", "reset", "first 1"),))
-    manager = urllib3.PoolManager(retries=False, maxsize=1, block=True)
-    with pytest.raises(urllib3.exceptions.ProtocolError):
-        manager.request("GET", web.url("/x"), timeout=2)
-    assert manager.request("GET", web.url("/x"), timeout=2).status == 200
-
-
-def test_a_connection_fault_names_the_connection_the_pool_lent(web: Web) -> None:
-    gate(faults=(Fault("http:127.0.0.1", "refused", "always"),))
-    pool = urllib3.HTTPConnectionPool("127.0.0.1", web.port, retries=False)
-    with pytest.raises(urllib3.exceptions.NewConnectionError) as caught:
-        pool.urlopen("GET", "/x")
-    error: Any = caught.value
-    assert error.conn.host == "127.0.0.1" and error.conn.port == web.port
+def test_a_timeout_fault_works_when_the_caller_set_no_timeout(web: Web) -> None:
+    gate(faults=(Fault(LOCAL, "timeout", "always"),))
+    with pytest.raises(urllib3.exceptions.ReadTimeoutError, match="read timeout=None"):
+        urllib3.PoolManager(retries=False).request("GET", web.url("/works"))
+    assert web.hits == []

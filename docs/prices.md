@@ -55,7 +55,7 @@ That is far below any real price, the cheapest today being 0.01.
 A tier cannot be named `default` or `auto`, in any case.
 Only `[agent.prices]` may price a model at 0, as your own choice.
 A file that fails its checks is exit 2, and the message names the file and the line.
-`scrimmage check` prints the date of each provider's prices on its budget line, such as `OpenAI prices as of 2026-12-01, Anthropic prices as of 2026-11-25`, and, when you have prices of your own, the source of each.
+`scrimmage check` prints the date of each provider's prices, such as `OpenAI 2026-12-01, Anthropic 2026-11-25`, and, when you have prices of your own, the source of each.
 A price is only as new as its file, so run [`scrimmage prices update`](reference/cli/scrimmage-prices-update.md) now and then.
 
 A call whose reply states its own cost, such as an OpenRouter reply's `usage.cost` or the LiteLLM proxy's `x-litellm-response-cost` header, is settled at the larger of that cost and the cost of its tokens at your prices.
@@ -228,7 +228,7 @@ output = 45.0
 A call whose input tokens are more than `above` is settled at the `long` rates, and a call held before it is sent is held at them when its estimated input is more than `above`.
 A call of exactly `above` tokens costs the normal rates.
 Each `long` rate must be at least the same rate of the model, so a long call never costs less per token.
-A rate that `long` leaves out costs its `input`, as it does for the model.
+A rate that `long` leaves out is worked out from the `input` of `long`, by the same rule as for the model.
 A tier may have its own long rates, such as `[openai.models."gpt-5.5".tiers.flex.long]`; a tier with none costs its own rates at any length.
 `long` works the same in a price file and in `[agent.prices]`.
 

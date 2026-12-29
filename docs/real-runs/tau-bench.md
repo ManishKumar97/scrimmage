@@ -123,7 +123,7 @@ They sit inside hashed bodies and grant no access.
 Only a request id in an error text is changed.
 
 - Line 1 of `first-1-opus-rest.toml` is inherited from the full-run file, so it says "the 12 tasks", though this file runs 3.
-  The file's `[[tests]]` rows are what ran.
+  The file's `[[test]]` rows are what ran.
 
 No setting changed.
 `tests/test_real_runs.py::test_each_published_config_hashes_to_its_result` loads each file, recomputes each row's `test_sha256` with Scrimmage's own `row_hash`, and compares it with the row in that run's `result.json`.
@@ -153,8 +153,8 @@ One gpt-6.2-astra run in the `first 1` run was a benchmark retry after a provide
 | `20261129T114116Z-b1d641` | [`2947a2c`](https://github.com/ManishKumar97/scrimmage/commit/2947a2c8400aa1dfd52be9ae04e0ff0b901a699f), main with pull request 221 | From our run log; the record says `0.1.0rc3` only |
 
 Every record and `result.json` here says `"scrimmage": "0.1.0rc3"`, because the version string was not bumped between builds.
-Records made before the build stamp carry only "0.1.0rc3", so the build commit cannot be backfilled from the records.
-Cite a build as its commit, not as the version.
+The records carry only "0.1.0rc3", so each run's commit above comes from our run log.
+For these runs, cite the commit above, not the version.
 Three changes between these builds matter to the numbers:
 
 - Pull request 221 added the `evaluator` mark, so a write check can tell the scorer's replay from the agent.
@@ -513,7 +513,7 @@ You need tau2-bench cloned at the commit above and installed in a virtual enviro
 Set `LITELLM_LOCAL_MODEL_COST_MAP=True`, and `TAU2_DATA_DIR` to the benchmark's `data` folder:
 
 ```sh
-scrimmage test results/tau2/always-opus.toml --records my-records --max-cost-usd 5.6
+scrimmage test results/tau2/always-opus.toml --records my-records
 ```
 
 Scrimmage starts the agent in the folder of the config file, so the adapter sits beside the config, where Scrimmage finds it.

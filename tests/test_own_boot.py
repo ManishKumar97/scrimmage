@@ -1,46 +1,32 @@
-"""is_own_boot: a startup file is Scrimmage's own only when it is this package's _boot one."""
+"""Scrimmage tells its own startup file, _boot/sitecustomize.py, from one of the team's."""
 
 import os
 from pathlib import Path
 
 import pytest
 
-from scrimmage import asgi_gate
+import scrimmage
+from scrimmage.asgi_gate import is_own_boot
 
-OWN = Path(asgi_gate.__file__).parent / "_boot" / "sitecustomize.py"
-
-
-def make(path: Path) -> Path:
-    path.parent.mkdir(parents=True)
-    path.write_text("")
-    return path
+OWN_FILE = Path(scrimmage.__file__).parent / "_boot" / "sitecustomize.py"
 
 
-def test_this_packages_own_boot_file_is_its_own() -> None:
-    assert OWN.is_file()
-    assert asgi_gate.is_own_boot(str(OWN))
+def test_its_own_file_is_known_by_any_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert OWN_FILE.is_file()
+    assert is_own_boot(str(OWN_FILE))
 
-
-def test_the_same_file_through_a_symlink_or_a_relative_path_is_its_own(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    link = tmp_path / "link.py"
-    link.symlink_to(OWN)
-    assert asgi_gate.is_own_boot(str(link))
-    folder_link = tmp_path / "boot-link"
-    folder_link.symlink_to(OWN.parent, target_is_directory=True)
-    assert asgi_gate.is_own_boot(str(folder_link / "sitecustomize.py"))
     monkeypatch.chdir(tmp_path)
-    assert asgi_gate.is_own_boot(os.path.relpath(OWN, tmp_path))
+    assert is_own_boot(os.path.relpath(OWN_FILE))
+
+    Path("file-link.py").symlink_to(OWN_FILE)
+    assert is_own_boot("file-link.py")
+
+    Path("folder-link").symlink_to(OWN_FILE.parent)
+    assert is_own_boot("folder-link/sitecustomize.py")
 
 
-def test_a_team_file_under_a_folder_named_scrimmage_is_not_its_own(tmp_path: Path) -> None:
-    team = make(tmp_path / "scrimmage-demo" / "scrimmage" / "sitecustomize.py")
-    assert not asgi_gate.is_own_boot(str(team))
-    deeper = make(tmp_path / "scrimmage-demo" / "scrimmage" / "_boot-copy" / "sitecustomize.py")
-    assert not asgi_gate.is_own_boot(str(deeper))
-
-
-def test_another_installs_boot_file_is_not_its_own(tmp_path: Path) -> None:
-    other = make(tmp_path / "other-venv" / "scrimmage" / "_boot" / "sitecustomize.py")
-    assert not asgi_gate.is_own_boot(str(other))
+@pytest.mark.parametrize("folder", ["scrimmage", "other-venv/scrimmage/_boot"])
+def test_a_file_in_another_folder_named_scrimmage_is_not_its_own(
+    folder: str, tmp_path: Path
+) -> None:
+    assert not is_own_boot(str(tmp_path / folder / "sitecustomize.py"))

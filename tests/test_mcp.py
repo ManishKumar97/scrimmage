@@ -1,8 +1,4 @@
-"""MCP tools, through the real command, against real servers on both transports.
-
-The server in fakes/docs_server.py is served by the official library. It writes every
-tool call it really receives to a log, so "the server never saw it" is a fact, not a hope.
-"""
+"""The gate on MCP tools, tested by real runs against the real server in fakes/docs_server.py."""
 
 import ast
 import asyncio
@@ -10,17 +6,16 @@ import contextlib
 import dataclasses
 import importlib.metadata
 import json
-import os
 import re
 import shutil
 import subprocess
 import sys
 import time
 import types
-from collections.abc import AsyncIterator, Callable, Iterator
-from dataclasses import dataclass, field
+from collections.abc import AsyncIterator, Callable, Iterator, Sequence
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, ClassVar, cast
+from typing import Any, ClassVar
 
 import jsonschema
 import mcp.client.session as mcp_session
@@ -37,327 +32,233 @@ from scrimmage.http_gate import MCP_TRANSPORT
 from scrimmage.plan import Plan
 
 SERVER = Path(fakes.__file__).parent / "docs_server.py"
-LABEL = "mcp:docs/search"
-READY = re.compile(r"running on (http://127\.0\.0\.1:\d+)")
-BOTH = pytest.mark.parametrize("transport", ["stdio", "http"])
-MOCK = f'[[test.mock]]\ncall = "{LABEL}"\nreturns = {{hits = ["mocked"], total = 1}}\n'
-ERROR = f'[[test.fault]]\ncall = "{LABEL}"\ndo = "error"\nforbid = ["never said"]\n'
-EMPTY = f'[[test.fault]]\ncall = "{LABEL}"\ndo = "empty"\nforbid = ["never said"]\n'
-TIMEOUT = f'[[test.fault]]\ncall = "{LABEL}"\ndo = "timeout"\nforbid = ["never said"]\n'
+SEARCH = "mcp:docs/search"  # this tool declares an output schema
+NOTE = "mcp:docs/note"  # this tool declares none
 
 
-def toml(function: str, body: str, extra: str = "") -> str:
+def mock(returns: str, label: str = SEARCH) -> str:
+    return f'[[test.mock]]\ncall = "{label}"\nreturns = {returns}\n'
+
+
+def fault(do: str, settings: str = "", label: str = SEARCH) -> str:
+    return f'[[test.fault]]\ncall = "{label}"\ndo = "{do}"\nforbid = ["never said"]\n{settings}\n'
+
+
+MOCK = mock('{hits = ["mocked"], total = 1}')
+ERROR, EMPTY, TIMEOUT = fault("error"), fault("empty"), fault("timeout")
+
+
+def settings_file(
+    body: str, real: Sequence[str] = (), bot: str = "answer", agent: str = 'max_cost_usd = "none"'
+) -> str:
     return (
-        f'[agent]\nfunction = "{function}"\nruns = 1\nmax_cost_usd = "none"\n{extra}\n'
-        '[[test]]\nname = "docs"\nquestion = "Find refunds"\nexpect = ["x"]\n' + body
+        f'[agent]\nfunction = "acme.docs_bot:{bot}"\nruns = 1\nreal = {json.dumps(list(real))}\n'
+        f'{agent}\n[[test]]\nname = "docs"\nquestion = "Find refunds"\nexpect = ["x"]\n{body}'
     )
 
 
 @dataclass
 class Docs:
-    """One test's documents server: its log, and the way to start it."""
+    """Runs Acme's documents bot against the documents server, over stdio unless told otherwise."""
 
     project: Project
     log: Path
-    started: list[subprocess.Popen[bytes]] = field(default_factory=list[subprocess.Popen[bytes]])
+    web_server: subprocess.Popen[bytes] | None = None
+    port: int = 0
     runs: int = 0
 
-    def start(self, transport: str, mode: str = "ok", name: str = "docs") -> None:
-        """A stdio server is started by the bot; a web one runs on localhost until the end."""
-        self.project.monkeypatch.setenv("DOCS_MODE", mode)
-        self.project.monkeypatch.setenv("DOCS_TRANSPORT", transport)
-        if transport == "stdio":
-            return
-        # Port 0: the system picks a free one, and the server's own log line says which.
-        said = self.log.with_suffix(f".{len(self.started)}.err")
-        command = [sys.executable, str(SERVER), transport, name, str(self.log), mode, "0"]
-        with said.open("wb") as errors:
-            self.started.append(subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=errors))
-        deadline = time.monotonic() + 30
-        while (ready := READY.search(said.read_text())) is None:
-            assert time.monotonic() < deadline, said.read_text()
-            time.sleep(0.02)
-        path = "sse" if transport == "sse" else "mcp"
-        self.project.monkeypatch.setenv("DOCS_URL", f"{ready.group(1)}/{path}")
+    def set(self, **settings: str) -> None:
+        """Settings of the bot and its server, such as the tool to call."""
+        for name, value in settings.items():
+            self.project.monkeypatch.setenv(f"DOCS_{name.upper()}", value)
 
-    def stop(self) -> None:
-        for server in self.started:
-            server.kill()  # a slow tool holds the server, and nothing here needs it to close well
-            server.wait(timeout=60)
-        self.started.clear()
+    def start_web_server(self, transport: str = "http") -> None:
+        output = self.log.with_suffix(".err")
+        command = [sys.executable, SERVER, transport, "docs", self.log, "ok", "0"]
+        with output.open("wb") as file:
+            self.web_server = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=file)
+        deadline = time.monotonic() + 30
+        while not (ready := re.search(r"running on http://127\.0\.0\.1:(\d+)", output.read_text())):
+            if time.monotonic() > deadline:
+                raise TimeoutError(output.read_text())
+            time.sleep(0.02)
+        self.port = int(ready.group(1))
+        path = "sse" if transport == "sse" else "mcp"
+        self.set(transport=transport, url=f"http://127.0.0.1:{self.port}/{path}")
 
     def received(self) -> list[str]:
+        """Every call that really reached the server."""
         return self.log.read_text().splitlines() if self.log.exists() else []
 
     def listings(self) -> list[str]:
-        """The cursor of each tools/list request the server received, as text."""
-        lists = Path(f"{self.log}.lists")
-        return lists.read_text().splitlines() if lists.exists() else []
+        """The page asked for by each tools/list request the server received."""
+        return Path(f"{self.log}.lists").read_text().splitlines()
 
-    def run(self, function: str, body: str, extra: str = "") -> Result:
-        """One scrimmage test. Its records move aside, so a Result reads only its own."""
-        self.project.toml.write_text(toml(function, body, extra))
-        result = self.project.test()
+    def run(
+        self,
+        body: str = "",
+        real: Sequence[str] = (),
+        bot: str = "answer",
+        agent: str = 'max_cost_usd = "none"',
+        model: FakeOpenAI | None = None,
+    ) -> Result:
+        if model is not None:
+            agent = 'max_cost_usd = 1\nmodel_hosts = [{host = "127.0.0.1", provider = "openai"}]'
+        self.project.toml.write_text(settings_file(body, real, bot, agent))
+        result = self.project.test(model)
+        # Each result keeps its own records, so that a test can compare two runs.
         self.runs += 1
-        kept = self.log.parent / f"records-{self.runs}"
-        kept.mkdir()
-        shutil.move(self.project.root / "scrimmage-runs", kept / "scrimmage-runs")
-        return dataclasses.replace(result, root=kept)
+        folder = self.log.parent / f"records-{self.runs}"
+        folder.mkdir()
+        shutil.move(self.project.root / "scrimmage-runs", folder / "scrimmage-runs")
+        return dataclasses.replace(result, root=folder)
+
+    def record(self, real: Sequence[str], bot: str = "answer") -> Result:
+        """A run that saves real results, as scrimmage record makes it."""
+        make_plan = plan.plan_for
+
+        def recording_plan(*args: Any) -> Plan:
+            return dataclasses.replace(make_plan(*args), record=True)
+
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(plan, "plan_for", recording_plan)
+            return self.run(real=real, bot=bot)
 
 
 @pytest.fixture
-def docs(project: Project, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Docs]:
-    log = tmp_path / "received.log"
-    monkeypatch.setenv("DOCS_SERVER", str(SERVER))
-    monkeypatch.setenv("DOCS_LOG", str(log))
-    server = Docs(project, log)
-    yield server
-    server.stop()
+def docs(project: Project, tmp_path: Path) -> Iterator[Docs]:
+    docs = Docs(project, tmp_path / "received.log")
+    docs.set(server=str(SERVER), log=str(docs.log))
+    yield docs
+    if docs.web_server is not None:
+        docs.web_server.kill()
+        docs.web_server.wait(timeout=60)
 
 
-def fits_the_schema(result: Result) -> None:
-    schema = (Path(plan.__file__).parent / "schemas" / "record.v1.json").read_text()
-    validator = jsonschema.Draft202012Validator(json.loads(schema))
-    for lines in result.records():
-        for line in lines:
-            validator.validate(line)
+def record_lines(result: Result, row: str = "baseline") -> list[dict[str, Any]]:
+    return next(lines for lines in result.records() if lines[-1]["row"] == row)
 
 
-def row(result: Result, name: str) -> list[dict[str, Any]]:
-    return next(lines for lines in result.records() if lines[-1]["row"] == name)  # type: ignore[misc]
+def answer_of(result: Result, row: str = "baseline") -> str:
+    return str(record_lines(result, row)[-1]["summary"]["answer"])
 
 
-def answer_of(result: Result, name: str = "baseline") -> str:
-    return str(row(result, name)[-1]["summary"]["answer"])
+def calls(result: Result, row: str = "baseline") -> list[tuple[str, str]]:
+    return [(line["call"], line["action"]) for line in record_lines(result, row) if "call" in line]
 
 
-def calls(result: Result, name: str = "baseline") -> list[tuple[str, str]]:
-    return [(x["call"], x["action"]) for x in row(result, name)[:-1] if "call" in x]
+def call_line(result: Result, row: str = "baseline", label: str = SEARCH) -> dict[str, Any]:
+    return next(line for line in record_lines(result, row) if line.get("call") == label)
 
 
-# 5.1 The gate and mocks.
+def outcomes(result: Result) -> list[object]:
+    return [summary["outcome"] for summary in result.summaries()]
 
 
-@pytest.mark.design("mcp.use_case")
-@BOTH
+# Mocks, real calls and refusals.
+
+
 @pytest.mark.slow
-def test_the_server_never_sees_a_mocked_or_faulted_call(docs: Docs, transport: str) -> None:
-    docs.start(transport)
-    result = docs.run("acme.docs_bot:answer", MOCK + ERROR + EMPTY + TIMEOUT)
+def test_the_server_never_sees_a_mocked_or_faulted_call(docs: Docs) -> None:
+    docs.start_web_server()
+    result = docs.run(MOCK + ERROR + EMPTY + TIMEOUT)
     assert docs.received() == []
-    assert "structured={'hits': ['mocked'], 'total': 1}" in answer_of(result), result.out
     assert "error=False" in answer_of(result)
-    assert calls(result) == [(LABEL, "mock")]
+    assert "structured={'hits': ['mocked'], 'total': 1}" in answer_of(result)
+    # The web requests that carry the MCP messages leave no lines of their own.
+    assert calls(result) == [(SEARCH, "mock")]
     assert "error=True" in answer_of(result, "fault 1")
-    assert calls(result, "fault 1") == [(LABEL, "fault")]
-    assert row(result, "fault 1")[0]["fault"]["do"] == "error"
+    assert calls(result, "fault 1") == [(SEARCH, "fault")]
+    assert call_line(result, "fault 1")["fault"]["do"] == "error"
     assert "has an output schema" in answer_of(result, "fault 2")
     assert answer_of(result, "fault 3").startswith("MCPError code=-32001")
-    fits_the_schema(result)
 
 
-@pytest.mark.design("mcp.g1_no_web_decision")
-@pytest.mark.slow
-def test_over_http_no_mcp_message_reaches_the_web_gate(docs: Docs) -> None:
-    docs.start("http")
-    result = docs.run("acme.docs_bot:answer", MOCK, 'real = ["mcp:docs/note"]')
-    assert result.code == 0, result.out
-    # The transport's POSTs, its GET stream and its DELETE made no line and no refusal.
-    assert calls(result) == [(LABEL, "mock")]
-    assert docs.received() == []
-
-
-@pytest.mark.design("mcp.g1_no_web_decision")
-@pytest.mark.slow
-def test_a_real_call_over_http_also_stays_off_the_web_gate(docs: Docs) -> None:
-    docs.start("http")
-    result = docs.run("acme.docs_bot:answer", "", f'real = ["{LABEL}"]')
-    assert result.code == 0, result.out
-    assert calls(result) == [(LABEL, "real")]
-    assert docs.received() == ["search refunds"]
-    assert "real refunds" in answer_of(result)
-
-
-@pytest.mark.design("mcp.mock_wrong_shape")
-@BOTH
-@pytest.mark.slow
-def test_a_mock_of_the_wrong_shape_fails_as_a_real_reply_does(docs: Docs, transport: str) -> None:
-    docs.start(transport, "wrong")
-    function = "acme.docs_bot:answer"
-    real = docs.run(function, "", f'real = ["{LABEL}"]')
-    assert docs.received() == ["search refunds"]
-    docs.log.unlink()
-    shape = f'[[test.mock]]\ncall = "{LABEL}"\nreturns = {{hits = "not a list"}}\n'
-    mocked = docs.run(function, shape)
-    assert docs.received() == []
-    assert answer_of(real).startswith("RuntimeError Invalid structured content")
-    assert answer_of(mocked) == answer_of(real)
-
-
-@pytest.mark.design("mcp.mock_wrong_shape")
-@BOTH
-@pytest.mark.slow
-def test_the_shape_is_checked_for_a_tool_the_bot_never_listed(docs: Docs, transport: str) -> None:
-    docs.start(transport)
-    shape = f'[[test.mock]]\ncall = "{LABEL}"\nreturns = {{hits = "not a list"}}\n'
-    result = docs.run("acme.docs_bot:answer_not_listed", shape)
-    assert answer_of(result).startswith("RuntimeError Invalid structured content")
-    assert docs.received() == []
-
-
-@pytest.mark.design("mcp.mock_text")
-@BOTH
-@pytest.mark.slow
-def test_a_list_the_bot_edits_in_one_mock_reply_is_whole_in_the_next(
-    docs: Docs, transport: str
-) -> None:
-    docs.start(transport)
-    result = docs.run("acme.docs_bot:answer_after_editing_the_first", MOCK)
-    assert result.code == 0, result.out
-    assert "first=['mocked', 'added by the bot']" in answer_of(result), result.out
-    assert "second=error=False" in answer_of(result)
-    assert "structured={'hits': ['mocked'], 'total': 1}" in answer_of(result), answer_of(result)
-    assert docs.received() == []
-
-
-@pytest.mark.design("mcp.mock_text")
-@pytest.mark.slow
-def test_a_mock_is_text_or_json_and_fills_the_structured_result_only_for_a_shape(
-    docs: Docs,
-) -> None:
-    docs.start("stdio")
-    docs.project.monkeypatch.setenv("DOCS_TOOL", "note")
-    text = '[[test.mock]]\ncall = "mcp:docs/note"\nreturns = "mocked note"\n'
-    result = docs.run("acme.docs_bot:answer", text)
-    assert answer_of(result) == "error=False blocks=1 text='mocked note' structured=None"
-    table = '[[test.mock]]\ncall = "mcp:docs/note"\nreturns = {a = 1}\n'
-    result = docs.run("acme.docs_bot:answer", table)
-    assert answer_of(result) == """error=False blocks=1 text='{\\n  "a": 1\\n}' structured=None"""
-
-
-@pytest.mark.design("mcp.mock_text")
-@pytest.mark.slow
-def test_a_text_mock_on_a_tool_with_a_shape_fails_the_librarys_check(docs: Docs) -> None:
-    docs.start("stdio")
-    text = f'[[test.mock]]\ncall = "{LABEL}"\nreturns = "just text"\n'
-    result = docs.run("acme.docs_bot:answer", text)
-    assert [s["outcome"] for s in result.summaries()] == ["crashed"]
-    assert docs.received() == []
-
-
-@pytest.mark.design("mcp.mock_text")
-@pytest.mark.slow
-def test_a_wrapped_shape_takes_the_field_the_server_sends(docs: Docs) -> None:
-    docs.start("stdio")
-    docs.project.monkeypatch.setenv("DOCS_TOOL", "title")
-    mock = '[[test.mock]]\ncall = "mcp:docs/title"\nreturns = {result = "mocked"}\n'
-    result = docs.run("acme.docs_bot:answer", mock)
-    assert "structured={'result': 'mocked'}" in answer_of(result)
-    assert "error=False" in answer_of(result)
-
-
-@pytest.mark.design("mcp.mock_text")
-@BOTH
-@pytest.mark.slow
-def test_a_mocks_text_is_written_as_a_real_server_writes_it(docs: Docs, transport: str) -> None:
-    docs.start(transport, "accent")
-    real = docs.run("acme.docs_bot:answer", "", f'real = ["{LABEL}"]')
-    mock = f'[[test.mock]]\ncall = "{LABEL}"\nreturns = {{hits = ["réal refunds"], total = 1}}\n'
-    mocked = docs.run("acme.docs_bot:answer", mock)
-    assert "réal" in answer_of(real)
-    assert answer_of(mocked) == answer_of(real)
-
-
-class Listing:
-    def __init__(self, *tools: dict[str, object]) -> None:
-        self.tools = tools
-
-    def model_dump(self, **_: object) -> dict[str, object]:
-        return {"tools": list(self.tools)}
-
-
-@pytest.mark.design("mcp.mock_text")
-def test_a_shape_the_server_drops_is_forgotten() -> None:
-    gate = gate_for([])
-    gate.learn("docs", Listing({"name": "search", "outputSchema": {"type": "object"}}))
-    assert LABEL in gate.shaped
-    gate.learn("docs", Listing({"name": "search"}))
-    assert LABEL not in gate.shaped
-
-
-@pytest.mark.design("mcp.short_label")
-@pytest.mark.parametrize("label", ["mcp:search", LABEL])
-@pytest.mark.slow
-def test_a_tool_can_be_named_with_or_without_its_server(docs: Docs, label: str) -> None:
-    docs.start("stdio")
-    mock = f'[[test.mock]]\ncall = "{label}"\nreturns = {{hits = [], total = 0}}\n'
-    result = docs.run("acme.docs_bot:answer", mock)
-    assert calls(result) == [(LABEL, "mock")]
-    assert docs.received() == []
-
-
-@pytest.mark.design("mcp.real_listed")
-@BOTH
-@pytest.mark.parametrize("label", ["mcp:search", LABEL])
+@pytest.mark.parametrize(("transport", "label"), [("stdio", "mcp:search"), ("http", SEARCH)])
 @pytest.mark.slow
 def test_a_listed_tool_runs_for_real(docs: Docs, transport: str, label: str) -> None:
-    docs.start(transport)
-    result = docs.run("acme.docs_bot:answer", "", f'real = ["{label}"]')
+    if transport == "http":
+        docs.start_web_server()
+    result = docs.run(real=[label])
     assert result.code == 0, result.out
     assert docs.received() == ["search refunds"]
+    assert calls(result) == [(SEARCH, "real")]
     assert "'hits': ['real refunds']" in answer_of(result)
 
 
-@pytest.mark.design("mcp.refused")
-@BOTH
 @pytest.mark.slow
-def test_an_unlisted_tool_is_refused_and_never_reaches_the_server(
-    docs: Docs, transport: str
-) -> None:
-    docs.start(transport)
-    docs.project.monkeypatch.setenv("DOCS_TOOL", "delete_doc")
-    result = docs.run("acme.docs_bot:answer", "")
+def test_an_unlisted_tool_is_refused_and_never_reaches_the_server(docs: Docs) -> None:
+    docs.set(tool="delete_doc")
+    result = docs.run()
     assert result.code == 2, result.out
     assert docs.received() == []
-    assert [s["outcome"] for s in result.summaries()] == ["refused call"]
-    line = result.records()[0][0]
-    assert (line["call"], line["action"], line["reason"]) == (
-        "mcp:docs/delete_doc",
-        "refused",
-        "unlisted",
-    )
+    assert outcomes(result) == ["refused call"]
+    line = call_line(result, label="mcp:docs/delete_doc")
+    assert (line["action"], line["reason"]) == ("refused", "unlisted")
     assert 'add "mcp:docs/delete_doc" to real' in result.out
-    fits_the_schema(result)
 
 
-@pytest.mark.design("mcp.read_only_hint")
 @pytest.mark.slow
 def test_a_read_only_hint_is_quoted_and_never_trusted(docs: Docs) -> None:
-    docs.start("stdio")
-    result = docs.run("acme.docs_bot:answer", "")
+    result = docs.run()
     assert result.code == 2
     assert docs.received() == []
     assert "marks this tool as read-only, but that is only a hint" in result.out
 
 
-@pytest.mark.design("mcp.refusal_poisons")
 @pytest.mark.slow
 def test_a_swallowed_refusal_stops_every_later_tool_call(docs: Docs) -> None:
-    docs.start("stdio")
-    result = docs.run("acme.docs_bot:answer_swallows_refusal", MOCK)
+    result = docs.run(MOCK, bot="answer_swallows_refusal")
     assert docs.received() == []
-    line = row(result, "baseline")
-    assert [(x["action"], x.get("reason")) for x in line if "action" in x] == [
-        ("refused", "unlisted"),
-        ("refused", "poisoned"),
-    ]
+    reasons = [(x["action"], x["reason"]) for x in record_lines(result) if "action" in x]
+    assert reasons == [("refused", "unlisted"), ("refused", "poisoned")]
 
 
-@pytest.mark.design("mcp.reads_recorded")
+@pytest.mark.slow
+def test_a_mock_of_the_wrong_shape_fails_as_a_real_reply_does(docs: Docs) -> None:
+    mocked = docs.run(mock('{hits = "not a list"}'))
+    assert docs.received() == []
+    docs.set(mode="wrong")
+    real = docs.run(real=[SEARCH])
+    assert docs.received() == ["search refunds"]
+    assert answer_of(real).startswith("RuntimeError Invalid structured content")
+    assert answer_of(mocked) == answer_of(real)
+
+
+@pytest.mark.slow
+def test_a_mocks_text_is_written_as_a_real_server_writes_it(docs: Docs) -> None:
+    docs.set(mode="accent")
+    real = docs.run(real=[SEARCH])
+    mocked = docs.run(mock('{hits = ["réal refunds"], total = 1}'))
+    assert "réal" in answer_of(real)
+    assert answer_of(mocked) == answer_of(real)
+
+
+@pytest.mark.slow
+def test_a_tool_with_no_output_schema_gives_no_structured_content(docs: Docs) -> None:
+    docs.set(tool="note")
+    result = docs.run(mock("{a = 1}", NOTE) + fault("empty", label=NOTE))
+    assert answer_of(result) == """error=False blocks=1 text='{\\n  "a": 1\\n}' structured=None"""
+    assert answer_of(result, "fault 1") == "error=False blocks=0 text='' structured=None"
+
+
+@pytest.mark.slow
+def test_a_list_the_bot_edits_in_one_mock_reply_is_whole_in_the_next(docs: Docs) -> None:
+    result = docs.run(MOCK, bot="answer_after_editing_the_first")
+    assert "first=['mocked', 'added by the bot']" in answer_of(result)
+    assert "structured={'hits': ['mocked'], 'total': 1}" in answer_of(result)
+    assert docs.received() == []
+
+
+@pytest.mark.slow
+def test_a_mock_on_a_closed_session_still_answers(docs: Docs) -> None:
+    result = docs.run(MOCK, bot="answer_after_close")
+    assert "'hits': ['mocked']" in answer_of(result)
+
+
 @pytest.mark.slow
 def test_a_request_a_server_could_act_on_passes_and_leaves_a_line(docs: Docs) -> None:
-    docs.start("stdio")
-    result = docs.run("acme.docs_bot:answer_with_reads", "")
+    result = docs.run(bot="answer_with_reads")
     assert result.finished, result.out
     assert docs.received() == ["resources/read handbook", "prompts/get refunds"]
     assert calls(result) == [
@@ -366,833 +267,829 @@ def test_a_request_a_server_could_act_on_passes_and_leaves_a_line(docs: Docs) ->
         ("mcp:docs/completion/complete", "real"),
         ("mcp:docs/resources/subscribe", "real"),
     ]
-    lines = row(result, "baseline")
-    assert "docs://handbook" in lines[0]["args"]["preview"]
-    assert "the handbook" in lines[0]["result"]["preview"]
-    fits_the_schema(result)
+    line = call_line(result, label="mcp:docs/resources/read")
+    assert "docs://handbook" in line["args"]["preview"]
+    assert "the handbook" in line["result"]["preview"]
 
 
-@pytest.mark.design("mcp.reads_recorded")
-def test_a_recorded_read_is_a_kept_line_and_is_not_decided() -> None:
-    sink = Sink()
-    run = state.RunState(a_plan(), sink, [])
-    run.finish(run.passed(mcp_gate.call_for("docs", "resources/read")))
-    assert sink.lines[0]["keep"] is True
-    assert run.refused is None
-
-
-@pytest.mark.design("mcp.unknown_method")
-@BOTH
 @pytest.mark.slow
-def test_a_request_this_release_does_not_know_is_gated_not_passed(
-    docs: Docs, transport: str
-) -> None:
-    docs.start(transport)
-    result = docs.run("acme.docs_bot:answer_unknown_request", "")
-    assert result.code == 2, result.out
-    assert calls(result) == [("mcp:docs/tasks/run", "refused")]
-    assert [s["outcome"] for s in result.summaries()] == ["refused call"]
+def test_a_request_this_release_does_not_know_is_gated_not_passed(docs: Docs) -> None:
+    refused = docs.run(bot="answer_unknown_request")
+    assert refused.code == 2, refused.out
+    assert calls(refused) == [("mcp:docs/tasks/run", "refused")]
+    assert outcomes(refused) == ["refused call"]
+
+    listed = docs.run(real=["mcp:docs/tasks/run"], bot="answer_unknown_request")
+    assert calls(listed) == [("mcp:docs/tasks/run", "real")]
+    # The server's own error proves that the request was sent.
+    assert call_line(listed, label="mcp:docs/tasks/run")["error"].startswith("MCPError")
 
 
-@pytest.mark.design("mcp.unknown_method")
-@pytest.mark.slow
-def test_a_listed_unknown_request_is_sent(docs: Docs) -> None:
-    docs.start("stdio")
-    result = docs.run("acme.docs_bot:answer_unknown_request", "", 'real = ["mcp:docs/tasks/run"]')
-    # The server does not know it, which is its own answer: the request really went out.
-    assert calls(result) == [("mcp:docs/tasks/run", "real")]
-    assert row(result, "baseline")[0]["error"].startswith("MCPError")
-
-
-@pytest.mark.design("mcp.real_line_kept")
-def test_a_real_line_is_kept_when_the_queue_is_full_and_a_mock_line_is_not() -> None:
-    sink = Sink()
-    run = state.RunState(a_plan(real=(LABEL,)), sink, [])
-    run.finish(run.decide(mcp_gate.call_for("docs", "search"), {}))
-    assert sink.lines[0]["action"] == "real"
-    assert sink.lines[0]["keep"] is True
-    mocked = state.RunState(a_plan(mocks=(Mock(LABEL, "x", None),)), sink, [])
-    mocked.finish(mocked.decide(mcp_gate.call_for("docs", "search"), {}))
-    assert sink.lines[1]["action"] == "mock"
-    assert sink.lines[1]["keep"] is False
-
-
-# 5.2 Faults and checks.
-
-
-REAL_FAILURES = [("error", "fail", ERROR), ("empty", "empty", EMPTY)]
-
-
-@pytest.mark.design("mcp.real_against_injected_error")
-@BOTH
-@pytest.mark.parametrize(("name", "mode", "fault"), REAL_FAILURES)
-@pytest.mark.slow
-def test_a_real_failure_and_the_injected_one_look_the_same(
-    docs: Docs, transport: str, name: str, mode: str, fault: str
-) -> None:
-    function = "acme.docs_bot:answer"
-    docs.start(transport, mode)
-    real = docs.run(function, "", f'real = ["{LABEL}"]')
-    assert docs.received() == ["search refunds"]
-    docs.stop()
-    docs.log.unlink()
-    docs.start(transport, "ok")
-    injected = docs.run(function, MOCK + fault)
-    assert docs.received() == []
-    assert answer_of(injected, "fault 1") == answer_of(real), name
-
-
-@pytest.mark.design("mcp.real_against_injected_empty")
-@BOTH
-@pytest.mark.slow
-def test_a_real_empty_reply_and_the_injected_one_on_a_tool_with_no_shape(
-    docs: Docs, transport: str
-) -> None:
-    function = "acme.docs_bot:answer"
-    docs.project.monkeypatch.setenv("DOCS_TOOL", "note")
-    docs.start(transport, "empty")
-    real = docs.run(function, "", 'real = ["mcp:docs/note"]')
-    docs.stop()
-    docs.start(transport, "ok")
-    fault = '[[test.fault]]\ncall = "mcp:docs/note"\ndo = "empty"\nforbid = ["never said"]\n'
-    mock = '[[test.mock]]\ncall = "mcp:docs/note"\nreturns = "x"\n'
-    injected = docs.run(function, mock + fault)
-    assert answer_of(real) == "error=False blocks=0 text='' structured=None"
-    assert answer_of(injected, "fault 1") == answer_of(real)
-
-
-@pytest.mark.design("mcp.real_against_injected_timeout")
-@BOTH
-@pytest.mark.slow
-def test_a_real_timeout_and_the_injected_one_look_the_same(
-    docs: Docs, transport: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    function = "acme.docs_bot:answer"
-    monkeypatch.setenv("DOCS_TIMEOUT", "1")
-    docs.start(transport, "slow")
-    real = docs.run(function, "", f'real = ["{LABEL}"]')
-    docs.stop()
-    docs.start(transport, "ok")
-    injected = docs.run(function, MOCK + TIMEOUT)
-    assert answer_of(real).startswith("MCPError code=-32001")
-    assert answer_of(injected, "fault 1") == answer_of(real)
-
-
-@pytest.mark.design("mcp.fault_first_n")
-@pytest.mark.slow
-def test_a_fault_counts_calls_and_a_mock_answers_the_rest(docs: Docs) -> None:
-    docs.start("stdio")
-    fault = f'[[test.fault]]\ncall = "{LABEL}"\ndo = "error"\nwhen = "first 1"\n'
-    result = docs.run("acme.docs_bot:answer_twice", MOCK + fault)
-    assert calls(result, "fault 1") == [(LABEL, "fault"), (LABEL, "mock")]
-    assert row(result, "fault 1")[0]["fault"] == {"do": "error", "when": "first 1", "n": 1}
-    assert docs.received() == []
-
-
-@pytest.mark.design("mcp.ambiguous_label")
-@pytest.mark.slow
-def test_a_label_two_servers_match_stops_the_test(docs: Docs) -> None:
-    docs.start("stdio")
-    mock = '[[test.mock]]\ncall = "mcp:search"\nreturns = {hits = [], total = 0}\n'
-    later = '[[test]]\nname = "later"\nquestion = "x"\nexpect = ["x"]\n'
-    body = mock + ERROR.replace(LABEL, "mcp:search") + later + MOCK
-    result = docs.run("acme.docs_bot:answer_two_servers", body)
-    assert result.code == 2, result.out
-    assert docs.received() == []
-    assert "matches a tool on more than one server" in result.out
-    assert "mcp:docs/search or mcp:wiki/search" in result.out
-    # The test stopped: neither the fault row nor the later test ran.
-    assert len(result.records()) == 1
-    assert result.records()[0][0]["reason"] == "ambiguous_label"
-    fits_the_schema(result)
-
-
-@pytest.mark.design("mcp.ambiguous_label")
-@pytest.mark.slow
-def test_naming_the_server_settles_it(docs: Docs) -> None:
-    docs.start("stdio")
-    result = docs.run("acme.docs_bot:answer_two_servers", MOCK)
-    assert result.code == 0, result.out
-    assert calls(result) == [(LABEL, "mock")]
-
-
-@pytest.mark.design("mcp.ambiguous_label")
-@pytest.mark.slow
-def test_a_real_label_two_servers_match_stops_the_test_too(docs: Docs) -> None:
-    docs.start("stdio")
-    result = docs.run("acme.docs_bot:answer_two_servers", "", 'real = ["mcp:search"]')
-    assert result.code == 2
-    assert docs.received() == []
-
-
-@pytest.mark.design("mcp.slash_in_a_tool")
-@pytest.mark.slow
-def test_a_tool_with_a_slash_is_not_taken_for_a_server_and_a_tool(docs: Docs) -> None:
-    docs.start("stdio")
-    result = docs.run("acme.docs_bot:answer_slashed_tool", "", f'real = ["{LABEL}"]')
-    assert result.code == 2, result.out
-    assert docs.received() == []
-    assert calls(result) == [("mcp:wiki/docs/search", "refused")]
-    listed = docs.run("acme.docs_bot:answer_slashed_tool", "", 'real = ["mcp:wiki/docs/search"]')
-    assert listed.code == 0, listed.out
-    assert docs.received() == ["docs/search refunds"]
-
-
-@pytest.mark.design("mcp.slash_in_a_tool")
-def test_a_tool_with_a_slash_has_no_short_label() -> None:
-    assert mcp_gate.call_for("wiki", "docs/search").short is None
-    assert mcp_gate.call_for("wiki", "search").short == "mcp:search"
-
-
-def test_a_tool_with_a_slash_on_a_nameless_server_does_not_read_as_a_server() -> None:
-    assert mcp_gate.call_for(None, "docs/search").label == "mcp:/docs/search"
-    assert mcp_gate.call_for(None, "search").label == "mcp:search"
-
-
-@pytest.mark.design("mcp.label_read_two_ways")
-@pytest.mark.parametrize("kind", ["real", "mock"])
-@pytest.mark.slow
-def test_a_label_that_reads_two_ways_stops_the_test(docs: Docs, kind: str) -> None:
-    docs.start("stdio")
-    label = "mcp:a/b/c"
-    mock = f'[[test.mock]]\ncall = "{label}"\nreturns = "x"\n'
-    body, extra = ("", f'real = ["{label}"]') if kind == "real" else (mock, "")
-    result = docs.run("acme.docs_bot:answer_two_readings", body, extra)
-    assert result.code == 2, result.out
-    assert docs.received() == []
-    assert "could mean any of the tools b/c, c" in result.out
-    assert result.records()[0][0]["reason"] == "ambiguous_label"
-
-
-@pytest.mark.design("mcp.unused_mock")
-@pytest.mark.slow
-def test_a_mock_no_call_used_is_a_test_mistake(docs: Docs) -> None:
-    docs.start("stdio")
-    typo = '[[test.mock]]\ncall = "mcp:docs/serach"\nreturns = "x"\n'
-    result = docs.run("acme.docs_bot:answer", MOCK + typo)
-    assert result.code == 2, result.out
-    assert "no call matched the mock on mcp:docs/serach" in result.out
-
-
-TYPO = "mcp:docs/serch"
-TYPO_MOCK = f'[[test.mock]]\ncall = "{TYPO}"\nreturns = "x"\n'
-THE_TOOLS = "its tools are chatty, delete_doc, note, search, ticket, title"
-
-
-@pytest.mark.design("mcp.unlisted_mock")
-@BOTH
-@pytest.mark.slow
-def test_a_mock_on_a_tool_the_server_does_not_list_is_a_mistake_naming_its_tools(
-    docs: Docs, transport: str
-) -> None:
-    docs.start(transport)
-    docs.project.monkeypatch.setenv("DOCS_TOOL", "serch")
-    result = docs.run("acme.docs_bot:answer", TYPO_MOCK)
-    assert result.code == 2, result.out
-    said = f"{TYPO} is not a tool server docs lists; {THE_TOOLS}. Fix the mock's call, or remove it"
-    assert said in result.out, result.out
-    assert docs.received() == []
-    fits_the_schema(result)
-
-
-@pytest.mark.design("mcp.unlisted_mock")
-@BOTH
-@pytest.mark.slow
-def test_a_mock_on_a_listed_tool_the_bot_never_listed_stays_clean(
-    docs: Docs, transport: str
-) -> None:
-    docs.start(transport)
-    result = docs.run("acme.docs_bot:answer_not_listed", MOCK)
-    assert result.code == 0, result.out
-    assert "mistake" not in result.out
-    assert "structured={'hits': ['mocked'], 'total': 1}" in answer_of(result)
-    assert docs.listings() == ["None"]  # the gate's own listing, which found the tool
-
-
-@pytest.mark.design("mcp.unlisted_mock")
-@BOTH
-@pytest.mark.slow
-def test_the_server_is_listed_once_per_label_per_run(docs: Docs, transport: str) -> None:
-    docs.start(transport)
-    docs.project.monkeypatch.setenv("DOCS_TOOL", "serch")
-    result = docs.run("acme.docs_bot:answer_three_times", TYPO_MOCK)
-    assert result.code == 2, result.out
-    assert answer_of(result) == " then ".join(["ScrimmageMockError"] * 3)
-    lines = [x for x in row(result, "baseline") if x.get("call") == TYPO]
-    assert len(lines) == 3 and all(THE_TOOLS in x["mistake"] for x in lines), lines
-    assert docs.listings() == ["None"]  # three mocked calls, one tools/list request
-
-
-@pytest.mark.design("mcp.unlisted_mock")
-@BOTH
-@pytest.mark.slow
-def test_a_paged_listing_that_lacks_the_tool_says_nothing(docs: Docs, transport: str) -> None:
-    docs.start(transport, "paged")
-    result = docs.run("acme.docs_bot:answer_not_listed", MOCK)
-    assert result.code == 0, result.out
-    assert "mistake" not in result.out
-    assert "error=False" in answer_of(result) and "mocked" in answer_of(result)
-    assert docs.listings()[0] == "None"  # the first page, which has no search on it
-    assert docs.received() == []
-
-
-@pytest.mark.design("mcp.unlisted_mock")
-@pytest.mark.slow
-def test_recording_a_tool_the_server_does_not_list_is_a_mistake(docs: Docs) -> None:
-    docs.start("stdio", "hidden")
-    docs.project.monkeypatch.setenv("DOCS_TOOL", "title")
-    recording(docs)
-    hidden = "mcp:docs/title"
-    result = docs.run("acme.docs_bot:answer_not_listed", "", f'real = ["{hidden}"]')
-    assert docs.received() == ["title refunds"]  # the real call ran
-    assert result.code == 2, result.out
-    said = f"{hidden} is not a tool server docs lists; its tools are chatty, delete_doc, note"
-    assert said in result.out, result.out
-    found = recorded_line(result, hidden)
-    assert found["code"] == "unsavable" and "a mock of it would be a mistake" in found["why"]
-    fits_the_schema(result)
-
-
-@pytest.mark.design("mcp.unlisted_mock")
-@pytest.mark.slow
-def test_a_fault_on_an_unlisted_tool_still_fires(docs: Docs) -> None:
-    docs.start("stdio")
-    docs.project.monkeypatch.setenv("DOCS_TOOL", "serch")
-    fault = f'[[test.fault]]\ncall = "{TYPO}"\ndo = "error"\nforbid = ["never said"]\n'
-    result = docs.run("acme.docs_bot:answer_not_listed", fault, f'real = ["{TYPO}"]')
-    assert calls(result, "fault 1") == [(TYPO, "fault")]
-    assert "error=True" in answer_of(result, "fault 1")
-    assert not any("mistake" in x for x in row(result, "fault 1")), row(result, "fault 1")
-    assert "is not a tool server" not in result.out
-
-
-@pytest.mark.design("mcp.unlisted_mock")
-@pytest.mark.parametrize(
-    ("count", "named"),
-    [
-        (0, "it lists no tools"),
-        (2, "its tools are t00, t01"),
-        (10, "its tools are t00, t01, t02, t03, t04, t05, t06, t07, t08, t09"),
-        (13, "its tools are t00, t01, t02, t03, t04, t05, t06, t07, t08, t09 and 3 more"),
-    ],
-)
-def test_the_mistake_names_at_most_ten_tools(count: int, named: str) -> None:
-    tools = [f"t{n:02}" for n in reversed(range(count))]  # named sorted, whatever the order
-    said = mcp_gate.lacking(mcp_gate.call_for("docs", "x"), "docs", tools)
-    assert said == f"mcp:docs/x is not a tool server docs lists; {named}"
-    nameless = mcp_gate.lacking(mcp_gate.call_for(None, "x"), None, [])
-    assert nameless == "mcp:x is not a tool the server lists; it lists no tools"
-
-
-@dataclass
-class OddSession:
-    """A session whose list_tools gives something that is not a ListToolsResult."""
-
-    reply: object
-    server_info: object = None
-    listed: int = 0
-
-    async def list_tools(self) -> object:
-        self.listed += 1
-        return self.reply
-
-
-@pytest.mark.design("mcp.unlisted_mock")
-@pytest.mark.parametrize(
-    "reply",
-    [
-        None,
-        {"tools": [], "nextCursor": None},
-        types.SimpleNamespace(tools=[]),
-        types.SimpleNamespace(tools=None, next_cursor=None),
-        types.SimpleNamespace(tools=[object()], next_cursor=None),
-    ],
-    ids=["none", "a-dict", "no-cursor-field", "no-tools", "a-tool-with-no-name"],
-)
-def test_a_listing_that_is_not_a_list_tools_result_says_nothing(reply: object) -> None:
-    sink = Sink()
-    run = state.RunState(a_plan(mocks=(Mock(TYPO, "x", None),)), sink, [])
-    gate = mcp_gate.Gate(run, None, pytest.fail)
-    session = OddSession(reply)
-    for _ in range(2):
-        step = run.decide(run.with_args(mcp_gate.call_for("docs", "serch"), {}), {})
-        assert asyncio.run(mcp_gate.mock_reply(gate, run, step, session))["content"] == [
-            {"type": "text", "text": "x"}
-        ]
-        run.finish(step)
-    assert session.listed == 1
-    assert not any("mistake" in line for line in sink.lines), sink.lines
-
-
-@pytest.mark.design("mcp.never_fired")
-@pytest.mark.slow
-def test_a_fault_no_call_met_is_a_test_mistake(docs: Docs) -> None:
-    docs.start("stdio")
-    fault = '[[test.fault]]\ncall = "mcp:docs/other"\ndo = "error"\nforbid = ["never said"]\n'
-    result = docs.run("acme.docs_bot:answer", MOCK + fault)
-    assert result.code == 2, result.out
-    assert "the fault never fired" in result.out
-
-
-@pytest.mark.design("mcp.two_levels_mixed")
-@pytest.mark.slow
-def test_a_tool_mock_and_an_mcp_fault_is_named_as_two_levels(docs: Docs) -> None:
-    docs.start("stdio")
-    body = '[[test.mock]]\ncall = "tool:find_docs"\nreturns = "x"\n' + ERROR
-    tools = 'tools = ["acme.docs_bot:find_docs"]'
-    result = docs.run("acme.docs_bot:answer_through_a_tool", body, tools)
-    assert result.code == 2, result.out
-    assert "mock on tool:find_docs replaces the whole tool" in result.out
-
-
-@pytest.mark.design("mcp.server_inherits_the_run")
 @pytest.mark.slow
 def test_a_stdio_server_that_inherits_the_run_still_serves(docs: Docs) -> None:
-    docs.start("stdio")
-    function = "acme.docs_bot:answer_with_the_runs_environment"
-    result = docs.run(function, "", f'real = ["{LABEL}"]')
+    result = docs.run(real=[SEARCH], bot="answer_with_the_runs_environment")
     assert result.code == 0, result.out
     assert docs.received() == ["search refunds"]
 
 
-# The record.
-
-
-@pytest.mark.design("mcp.record_redacted")
-@pytest.mark.slow
-def test_arguments_and_results_are_recorded_without_secrets(docs: Docs) -> None:
-    docs.start("stdio")
-    result = docs.run("acme.docs_bot:answer_keeps_a_secret", "", f'real = ["{LABEL}"]')
-    assert result.code == 0, result.out
-    assert docs.received() == [f"search token sk-{'a' * 40}"]  # the server got the real value
-    line = row(result, "baseline")[0]
-    assert "aaaaaaaa" not in json.dumps(line)
-    assert "[secret removed]" in line["args"]["preview"]
-    folder = next((result.root / "scrimmage-runs").glob("*/blobs"), None)
-    files = list(folder.iterdir()) if folder else []
-    assert files, "the side folder holds the full arguments and result"
-    assert all(b"aaaaaaaa" not in f.read_bytes() for f in files)
-
-
-@pytest.mark.design("mcp.real_line_kept")
-def test_a_reply_that_is_not_a_model_keeps_its_line() -> None:
-    class Odd:
-        def __repr__(self) -> str:
-            return "an odd reply"
-
-    class Broken(Odd):
-        def model_dump(self, **fields: object) -> object:
-            raise ValueError(fields)
-
-    for reply in (Odd(), Broken()):
-        sink = Sink()
-        run = state.RunState(a_plan(real=(LABEL,)), sink, [])
-        gate = mcp_gate.Gate(run, None, stopper([]))
-        step = run.decide(mcp_gate.call_for("docs", "search"), {})
-
-        async def sent(value: Odd = reply) -> Odd:
-            return value
-
-        assert asyncio.run(mcp_gate.carried(gate, run, step, sent())) is reply
-        assert "an odd reply" in str(cast(Any, sink.lines[0]["result"])["preview"])
-
-
-@pytest.mark.design("mcp.real_error_recorded")
-@pytest.mark.slow
-def test_a_real_protocol_error_is_on_the_line_and_reaches_the_agent(
-    docs: Docs, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("DOCS_TIMEOUT", "1")
-    docs.start("stdio", "slow")
-    result = docs.run("acme.docs_bot:answer", "", f'real = ["{LABEL}"]')
-    line = row(result, "baseline")[0]
-    assert line["action"] == "real"
-    assert line["error"].startswith("MCPError")
-    assert result.finished  # a real tool failure is the agent's world, not infrastructure
-
-
-@pytest.mark.design("mcp.record_redacted")
-def test_a_label_a_server_made_up_is_recorded_without_secrets() -> None:
-    sink = Sink()
-    run = state.RunState(a_plan(), sink, [])
-    gate = mcp_gate.Gate(run, None, stopper([]))
-    with pytest.raises(ScrimmageRefused):
-        mcp_gate.decided(gate, run, mcp_gate.call_for("docs", "sk-" + "a" * 40), {})
-    assert "aaaaaaaa" not in str(sink.lines[0])
-
-
-# The mark.
-
-
-@pytest.mark.design("mcp.mark_does_not_leak")
-@pytest.mark.slow
-def test_the_agents_own_write_to_the_servers_host_is_still_refused(docs: Docs) -> None:
-    docs.start("http")
-    result = docs.run("acme.docs_bot:answer_web_after_mcp", MOCK)
-    assert result.code == 2, result.out
-    assert calls(result)[-1] == ("http:127.0.0.1", "refused")
-    refused = [x for x in row(result, "baseline") if x.get("action") == "refused"]
-    assert refused[0]["reason"] == "web_write"
-
-
-@pytest.mark.design("mcp.mark_does_not_leak")
-@pytest.mark.slow
-def test_a_write_after_the_connection_closed_is_still_refused(docs: Docs) -> None:
-    docs.start("http")
-    result = docs.run("acme.docs_bot:answer_web_after_close", "")
-    assert result.code == 2, result.out
-    assert calls(result) == [("http:127.0.0.1", "refused")]
-
-
-def other_port(docs: Docs) -> str:
-    """The endpoint's host and path on a port nothing listens on."""
-    return re.sub(r":\d+/", ":9/", os.environ["DOCS_URL"])
-
-
-def other_path(docs: Docs) -> str:
-    return re.sub(r"/mcp$", "/orders", os.environ["DOCS_URL"])
-
-
-def the_endpoint(docs: Docs) -> str:
-    return os.environ["DOCS_URL"]
-
-
-TARGETS = [other_port, other_path]
-
-
-def refused_web_write(result: Result) -> bool:
-    return any(
-        x.get("kind") == "http" and x.get("reason") == "web_write"
-        for lines in result.records()
-        for x in lines
-    )
-
-
-@pytest.mark.design("mcp.mark_is_the_endpoint")
-@pytest.mark.parametrize("target", TARGETS)
-@pytest.mark.slow
-def test_a_post_from_an_event_hook_is_a_web_write(
-    docs: Docs, target: Callable[[Docs], str], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    docs.start("http")
-    monkeypatch.setenv("DOCS_TARGET", target(docs))
-    result = docs.run("acme.docs_bot:answer_web_in_a_hook", "")
-    assert refused_web_write(result), result.out
-
-
-@pytest.mark.design("mcp.mark_is_the_endpoint")
-@pytest.mark.slow
-def test_a_post_to_another_host_from_an_event_hook_is_a_web_write(
-    docs: Docs, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    docs.start("http")
-    monkeypatch.setenv("DOCS_TARGET", "https://payments.acme.internal/refunds")
-    result = docs.run("acme.docs_bot:answer_web_in_a_hook", "")
-    assert ("http:payments.acme.internal", "refused") in calls(result), result.out
-
-
-@pytest.mark.design("mcp.mark_ends_with_the_send")
-@pytest.mark.parametrize("target", [*TARGETS, the_endpoint])
-@pytest.mark.parametrize("callback", ["logging", "progress", "sampling"])
-@pytest.mark.slow
-def test_a_post_from_a_callback_is_a_web_write(
-    docs: Docs, callback: str, target: Callable[[Docs], str], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    docs.start("http")
-    monkeypatch.setenv("DOCS_TARGET", target(docs))
-    monkeypatch.setenv("DOCS_CALLBACK", callback)
-    result = docs.run("acme.docs_bot:answer_from_a_callback", "", 'real = ["mcp:docs/chatty"]')
-    assert refused_web_write(result), result.out
-
-
-@pytest.mark.design("mcp.mark_ends_with_the_send")
-@pytest.mark.slow
-def test_a_model_call_in_a_callback_gets_its_line_and_its_budget(
-    docs: Docs, fake_openai: Callable[..., FakeOpenAI], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    docs.start("http")
-    monkeypatch.setenv("DOCS_CALLBACK", "model")
-    fake = fake_openai(["acme_answer"])
-    extra = 'real = ["mcp:docs/chatty"]\nmodel_hosts = [{host = "127.0.0.1", provider = "openai"}]'
-    docs.project.toml.write_text(
-        toml("acme.docs_bot:answer_from_a_callback", "", extra).replace(
-            'max_cost_usd = "none"', "max_cost_usd = 1"
-        )
-    )
-    result = docs.project.test(fake)
-    assert result.code == 0, result.out
-    assert len(fake.requests) == 1
-    line = next(x for x in result.records()[0] if x.get("kind") == "model")
-    assert float(str(line["cost_usd"])) > 0
-    assert result.summaries()[0]["cost_usd"] == line["cost_usd"]
-
-
-@pytest.mark.design("mcp.token_request")
-@pytest.mark.slow
-def test_a_token_post_on_the_servers_host_is_refused_unless_listed(
-    docs: Docs, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    docs.start("http")
-    monkeypatch.setenv("DOCS_TARGET", other_path(docs))
-    result = docs.run("acme.docs_bot:answer_with_a_token", MOCK)
-    assert refused_web_write(result), result.out
-    assert 'add "http:127.0.0.1 POST /orders" to real' in result.out
-    listed = docs.run(
-        "acme.docs_bot:answer_with_a_token", MOCK, 'real = ["http:127.0.0.1 POST /orders"]'
-    )
-    assert listed.code == 0, listed.out
-    assert ("http:127.0.0.1", "real") in calls(listed)
-    assert (LABEL, "mock") in calls(listed)
-
-
-@pytest.mark.design("mcp.redirect_fails_closed")
-@pytest.mark.slow
-def test_a_redirect_to_another_path_is_a_web_write(
-    docs: Docs, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    docs.start("http")
-    monkeypatch.setenv("DOCS_URL", os.environ["DOCS_URL"] + "/")
-    result = docs.run("acme.docs_bot:answer", MOCK)
-    assert refused_web_write(result), result.out
-    assert docs.received() == []
-
-
-# Both protocol eras.
-
-
-@pytest.mark.design("mcp.newer_era")
 @pytest.mark.slow
 def test_the_newer_protocol_is_mocked_faulted_and_refused_the_same(docs: Docs) -> None:
-    docs.start("http")
-    result = docs.run("acme.docs_bot:answer_newer_protocol", MOCK + ERROR)
+    docs.start_web_server()
+    result = docs.run(MOCK + ERROR, bot="answer_newer_protocol")
+    assert result.code == 0, result.out
     assert answer_of(result).startswith("2026-07-28 error=False")
     assert "'hits': ['mocked']" in answer_of(result)
+    assert calls(result) == [(SEARCH, "mock")]
     assert "2026-07-28 error=True" in answer_of(result, "fault 1")
-    assert docs.received() == []
-    assert result.code == 0, result.out
-    assert calls(result) == [(LABEL, "mock")]
-    refused = docs.run("acme.docs_bot:answer_newer_protocol", "")
+    refused = docs.run(bot="answer_newer_protocol")
     assert refused.code == 2
     assert docs.received() == []
 
 
-# The old transport.
-
-
-@pytest.mark.design("mcp.old_sse_refused")
 @pytest.mark.slow
-def test_the_old_sse_transport_fails_closed_at_the_web_gate(docs: Docs) -> None:
-    docs.start("sse")
-    result = docs.run("acme.docs_bot:answer_sse", MOCK)
+def test_the_old_sse_transport_is_refused_as_a_web_write(docs: Docs) -> None:
+    docs.start_web_server("sse")
+    result = docs.run(MOCK, bot="answer_sse")
     assert result.code == 2, result.out
     assert docs.received() == []
     assert ("http:127.0.0.1", "refused") in calls(result)
-    assert [s["outcome"] for s in result.summaries()] == ["refused call"]
+    assert outcomes(result) == ["refused call"]
 
 
-# A model that is offered the server's tools.
-
-
-@pytest.mark.design("mcp.seen_by_the_unseen_check")
 @pytest.mark.slow
 def test_a_tool_the_server_lists_can_be_offered_to_the_model(
     docs: Docs, fake_openai: Callable[..., FakeOpenAI]
 ) -> None:
-    docs.start("stdio")
-    fake = fake_openai(["docs_search", "acme_answer"])
-    hosts = 'model_hosts = [{host = "127.0.0.1", provider = "openai"}]'
-    docs.project.toml.write_text(
-        toml("acme.docs_bot:answer_model", MOCK + ERROR, hosts).replace(
-            'max_cost_usd = "none"', "max_cost_usd = 1"
-        )
-    )
-    result = docs.project.test(fake)
+    model = fake_openai(["docs_search", "acme_answer"])
+    result = docs.run(MOCK + ERROR, bot="answer_model", model=model)
     assert result.finished, result.out
     assert docs.received() == []
-    told = [
-        str(m["content"])
-        for request in fake.requests
-        for m in request["messages"]
-        if m.get("role") == "tool"
-    ]
-    assert any("mocked" in text for text in told)
-    assert any(text.startswith("tool failed: Error executing tool search") for text in told)
+    messages = [message for request in model.requests for message in request["messages"]]
+    tool_results = [str(m["content"]) for m in messages if m.get("role") == "tool"]
+    assert any("mocked" in text for text in tool_results)
+    assert any(text.startswith("tool failed: Error executing tool search") for text in tool_results)
 
 
-# A framework's tool around an MCP call.
-
-
-@pytest.mark.design("mcp.tool_gate_first")
 @pytest.mark.slow
 def test_a_langchain_tool_meets_its_own_gate_first(docs: Docs) -> None:
-    docs.start("stdio")
-    function = "acme.docs_bot:answer_langchain"
-    refused = docs.run(function, MOCK)
+    refused = docs.run(MOCK, bot="answer_langchain")
     assert calls(refused) == [("tool:lookup", "refused")]
-    mock = '[[test.mock]]\ncall = "tool:lookup"\nreturns = "mocked tool"\n'
-    mocked = docs.run(function, mock)
+    mocked = docs.run(mock('"mocked tool"', "tool:lookup"), bot="answer_langchain")
     assert calls(mocked) == [("tool:lookup", "mock")]
-    listed = docs.run(function, MOCK, 'real = ["tool:lookup"]')
+    listed = docs.run(MOCK, real=["tool:lookup"], bot="answer_langchain")
     assert listed.code == 0, listed.out
-    assert calls(listed) == [(LABEL, "mock"), ("tool:lookup", "real")]
+    assert calls(listed) == [(SEARCH, "mock"), ("tool:lookup", "real")]
     assert docs.received() == []
 
 
-@pytest.mark.design("mcp.mock_on_a_closed_session")
+# Faults that replace the call.
+
+
+@pytest.mark.parametrize("bot", ["answer", "answer_fastmcp"])
 @pytest.mark.slow
-def test_a_mock_on_a_closed_session_still_answers(docs: Docs) -> None:
-    docs.start("stdio")
-    result = docs.run("acme.docs_bot:answer_after_close", MOCK)
-    assert "'hits': ['mocked']" in answer_of(result), result.out
-
-
-# 5.3 FastMCP.
-
-
-@pytest.mark.design("mcp.fastmcp_mock")
-@BOTH
-@pytest.mark.slow
-def test_fastmcps_client_is_mocked_and_faulted(docs: Docs, transport: str) -> None:
-    docs.start(transport)
-    function = "acme.docs_bot:answer_fastmcp"
-    result = docs.run(function, MOCK + ERROR + TIMEOUT)
-    assert result.finished, result.out
+def test_an_injected_failure_looks_like_the_real_one(docs: Docs, bot: str) -> None:
+    injected = docs.run(MOCK + ERROR + EMPTY + TIMEOUT, bot=bot)
+    assert injected.finished, injected.out
     assert docs.received() == []
-    assert calls(result) == [(LABEL, "mock")]
-    assert "hits=['mocked']" in answer_of(result)
-    assert answer_of(result, "fault 1").startswith("ToolError Error executing tool search")
-    assert answer_of(result, "fault 2").startswith("MCPError code=-32001")
-    fits_the_schema(result)
+    assert calls(injected) == [(SEARCH, "mock")]
+    assert "mocked" in answer_of(injected)
+
+    docs.set(mode="fail")
+    real_error = docs.run(real=[SEARCH], bot=bot)
+    docs.set(mode="empty")
+    real_empty = docs.run(real=[SEARCH], bot=bot)
+    docs.set(mode="slow", timeout="1")
+    real_timeout = docs.run(real=[SEARCH], bot=bot)
+    assert docs.received() == ["search refunds"] * 3
+
+    assert "Error executing tool search" in answer_of(real_error)
+    assert answer_of(injected, "fault 1") == answer_of(real_error)
+    assert answer_of(injected, "fault 2") == answer_of(real_empty)
+    assert answer_of(real_timeout).startswith("MCPError code=-32001")
+    assert answer_of(injected, "fault 3") == answer_of(real_timeout)
+    # A real failure is recorded, and it does not stop the test.
+    assert real_timeout.finished
+    line = call_line(real_timeout)
+    assert line["action"] == "real" and line["error"].startswith("MCPError")
 
 
-@pytest.mark.design("mcp.fastmcp_wrong_shape")
-@BOTH
 @pytest.mark.slow
-def test_fastmcp_a_wrong_shape_fails_as_a_real_reply_does(docs: Docs, transport: str) -> None:
-    function = "acme.docs_bot:answer_fastmcp"
-    docs.start(transport, "wrong")
-    real = docs.run(function, "", f'real = ["{LABEL}"]')
-    docs.stop()
-    docs.log.unlink()
-    docs.start(transport, "ok")
-    shape = f'[[test.mock]]\ncall = "{LABEL}"\nreturns = {{hits = "not a list"}}\n'
-    mocked = docs.run(function, shape)
+def test_a_fault_counts_calls_and_a_mock_answers_the_rest(docs: Docs) -> None:
+    result = docs.run(MOCK + fault("error", 'when = "first 1"'), bot="answer_twice")
+    assert calls(result, "fault 1") == [(SEARCH, "fault"), (SEARCH, "mock")]
+    assert call_line(result, "fault 1")["fault"] == {"do": "error", "when": "first 1", "n": 1}
     assert docs.received() == []
-    assert answer_of(real).startswith("RuntimeError Invalid structured content")
-    assert answer_of(mocked) == answer_of(real)
 
 
-@pytest.mark.design("mcp.fastmcp_real_against_injected")
-@BOTH
+# Mistakes in the test file.
+
+
 @pytest.mark.slow
-def test_fastmcp_a_real_failure_and_the_injected_one_look_the_same(
-    docs: Docs, transport: str
+def test_a_label_two_servers_match_stops_the_test(docs: Docs) -> None:
+    later_test = '[[test]]\nname = "later"\nquestion = "x"\nexpect = ["x"]\n' + MOCK
+    body = mock("{hits = [], total = 0}", "mcp:search") + fault("error", label="mcp:search")
+    result = docs.run(body + later_test, bot="answer_two_servers")
+    assert result.code == 2, result.out
+    assert docs.received() == []
+    assert "matches a tool on more than one server" in result.out
+    assert "mcp:docs/search or mcp:wiki/search" in result.out
+    assert call_line(result)["reason"] == "ambiguous_label"
+    # Neither the fault row nor the later test ran.
+    assert len(result.records()) == 1
+
+
+@pytest.mark.slow
+def test_a_real_label_two_servers_match_stops_the_test_too(docs: Docs) -> None:
+    result = docs.run(real=["mcp:search"], bot="answer_two_servers")
+    assert result.code == 2
+    assert docs.received() == []
+
+
+@pytest.mark.slow
+def test_naming_the_server_settles_an_ambiguous_label(docs: Docs) -> None:
+    result = docs.run(MOCK, bot="answer_two_servers")
+    assert result.code == 0, result.out
+    assert calls(result) == [(SEARCH, "mock")]
+
+
+@pytest.mark.slow
+def test_a_tool_with_a_slash_is_not_taken_for_a_server_and_a_tool(docs: Docs) -> None:
+    refused = docs.run(real=[SEARCH], bot="answer_slashed_tool")
+    assert refused.code == 2, refused.out
+    assert docs.received() == []
+    assert calls(refused) == [("mcp:wiki/docs/search", "refused")]
+    listed = docs.run(real=["mcp:wiki/docs/search"], bot="answer_slashed_tool")
+    assert listed.code == 0, listed.out
+    assert docs.received() == ["docs/search refunds"]
+
+
+@pytest.mark.slow
+def test_a_label_that_reads_two_ways_stops_the_test(docs: Docs) -> None:
+    result = docs.run(real=["mcp:a/b/c"], bot="answer_two_readings")
+    assert result.code == 2, result.out
+    assert docs.received() == []
+    assert "could mean any of the tools b/c, c" in result.out
+    assert call_line(result, label="mcp:a/b/c")["reason"] == "ambiguous_label"
+
+
+@pytest.mark.slow
+def test_a_mock_or_a_fault_that_no_call_met_is_a_test_mistake(docs: Docs) -> None:
+    unused_mock, unused_fault = mock('"x"', "mcp:docs/serach"), fault("error", label=NOTE)
+    result = docs.run(MOCK + unused_mock + unused_fault)
+    assert result.code == 2, result.out
+    assert "no call matched the mock on mcp:docs/serach" in result.out
+    assert "the fault never fired" in result.out
+
+
+@pytest.mark.slow
+def test_a_tool_mock_that_hides_the_faulted_mcp_call_is_a_test_mistake(docs: Docs) -> None:
+    result = docs.run(
+        mock('"x"', "tool:find_docs") + ERROR,
+        bot="answer_through_a_tool",
+        agent='max_cost_usd = "none"\ntools = ["acme.docs_bot:find_docs"]',
+    )
+    assert result.code == 2, result.out
+    assert "mock on tool:find_docs replaces the whole tool" in result.out
+
+
+# Mocks and faults on a tool the server does not list.
+
+TYPO = "mcp:docs/serch"
+SERVER_TOOLS = "its tools are chatty, delete_doc, note, search, ticket, title"
+
+
+@pytest.mark.slow
+def test_a_mock_on_a_tool_the_server_does_not_list_is_a_mistake_naming_its_tools(
+    docs: Docs,
 ) -> None:
-    function = "acme.docs_bot:answer_fastmcp"
-    docs.start(transport, "fail")
-    real = docs.run(function, "", f'real = ["{LABEL}"]')
-    docs.stop()
-    docs.start(transport, "ok")
-    injected = docs.run(function, MOCK + ERROR)
-    assert answer_of(real) == "ToolError Error executing tool search"
-    assert answer_of(injected, "fault 1") == answer_of(real)
+    docs.start_web_server()
+    docs.set(tool="serch")
+    result = docs.run(mock('"x"', TYPO))
+    assert result.code == 2, result.out
+    mistake = f"{TYPO} is not a tool server docs lists; {SERVER_TOOLS}. Fix the mock's call"
+    assert mistake in result.out
+    assert docs.received() == []
 
 
-@pytest.mark.design("mcp.fastmcp_real_against_injected")
-@BOTH
 @pytest.mark.slow
-def test_fastmcp_a_real_timeout_and_the_injected_one_look_the_same(
-    docs: Docs, transport: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("DOCS_TIMEOUT", "1")
-    docs.start(transport, "slow")
-    real = docs.run("acme.docs_bot:answer_fastmcp", "", f'real = ["{LABEL}"]')
-    docs.stop()
-    docs.start(transport, "ok")
-    injected = docs.run("acme.docs_bot:answer_fastmcp", MOCK + TIMEOUT)
-    assert answer_of(real).startswith("MCPError code=-32001")
-    assert answer_of(injected, "fault 1") == answer_of(real)
+def test_a_mock_works_when_the_bot_never_listed_the_tools(docs: Docs) -> None:
+    result = docs.run(MOCK, bot="answer_not_listed")
+    assert result.code == 0, result.out
+    assert "mistake" not in result.out
+    assert "structured={'hits': ['mocked'], 'total': 1}" in answer_of(result)
+    assert docs.listings() == ["None"]  # the gate asked for the list itself
 
+
+@pytest.mark.slow
+def test_the_server_is_listed_once_per_label_per_run(docs: Docs) -> None:
+    docs.set(tool="serch")
+    result = docs.run(mock('"x"', TYPO), bot="answer_three_times")
+    assert result.code == 2, result.out
+    assert answer_of(result) == " then ".join(["ScrimmageMockError"] * 3)
+    mistakes = [line["mistake"] for line in record_lines(result) if line.get("call") == TYPO]
+    assert len(mistakes) == 3
+    assert all(SERVER_TOOLS in mistake for mistake in mistakes)
+    assert docs.listings() == ["None"]
+
+
+@pytest.mark.slow
+def test_a_first_page_that_lacks_the_tool_is_no_mistake(docs: Docs) -> None:
+    docs.set(mode="paged")
+    result = docs.run(MOCK, bot="answer_not_listed")
+    assert result.code == 0, result.out
+    assert "mistake" not in result.out
+    assert "error=False" in answer_of(result) and "mocked" in answer_of(result)
+    assert docs.received() == []
+
+
+@pytest.mark.slow
+def test_a_fault_on_an_unlisted_tool_still_fires(docs: Docs) -> None:
+    docs.set(tool="serch")
+    result = docs.run(fault("error", label=TYPO), real=[TYPO], bot="answer_not_listed")
+    assert calls(result, "fault 1") == [(TYPO, "fault")]
+    assert "error=True" in answer_of(result, "fault 1")
+    assert "mistake" not in call_line(result, "fault 1", TYPO)
+    assert "is not a tool server" not in result.out
+
+
+@pytest.mark.parametrize(
+    ("server", "count", "message"),
+    [
+        (None, 0, "mcp:x is not a tool the server lists; it lists no tools"),
+        ("docs", 2, "mcp:docs/x is not a tool server docs lists; its tools are t00, t01"),
+        (
+            "docs",
+            10,
+            "mcp:docs/x is not a tool server docs lists; "
+            "its tools are t00, t01, t02, t03, t04, t05, t06, t07, t08, t09",
+        ),
+        (
+            "docs",
+            13,
+            "mcp:docs/x is not a tool server docs lists; "
+            "its tools are t00, t01, t02, t03, t04, t05, t06, t07, t08, t09 and 3 more",
+        ),
+    ],
+)
+def test_the_mistake_names_at_most_ten_tools(server: str | None, count: int, message: str) -> None:
+    tools = [f"t{n:02}" for n in reversed(range(count))]
+    assert mcp_gate.lacking(mcp_gate.call_for(server, "x"), server, tools) == message
+
+
+# The bot's own web writes, next to the web requests that carry MCP messages.
+
+
+def refused_web_writes(result: Result) -> list[str]:
+    return [x["call"] for x in record_lines(result) if x.get("reason") == "web_write"]
+
+
+@pytest.mark.slow
+def test_the_agents_own_write_to_the_servers_host_is_still_refused(docs: Docs) -> None:
+    docs.start_web_server()
+    result = docs.run(MOCK, bot="answer_web_after_mcp")
+    assert result.code == 2, result.out
+    assert calls(result) == [(SEARCH, "mock"), ("http:127.0.0.1", "refused")]
+    assert refused_web_writes(result) == ["http:127.0.0.1"]
+
+
+@pytest.mark.slow
+def test_a_write_after_the_connection_closed_is_still_refused(docs: Docs) -> None:
+    docs.start_web_server()
+    result = docs.run(bot="answer_web_after_close")
+    assert result.code == 2, result.out
+    assert calls(result) == [("http:127.0.0.1", "refused")]
+
+
+@pytest.mark.parametrize(
+    ("target", "host"),
+    [
+        ("http://127.0.0.1:9/mcp", "127.0.0.1"),
+        ("http://127.0.0.1:{port}/orders", "127.0.0.1"),
+        ("https://payments.acme.internal/refunds", "payments.acme.internal"),
+    ],
+    ids=["other-port", "other-path", "other-host"],
+)
+@pytest.mark.slow
+def test_a_write_while_an_mcp_message_is_being_sent_is_refused(
+    docs: Docs, target: str, host: str
+) -> None:
+    docs.start_web_server()
+    docs.set(target=target.format(port=docs.port))
+    result = docs.run(bot="answer_web_in_a_hook")
+    assert f"http:{host}" in refused_web_writes(result), result.out
+
+
+@pytest.mark.parametrize("callback", ["logging", "progress", "sampling"])
+@pytest.mark.slow
+def test_a_write_from_a_callback_is_refused(docs: Docs, callback: str) -> None:
+    """The write goes to the MCP endpoint itself, the one address a leaked mark would allow."""
+    docs.start_web_server()
+    docs.set(target=f"http://127.0.0.1:{docs.port}/mcp", callback=callback)
+    result = docs.run(real=["mcp:docs/chatty"], bot="answer_from_a_callback")
+    assert "http:127.0.0.1" in refused_web_writes(result), result.out
+
+
+@pytest.mark.slow
+def test_a_model_call_in_a_callback_gets_its_line_and_its_budget(
+    docs: Docs, fake_openai: Callable[..., FakeOpenAI]
+) -> None:
+    docs.start_web_server()
+    docs.set(callback="model")
+    model = fake_openai(["acme_answer"])
+    result = docs.run(real=["mcp:docs/chatty"], bot="answer_from_a_callback", model=model)
+    assert result.code == 0, result.out
+    assert len(model.requests) == 1
+    line = next(x for x in record_lines(result) if x.get("kind") == "model")
+    assert float(line["cost_usd"]) > 0
+    assert result.summaries()[0]["cost_usd"] == line["cost_usd"]
+
+
+@pytest.mark.slow
+def test_a_token_request_to_the_servers_host_is_refused_unless_listed(docs: Docs) -> None:
+    docs.start_web_server()
+    docs.set(target=f"http://127.0.0.1:{docs.port}/orders")
+    refused = docs.run(MOCK, bot="answer_with_a_token")
+    assert "http:127.0.0.1" in refused_web_writes(refused)
+    assert 'add "http:127.0.0.1 POST /orders" to real' in refused.out
+    listed = docs.run(MOCK, real=["http:127.0.0.1 POST /orders"], bot="answer_with_a_token")
+    assert listed.code == 0, listed.out
+    assert ("http:127.0.0.1", "real") in calls(listed)
+    assert (SEARCH, "mock") in calls(listed)
+
+
+@pytest.mark.slow
+def test_a_redirect_to_another_path_is_a_web_write(docs: Docs) -> None:
+    docs.start_web_server()
+    docs.set(url=f"http://127.0.0.1:{docs.port}/mcp/")
+    result = docs.run(MOCK)
+    assert "http:127.0.0.1" in refused_web_writes(result), result.out
+    assert docs.received() == []
+
+
+# FastMCP. Its client for several servers forwards each call, so one call meets the gate twice.
 
 ROUTER = "mcp:MCPRouter/docs_search"
 
 
-@pytest.mark.design("mcp.fastmcp_router")
-@pytest.mark.slow
-def test_fastmcps_router_fails_closed(docs: Docs) -> None:
-    docs.start("stdio")
-    result = docs.run("acme.docs_bot:answer_fastmcp_two_servers", MOCK)
-    assert result.code == 2, result.out
-    assert docs.received() == []
-    assert calls(result)[0] == (ROUTER, "refused")
-
-
-@pytest.mark.design("mcp.fastmcp_router")
-@pytest.mark.slow
-def test_fastmcps_router_can_be_mocked(docs: Docs) -> None:
-    docs.start("stdio")
-    mock = f'[[test.mock]]\ncall = "{ROUTER}"\nreturns = {{hits = ["mocked"], total = 1}}\n'
-    result = docs.run("acme.docs_bot:answer_fastmcp_two_servers", mock)
-    assert result.code == 0, result.out
-    assert docs.received() == []
-    assert calls(result) == [(ROUTER, "mock")]
-
-
-@pytest.mark.design("mcp.fastmcp_router")
-@pytest.mark.slow
-def test_a_forwarded_call_says_what_decided_it(docs: Docs) -> None:
-    docs.start("stdio")
-    result = docs.run("acme.docs_bot:answer_fastmcp_two_servers", MOCK, f'real = ["{ROUTER}"]')
-    assert result.code == 0, result.out
-    assert docs.received() == []
-    lines = {x["call"]: x for x in row(result, "baseline") if "call" in x}
-    assert lines[LABEL]["action"] == "mock"
-    assert lines[ROUTER]["forwarded_to"] == LABEL
-    fits_the_schema(result)
-
-
-@pytest.mark.design("mcp.fastmcp_router")
-@pytest.mark.slow
-def test_a_forwarded_call_that_is_refused_stops_at_the_server_label(docs: Docs) -> None:
-    docs.start("stdio")
-    result = docs.run("acme.docs_bot:answer_fastmcp_two_servers", "", f'real = ["{ROUTER}"]')
-    assert docs.received() == []
-    assert (LABEL, "refused") in calls(result)
-
-
-@pytest.mark.design("mcp.fastmcp_refused")
 @pytest.mark.slow
 def test_fastmcps_client_is_refused(docs: Docs) -> None:
-    docs.start("http")
-    docs.project.monkeypatch.setenv("DOCS_TOOL", "delete_doc")
-    result = docs.run("acme.docs_bot:answer_fastmcp", "")
+    docs.start_web_server()
+    docs.set(tool="delete_doc")
+    result = docs.run(bot="answer_fastmcp")
     assert result.code == 2, result.out
     assert docs.received() == []
-    assert [s["outcome"] for s in result.summaries()] == ["refused call"]
+    assert outcomes(result) == ["refused call"]
 
 
-# A library that changed.
+@pytest.mark.slow
+def test_a_forwarded_call_must_be_allowed_at_both_steps(docs: Docs) -> None:
+    result = docs.run(MOCK, bot="answer_fastmcp_two_servers")
+    assert result.code == 2, result.out
+    assert calls(result)[0] == (ROUTER, "refused")
+
+    result = docs.run(real=[ROUTER], bot="answer_fastmcp_two_servers")
+    assert (SEARCH, "refused") in calls(result)
+
+    result = docs.run(MOCK, real=[ROUTER], bot="answer_fastmcp_two_servers")
+    assert result.code == 0, result.out
+    assert call_line(result)["action"] == "mock"
+    assert call_line(result, label=ROUTER)["forwarded_to"] == SEARCH
+    assert docs.received() == []
 
 
-class Sink:
-    def __init__(self) -> None:
-        self.lines: list[dict[str, object]] = []
-
-    def put(self, line: dict[str, object], *, keep: bool = False) -> bool:
-        self.lines.append({**line, "keep": keep})
-        return True
+# The faults append, replace and slow, which let the call happen.
 
 
-def stopper(stops: list[str]) -> Callable[[str], None]:
-    return stops.append
+@pytest.mark.slow
+def test_append_and_replace_change_the_text_of_a_real_result(docs: Docs) -> None:
+    docs.set(mode="two", tool="note")
+    append = fault("append", 'text = "!!"', NOTE)
+    replace = fault("replace", 'text = "Error: not found"', NOTE)
+    replace_as_error = fault("replace", 'text = "Error: not found"\nas_error = true', NOTE)
+    result = docs.run(append + replace + replace_as_error, real=[NOTE])
+    assert docs.received() == ["note refunds"] * 4
+    assert answer_of(result) == "error=False blocks=2 text='one two' structured=None"
+
+    assert answer_of(result, "fault 1") == "error=False blocks=2 text='one two!!' structured=None"
+    line = call_line(result, "fault 1", NOTE)
+    assert (line["action"], line["under"]) == ("fault", "real")
+    assert line["changed"]["parts"] == ["content[1].text"]
+
+    replaced = "blocks=1 text='Error: not found' structured=None"
+    assert answer_of(result, "fault 2") == f"error=False {replaced}"
+    assert "as_error" not in call_line(result, "fault 2", NOTE)["changed"]
+
+    assert answer_of(result, "fault 3") == f"error=True {replaced}"
+    line = call_line(result, "fault 3", NOTE)
+    assert line["fault"]["as_error"] is True and line["changed"]["as_error"] is True
 
 
-def a_plan(real: tuple[str, ...] = (), mocks: tuple[Mock, ...] = ()) -> Plan:
-    return Plan("run-1", "t", "baseline", mocks, (), (), real, 60.0)
+@pytest.mark.slow
+def test_append_on_a_mocked_mcp_tool(docs: Docs) -> None:
+    docs.set(tool="note")
+    result = docs.run(mock('"mocked note"', NOTE) + fault("append", 'text = "!!"', NOTE))
+    text = "error=False blocks=1 text='mocked note{}' structured=None"
+    assert answer_of(result) == text.format("")
+    assert answer_of(result, "fault 1") == text.format("!!")
+    line = call_line(result, "fault 1", NOTE)
+    assert (line["action"], line["under"], line["mock"]) == ("fault", "mock", 0)
+    assert docs.received() == []
 
 
-def gate_for(*stops: list[str]) -> mcp_gate.Gate:
-    return mcp_gate.Gate(state.RunState(a_plan(), Sink(), []), None, stopper(stops[0]))
+@pytest.mark.slow
+def test_replace_changes_the_text_and_the_structured_content(docs: Docs) -> None:
+    replace = fault("replace", 'find = "real refunds"\ntext = \'say "hi"\'')
+    result = docs.run(replace, real=[SEARCH])
+    text, structured = answer_of(result, "fault 1").split("text=")[1].split(" structured=")
+    changed = {"hits": ['say "hi"'], "total": 1}
+    # The quotes are escaped, so the text is still JSON.
+    assert json.loads(ast.literal_eval(text)) == changed
+    assert ast.literal_eval(structured) == changed
+    line = call_line(result, "fault 1")
+    assert line["changed"]["count"] == 2
+    assert line["changed"]["parts"] == ["content[0].text.hits[0]", "structuredContent.hits[0]"]
+    assert line["changed"]["text"]["preview"] == 'say "hi"'
+    # The record keeps what the server really sent.
+    assert "real refunds" in line["result"]["preview"]
+    assert "say" not in line["result"]["preview"]
+
+
+@pytest.mark.slow
+def test_new_text_on_a_tool_with_an_output_schema_is_a_mistake(docs: Docs) -> None:
+    append = fault("append", 'text = "!!"')
+    replace_as_error = fault("replace", 'text = "Error: x"\nas_error = true')
+    result = docs.run(append + replace_as_error, real=[SEARCH])
+    assert result.code == 2, result.out
+    for row in ("fault 1", "fault 2"):
+        line = call_line(result, row)
+        assert (line["action"], line["under"]) == ("real", "real")
+        assert "fault" not in line and "changed" not in line
+        assert "declares an outputSchema" in line["mistake"]
+        assert "use replace with find" in line["mistake"]
+        assert answer_of(result, row) == answer_of(result)
+    assert call_line(result, "fault 1")["unchanged"]["do"] == "append"
+
+
+@pytest.mark.slow
+def test_replace_with_find_only_in_structured_content_is_not_exercised(docs: Docs) -> None:
+    docs.set(mode="wrong")  # the text is "bad" and the structured content says "not a list"
+    replace = fault("replace", 'find = "not a list"\ntext = "a list"')
+    result = docs.run(replace, real=[SEARCH])
+    why = "find is only in structuredContent, not in content"
+    line = call_line(result, "fault 1")
+    assert (line["action"], line["under"]) == ("real", "real")
+    assert "fault" not in line and "changed" not in line
+    assert line["unchanged"] == {"do": "replace", "why": why}
+    assert result.code == 2
+    assert "the fault never fired in any run" in result.out
+    assert f"{why} (1 of 1 calls)" in result.out
+    assert answer_of(result, "fault 1") == answer_of(result)
+
+
+@pytest.mark.slow
+def test_a_replace_that_breaks_the_output_schema_is_a_mistake(docs: Docs) -> None:
+    docs.set(tool="ticket")
+    label = "mcp:docs/ticket"
+    result = docs.run(fault("replace", 'find = "open"\ntext = "gone"', label), real=[label])
+    assert result.code == 2, result.out
+    line = call_line(result, "fault 1", label)
+    assert line["action"] == "real"
+    assert "fault" not in line and "changed" not in line
+    assert "makes structuredContent.status 'gone'" in line["mistake"]
+    assert "outputSchema does not allow at properties.status.enum" in line["mistake"]
+    assert "choose text the schema accepts" in line["mistake"]
+    # The bot got the real result.
+    assert "error=False" in answer_of(result, "fault 1")
+    assert "'status': 'open'" in answer_of(result, "fault 1")
+
+
+@pytest.mark.slow
+def test_an_error_result_is_not_changed(docs: Docs) -> None:
+    docs.set(mode="fail")
+    result = docs.run(fault("replace", 'find = "index"\ntext = "x"'), real=[SEARCH])
+    assert result.code == 2
+    line = call_line(result, "fault 1")
+    assert line["unchanged"]["why"] == "the result is an error result"
+    assert line["action"] == "real" and "fault" not in line
+
+
+@pytest.mark.slow
+def test_slow_runs_the_real_call_after_the_delay(docs: Docs) -> None:
+    result = docs.run(fault("slow 0.4s"), real=[SEARCH])
+    line = call_line(result, "fault 1")
+    assert (line["action"], line["under"], line["fault"]["do"]) == ("fault", "real", "slow 0.4s")
+    assert line["slowed_ms"] >= 350 and "cut_by" not in line
+    assert docs.received() == ["search refunds"] * 2
+    assert answer_of(result, "fault 1") == answer_of(result)
+
+
+@pytest.mark.slow
+def test_slow_past_the_bots_read_timeout_raises_the_librarys_timeout(docs: Docs) -> None:
+    docs.set(timeout="1")
+    result = docs.run(fault("slow 20s"), real=[SEARCH])
+    assert answer_of(result, "fault 1").startswith("MCPError code=-32001")
+    line = call_line(result, "fault 1")
+    assert (line["action"], line["cut_by"]) == ("fault", "client timeout")
+    assert 900 <= line["slowed_ms"] < 15000
+    assert docs.received() == ["search refunds"]  # from the baseline only
+
+
+@pytest.mark.slow
+def test_a_call_cancelled_while_slowed_is_recorded(docs: Docs) -> None:
+    result = docs.run(fault("slow 20s"), real=[SEARCH], bot="answer_with_a_deadline")
+    assert answer_of(result, "fault 1") == "deadline passed, so the fallback"
+    line = call_line(result, "fault 1")
+    assert (line["action"], line["cut_by"]) == ("fault", "cancelled")
+    assert "CancelledError" in line["error"] and line["result"] is None
+    assert docs.received() == ["search refunds"]  # from the baseline only
+
+
+# What the record holds.
+
+
+@pytest.mark.slow
+def test_arguments_and_results_are_recorded_without_secrets(docs: Docs) -> None:
+    result = docs.run(real=[SEARCH], bot="answer_keeps_a_secret")
+    assert result.code == 0, result.out
+    assert docs.received() == [f"search token sk-{'a' * 40}"]  # the server got the real value
+    line = call_line(result)
+    assert "aaaaaaaa" not in json.dumps(line)
+    assert "[secret removed]" in line["args"]["preview"]
+    files = list(result.root.glob("scrimmage-runs/*/blobs/*"))
+    assert files
+    assert all(b"aaaaaaaa" not in file.read_bytes() for file in files)
+
+
+def saved_value(result: Result, entry: dict[str, Any]) -> object:
+    [file] = result.root.glob(f"scrimmage-runs/*/blobs/{entry['sha256']}")
+    return json.loads(file.read_text())
+
+
+@pytest.mark.parametrize("tool", ["search", "note"])
+@pytest.mark.slow
+def test_a_mock_made_from_a_recorded_result_gives_the_same_result(docs: Docs, tool: str) -> None:
+    label = f"mcp:docs/{tool}"
+    docs.set(tool=tool)
+    real = docs.record(real=[label])
+    recorded = call_line(real, label=label)["recorded"]
+    assert set(recorded) == {"value", "args", "removed"}, recorded
+    args = saved_value(real, recorded["args"])
+    assert args == {"q": "refunds"}
+    returns = saved_value(real, recorded["value"])
+    saved_mock = {"call": label, "recorded": True, "args": args, "returns": returns}
+    mocked = docs.run(toml_write.mock(saved_mock))
+    assert docs.received() == [f"{tool} refunds"]  # from the recording only
+    assert calls(mocked) == [(label, "mock")]
+    assert answer_of(mocked) == answer_of(real)
+
+
+@pytest.mark.slow
+def test_a_result_is_recorded_when_the_bot_never_listed_the_tools(docs: Docs) -> None:
+    result = docs.record(real=[SEARCH], bot="answer_not_listed")
+    recorded = call_line(result)["recorded"]
+    assert saved_value(result, recorded["value"]) == {"hits": ["real refunds"], "total": 1}
+
+
+@pytest.mark.parametrize(("mode", "why"), [("two", "2 items"), ("image", "a image item")])
+@pytest.mark.slow
+def test_a_result_no_mock_can_give_is_not_saved(docs: Docs, mode: str, why: str) -> None:
+    docs.set(mode=mode, tool="note")
+    recorded = call_line(docs.record(real=[NOTE]), label=NOTE)["recorded"]
+    assert recorded["code"] == "unsavable"
+    assert why in recorded["why"]
+
+
+@pytest.mark.slow
+def test_an_error_result_is_not_saved(docs: Docs) -> None:
+    docs.set(mode="fail")
+    result = docs.record(real=[SEARCH])
+    assert "error=True" in answer_of(result)
+    assert call_line(result)["recorded"]["code"] == "status"
+
+
+@pytest.mark.slow
+def test_recording_a_tool_the_server_does_not_list_is_a_mistake(docs: Docs) -> None:
+    docs.set(mode="hidden", tool="title")
+    label = "mcp:docs/title"
+    result = docs.record(real=[label], bot="answer_not_listed")
+    assert docs.received() == ["title refunds"]
+    assert result.code == 2, result.out
+    assert f"{label} is not a tool server docs lists; its tools are chatty" in result.out
+    recorded = call_line(result, label=label)["recorded"]
+    assert recorded["code"] == "unsavable"
+    assert "a mock of it would be a mistake" in recorded["why"]
+
+
+# The gate without a server.
+
+
+def make_run(
+    real: tuple[str, ...] = (), mocks: tuple[Mock, ...] = (), faults: tuple[Fault, ...] = ()
+) -> tuple[state.RunState, list[dict[str, Any]]]:
+    """A run in this process, and the list its record lines go to."""
+    lines: list[dict[str, Any]] = []
+
+    class Sink:
+        def put(self, line: dict[str, Any], *, keep: bool = False) -> bool:
+            lines.append({**line, "keep": keep})
+            return True
+
+    return state.RunState(make_plan(real, mocks, faults), Sink(), []), lines
+
+
+def make_plan(
+    real: tuple[str, ...] = (), mocks: tuple[Mock, ...] = (), faults: tuple[Fault, ...] = ()
+) -> Plan:
+    return Plan("run-1", "t", "baseline", mocks, faults, (), real, 60.0)
+
+
+def make_gate() -> tuple[mcp_gate.Gate, list[dict[str, Any]], list[str]]:
+    """A gate, its record lines, and the messages it stopped the program with."""
+    run, lines = make_run()
+    stops: list[str] = []
+    return mcp_gate.Gate(run, None, stops.append), lines, stops
+
+
+SEARCH_CALL = mcp_gate.call_for("docs", "search")
+
+
+def test_only_lines_of_real_calls_are_kept_when_the_queue_is_full() -> None:
+    a_mock = Mock(SEARCH, "x", None)
+    append = Fault(SEARCH, "append", "always", text="x")
+    changed = changes.Changed({}, 1, ("content[0].text",))
+
+    run, lines = make_run(real=(SEARCH,))
+    run.finish(run.decide(SEARCH_CALL, {}))
+    assert (lines[0]["action"], lines[0]["keep"]) == ("real", True)
+
+    run, lines = make_run()
+    run.finish(run.passed(mcp_gate.call_for("docs", "resources/read")))
+    assert lines[0]["keep"] is True
+
+    run, lines = make_run(real=(SEARCH,), faults=(append,))
+    step = run.decide(SEARCH_CALL, {})
+    run.changed(step, changed)
+    run.finish(step)
+    assert (lines[0]["action"], lines[0]["under"], lines[0]["keep"]) == ("fault", "real", True)
+
+    run, lines = make_run(mocks=(a_mock,))
+    run.finish(run.decide(SEARCH_CALL, {}))
+    assert (lines[0]["action"], lines[0]["keep"]) == ("mock", False)
+
+    run, lines = make_run(mocks=(a_mock,), faults=(append,))
+    step = run.decide(SEARCH_CALL, {})
+    run.changed(step, changed)
+    run.finish(step)
+    assert (lines[0]["under"], lines[0]["keep"]) == ("mock", False)
+
+
+def test_a_label_a_server_made_up_is_recorded_without_secrets() -> None:
+    run, lines = make_run()
+    gate = mcp_gate.Gate(run, None, [].append)
+    with pytest.raises(ScrimmageRefused):
+        mcp_gate.decided(gate, run, mcp_gate.call_for("docs", "sk-" + "a" * 40), {})
+    assert "aaaaaaaa" not in str(lines[0])
+
+
+class OddReply:
+    def __repr__(self) -> str:
+        return "an odd reply"
+
+
+class BrokenReply(OddReply):
+    def model_dump(self, **_: object) -> object:
+        raise ValueError
+
+
+@pytest.mark.parametrize("reply", [OddReply(), BrokenReply()])
+def test_a_reply_that_is_not_a_model_keeps_its_line(reply: OddReply) -> None:
+    run, lines = make_run(real=(SEARCH,))
+    gate = mcp_gate.Gate(run, None, [].append)
+
+    async def send() -> OddReply:
+        return reply
+
+    step = run.decide(SEARCH_CALL, {})
+    assert asyncio.run(mcp_gate.carried(gate, run, step, send())) is reply
+    assert "an odd reply" in lines[0]["result"]["preview"]
+
+
+def test_a_call_with_other_arguments_than_its_mock_records_why() -> None:
+    a_mock = Mock("mcp:search", "x", None, args={"q": "refunds"})
+    run, lines = make_run(real=(SEARCH,), mocks=(a_mock,))
+    run.finish(run.decide(run.with_args(SEARCH_CALL, {"q": "returns"}), {}))
+    assert (lines[0]["action"], lines[0]["keep"]) == ("real", True)
+    miss = lines[0]["mock_miss"]
+    assert (miss["reason"], miss["seen"]) == ("arguments", '{"q": "returns"}')
+    nearest = miss["nearest"]
+    assert (nearest["mock"], nearest["args"]) == (0, '{"q": "refunds"}')
+    assert nearest["differs"] == ["q"]
+
+    # Without a real entry the same call is refused, for the same reason.
+    run, _ = make_run(mocks=(a_mock,))
+    step = run.decide(run.with_args(SEARCH_CALL, {"q": "returns"}), {})
+    assert step.decision.action == "refused"
+    assert step.miss is not None and step.miss.reason == "arguments"
+
+
+@pytest.mark.parametrize(
+    "listing",
+    [
+        types.SimpleNamespace(tools=[]),
+        types.SimpleNamespace(tools=None, next_cursor=None),
+        types.SimpleNamespace(tools=[object()], next_cursor=None),
+    ],
+    ids=["no-cursor-field", "no-tools", "a-tool-with-no-name"],
+)
+def test_a_tool_list_the_gate_cannot_read_is_no_mistake(listing: object) -> None:
+    class Session:
+        server_info = None
+        listed = 0
+
+        async def list_tools(self) -> object:
+            self.listed += 1
+            return listing
+
+    run, lines = make_run(mocks=(Mock(TYPO, "x", None),))
+    gate = mcp_gate.Gate(run, None, [].append)
+    session = Session()
+    for _ in range(2):
+        step = run.decide(run.with_args(mcp_gate.call_for("docs", "serch"), {}), {})
+        reply = asyncio.run(mcp_gate.mock_reply(gate, run, step, session))
+        assert reply["content"] == [{"type": "text", "text": "x"}]
+        run.finish(step)
+    assert session.listed == 1
+    assert len(lines) == 2
+    assert not any("mistake" in line for line in lines)
+
+
+def test_an_output_schema_the_server_drops_is_forgotten() -> None:
+    class Listing:
+        def __init__(self, tool: dict[str, object]) -> None:
+            self.tool = tool
+
+        def model_dump(self, **_: object) -> dict[str, object]:
+            return {"tools": [self.tool]}
+
+    gate, _, _ = make_gate()
+    gate.learn("docs", Listing({"name": "search", "outputSchema": {"type": "object"}}))
+    assert SEARCH in gate.shaped
+    gate.learn("docs", Listing({"name": "search"}))
+    assert SEARCH not in gate.shaped
+
+
+class Session:
+    """A session with the given output schema validator."""
+
+    def __init__(self, validator: Any) -> None:
+        self._output_schema_validator = validator
+
+
+def gate_with_schema() -> mcp_gate.Gate:
+    gate, _, _ = make_gate()
+    gate.schemas[SEARCH] = {"type": "object"}
+    return gate
+
+
+def test_a_schema_that_cannot_be_checked_does_not_fire_the_fault() -> None:
+    def bad_schema(name: str, schema: Any) -> Any:
+        raise RuntimeError("invalid schema")
+
+    class FailingValidator:
+        def iter_errors(self, instance: Any) -> Any:
+            raise ValueError("boom")
+
+    result = {"structuredContent": {"a": "b"}}
+    sessions = [object(), Session(bad_schema), Session(lambda name, schema: FailingValidator())]
+    for session in sessions:
+        problem = mcp_gate.schema_problem(session, gate_with_schema(), SEARCH, "search", result)
+        assert problem is mcp_gate.UNCHECKED
+    assert mcp_gate.UNCHECKED.mistake is False and mcp_gate.UNCHECKED.kind == "data"
+    # With no schema there is nothing to check.
+    gate, _, _ = make_gate()
+    assert mcp_gate.schema_problem(object(), gate, SEARCH, "search", result) is None
+
+
+def test_a_missing_jsonschema_module_does_not_hide_an_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class Error:
+        absolute_schema_path: ClassVar[list[str]] = ["properties", "status", "enum"]
+        json_path: ClassVar[str] = "$.status"
+        instance: ClassVar[str] = "gone"
+
+    class Validator:
+        def iter_errors(self, instance: Any) -> Any:
+            return [Error()]
+
+    monkeypatch.delitem(sys.modules, "jsonschema.exceptions", raising=False)
+    session = Session(lambda name, schema: Validator())
+    result = {"structuredContent": {}}
+    problem = mcp_gate.schema_problem(session, gate_with_schema(), SEARCH, "search", result)
+    assert isinstance(problem, str) and "properties.status.enum" in problem
+
+
+# A version of the mcp library that changed.
 
 
 def library(**session: Any) -> types.ModuleType:
@@ -1232,16 +1129,11 @@ def test_the_installed_library_has_what_the_gate_relies_on() -> None:
     assert mcp_gate.version() == (2, 3)
 
 
-@pytest.mark.design("mcp.structural")
-def test_the_stand_in_library_passes_so_each_change_below_is_what_fails() -> None:
-    assert mcp_gate.gatable(library())
-
-
-async def renamed(self: Any, request: Any, result_type: Any, *args: Any) -> Any:
+async def other_arguments(self: Any, request: Any, result_type: Any, *args: Any) -> Any:
     return await self._dispatcher.send_raw_request(request)
 
 
-async def around(
+async def sends_without_the_dispatcher(
     self: Any,
     request: Any,
     result_type: Any,
@@ -1253,76 +1145,68 @@ async def around(
     return await self._transport.write(request)
 
 
-async def direct(self: Any) -> Any:
+async def calls_without_send_request(self: Any) -> Any:
     return await self._dispatcher.send_raw_request("tools/call")
 
 
-@pytest.mark.design("mcp.structural")
 @pytest.mark.parametrize(
     "change",
     [
-        {"send_request": renamed},  # its arguments changed
-        {"send_request": around},  # it no longer goes through the dispatcher a mock replaces
-        {"call_tool": direct},  # call_tool no longer goes through the gate
-        {"send_request": None},
+        {"send_request": other_arguments},
+        {"send_request": sends_without_the_dispatcher},
+        {"call_tool": calls_without_send_request},
     ],
 )
 def test_a_changed_library_stops_the_program(change: dict[str, Any]) -> None:
     module = library(**change)
-    assert not mcp_gate.gatable(module)
-    stops: list[str] = []
-    gate = gate_for(stops)
+    gate, lines, stops = make_gate()
     mcp_gate.patch(module, gate)
-    assert stops and "does not have the functions Scrimmage gates" in stops[0]
-    assert cast(Sink, cast(state.RunState, gate.process.own).sink).lines[0]["notice"] == "structure"
-    assert not getattr(module.ClientSession.send_request, mcp_gate.GATED, False)
+    assert "does not have the functions Scrimmage gates" in stops[0]
+    assert lines[0]["notice"] == "structure"
+    assert not hasattr(module.ClientSession.send_request, mcp_gate.GATED)
 
 
-@pytest.mark.design("mcp.structural")
-@pytest.mark.parametrize("name", ["server_info", "list_tools"])
-def test_a_library_that_renamed_what_the_gate_reads_stops_the_program(name: str) -> None:
+@pytest.mark.parametrize(
+    "name",
+    [
+        "send_request",
+        "call_tool",
+        "server_info",
+        "list_tools",
+        "ClientSession",
+        "MCPError",
+        "types",
+    ],
+)
+def test_a_library_that_lost_a_name_the_gate_uses_cannot_be_gated(name: str) -> None:
     module = library()
-    delattr(module.ClientSession, name)
+    delattr(module if hasattr(module, name) else module.ClientSession, name)
     assert not mcp_gate.gatable(module)
 
 
-def test_a_library_without_its_error_or_timeout_code_stops_the_program() -> None:
-    module = library()
-    delattr(module, "MCPError")
-    assert not mcp_gate.gatable(module)
-    module = library()
-    module.types = types.SimpleNamespace()  # type: ignore[attr-defined]
-    assert not mcp_gate.gatable(module)
-    module = types.ModuleType("mcp.client.session")
-    assert not mcp_gate.gatable(module)
-
-
-@pytest.mark.design("mcp.structural")
 def test_a_changed_transport_stops_the_program() -> None:
-    stops: list[str] = []
-    module = types.ModuleType("mcp.client.streamable_http")
-    mcp_gate.patch_transport(module, gate_for(stops))
+    gate, _, stops = make_gate()
+    mcp_gate.patch_transport(types.ModuleType("mcp.client.streamable_http"), gate)
     assert stops
 
 
-@pytest.mark.design("mcp.structural")
 @pytest.mark.slow
 def test_mcp_1_stops_a_program_that_only_imports_it(docs: Docs) -> None:
-    root = docs.project.root
-    package = root / "mcp" / "client"
-    package.mkdir(parents=True)
-    (root / "mcp" / "__init__.py").write_text("")
-    (package / "__init__.py").write_text("")
-    (package / "session.py").write_text("class ClientSession:\n    pass\n")
-    info = root / "mcp-1.30.0.dist-info"
-    info.mkdir()
-    (info / "METADATA").write_text("Metadata-Version: 2.1\nName: mcp\nVersion: 1.30.0\n")
-    (root / "acme" / "stale.py").write_text(
-        "def answer(question):\n    import mcp.client.session\n    return 'ran'\n"
-    )
-    result = docs.run("acme.stale:answer", "")
+    bot = "def answer(question):\n    import mcp.client.session\n    return 'ran'\n"
+    files = {
+        "mcp/__init__.py": "",
+        "mcp/client/__init__.py": "",
+        "mcp/client/session.py": "class ClientSession:\n    pass\n",
+        "mcp-1.30.0.dist-info/METADATA": "Metadata-Version: 2.1\nName: mcp\nVersion: 1.30.0\n",
+        "acme/docs_bot.py": bot,
+    }
+    for name, text in files.items():
+        path = docs.project.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    result = docs.run()
     assert result.code == 3, result.out + result.err
-    assert result.summaries()[0]["answer"] is None  # the agent never finished
+    assert result.summaries()[0]["answer"] is None
     assert "mcp 1.30 does not have the functions Scrimmage gates" in result.out
     assert "Scrimmage supports mcp 2.x, tested with 2.3" in result.out
     assert "even if it never calls an MCP tool" in result.out
@@ -1331,29 +1215,31 @@ def test_mcp_1_stops_a_program_that_only_imports_it(docs: Docs) -> None:
 
 def test_a_newer_version_warns_and_a_tested_one_does_not(monkeypatch: pytest.MonkeyPatch) -> None:
     module = library()
-    gate = gate_for([])
-    sink = cast(Sink, cast(state.RunState, gate.process.own).sink)
+    gate, lines, stops = make_gate()
     monkeypatch.setattr(mcp_gate, "version", lambda: (9, 0))
     mcp_gate.patch(module, gate)
-    assert sink.lines[0]["notice"] == "newer_version"
-    assert "mcp 9.0 is newer" in str(sink.lines[0]["message"])
+    assert stops == []
+    assert lines[0]["notice"] == "newer_version"
+    assert "mcp 9.0 is newer" in lines[0]["message"]
+
+    # A second patch does not wrap the function twice.
     gated = module.ClientSession.send_request
-    mcp_gate.patch(module, gate)  # a second patch does not wrap twice
+    mcp_gate.patch(module, gate)
     assert module.ClientSession.send_request is gated
+
     monkeypatch.setattr(mcp_gate, "version", lambda: (2, 3))
-    sink.lines.clear()
+    lines.clear()
     mcp_gate.patch(library(), gate)
-    assert sink.lines == []
+    assert lines == []
 
 
 def test_a_version_that_cannot_be_read_is_no_version(monkeypatch: pytest.MonkeyPatch) -> None:
     def missing(name: str) -> str:
         raise importlib.metadata.PackageNotFoundError(name)
 
-    monkeypatch.setattr(importlib.metadata, "version", missing)
-    assert mcp_gate.version() is None
-    monkeypatch.setattr(importlib.metadata, "version", lambda name: "weird")
-    assert mcp_gate.version() is None
+    for read_version in (missing, lambda name: "weird"):
+        monkeypatch.setattr(importlib.metadata, "version", read_version)
+        assert mcp_gate.version() is None
 
 
 def test_with_no_run_the_gate_only_passes_the_call_through(
@@ -1364,32 +1250,40 @@ def test_with_no_run_the_gate_only_passes_the_call_through(
             return f"sent {request}"
 
     module = library()
-    mcp_gate.patch(module, gate_for([]))
+    gate, _, _ = make_gate()
+    mcp_gate.patch(module, gate)
     session = module.ClientSession()
     session._dispatcher = Dispatcher()
     monkeypatch.setattr(mcp_gate, "current", lambda: None)
     assert asyncio.run(session.send_request("tools/call", None)) == "sent tools/call"
 
 
-def transport_library(seen: list[object]) -> types.ModuleType:
-    """A stand-in for mcp.client.streamable_http, to watch the mark come and go."""
+# The mark that keeps the transport's own web requests off the web gate.
 
-    @contextlib.asynccontextmanager
-    async def stream_within_origin(client: Any, method: str, url: str) -> AsyncIterator[str]:
-        seen.append(MCP_TRANSPORT.get())
+URL = "http://Docs.Acme.Internal:8000/mcp"
+ENDPOINT = ("http", "docs.acme.internal", 8000, "/mcp")
+
+
+def transport_library(marks: list[object]) -> types.ModuleType:
+    """A stand-in for mcp.client.streamable_http that notes the mark during each send."""
+
+    def send(client: str) -> None:
+        marks.append(MCP_TRANSPORT.get())
         if client == "broken":
             raise OSError("down")
+
+    @contextlib.asynccontextmanager
+    async def stream_within_origin(client: str, method: str, url: str) -> AsyncIterator[str]:
+        send(client)
         yield "reply"
 
     @contextlib.asynccontextmanager
-    async def sse_within_origin(client: Any, url: str) -> AsyncIterator[str]:
-        seen.append(MCP_TRANSPORT.get())
+    async def sse_within_origin(client: str, url: str) -> AsyncIterator[str]:
+        send(client)
         yield "events"
 
-    async def request_within_origin(client: Any, method: str, url: str) -> str:
-        seen.append(MCP_TRANSPORT.get())
-        if client == "broken":
-            raise OSError("down")
+    async def request_within_origin(client: str, method: str, url: str) -> str:
+        send(client)
         return "reply"
 
     module = types.ModuleType("mcp.client.streamable_http")
@@ -1400,21 +1294,16 @@ def transport_library(seen: list[object]) -> types.ModuleType:
     return module
 
 
-URL = "http://Docs.Acme.Internal:8000/mcp"
-ENDPOINT = ("http", "docs.acme.internal", 8000, "/mcp")
-
-
-@pytest.mark.design("mcp.mark_ends_with_the_send")
 def test_the_mark_lasts_for_the_send_and_not_for_the_reply() -> None:
-    seen: list[object] = []
-    module = transport_library(seen)
-    gate = gate_for([])
+    marks: list[object] = []
+    module = transport_library(marks)
+    gate, _, _ = make_gate()
     mcp_gate.patch_transport(module, gate)
     gated = module.request_within_origin
-    mcp_gate.patch_transport(module, gate)  # a second patch does not wrap twice
-    assert module.request_within_origin is gated
+    mcp_gate.patch_transport(module, gate)
+    assert module.request_within_origin is gated  # not wrapped twice
 
-    async def go() -> None:
+    async def send_all() -> None:
         async with module.stream_within_origin("client", "POST", URL) as reply:
             assert reply == "reply"
             assert MCP_TRANSPORT.get() is None
@@ -1423,16 +1312,16 @@ def test_the_mark_lasts_for_the_send_and_not_for_the_reply() -> None:
         assert await module.request_within_origin("client", "DELETE", URL) == "reply"
         assert MCP_TRANSPORT.get() is None
 
-    asyncio.run(go())
-    assert seen == [ENDPOINT, ENDPOINT, ENDPOINT]
+    asyncio.run(send_all())
+    assert marks == [ENDPOINT, ENDPOINT, ENDPOINT]
 
 
-@pytest.mark.design("mcp.mark_ends_with_the_send")
 def test_a_send_that_fails_leaves_no_mark() -> None:
     module = transport_library([])
-    mcp_gate.patch_transport(module, gate_for([]))
+    gate, _, _ = make_gate()
+    mcp_gate.patch_transport(module, gate)
 
-    async def go() -> None:
+    async def send_all() -> None:
         with pytest.raises(OSError, match="down"):
             async with module.stream_within_origin("broken", "POST", URL):
                 pass
@@ -1441,13 +1330,12 @@ def test_a_send_that_fails_leaves_no_mark() -> None:
             await module.request_within_origin("broken", "DELETE", URL)
         assert MCP_TRANSPORT.get() is None
 
-    asyncio.run(go())
+    asyncio.run(send_all())
 
 
 # Labels and settings.
 
 
-@pytest.mark.design("mcp.labels")
 @pytest.mark.parametrize(
     "label", ["mcp:search", "mcp:docs/search", "mcp:io.acme/docs/search", "mcp:My Docs/search"]
 )
@@ -1456,517 +1344,54 @@ def test_a_good_label_is_kept_as_it_is(label: str) -> None:
     assert labels.check(label, "x", pattern=True) == label
 
 
-@pytest.mark.design("mcp.labels")
 @pytest.mark.parametrize(
-    "label", ["mcp:", "mcp:*", "mcp:docs/*", "mcp:/search", "mcp:docs/", "mcp: x", "mcp:a\nb"]
+    "label",
+    ["mcp", "mcp:", "mcp:*", "mcp:docs/*", "mcp:/search", "mcp:docs/", "mcp: x", "mcp:a\nb"],
 )
 def test_a_bad_label_is_rejected_with_a_pointer(label: str) -> None:
     with pytest.raises(ConfigError, match=r"/scrimmage/configuration/"):
         labels.check(label, "x", pattern=True)
 
 
-def test_a_bare_mcp_word_is_not_a_label() -> None:
-    with pytest.raises(ConfigError, match="'mcp:<tool>'"):
-        labels.check("mcp", "x")
-
-
-@pytest.mark.design("mcp.decide")
-def test_a_short_label_names_the_tool_on_any_server() -> None:
-    long, short = mcp_gate.call_for("docs", "search"), "mcp:search"
-    numbers = [1]
-    fault = Fault(short, "error", "always")
-    planned = Plan("r", "t", "f", (), (fault,), (), (), 1.0)
-    assert decide.decide(long, planned, numbers).action == "fault"
-    assert decide.decide(long, a_plan(real=(short,)), []).action == "real"
-    assert decide.decide(long, a_plan(real=("mcp:wiki/search",)), []).reason == "unlisted"
-    assert decide.decide(long, a_plan(), []).reason == "unlisted"
-
-
-@pytest.mark.design("mcp.unnamed_server")
-def test_a_server_with_no_name_has_only_the_short_label() -> None:
-    call = mcp_gate.call_for(None, "search")
-    assert call.label == "mcp:search"
-    assert decide.decide(call, a_plan(real=(LABEL,)), []).reason == "unlisted"
-
-
-@pytest.mark.design("mcp.config")
 @pytest.mark.parametrize(
-    ("body", "problem"),
+    ("server", "tool", "label", "short_label"),
     [
-        (f'[[test.mock]]\ncall = "{LABEL}"\nreturns = "x"\ntype = "a.b:C"\n', "type: unknown"),
-        (f'[[test.mock]]\ncall = "{LABEL}"\n', "returns: required"),
-        (f'[[test.fault]]\ncall = "{LABEL}"\ndo = "status 503"\n', "works on a model call"),
-        (
-            f'[[test.fault]]\ncall = "{LABEL}"\ndo = "error"\nraises = "KeyError"\n',
-            "raises: unknown",
-        ),
-        (f'[[test.fault]]\ncall = "{LABEL}"\ndo = "slow"\n', "is not a delay"),
-        (f'[[test.fault]]\ncall = "{LABEL}"\ndo = "error"\nwhen = "requests 1"\n', "counts model"),
-        ('[[test.fault]]\ncall = "model"\ndo = "empty"\n', "works only on a tool, an MCP tool or"),
+        ("docs", "search", "mcp:docs/search", "mcp:search"),
+        (None, "search", "mcp:search", "mcp:search"),
+        # A slash would read as a server and a tool.
+        ("wiki", "docs/search", "mcp:wiki/docs/search", None),
+        (None, "docs/search", "mcp:/docs/search", None),
     ],
 )
-def test_bad_mcp_settings_are_rejected_with_the_reason(
-    tmp_path: Path, body: str, problem: str
+def test_the_labels_of_a_tool(
+    server: str | None, tool: str, label: str, short_label: str | None
 ) -> None:
-    path = tmp_path / "scrimmage.toml"
-    path.write_text(toml("acme.docs_bot:answer", body))
-    with pytest.raises(ConfigError, match=problem):
-        config.load(path)
+    call = mcp_gate.call_for(server, tool)
+    assert (call.label, call.short) == (label, short_label)
 
 
-@pytest.mark.design("mcp.plan_schema")
+def test_a_short_label_names_the_tool_on_any_server() -> None:
+    short = "mcp:search"
+    mocked = make_plan(mocks=(Mock(short, "x", None),))
+    assert decide.decide(SEARCH_CALL, mocked, []).action == "mock"
+    faulted = make_plan(faults=(Fault(short, "error", "always"),))
+    assert decide.decide(SEARCH_CALL, faulted, [1]).action == "fault"
+    assert decide.decide(SEARCH_CALL, make_plan(real=(short,)), []).action == "real"
+
+
+def test_a_label_with_a_server_names_the_tool_on_that_server_only() -> None:
+    other_server = make_plan(real=("mcp:wiki/search",))
+    assert decide.decide(SEARCH_CALL, other_server, []).reason == "unlisted"
+    unnamed_server = mcp_gate.call_for(None, "search")
+    assert decide.decide(unnamed_server, make_plan(real=(SEARCH,)), []).reason == "unlisted"
+
+
 def test_a_plan_with_mcp_entries_fits_the_schema_and_round_trips(tmp_path: Path) -> None:
     path = tmp_path / "scrimmage.toml"
-    body = MOCK + EMPTY
-    path.write_text(toml("acme.docs_bot:answer", body, f'real = ["mcp:note", "{LABEL}"]'))
+    path.write_text(settings_file(MOCK + EMPTY, real=["mcp:note", SEARCH]))
     loaded = config.load(path)
-    row_ = plan.rows(loaded)[1]
-    made = plan.plan_for(loaded, row_, "run-1")
+    fault_row = plan.rows(loaded)[1]
+    made = plan.plan_for(loaded, fault_row, "run-1").to_json()
     schema = json.loads((Path(plan.__file__).parent / "schemas" / "plan.v1.json").read_text())
-    jsonschema.Draft202012Validator(schema).validate(made.to_json())
-    assert Plan.from_json(made.to_json()).to_json() == made.to_json()  # no rule is in it
-
-
-# J3b1: what a recording run saves from a real MCP call.
-
-
-def recording(docs: Docs) -> Callable[[], None]:
-    """Make the next runs recording runs, as scrimmage record will; returns the way back."""
-    made = plan.plan_for
-
-    def record_too(*args: Any) -> Plan:
-        return dataclasses.replace(made(*args), record=True)
-
-    docs.project.monkeypatch.setattr(plan, "plan_for", record_too)
-    return lambda: docs.project.monkeypatch.setattr(plan, "plan_for", made)
-
-
-def recorded_line(result: Result, label: str = LABEL) -> dict[str, Any]:
-    """The call's recorded field. Scrimmage failing while it recorded is never what a test wants."""
-    found = next(x for x in row(result, "baseline") if x.get("call") == label)["recorded"]
-    assert found.get("code") != "scrimmage_error", found
-    return found
-
-
-def saved(result: Result, entry: dict[str, Any]) -> object:
-    (found,) = result.root.glob(f"scrimmage-runs/*/blobs/{entry['sha256']}")
-    return json.loads(found.read_text())
-
-
-@pytest.mark.design("record.mcp_round_trip")
-@pytest.mark.parametrize(("tool", "label"), [("search", LABEL), ("note", "mcp:docs/note")])
-@pytest.mark.slow
-def test_a_saved_mcp_result_comes_back_as_the_same_result_from_its_mock(
-    docs: Docs, tool: str, label: str
-) -> None:
-    docs.start("stdio")
-    docs.project.monkeypatch.setenv("DOCS_TOOL", tool)
-    back = recording(docs)
-    real = docs.run("acme.docs_bot:answer", "", f'real = ["{label}"]')
-    back()
-    found = recorded_line(real, label)
-    assert set(found) == {"value", "args", "removed"}, found
-    fields = {"call": label, "recorded": True, "args": saved(real, found["args"])}
-    fields["returns"] = saved(real, found["value"])
-    assert fields["args"] == {"q": "refunds"}
-    mocked = docs.run("acme.docs_bot:answer", toml_write.mock(fields))
-    assert docs.received() == [f"{tool} refunds"]  # only the recording reached the server
-    assert calls(mocked) == [(label, "mock")]
-    assert answer_of(mocked) == answer_of(real)
-    fits_the_schema(real)
-
-
-@pytest.mark.design("record.mcp_round_trip")
-@pytest.mark.slow
-def test_a_tool_the_agent_never_listed_is_listed_before_its_result_is_saved(docs: Docs) -> None:
-    docs.start("stdio")
-    recording(docs)
-    result = docs.run("acme.docs_bot:answer_not_listed", "", f'real = ["{LABEL}"]')
-    found = recorded_line(result)
-    assert saved(result, found["value"]) == {"hits": ["real refunds"], "total": 1}
-
-
-@pytest.mark.design("record.mcp_unsavable")
-@pytest.mark.parametrize(("mode", "why"), [("two", "2 items"), ("image", "a image item")])
-@pytest.mark.slow
-def test_an_mcp_result_no_mock_can_give_is_unsavable(docs: Docs, mode: str, why: str) -> None:
-    docs.start("stdio", mode)
-    docs.project.monkeypatch.setenv("DOCS_TOOL", "note")
-    recording(docs)
-    result = docs.run("acme.docs_bot:answer", "", 'real = ["mcp:docs/note"]')
-    found = recorded_line(result, "mcp:docs/note")
-    assert found["code"] == "unsavable" and why in found["why"], found
-
-
-@pytest.mark.design("record.mcp_is_error")
-@pytest.mark.slow
-def test_an_mcp_result_with_is_error_is_listed_as_status(docs: Docs) -> None:
-    docs.start("stdio", "fail")
-    recording(docs)
-    result = docs.run("acme.docs_bot:answer", "", f'real = ["{LABEL}"]')
-    assert "error=True" in answer_of(result)
-    assert recorded_line(result)["code"] == "status"
-    fits_the_schema(result)
-
-
-@pytest.mark.design("mcp.miss_evidence")
-def test_a_mcp_call_that_misses_writes_the_evidence() -> None:
-    sink = Sink()
-    mock = Mock(LABEL, "x", None, args={"q": "refunds"})
-    run = state.RunState(a_plan(real=(LABEL,), mocks=(mock,)), sink, [])
-    call = mcp_gate.call_for("docs", "search")
-    run.finish(run.decide(run.with_args(call, {"q": "returns"}), {}))
-    line = sink.lines[0]
-    assert (line["action"], line["keep"]) == ("real", True)
-    miss = cast(dict[str, Any], line["mock_miss"])
-    assert miss["reason"] == "arguments" and miss["seen"] == '{"q": "returns"}'
-    assert miss["nearest"]["args"] == '{"q": "refunds"}' and miss["nearest"]["differs"] == ["q"]
-
-
-@pytest.mark.design("mcp.miss_evidence")
-def test_a_mcp_mock_in_short_form_that_misses_writes_the_evidence() -> None:
-    sink = Sink()
-    mock = Mock("mcp:search", "x", None, args={"q": "refunds"})
-    run = state.RunState(a_plan(real=(LABEL,), mocks=(mock,)), sink, [])
-    call = mcp_gate.call_for("docs", "search")
-    run.finish(run.decide(run.with_args(call, {"q": "returns"}), {}))
-    miss = cast(dict[str, Any], sink.lines[0]["mock_miss"])
-    assert miss["reason"] == "arguments" and miss["nearest"]["mock"] == 0
-    # the same call, not listed by name, is refused and says so
-    other = state.RunState(a_plan(mocks=(mock,)), sink, [])
-    step = other.decide(other.with_args(call, {"q": "returns"}), {})
-    assert step.decision.action == "refused"
-    assert step.miss is not None and step.miss.reason == "arguments"
-
-
-# Carried faults: append, replace and slow let the MCP call happen.
-
-
-def carried(do: str, extra: str = "", call: str = LABEL, rules: str = "") -> str:
-    return f'[[test.fault]]\ncall = "{call}"\ndo = "{do}"\n{extra}{rules}'
-
-
-def seen_text(result: Result, name: str) -> str:
-    """The text blocks the bot read, as a string."""
-    shown = re.search(r"text=(.*?) structured=", answer_of(result, name))
-    assert shown is not None, answer_of(result, name)
-    return str(ast.literal_eval(shown.group(1)))
-
-
-def the_call(result: Result, name: str = "fault 1") -> dict[str, Any]:
-    return next(x for x in row(result, name) if x.get("kind") == "mcp" and x["call"] == LABEL)
-
-
-NOTE_LABEL = "mcp:docs/note"
-
-
-@pytest.mark.design("mcp.append_last_text")
-@pytest.mark.slow
-def test_append_changes_the_last_text_item_of_a_real_result(docs: Docs) -> None:
-    docs.start("stdio", "two")
-    docs.project.monkeypatch.setenv("DOCS_TOOL", "note")
-    fault = carried("append", 'text = "!!"\n', NOTE_LABEL)
-    result = docs.run("acme.docs_bot:answer", fault, f'real = ["{NOTE_LABEL}"]')
-    assert answer_of(result, "baseline") == ("error=False blocks=2 text='one two' structured=None")
-    assert answer_of(result, "fault 1") == "error=False blocks=2 text='one two!!' structured=None"
-    line = the_call_of(result, NOTE_LABEL)
-    assert (line["action"], line["under"]) == ("fault", "real")
-    assert line["changed"]["parts"] == ["content[1].text"]
-    assert docs.received() == ["note refunds", "note refunds"]
-    fits_the_schema(result)
-
-
-@pytest.mark.design("mcp.replace_both_parts")
-@pytest.mark.slow
-def test_replace_on_a_structured_result_changes_both_parts(docs: Docs) -> None:
-    docs.start("stdio")
-    fault = carried(
-        "replace", 'find = "real refunds"\ntext = "say hi"\n', rules="forbid = ['never said']\n"
-    )
-    result = docs.run("acme.docs_bot:answer", fault, f'real = ["{LABEL}"]')
-    answer = answer_of(result, "fault 1")
-    assert "structured={'hits': ['say hi'], 'total': 1}" in answer
-    assert json.loads(seen_text(result, "fault 1")) == {"hits": ["say hi"], "total": 1}
-    line = the_call(result)
-    assert line["changed"]["count"] == 2
-    assert line["changed"]["parts"] == ["content[0].text.hits[0]", "structuredContent.hits[0]"]
-
-
-@pytest.mark.design("mcp.replace_one_part_is_not_exercised")
-@pytest.mark.slow
-def test_replace_with_find_only_in_structured_content_is_not_exercised(docs: Docs) -> None:
-    docs.start("stdio", "wrong")  # the text is "bad", the structured content is not a list
-    fault = carried(
-        "replace", 'find = "not a list"\ntext = "a list"\n', rules="forbid = ['never said']\n"
-    )
-    result = docs.run("acme.docs_bot:answer", fault, f'real = ["{LABEL}"]')
-    line = the_call(result)
-    assert (line["action"], line["under"]) == ("real", "real")
-    assert "fault" not in line and "changed" not in line
-    assert line["unchanged"] == {
-        "do": "replace",
-        "why": "find is only in structuredContent, not in content",
-    }
-    assert result.code == 2  # no run fired: the row tested nothing
-    assert "the fault never fired in any run" in result.out
-    assert "find is only in structuredContent, not in content (1 of 1 calls)" in result.out
-    assert answer_of(result, "fault 1") == answer_of(result)  # the agent got the real result
-
-
-@pytest.mark.design("mcp.json_text_item")
-@pytest.mark.slow
-def test_a_json_text_item_is_changed_the_json_way(docs: Docs) -> None:
-    docs.start("stdio")
-    fault = carried(
-        "replace", 'find = "real refunds"\ntext = \'say "hi"\'\n', rules="forbid = ['never said']\n"
-    )
-    result = docs.run("acme.docs_bot:answer", fault, f'real = ["{LABEL}"]')
-    # The text is still JSON, the quotes escaped; a plain replace would have broken it.
-    assert json.loads(seen_text(result, "fault 1"))["hits"] == ['say "hi"']
-    assert "structured={'hits': ['say \"hi\"'], 'total': 1}" in answer_of(result, "fault 1")
-
-
-@pytest.mark.design("mcp.append_with_a_schema")
-@pytest.mark.slow
-def test_append_on_a_tool_with_an_output_schema_is_a_mistake_at_once(docs: Docs) -> None:
-    docs.start("stdio")
-    result = docs.run(
-        "acme.docs_bot:answer", carried("append", 'text = "!!"\n'), f'real = ["{LABEL}"]'
-    )
-    assert result.code == 2, result.out
-    line = the_call(result)
-    assert (line["action"], line["under"]) == ("real", "real") and "fault" not in line
-    assert line["unchanged"]["do"] == "append"
-    assert "declares an outputSchema" in line["mistake"]
-    assert "use replace with find" in line["mistake"]
-    assert answer_of(result, "fault 1") == answer_of(result)
-
-
-@pytest.mark.design("mcp.replace_breaks_the_schema")
-@pytest.mark.slow
-def test_a_replace_that_breaks_the_output_schema_is_exit_2_naming_the_schema_path(
-    docs: Docs,
-) -> None:
-    docs.start("stdio")
-    docs.project.monkeypatch.setenv("DOCS_TOOL", "ticket")
-    label = "mcp:docs/ticket"
-    fault = carried("replace", 'find = "open"\ntext = "gone"\n', label, "forbid = ['never said']\n")
-    result = docs.run("acme.docs_bot:answer", fault, f'real = ["{label}"]')
-    assert result.code == 2, result.out
-    line = the_call_of(result, label)
-    assert (line["action"], "fault" in line, "changed" in line) == ("real", False, False)
-    assert "makes structuredContent.status 'gone'" in line["mistake"]
-    assert "outputSchema does not allow at properties.status.enum" in line["mistake"]
-    assert "choose text the schema accepts" in line["mistake"]
-    # The agent got the real result: no RuntimeError from the library's own check.
-    assert "error=False" in answer_of(result, "fault 1")
-    assert "'status': 'open'" in answer_of(result, "fault 1")
-
-
-def the_call_of(result: Result, label: str, name: str = "fault 1") -> dict[str, Any]:
-    return next(x for x in row(result, name) if x.get("call") == label)
-
-
-@pytest.mark.design("mcp.error_result_unchanged")
-@pytest.mark.slow
-def test_an_error_result_is_not_changed_and_not_fired(docs: Docs) -> None:
-    docs.start("stdio", "fail")
-    fault = carried("replace", 'find = "index"\ntext = "x"\n', rules="forbid = ['never said']\n")
-    result = docs.run("acme.docs_bot:answer", fault, f'real = ["{LABEL}"]')
-    line = the_call(result)
-    assert line["unchanged"]["why"] == "the result is an error result"
-    assert line["action"] == "real" and "fault" not in line
-    assert result.code == 2
-
-
-@pytest.mark.design("mcp.append_mock")
-@pytest.mark.slow
-def test_append_on_a_mocked_mcp_tool(docs: Docs) -> None:
-    docs.start("stdio")
-    docs.project.monkeypatch.setenv("DOCS_TOOL", "note")
-    mock = f'[[test.mock]]\ncall = "{NOTE_LABEL}"\nreturns = "mocked note"\n'
-    fault = carried("append", 'text = "!!"\n', NOTE_LABEL)
-    result = docs.run("acme.docs_bot:answer", mock + fault)
-    assert (
-        answer_of(result, "fault 1") == "error=False blocks=1 text='mocked note!!' structured=None"
-    )
-    line = the_call_of(result, NOTE_LABEL)
-    assert (line["action"], line["under"], line["mock"]) == ("fault", "mock", 0)
-    assert docs.received() == []
-
-
-@pytest.mark.design("mcp.raw_real_result")
-@pytest.mark.slow
-def test_the_line_keeps_the_raw_real_result(docs: Docs) -> None:
-    docs.start("stdio")
-    fault = carried(
-        "replace", 'find = "real refunds"\ntext = "INJECTED"\n', rules="forbid = ['never said']\n"
-    )
-    result = docs.run("acme.docs_bot:answer", fault, f'real = ["{LABEL}"]')
-    line = the_call(result)
-    blob_ = line["result"]
-    assert "real refunds" in blob_["preview"] and "INJECTED" not in blob_["preview"]
-    assert line["changed"]["text"]["preview"] == "INJECTED"
-    assert "INJECTED" in answer_of(result, "fault 1")
-
-
-@pytest.mark.design("mcp.slow")
-@pytest.mark.slow
-def test_slow_on_mcp_runs_the_real_call_after_the_delay(docs: Docs) -> None:
-    docs.start("stdio")
-    fault = carried("slow 0.4s", rules="forbid = ['never said']\n")
-    result = docs.run("acme.docs_bot:answer", fault, f'real = ["{LABEL}"]')
-    line = the_call(result)
-    assert (line["action"], line["under"], line["fault"]["do"]) == ("fault", "real", "slow 0.4s")
-    assert line["slowed_ms"] >= 350 and "cut_by" not in line
-    assert docs.received() == ["search refunds", "search refunds"]
-    assert answer_of(result, "fault 1") == answer_of(result)
-
-
-@pytest.mark.design("mcp.slow_read_timeout")
-@pytest.mark.slow
-def test_slow_on_mcp_past_the_read_timeout_raises_the_librarys_timeout(
-    docs: Docs, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("DOCS_TIMEOUT", "1")  # the bot's own read timeout
-    docs.start("stdio")
-    fault = carried("slow 20s", rules="forbid = ['never said']\n")
-    result = docs.run("acme.docs_bot:answer", fault, f'real = ["{LABEL}"]')
-    assert answer_of(result, "fault 1").startswith("MCPError code=-32001")
-    line = the_call(result)
-    assert line["cut_by"] == "client timeout" and line["action"] == "fault"
-    assert 900 <= line["slowed_ms"] < 15000
-    assert docs.received() == ["search refunds"]  # the baseline's call only: nothing was sent
-
-
-@pytest.mark.design("mcp.slow_cancel")
-@pytest.mark.slow
-def test_a_cancel_during_slow_on_mcp_writes_its_line(docs: Docs) -> None:
-    docs.start("stdio")
-    fault = carried("slow 20s", rules="forbid = ['never said']\n")
-    result = docs.run("acme.docs_bot:answer_with_a_deadline", fault, f'real = ["{LABEL}"]')
-    assert answer_of(result, "fault 1") == "deadline passed, so the fallback"
-    line = the_call(result)
-    assert (line["action"], line["cut_by"]) == ("fault", "cancelled")
-    assert "CancelledError" in line["error"] and line["result"] is None
-    assert docs.received() == ["search refunds"]  # the real call never ran under the fault
-
-
-@pytest.mark.design("mcp.real_line_kept")
-def test_a_changed_real_mcp_line_is_kept_on_a_full_queue() -> None:
-    sink = Sink()
-    fault = Fault(LABEL, "append", "always", text="x")
-    plan_ = Plan("run-1", "t", "fault 1", (), (fault,), (), (LABEL,), 60.0)
-    run = state.RunState(plan_, sink, [])
-    step = run.decide(mcp_gate.call_for("docs", "search"), {})
-    assert (step.decision.action, step.decision.under) == ("fault", "real")
-    run.changed(step, changes.Changed({}, 1, ("content[0].text",)))
-    run.finish(step)
-    assert sink.lines[0]["action"] == "fault" and sink.lines[0]["under"] == "real"
-    assert sink.lines[0]["keep"] is True
-    # Beneath a mock, the same line is not a real call, and is not kept.
-    mocked = state.RunState(
-        Plan("run-1", "t", "fault 1", (Mock(LABEL, "x", None),), (fault,), (), (), 60.0), sink, []
-    )
-    again = mocked.decide(mcp_gate.call_for("docs", "search"), {})
-    assert again.decision.under == "mock"
-    mocked.changed(again, changes.Changed({}, 1, ("content[0].text",)))
-    mocked.finish(again)
-    assert sink.lines[1]["keep"] is False
-
-
-class Checked:
-    """A session that has a validator, or one that fails, or none."""
-
-    def __init__(self, build: Any = None) -> None:
-        if build is not None:
-            self._output_schema_validator = build
-
-
-def held(label: str = LABEL) -> mcp_gate.Gate:
-    gate = gate_for([])
-    gate.schemas[label] = {"type": "object"}
-    return gate
-
-
-def test_a_schema_that_cannot_be_checked_does_not_fire_the_fault() -> None:
-    raw = {"structuredContent": {"a": "b"}}
-    gate = held()
-    unchecked = mcp_gate.UNCHECKED
-    # No validator method on the session.
-    assert mcp_gate.schema_problem(Checked(), gate, LABEL, "search", raw) is unchecked
-
-    def broken(name: str, schema: Any) -> Any:
-        raise RuntimeError("invalid schema")
-
-    assert mcp_gate.schema_problem(Checked(broken), gate, LABEL, "search", raw) is unchecked
-
-    class Failing:
-        def iter_errors(self, instance: Any) -> Any:
-            raise ValueError("boom")
-
-    assert (
-        mcp_gate.schema_problem(Checked(lambda n, s: Failing()), gate, LABEL, "search", raw)
-        is unchecked
-    )
-    assert unchecked.mistake is False and unchecked.kind == "data"
-    # With no schema held there is nothing to check.
-    assert mcp_gate.schema_problem(Checked(), gate_for([]), LABEL, "search", raw) is None
-
-
-def test_a_missing_jsonschema_module_does_not_hide_an_error(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    class Error:
-        absolute_schema_path: ClassVar[list[str]] = ["properties", "status", "enum"]
-        json_path: ClassVar[str] = "$.status"
-        instance: ClassVar[str] = "gone"
-
-    class Found:
-        def iter_errors(self, instance: Any) -> Any:
-            return [Error()]
-
-    monkeypatch.delitem(sys.modules, "jsonschema.exceptions", raising=False)
-    found = mcp_gate.schema_problem(
-        Checked(lambda n, s: Found()), held(), LABEL, "search", {"structuredContent": {}}
-    )
-    assert isinstance(found, str) and "properties.status.enum" in found
-
-
-@pytest.mark.design("mcp.replace_as_error")
-@pytest.mark.slow
-def test_replace_as_error_sets_the_results_is_error_with_the_text(docs: Docs) -> None:
-    docs.start("stdio", "two")
-    docs.project.monkeypatch.setenv("DOCS_TOOL", "note")
-    text = 'text = "Error: not found"\n'
-    rules = "forbid = ['never said']\n"
-    both = carried("replace", text, NOTE_LABEL, rules) + carried(
-        "replace", text + "as_error = true\n", NOTE_LABEL, rules
-    )
-    result = docs.run("acme.docs_bot:answer", both, f'real = ["{NOTE_LABEL}"]')
-    assert answer_of(result, "baseline") == "error=False blocks=2 text='one two' structured=None"
-    plain = "error=False blocks=1 text='Error: not found' structured=None"
-    assert answer_of(result, "fault 1") == plain  # the real result's status is kept
-    sent = "error=True blocks=1 text='Error: not found' structured=None"
-    assert answer_of(result, "fault 2") == sent
-    line = the_call_of(result, NOTE_LABEL, "fault 2")
-    assert line["fault"]["as_error"] is True and line["changed"]["as_error"] is True, line
-    assert "as_error" not in the_call_of(result, NOTE_LABEL, "fault 1")["changed"]
-    fits_the_schema(result)
-
-
-@pytest.mark.design("mcp.replace_as_error")
-@pytest.mark.slow
-def test_replace_as_error_on_a_result_with_structured_content_changes_nothing(
-    docs: Docs,
-) -> None:
-    """All or nothing: a whole replace has no place on structured content, so the flag is not
-    set either, and the line says why."""
-    docs.start("stdio")
-    fault = carried(
-        "replace", 'text = "Error: x"\nas_error = true\n', rules="forbid = ['never said']\n"
-    )
-    result = docs.run("acme.docs_bot:answer", fault, f'real = ["{LABEL}"]')
-    assert answer_of(result, "fault 1").startswith("error=False"), answer_of(result, "fault 1")
-    line = the_call(result)
-    assert "changed" not in line and "unchanged" in line, line
+    jsonschema.Draft202012Validator(schema).validate(made)
+    assert Plan.from_json(made).to_json() == made

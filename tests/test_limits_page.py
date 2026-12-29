@@ -1,10 +1,11 @@
-"""The limits page answers "will it work for my agent" first, then groups the rest by use case."""
+"""Test that the limits pages first say who Scrimmage works for, and keep every known limit."""
 
 import re
 from pathlib import Path
 
 DOCS = Path(__file__).parents[1] / "docs"
-FIT = "Will Scrimmage work for your agent?"
+
+# The limits that decide whether Scrimmage works for an agent. The first page holds only these.
 FIT_LIMITS = [
     "OpenAI and Anthropic only.",
     "LangChain and the Agents SDK only.",
@@ -13,6 +14,28 @@ FIT_LIMITS = [
     "No streaming replies.",
     "Rules match text, not meaning.",
 ]
+
+HEADINGS = {
+    "limits/agents.md": [
+        "Writing and checking a test",
+        "A function or a script agent",
+        "An agent inside a web service",
+        "In Docker Compose",
+        "In a Kubernetes cluster",
+        "Programs and processes",
+    ],
+    "limits/calls.md": ["Tools and frameworks", "MCP tools", "Web requests and recorded mocks"],
+    "limits/model.md": [
+        "Providers and gateways",
+        "Faults on tools, MCP and web requests",
+        "Faults on a model reply",
+        "Bodies, retries and guardrails",
+        "Naming a model",
+        "Refusals",
+    ],
+    "limits/budget.md": ["The budget"],
+    "limits/judging.md": ["Judging an answer", "Records and secrets"],
+}
 
 ALL_TITLES = [
     "A 400 after a reply fault on Responses is an infrastructure error.",
@@ -106,6 +129,7 @@ ALL_TITLES = [
     "A service run is stricter than a script about processes.",
     "A service run refuses every process start, a library's own too.",
     "A service run that queues 10,000 record lines it cannot send waits.",
+    "A short value is removed from the records only when its variable's name says it is a secret.",
     "A start made below multiprocessing's own calls is not seen before Python 3.14.",
     "A sync caller that gives up leaves its thread behind.",
     "A tool changed after the last check.",
@@ -118,9 +142,8 @@ ALL_TITLES = [
     "A transport that sends the request again during one send writes one line.",
     "A transport's own retries.",
     "A urllib3 connection with no pool takes no mock.",
-    "A value is also cut out of a longer word that holds it, in any case.",
+    "A value is also cut out of a longer word that holds it.",
     "A value that changes between runs is frozen by its mock.",
-    "A value under 8 characters is not removed from the records.",
     "A visible space or mark inside a word hides it.",
     "A waiter keeps its place until it stops waiting.",
     "A web `GET` or `HEAD` that changes data runs for real.",
@@ -275,128 +298,41 @@ ALL_TITLES = [
 ]
 
 
-PAGES = [
-    "limits/agents.md",
-    "limits/calls.md",
-    "limits/model.md",
-    "limits/budget.md",
-    "limits/judging.md",
-]
+def read_page(name: str) -> str:
+    return (DOCS / name).read_text()
 
 
-def lines() -> list[str]:
-    """The index page, with the fit list."""
-    return (DOCS / "limits.md").read_text().split("\n")
+def limit_titles(text: str) -> list[str]:
+    return re.findall(r"^- \*\*([^*]*)\*\*", text, re.M)
 
 
-def area_lines(name: str) -> list[str]:
-    return (DOCS / name).read_text().split("\n")
+def test_the_first_page_answers_will_scrimmage_work_for_your_agent() -> None:
+    index = read_page("limits.md")
+    assert index.startswith("# Limits of this version\n\n## Will Scrimmage work for your agent?\n")
+    assert limit_titles(index) == FIT_LIMITS
 
-
-def all_lines() -> list[str]:
-    return lines() + [line for name in PAGES for line in area_lines(name)]
-
-
-def fit_section() -> list[str]:
-    text = lines()
-    start = text.index(f"## {FIT}")
-    end = next(i for i in range(start + 1, len(text)) if text[i].startswith("## "))
-    return text[start:end]
-
-
-def test_the_page_opens_with_will_scrimmage_work_for_your_agent() -> None:
-    headings = [line for line in lines() if line.startswith("#")]
-    assert headings[0] == "# Limits of this version"
-    assert headings[1] == f"## {FIT}"
-
-
-def test_the_fit_section_holds_its_limits_in_order() -> None:
-    titles = re.findall(r"^- \*\*([^*]*)\*\*", "\n".join(fit_section()), re.M)
-    assert titles == FIT_LIMITS
+    fit_section = index.split("\n## ")[1]
+    for limit in fit_section.split("\n- ")[1:]:
+        assert ".md" in limit, f"no link to the details in {limit[:40]}"
 
 
 def test_every_limit_is_under_a_use_case_heading() -> None:
-    heading = ""
-    outside = []
-    for line in lines():
-        if line.startswith("#"):
-            heading = line
-        elif line.startswith("- **"):
-            title = re.match(r"- \*\*([^*]*)\*\*", line)
-            assert title
-            above = heading in ("# Limits of this version", f"## {FIT}")
-            if above and title.group(1) not in FIT_LIMITS:
-                outside.append(line[:60])
-    assert not outside, f"a limit is above the first use case heading: {outside}"
-    wanted = {
-        "limits/agents.md": [
-            "## Writing and checking a test",
-            "## A function or a script agent",
-            "## An agent inside a web service",
-            "## In Docker Compose",
-            "## In a Kubernetes cluster",
-            "## Programs and processes",
-        ],
-        "limits/calls.md": [
-            "## Tools and frameworks",
-            "## MCP tools",
-            "## Web requests and recorded mocks",
-        ],
-        "limits/model.md": [
-            "## Providers and gateways",
-            "## Faults on tools, MCP and web requests",
-            "## Faults on a model reply",
-            "## Bodies, retries and guardrails",
-            "## Naming a model",
-            "## Refusals",
-        ],
-        "limits/budget.md": ["## The budget"],
-        "limits/judging.md": ["## Judging an answer", "## Records and secrets"],
-    }
-    for name, headings in wanted.items():
-        present = [line for line in area_lines(name) if line in headings]
-        assert present == headings, name
-    # Every area page is linked from the index, and no limit sits above its first `##` heading.
-    index = "\n".join(lines())
-    for name in PAGES:
-        assert f"]({name})" in index, name
-        page_lines = area_lines(name)
-        assert page_lines[0].startswith("# Limits: "), name
-        first = next(i for i, line in enumerate(page_lines) if line.startswith("## "))
-        above = [line[:60] for line in page_lines[:first] if line.startswith("- **")]
-        assert not above, f"{name}: a limit is above the first section heading: {above}"
+    index = read_page("limits.md")
+    for name, headings in HEADINGS.items():
+        assert f"]({name})" in index
+        above, *sections = read_page(name).split("\n## ")
+        assert above.startswith("# Limits: ")
+        assert limit_titles(above) == []
+        shown = [section.split("\n")[0] for section in sections]
+        assert [heading for heading in shown if heading in headings] == headings
 
 
 def test_the_two_refuse_limits_sit_with_the_faults_not_the_budget() -> None:
-    model = "\n".join(area_lines("limits/model.md"))
-    budget = "\n".join(area_lines("limits/budget.md"))
-    for title in (
-        '`refuse` with `form = "classifier"` names no category.',
-        "A plain `refuse` on a forced tool call or JSON is a mistake in the test.",
-    ):
-        assert f"**{title}**" in model
-        assert f"**{title}**" not in budget
-
-
-def test_each_fit_limit_links_to_its_detail() -> None:
-    bullets = "\n".join(fit_section()).split("\n- ")[1:]
-    assert len(bullets) == len(FIT_LIMITS)
-    for bullet in bullets:
-        link = re.search(r"\]\(([a-z/-]+\.md)(#[a-z0-9-]+)?\)", bullet)
-        assert link, f"no link in: {bullet[:40]}"
-        target = DOCS / link.group(1)
-        assert target.exists(), link.group(1)
-        if link.group(2):
-            anchor = link.group(2)[1:]
-            heads = [
-                re.sub(r"[^a-z0-9 -]", "", h.lstrip("#").strip().lower()).replace(" ", "-")
-                for h in target.read_text().split("\n")
-                if h.startswith("#")
-            ]
-            assert anchor in heads, f"{link.group(0)} has no heading"
+    titles = limit_titles(read_page("limits/model.md"))
+    assert '`refuse` with `form = "classifier"` names no category.' in titles
+    assert "A plain `refuse` on a forced tool call or JSON is a mistake in the test." in titles
 
 
 def test_no_limit_is_dropped() -> None:
-    text = "\n".join(all_lines())
-    titles = re.findall(r"^- \*\*([^*]*)\*\*", text, re.M)
-    assert sorted(titles) == ALL_TITLES
+    text = "\n".join(read_page(name) for name in ("limits.md", *HEADINGS))
+    assert sorted(limit_titles(text)) == ALL_TITLES

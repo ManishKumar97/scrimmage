@@ -106,7 +106,7 @@ def test_the_job_runs_a_test_against_two_replicas(cluster: Cluster, tested: JobR
     # The pod's exit code, from its status, agrees with the test's result.
     assert tested.exit_code == 0, f"exit {tested.exit_code}; the runner's log is {tested.log}"
     result = records.result
-    assert (result["status"], result["exit"]) == ("passed", 0), result["infra"]
+    assert (result["status"], result["exit"]) == ("ok", 0), result["infra"]
     assert result["runs_sent"] == result["claims_received"] == 61  # the setup request, 60 runs
     assert row_outcomes(result) == EXAMPLE_OUTCOMES
     rows = {r["row"]: r for r in result["rows"]}
