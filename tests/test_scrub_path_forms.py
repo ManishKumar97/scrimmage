@@ -103,6 +103,14 @@ def test_a_secret_is_removed_from_json_and_from_json_inside_json() -> None:
     assert json.loads(output["arguments"]) == {"key": REMOVED}
 
 
+def test_a_secret_is_removed_when_json_writes_its_characters_as_numbers() -> None:
+    """Go writes & as \\u0026 by default, and some libraries use capital letters."""
+    secret = "p&ss<wörd>"
+    for text in (r"p\u0026ss\u003cw\u00f6rd\u003e", r"p\u0026ss\u003Cw\u00F6rd\u003E"):
+        assert json.loads(f'"{text}"') == secret
+        assert redact(text, scrub=(secret,)) == REMOVED
+
+
 def test_the_longest_secret_is_removed_first() -> None:
     text = "a my-secret-token-2 b my-secret-token c"
     output = remove_values(text, ("my-secret-token", "my-secret-token-2"))

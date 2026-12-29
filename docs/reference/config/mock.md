@@ -79,7 +79,7 @@ A mock with `args` answers only a call with the same arguments and the same type
 
 Mocks are tried in order, and the first match answers.
 Put a mock with no `args` after the mocks with `args` on the same call.
-The other order is a test mistake.
+Otherwise the mock with no `args` answers every call.
 
 | Call | What to write in `args` |
 |---|---|

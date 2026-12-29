@@ -87,9 +87,15 @@ def name_item(where: str, index: int, item: object) -> str:
 
 
 def show_value(value: object) -> str:
-    """The wrong value for a message, cut to 80 characters and with no secret in it."""
-    text = redact(repr(value))
-    return text if len(text) <= 80 else f"{text[:80]}..."
+    """The wrong value for a message, with no secret in it.
+
+    A long value is left out, not cut. Part of a secret would no longer be found and removed.
+    """
+    try:
+        text = redact(repr(value))
+    except ValueError:  # Python does not print a number of thousands of digits
+        return "a number that is too long to show"
+    return text if len(text) <= 80 else f"a value of {len(text)} characters"
 
 
 # Types

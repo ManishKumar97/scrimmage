@@ -523,6 +523,10 @@ def test_problems(test: Test, agent: Agent) -> list[str]:
     where = f"[[test]] {test.name!r}"
     registry = registry_for(tuple((h.host, h.provider) for h in agent.model_hosts))
     found: list[str] = []
+    known = {"tool:*", *(f"tool:{name}" for name in agent.tool_names())}
+    for entry in (*test.mocks, *test.faults):
+        if agent.tools and labels.kind_of(entry.call) == "tool" and entry.call not in known:
+            found.append(f"{where}: {entry.call} is not in tools, so its calls could be real")
     for mock in test.mocks:
         host = mock.call.removeprefix("http:")
         if mock.path and registry.resolve(host, mock.path, mock.method or "POST"):

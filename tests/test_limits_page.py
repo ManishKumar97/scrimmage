@@ -142,7 +142,7 @@ ALL_TITLES = [
     "A transport that sends the request again during one send writes one line.",
     "A transport's own retries.",
     "A urllib3 connection with no pool takes no mock.",
-    "A value is also cut out of a longer word that holds it, in any case.",
+    "A value is also cut out of a longer word that holds it.",
     "A value that changes between runs is frozen by its mock.",
     "A visible space or mark inside a word hides it.",
     "A waiter keeps its place until it stops waiting.",

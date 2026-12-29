@@ -132,7 +132,8 @@ def test_the_reason_for_a_json_text_that_holds_a_secret_names_its_key_and_never_
 
 @pytest.mark.parametrize(
     "key",
-    ["password", "pwd2", "X-Auth-Token", "session", "Cookie", "client_secret", "passwords",
+    ["password", "password_hash", "refresh_tokens", "token_value", "pwd2",
+     "X-Auth-Token", "session", "Cookie", "client_secret", "passwords",
      "user credentials", "api_key", "APIKey", "AccessKey", "private.key", "api_keys", "PRIVATEKEY"],
 )  # fmt: skip
 def test_a_name_that_ends_with_a_secret_word_is_a_secret(key: str) -> None:

@@ -545,6 +545,7 @@ expect   = ["x"]
 [agent]
 function    = "acme.agent:answer"
 model_hosts = [{host = "gw.acme.com", provider = "openai"}]
+tools       = ["acme.tools:get_stock"]
 [[test]]                               # wrong gw.acme.com /v1/chat/completions is a model call
 name     = "t"
 question = "q"
@@ -557,6 +558,13 @@ text = "x"
 call = "http:shop.acme.com"
 path = "/v1/chat/completions"
 text = "x"
+[[test.mock]]                          # wrong tool:refund_order is not in tools
+call    = "tool:refund_order"
+returns = 1
+[[test.fault]]                         # wrong tool:get_stok is not in tools
+call = "tool:get_stok"
+do   = "timeout"
+when = "first 1"
 [[test]]
 name     = "u"
 question = "one\\u0000two"             # wrong

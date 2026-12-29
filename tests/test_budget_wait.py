@@ -330,7 +330,7 @@ def test_the_gate_pauses_as_long_as_the_runners_hint_says(
         join_line(budget.ledger, 0.002, "run-other")
     install(make_plan(budget=0.004), budget)
     clock = Clock(monkeypatch)
-    random.seed(1)
+    http_gate.JITTER.seed(1)
     with pytest.raises(ScrimmageRefused):
         client().post(URL, json=BODY)
 

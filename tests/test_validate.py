@@ -267,9 +267,11 @@ def test_a_date_is_refused_once_wherever_it_is() -> None:
     ]
 
 
-def test_a_long_value_is_cut_and_a_secret_is_hidden() -> None:
+def test_a_long_value_and_a_secret_are_not_shown() -> None:
     [long] = find_mistakes("x" * 200, {"type": "integer"}, "runs")
-    assert long == f"runs: expected integer, got '{'x' * 79}..."
+    assert long == "runs: expected integer, got a value of 202 characters"
+    [huge] = find_mistakes(16**5000, {"type": "integer"}, "runs")
+    assert huge == "runs: expected integer, got a number that is too long to show"
 
     secret = "sk-" + "a1B2" * 10
     [hidden] = find_mistakes(secret, {"type": "integer"}, "runs")

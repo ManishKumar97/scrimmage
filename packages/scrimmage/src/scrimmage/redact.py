@@ -694,6 +694,8 @@ SECRET_ENDINGS = (
     "password", "passwords", "passwd", "pwd", "secret", "secrets", "secretid", "token", "auth",
     "authorization", "cookie", "cookies", "session", "credential", "credentials", "apikey",
     "apikeys", "privatekey", "privatekeys", "accesskey", "accesskeys", "secretkey",
+    "sessionkey", "privatekeypem", "passwordhash", "secretvalue", "tokenvalue", "accesstokens",
+    "refreshtokens", "authtokens", "authheader", "cookiejar",
 )  # fmt: skip
 # These end with token too, but only say which page of a list comes next.
 PAGE_ENDINGS = ("pagetoken", "nexttoken", "continuationtoken", "synctoken")
@@ -709,7 +711,13 @@ def spellings(char: str) -> str:
     """A pattern for one character as text, JSON or a URL can write it."""
     in_json = json.dumps(char)[1:-1]
     in_url = "".join(f"%{byte:02X}" for byte in char.encode("utf-8", "surrogatepass"))
-    forms = {char, in_json, json.dumps(in_json)[1:-1], in_url, in_url.lower()}
+    # JSON may also write any character by its number, such as \u0026 for &.
+    units = char.encode("utf-16-be", "surrogatepass").hex(" ", 2).split()
+    lower = "".join(f"\\u{unit}" for unit in units)
+    upper = "".join(f"\\u{unit.upper()}" for unit in units)
+    forms = {char, in_url, in_url.lower()}
+    for text in (in_json, lower, upper):
+        forms |= {text, json.dumps(text)[1:-1]}
     if char == " ":
         forms.add("+")
     return "(?:" + "|".join(map(re.escape, sorted(forms, key=len, reverse=True))) + ")"

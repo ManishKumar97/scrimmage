@@ -324,6 +324,16 @@ MISTAKES = {
 }
 
 
+def test_a_mistake_never_quotes_a_part_of_a_long_value(tmp_path: Path) -> None:
+    token = "tok-" + "".join(chr(97 + i * 7 % 26) for i in range(96))
+    path = tmp_path / "scrimmage.toml"
+    path.write_text(FUNCTION + 'children = "${SHOP_TOKEN}"\n' + TEST)
+    with pytest.raises(ConfigError) as error:
+        config.load(path, {"SHOP_TOKEN": token})
+    assert "children" in str(error.value)
+    assert token[:12] not in str(error.value)
+
+
 @pytest.mark.parametrize("text", MISTAKES.values(), ids=MISTAKES)
 def test_a_mistake_never_quotes_a_value_from_the_environment(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], text: str

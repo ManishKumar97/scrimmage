@@ -74,7 +74,7 @@ tools       get_order   (match the file)
 ## What it checks
 
 `scrimmage check` checks the file, not your code.
-A misspelled tool or program name is reported by `scrimmage test`.
+A program that is not installed is reported by `scrimmage test`.
 
 ## See also
 
