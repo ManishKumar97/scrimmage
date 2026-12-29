@@ -83,6 +83,25 @@
       "pattern": "^[\\w.]+:\\w+$",
       "errorMessage": "must be an import path, such as shop.agent:answer"
     },
+    "mock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool",
+        "returns"
+      ],
+      "properties": {
+        "tool": {
+          "$ref": "#/$defs/import_path"
+        },
+        "args": {
+          "type": "object"
+        },
+        "returns": {
+          "description": "Any value. The agent gets it in place of the real result."
+        }
+      }
+    },
     "test": {
       "type": "object",
       "additionalProperties": false,
@@ -99,6 +118,12 @@
         },
         "expect": {
           "$ref": "#/$defs/expect"
+        },
+        "mock": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/mock"
+          }
         }
       }
     },

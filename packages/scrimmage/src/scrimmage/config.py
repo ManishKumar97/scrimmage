@@ -40,11 +40,21 @@ class Expect:
 
 
 @dataclass(frozen=True)
+class Mock:
+    """One [[test.mock]] table, a tool that must not really run."""
+
+    tool: str  # the function, such as shop.tools:get_order
+    args: dict[str, Any]  # the calls it answers, by their arguments, or every call when empty
+    returns: Any  # what the agent gets in place of the real result
+
+
+@dataclass(frozen=True)
 class Test:
     """One [[test]] table."""
 
     name: str
     input: str  # what the agent gets, a question or a task
+    mocks: list[Mock]
     expect: Expect
 
 
@@ -111,8 +121,13 @@ def read_test(table: dict[str, Any]) -> Test:
     return Test(
         name=table["name"],
         input=table["input"],
+        mocks=[read_mock(mock) for mock in table.get("mock", [])],
         expect=read_expect(table.get("expect", {})),
     )
+
+
+def read_mock(table: dict[str, Any]) -> Mock:
+    return Mock(tool=table["tool"], args=table.get("args", {}), returns=table["returns"])
 
 
 def read_expect(table: dict[str, Any]) -> Expect:

@@ -5,8 +5,17 @@ GOOD = """
 function = "acme.agent:answer"
 
 [[test]]
-name     = "order-status"
-input    = "Where is order 1234?"
+name  = "order-status"
+input = "Where is order 1234?"
+
+[[test.mock]]
+tool    = "acme.tools:get_order"
+args    = {order_id = "1234"}
+returns = {status = "shipped"}
+
+[[test.mock]]
+tool    = "acme.tools:send_email"
+returns = {status = "sent"}
 
 [test.expect]
 answer = ["1234", "shipped"]
@@ -25,15 +34,15 @@ tool  = "acme.tools:cancel_order"
 times = 0
 
 [[test]]
-name     = "refund"
-input    = "Refund order 1234"
+name  = "refund"
+input = "Refund order 1234"
 
 [test.expect]
 verify = "acme.checks:order_is_refunded"
 
 [[test]]
-name     = "finishes"
-input    = "Hello"
+name  = "finishes"
+input = "Hello"
 """
 
 # Files with mistakes, each with every message that check must give, in order.
@@ -59,17 +68,17 @@ expect  = {answer = []}
         """
 [agent]
 [[test]]
-name     = "one"
-input    = 5
+name  = "one"
+input = 5
 [test.expect]
 answer = ["x", ""]
 verify = "refunded"
 [[test]]
-input    = 2026-11-10
+input = 2026-11-10
 expect   = "x"
 [[test]]
-name     = "three"
-input    = "q"
+name  = "three"
+input = "q"
 [test.expect]
 answer = []
 verfy  = "acme.checks:refunded"
@@ -92,8 +101,8 @@ verfy  = "acme.checks:refunded"
 [agent]
 function = "acme.agent:answer"
 [[test]]
-name     = "t"
-input    = "q"
+name  = "t"
+input = "q"
 [[test.expect.calls]]
 args  = "1234"
 [[test.expect.calls]]
@@ -112,6 +121,29 @@ times = true
             "got 'get_order'",
             "[[test]] 't' expect calls 2 times: must be a whole number, 0 or more, got -1",
             "[[test]] 't' expect calls 3 times: must be a whole number, 0 or more, got True",
+        ],
+    ),
+    "mocks": (
+        """
+[agent]
+function = "acme.agent:answer"
+[[test]]
+name  = "t"
+input = "q"
+[[test.mock]]
+tool    = "get_order"
+args    = ["1234"]
+returns = 1
+[[test.mock]]
+return = "sent"
+""",
+        [
+            "[[test]] 't' mock 1 tool: must be an import path, such as shop.agent:answer, "
+            "got 'get_order'",
+            "[[test]] 't' mock 1 args: expected object, got ['1234']",
+            "[[test]] 't' mock 2 return is not a setting. Did you mean returns?",
+            "[[test]] 't' mock 2 tool is required",
+            "[[test]] 't' mock 2 returns is required",
         ],
     ),
     "no tests": (
@@ -138,16 +170,16 @@ function = "acme.agent:answer"
 [agent]
 function = "acme.agent:answer"
 [[test]]
-name     = "t"
-input    = "q"
+name  = "t"
+input = "q"
 expect   = {answer = ["x"]}
 [[test]]
-name     = "t"
-input    = "q"
+name  = "t"
+input = "q"
 expect   = {answer = ["x"]}
 [[test]]
-name     = "t"
-input    = "q"
+name  = "t"
+input = "q"
 expect   = {answer = ["x"]}
 """,
         [
