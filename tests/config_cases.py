@@ -6,21 +6,34 @@ function = "acme.agent:answer"
 
 [[test]]
 name     = "order-status"
-question = "Where is order 1234?"
+input    = "Where is order 1234?"
 
 [test.expect]
 answer = ["1234", "shipped"]
 
+[[test.expect.calls]]
+tool = "acme.tools:get_order"
+args = {order_id = "1234"}
+
+[[test.expect.calls]]
+tool    = "acme.tools:send_email"
+returns = {status = "sent"}
+times   = 1
+
+[[test.expect.calls]]
+tool  = "acme.tools:cancel_order"
+times = 0
+
 [[test]]
 name     = "refund"
-question = "Refund order 1234"
+input    = "Refund order 1234"
 
 [test.expect]
 verify = "acme.checks:order_is_refunded"
 
 [[test]]
 name     = "finishes"
-question = "Hello"
+input    = "Hello"
 """
 
 # Files with mistakes, each with every message that check must give, in order.
@@ -37,7 +50,7 @@ expect  = {answer = []}
         [
             "[agent] functon is not a setting. Did you mean function?",
             "[agent] function: must be an import path, such as shop.agent:answer, got 'acme.agent'",
-            "[[test]] ' ' question is required",
+            "[[test]] ' ' input is required",
             "[[test]] ' ' name: must be text that is not blank, got ' '",
             "[[test]] ' ' expect answer: needs at least 1",
         ],
@@ -47,25 +60,24 @@ expect  = {answer = []}
 [agent]
 [[test]]
 name     = "one"
-question = 5
+input    = 5
 [test.expect]
 answer = ["x", ""]
 verify = "refunded"
 [[test]]
-question = 2026-11-10
+input    = 2026-11-10
 expect   = "x"
 [[test]]
 name     = "three"
-question = "q"
+input    = "q"
 [test.expect]
 answer = []
 verfy  = "acme.checks:refunded"
 """,
         [
-            "[[test]] 2 question: dates and times must be text. "
-            'Write "2026-11-10", with the quotes',
+            '[[test]] 2 input: dates and times must be text. Write "2026-11-10", with the quotes',
             "[agent] function is required",
-            "[[test]] 'one' question: must be text that is not blank, got 5",
+            "[[test]] 'one' input: must be text that is not blank, got 5",
             "[[test]] 'one' expect answer 2: must be text that is not blank, got ''",
             "[[test]] 'one' expect verify: must be an import path, such as shop.agent:answer, "
             "got 'refunded'",
@@ -73,6 +85,33 @@ verfy  = "acme.checks:refunded"
             "[[test]] 2 expect: expected object, got 'x'",
             "[[test]] 'three' expect verfy is not a setting. Did you mean verify?",
             "[[test]] 'three' expect answer: needs at least 1",
+        ],
+    ),
+    "calls": (
+        """
+[agent]
+function = "acme.agent:answer"
+[[test]]
+name     = "t"
+input    = "q"
+[[test.expect.calls]]
+args  = "1234"
+[[test.expect.calls]]
+tool  = "get_order"
+times = -1
+arg   = {order_id = "1234"}
+[[test.expect.calls]]
+tool  = "acme.tools:get_order"
+times = true
+""",
+        [
+            "[[test]] 't' expect calls 1 tool is required",
+            "[[test]] 't' expect calls 1 args: expected object, got '1234'",
+            "[[test]] 't' expect calls 2 arg is not a setting. Did you mean args?",
+            "[[test]] 't' expect calls 2 tool: must be an import path, such as shop.agent:answer, "
+            "got 'get_order'",
+            "[[test]] 't' expect calls 2 times: must be a whole number, 0 or more, got -1",
+            "[[test]] 't' expect calls 3 times: must be a whole number, 0 or more, got True",
         ],
     ),
     "no tests": (
@@ -100,15 +139,15 @@ function = "acme.agent:answer"
 function = "acme.agent:answer"
 [[test]]
 name     = "t"
-question = "q"
+input    = "q"
 expect   = {answer = ["x"]}
 [[test]]
 name     = "t"
-question = "q"
+input    = "q"
 expect   = {answer = ["x"]}
 [[test]]
 name     = "t"
-question = "q"
+input    = "q"
 expect   = {answer = ["x"]}
 """,
         [

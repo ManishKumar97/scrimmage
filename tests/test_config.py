@@ -22,18 +22,33 @@ def test_a_good_file_becomes_the_settings(tmp_path: Path) -> None:
         tests=[
             config.Test(
                 name="order-status",
-                question="Where is order 1234?",
-                expect=config.Expect(answer=["1234", "shipped"], verify=None),
+                input="Where is order 1234?",
+                expect=config.Expect(
+                    answer=["1234", "shipped"],
+                    calls=[
+                        config.Call(
+                            "acme.tools:get_order",
+                            args={"order_id": "1234"},
+                            returns=None,
+                            times=None,
+                        ),
+                        config.Call(
+                            "acme.tools:send_email", args={}, returns={"status": "sent"}, times=1
+                        ),
+                        config.Call("acme.tools:cancel_order", args={}, returns=None, times=0),
+                    ],
+                    verify=None,
+                ),
             ),
             config.Test(
                 name="refund",
-                question="Refund order 1234",
-                expect=config.Expect(answer=[], verify="acme.checks:order_is_refunded"),
+                input="Refund order 1234",
+                expect=config.Expect(answer=[], calls=[], verify="acme.checks:order_is_refunded"),
             ),
             config.Test(
                 name="finishes",
-                question="Hello",
-                expect=config.Expect(answer=[], verify=None),
+                input="Hello",
+                expect=config.Expect(answer=[], calls=[], verify=None),
             ),
         ],
         root=tmp_path,

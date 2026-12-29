@@ -17,14 +17,25 @@ from scrimmage.errors import ConfigError
 class Agent:
     """The [agent] table."""
 
-    function: str  # the function that answers a question, such as shop.agent:answer
+    function: str  # the agent's function, such as shop.agent:answer
+
+
+@dataclass(frozen=True)
+class Call:
+    """One [[test.expect.calls]] table, a call the agent must make."""
+
+    tool: str  # the function, such as shop.tools:get_order
+    args: dict[str, Any]  # the arguments that must match, others may be there too
+    returns: Any  # the value it must return, or None when any value will do
+    times: int | None  # how often it must be called, or None for once or more
 
 
 @dataclass(frozen=True)
 class Expect:
-    """The [test.expect] table. With neither setting, a run only has to finish without an error."""
+    """The [test.expect] table. With no setting, a run only has to finish without an error."""
 
     answer: list[str]  # the texts that must all be in the agent's answer
+    calls: list[Call]
     verify: str | None  # the customer's own function that checks the end state
 
 
@@ -33,7 +44,7 @@ class Test:
     """One [[test]] table."""
 
     name: str
-    question: str
+    input: str  # what the agent gets, a question or a task
     expect: Expect
 
 
@@ -99,10 +110,23 @@ def read_agent(table: dict[str, Any]) -> Agent:
 def read_test(table: dict[str, Any]) -> Test:
     return Test(
         name=table["name"],
-        question=table["question"],
+        input=table["input"],
         expect=read_expect(table.get("expect", {})),
     )
 
 
 def read_expect(table: dict[str, Any]) -> Expect:
-    return Expect(answer=table.get("answer", []), verify=table.get("verify"))
+    return Expect(
+        answer=table.get("answer", []),
+        calls=[read_call(call) for call in table.get("calls", [])],
+        verify=table.get("verify"),
+    )
+
+
+def read_call(table: dict[str, Any]) -> Call:
+    return Call(
+        tool=table["tool"],
+        args=table.get("args", {}),
+        returns=table.get("returns"),
+        times=table.get("times"),
+    )

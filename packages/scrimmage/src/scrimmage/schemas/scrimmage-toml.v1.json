@@ -32,6 +32,29 @@
         }
       }
     },
+    "call": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool"
+      ],
+      "properties": {
+        "tool": {
+          "$ref": "#/$defs/import_path"
+        },
+        "args": {
+          "type": "object"
+        },
+        "returns": {
+          "description": "Any value the tool can return."
+        },
+        "times": {
+          "type": "integer",
+          "minimum": 0,
+          "errorMessage": "must be a whole number, 0 or more"
+        }
+      }
+    },
     "expect": {
       "type": "object",
       "additionalProperties": false,
@@ -45,6 +68,13 @@
         },
         "verify": {
           "$ref": "#/$defs/import_path"
+        },
+        "calls": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/call"
+          }
         }
       }
     },
@@ -58,13 +88,13 @@
       "additionalProperties": false,
       "required": [
         "name",
-        "question"
+        "input"
       ],
       "properties": {
         "name": {
           "$ref": "#/$defs/text"
         },
-        "question": {
+        "input": {
           "$ref": "#/$defs/text"
         },
         "expect": {

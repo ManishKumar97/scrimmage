@@ -31,16 +31,3 @@ uv add --dev scrimmage
 ```bash
 scrimmage --version
 ```
-
-## Extras
-
-| Extra | Adds |
-|---|---|
-| `scrimmage[mcp]` | The [MCP server](mcp-server.md) for coding agents |
-| `scrimmage[cert]` | The [`scrimmage cert`](reference/cli/scrimmage-cert.md) command |
-
-For example, `pip install "scrimmage[mcp]"`.
-
-## Next step
-
-Follow the [Quickstart](quickstart.md).
