@@ -1,0 +1,10 @@
+[agent]
+function = "program:answer"
+
+[[test]]
+name  = "known order"
+input = "Où est ma commande 1234 ? 😀"
+
+[[test]]
+name  = "no order number"
+input = "Hello"

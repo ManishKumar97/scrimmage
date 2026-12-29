@@ -1,0 +1,6 @@
+[agent]
+function = "program:handle_ticket"
+
+[[test]]
+name  = "urgent ticket"
+input = {ticket_id = 42, urgent = true}

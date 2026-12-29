@@ -46,14 +46,13 @@ answer = ["could not find"]
 
 [[test]]
 name  = "refund"
-input = "Refund order 1234"
+input = {order_id = "1234", reason = "damaged"}
 
 [test.expect]
 verify = "acme.checks:order_is_refunded"
 
 [[test]]
-name  = "finishes"
-input = "Hello"
+name = "finishes"
 """
 
 # Files with mistakes, each with every message that check must give, in order.
@@ -70,7 +69,6 @@ expect  = {answer = []}
         [
             "[agent] functon is not a setting. Did you mean function?",
             "[agent] function: must be an import path, such as shop.agent:answer, got 'acme.agent'",
-            "[[test]] ' ' input is required",
             "[[test]] ' ' name: must be text that is not blank, got ' '",
             "[[test]] ' ' expect answer: needs at least 1",
         ],
@@ -97,7 +95,7 @@ verfy  = "acme.checks:refunded"
         [
             '[[test]] 2 input: dates and times must be text. Write "2026-11-10", with the quotes',
             "[agent] function is required",
-            "[[test]] 'one' input: must be text that is not blank, got 5",
+            "[[test]] 'one' input: must be text, or a table of arguments, got 5",
             "[[test]] 'one' expect answer 2: must be text that is not blank, got ''",
             "[[test]] 'one' expect verify: must be an import path, such as shop.agent:answer, "
             "got 'refunded'",

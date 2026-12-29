@@ -77,7 +77,9 @@ def show_value(value: object) -> str:
 # Types
 
 
-def is_type(value: object, wanted: str) -> bool:
+def is_type(value: object, wanted: str | list[str]) -> bool:
+    if isinstance(wanted, list):  # any of these types will do
+        return any(is_type(value, one) for one in wanted)
     if isinstance(value, bool):  # Python counts True as the number 1
         return False
     return isinstance(value, TYPES[wanted])

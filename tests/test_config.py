@@ -58,14 +58,14 @@ def test_a_good_file_becomes_the_settings(tmp_path: Path) -> None:
             ),
             config.Test(
                 name="refund",
-                input="Refund order 1234",
+                input={"order_id": "1234", "reason": "damaged"},
                 mocks=[],
                 faults=[],
                 expect=config.Expect(answer=[], calls=[], verify="acme.checks:order_is_refunded"),
             ),
             config.Test(
                 name="finishes",
-                input="Hello",
+                input=None,
                 mocks=[],
                 faults=[],
                 expect=config.Expect(answer=[], calls=[], verify=None),

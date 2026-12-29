@@ -3,7 +3,7 @@
 ## Usage
 
 ```text
-usage: scrimmage [-h] [--version] {check,schema} ...
+usage: scrimmage [-h] [--version] {check,test,schema} ...
 ```
 
 `python -m scrimmage` works the same way.
@@ -13,6 +13,7 @@ usage: scrimmage [-h] [--version] {check,schema} ...
 | Command | Description |
 |---|---|
 | [`scrimmage check`](scrimmage-check.md) | Check `scrimmage.toml` for mistakes. |
+| [`scrimmage test`](scrimmage-test.md) | Run your tests. |
 | [`scrimmage schema`](scrimmage-schema.md) | Print the JSON Schema of `scrimmage.toml`. |
 
 ## Options

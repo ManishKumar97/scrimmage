@@ -61,7 +61,7 @@ class Test:
     """One [[test]] table."""
 
     name: str
-    input: str  # what the agent gets, a question or a task
+    input: str | dict[str, Any] | None  # a text, a table of arguments, or nothing
     mocks: list[Mock]
     faults: list[Fault]
     expect: Expect
@@ -129,7 +129,7 @@ def read_agent(table: dict[str, Any]) -> Agent:
 def read_test(table: dict[str, Any]) -> Test:
     return Test(
         name=table["name"],
-        input=table["input"],
+        input=table.get("input"),
         mocks=[read_mock(mock) for mock in table.get("mock", [])],
         faults=[read_fault(fault) for fault in table.get("fault", [])],
         expect=read_expect(table.get("expect", {})),

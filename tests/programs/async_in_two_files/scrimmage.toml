@@ -1,0 +1,6 @@
+[agent]
+function = "program:research"
+
+[[test]]
+name  = "one topic"
+input = "Python"

@@ -10,6 +10,8 @@ import pytest
 import config_cases
 from scrimmage import cli, validate, versions
 
+PROGRAMS = Path(__file__).parent / "programs"
+
 
 def test_version_prints_the_installed_version(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit) as stop:
@@ -48,11 +50,29 @@ def test_check_says_that_a_good_file_is_valid(
     assert output.err == ""
 
 
-def test_check_lists_every_mistake(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_test_runs_every_test(capsys: pytest.CaptureFixture[str]) -> None:
+    assert cli.main(["test", str(PROGRAMS / "returns_a_text/scrimmage.toml")]) == 0
+    assert capsys.readouterr().out == (
+        "known order: finished, returned 'Order 1234 is shipped.'\n"
+        "no order number: finished, returned 'Which order do you mean?'\n"
+    )
+
+
+def test_a_crash_does_not_stop_the_other_tests(capsys: pytest.CaptureFixture[str]) -> None:
+    assert cli.main(["test", str(PROGRAMS / "raises_an_error/scrimmage.toml")]) == 1
+    assert capsys.readouterr().out == (
+        "first: crashed, RuntimeError: no database\nsecond: crashed, RuntimeError: no database\n"
+    )
+
+
+@pytest.mark.parametrize("command", ["check", "test"])
+def test_a_file_with_mistakes_is_not_run(
+    command: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     text, messages = config_cases.BAD["agent"]
     path = tmp_path / "scrimmage.toml"
     path.write_text(text)
-    assert cli.main(["check", str(path)]) == 2
+    assert cli.main([command, str(path)]) == 2
     output = capsys.readouterr()
     assert output.err == "".join(f"scrimmage: {message}\n" for message in messages)
     assert output.out == f"\nmistakes found: {len(messages)}\n"

@@ -5,11 +5,11 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from scrimmage import config, validate, versions
+from scrimmage import config, runner, validate, versions
 from scrimmage.errors import ConfigError
 
 # The exit codes of the command.
-STATUS_OK, STATUS_ERROR = 0, 2
+STATUS_OK, STATUS_FAILED, STATUS_ERROR = 0, 1, 2
 
 
 class PrintVersion(argparse.Action):
@@ -51,19 +51,23 @@ def main(argv: list[str] | None = None) -> int:
         help="check scrimmage.toml for mistakes, without running any tests",
         allow_abbrev=False,
     )
-    check.add_argument(
-        "path",
-        nargs="?",
-        default="scrimmage.toml",
-        type=Path,
-        help="path to the scrimmage.toml file, scrimmage.toml by default",
-    )
+    test = commands.add_parser("test", help="run every test in scrimmage.toml", allow_abbrev=False)
+    for command in (check, test):
+        command.add_argument(
+            "path",
+            nargs="?",
+            default="scrimmage.toml",
+            type=Path,
+            help="path to the scrimmage.toml file, scrimmage.toml by default",
+        )
     commands.add_parser(
         "schema", help="print the JSON Schema of scrimmage.toml", allow_abbrev=False
     )
     args = parser.parse_args(argv)
     if args.command == "schema":
         return run_schema()
+    if args.command == "test":
+        return run_test(args.path)
     return run_check(args.path)
 
 
@@ -73,15 +77,39 @@ def run_schema() -> int:
     return STATUS_OK
 
 
-def run_check(path: Path) -> int:
-    """Check scrimmage.toml, print the result and return the exit code."""
+def read_config(path: Path) -> config.Config | None:
+    """Read scrimmage.toml, or print its mistakes and return None."""
     try:
-        found = config.load(path.resolve())
+        return config.load(path.resolve())
     except ConfigError as exc:
         for problem in exc.problems:
             print(f"scrimmage: {problem}", file=sys.stderr)
         print(f"\nmistakes found: {len(exc.problems)}")
+        return None
+
+
+def run_check(path: Path) -> int:
+    """Check scrimmage.toml, print the result and return the exit code."""
+    found = read_config(path)
+    if found is None:
         return STATUS_ERROR
     print(f"{path} is valid\n")
     print(f"  tests    {len(found.tests)}")
     return STATUS_OK
+
+
+def run_test(path: Path) -> int:
+    """Run every test, print what came back and return the exit code."""
+    found = read_config(path)
+    if found is None:
+        return STATUS_ERROR
+    status = STATUS_OK
+    for test in found.tests:
+        run = runner.run_agent(found, test)
+        # flush, so that this line stands after what the agent itself printed.
+        if run.error is None:
+            print(f"{test.name}: finished, returned {run.result!r}", flush=True)
+        else:
+            print(f"{test.name}: crashed, {run.error}", flush=True)
+            status = STATUS_FAILED
+    return status

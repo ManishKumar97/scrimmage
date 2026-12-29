@@ -126,15 +126,18 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "name",
-        "input"
+        "name"
       ],
       "properties": {
         "name": {
           "$ref": "#/$defs/text"
         },
         "input": {
-          "$ref": "#/$defs/text"
+          "type": [
+            "string",
+            "object"
+          ],
+          "errorMessage": "must be text, or a table of arguments"
         },
         "expect": {
           "$ref": "#/$defs/expect"

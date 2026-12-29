@@ -1,0 +1,10 @@
+[agent]
+function = "program:answer"
+
+[[test]]
+name  = "first"
+input = "Hello"
+
+[[test]]
+name  = "second"
+input = "Hello"
