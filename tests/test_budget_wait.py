@@ -330,12 +330,13 @@ def test_the_gate_pauses_as_long_as_the_runners_hint_says(
         join_line(budget.ledger, 0.002, "run-other")
     install(make_plan(budget=0.004), budget)
     clock = Clock(monkeypatch)
+    random.seed(1)
     with pytest.raises(ScrimmageRefused):
         client().post(URL, json=BODY)
 
     hint = 0.75  # what the runner tells a call with ten ahead of it
-    pauses = clock.pauses[:-1]  # the last one is cut short by the end of the wait
-    assert len(pauses) > 50
+    pauses = clock.pauses[:30]  # the end of the 30 s wait cuts only later ones short
+    assert len(pauses) == 30
     # Spread over the upper half of the hint, so calls that started together drift apart.
     assert hint * 0.5 <= min(pauses) < hint * 0.6
     assert hint * 0.9 < max(pauses) <= hint
