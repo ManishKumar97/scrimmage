@@ -66,13 +66,6 @@ class ProviderRegistry:
                 return provider, op
         return None
 
-    def recognizes(self, path: str, method: str) -> bool:
-        """Whether this is a model's path on any provider, whatever the host."""
-        return self.probe(path, method) is not None
-
-    def is_built_in_host(self, host: str) -> bool:
-        return any(host in p.hosts for p in self.providers)
-
 
 @functools.lru_cache(maxsize=64)
 def registry_for(listed: tuple[tuple[str, str], ...] = ()) -> ProviderRegistry:

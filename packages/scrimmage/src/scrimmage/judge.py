@@ -238,11 +238,3 @@ def wilson(passed: int, judged: int) -> tuple[float, float]:
     centre = (rate + z2 / (2 * judged)) / scale
     half = Z_95 * math.sqrt(rate * (1 - rate) / judged + z2 / (4 * judged * judged)) / scale
     return max(0.0, centre - half), min(1.0, centre + half)
-
-
-def impossible(rules: Rules) -> str | None:
-    """Every alternative of an expect item holds a forbid text: no answer can pass."""
-    for item in rules.expect:
-        if all(any(normal(w) in normal(a) for w in rules.forbid) for a in item):
-            return redact(f"forbid {quoted(rules.forbid)} rules out expect {quoted(item)}")
-    return None

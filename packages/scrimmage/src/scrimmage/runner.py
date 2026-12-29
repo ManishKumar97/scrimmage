@@ -566,34 +566,24 @@ class Runner:
             os.close(log)
             if out != log:
                 os.close(out)
-        try:
-            with self.lock:
-                self.procs[run] = proc
-            # Refused, or the test was stopped, before this program was registered.
-            if self.server.runs[run].refused or self.cancelled:
-                stop_group(proc)
-            timed_out = wait_run(proc, self.config.agent.run_timeout)
-            stop_group(proc)  # at the time limit, or a child that outlived the program
-            left = kill_those_who_left(run, proc.pid)
-            with self.lock:
-                del self.procs[run]
-            state = self.server.close_run(run)
-            kept_out = self.other_python_lines(run, row)
-            # The server stops a test on a thread of its own, which this run's end can
-            # overtake. Settle it here, so the next run sees it.
-            if state.broken or state.refusals or kept_out:
-                reason = "other_python" if kept_out else (state.refusals or ["structure"])[0]
-                self._refused(run, "structure" if state.broken else reason)
-            answer = self.answer_of(run, proc.returncode)  # read first: judged as it was
-        finally:
-            failed: list[BaseException] = []
-            for written in ("log", "out"):  # even when the run's end failed, each on its own
-                try:
-                    self.store.scrub_file(self.folder / f"{run}.{written}")
-                except BaseException as exc:
-                    failed.append(exc)
-            if failed:
-                raise failed[0]
+        with self.lock:
+            self.procs[run] = proc
+        # Refused, or the test was stopped, before this program was registered.
+        if self.server.runs[run].refused or self.cancelled:
+            stop_group(proc)
+        timed_out = wait_run(proc, self.config.agent.run_timeout)
+        stop_group(proc)  # at the time limit, or a child that outlived the program
+        left = kill_those_who_left(run, proc.pid)
+        with self.lock:
+            del self.procs[run]
+        state = self.server.close_run(run)
+        kept_out = self.other_python_lines(run, row)
+        # The server stops a test on a thread of its own, which this run's end can
+        # overtake. Settle it here, so the next run sees it.
+        if state.broken or state.refusals or kept_out:
+            reason = "other_python" if kept_out else (state.refusals or ["structure"])[0]
+            self._refused(run, "structure" if state.broken else reason)
+        answer = self.answer_of(run, proc.returncode)  # read first: judged as it was
         ended = Ended(answer, timed_out, proc.returncode == 0, kept_out, left)
         result = self.concluded(run, row, state, ended)
         self.check_labels(result)
@@ -1546,6 +1536,18 @@ MISSING_KEY = (
 LOG_TAIL = 16 * 1024
 
 
+def start_errors(folder: Path, runs: Sequence[RunResult]) -> list[str]:
+    """What Scrimmage itself wrote last in the log of each run that could not start, each once."""
+    found: list[str] = []
+    for run in runs:
+        log = folder / f"{run.run}.log"
+        if run.outcome == INFRA_ERROR and log.exists():
+            line = last_line(log) or ""
+            if line.startswith(("scrimmage:", "scrimmage-run:")):
+                found.append(line)
+    return list(dict.fromkeys(found))
+
+
 def missing_key(folder: Path, runs: Sequence[RunResult]) -> str | None:
     """The environment variable a provider's library asked for, when every one of these runs
     ended in its error for a missing key; None when any did not, or no log says it."""
@@ -2352,6 +2354,7 @@ def build_report(
     ]
     if code == INFRA:
         messages += [(INFRA_ERRORS, text) for text in dict.fromkeys(infra_lines)]
+        messages += [(INFRA_ERRORS, text) for text in start_errors(folder, results)]
         messages.append((INFRA_ERRORS, INFRA_LINE))
     elif mistakes:
         code = MISTAKE

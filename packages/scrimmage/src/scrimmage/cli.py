@@ -1,7 +1,8 @@
-"""The scrimmage command: scrimmage test, check, record, init, show, schema, cert and path.
+"""The scrimmage command line, with one function for each command.
 
-With --json, standard output holds one JSON document and nothing else. Every command's
-document starts with the same envelope; schemas/cli.v1.json describes it.
+The commands are test, check, record, init, show, schema, prices, cert and path. The
+--version flag prints the version. With --json, standard output holds one JSON document and
+nothing else. Every document starts with the same fields, described in schemas/cli.v1.json.
 """
 
 from __future__ import annotations
@@ -44,7 +45,8 @@ if TYPE_CHECKING:
 SCHEMAS = Path(__file__).parent / "schemas"
 ENVELOPE_VERSION = 1
 LISTS = (MISTAKES, NOTES, WARNINGS, INFRA_ERRORS)
-# The word for each exit code: the same for every command; the document's `command` says which ran.
+# The word for each exit code, the same for every command. The document's `command` field says
+# which command ran.
 STATUS = {OK: "ok", ROW_FAILED: "failed", MISTAKE: "mistake", INFRA: "infra"}
 # The commands that print a JSON document, and the codes each can give. The schema and the docs
 # list only those, so a command never gives a code it has no word for.
@@ -69,8 +71,11 @@ class Stopped(BaseException):
 
 
 class PrintVersion(argparse.Action):
-    """--version: print `scrimmage <version>` and stop. A custom action, not argparse's own
-    `version`, so the package metadata is read only when asked, not for every command."""
+    """Print scrimmage and its version, then exit.
+
+    argparse has its own version action, but that one needs the version for every command.
+    This one reads it only when the user types --version.
+    """
 
     def __init__(self, option_strings: Sequence[str], dest: str, **kwargs: object) -> None:
         super().__init__(option_strings, dest, nargs=0, help="print the version and exit")
@@ -90,12 +95,17 @@ class PrintVersion(argparse.Action):
 def main(argv: list[str] | None = None, *, process: bool = False) -> int:
     """Run one scrimmage command and return its exit code.
 
-    process=True when this is the scrimmage process itself (entry.py, or `python -m
-    scrimmage.cli`), which exits right after. Signals then stay ignored, so a late Ctrl-C
-    cannot cut the JSON. Tests call main() in their own process and leave it False, so their
-    Ctrl-C handling comes back.
+    argv is the list of words after scrimmage, such as ["check", "--json"]. None means argparse
+    reads them from sys.argv, the list Python fills with what the user typed. Tests pass their
+    own list, because their sys.argv holds the words that started pytest.
+
+    process is True when main runs as the scrimmage command, which exits right after main
+    returns. With --json, Ctrl-C and SIGTERM then stay ignored, so a late signal cannot cut the
+    JSON document. Tests run main inside the pytest process and leave process False, so the
+    signal handlers that were there before come back after each call.
     """
-    # No abbreviations: entry.py looks for --json itself, so --js would skip its handlers.
+    # Only full flag names. A short form such as --js could stop working when a new flag is
+    # added, and entry.py looks for the exact word --json.
     parser = argparse.ArgumentParser(prog="scrimmage", allow_abbrev=False)
     parser.add_argument("--version", action=PrintVersion)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -143,7 +153,9 @@ def main(argv: list[str] | None = None, *, process: bool = False) -> int:
         action="store_true",
         help="check that the agent service named in the file is running and reachable",
     )
-    commands.add_parser("schema", help="print the JSON Schema of scrimmage.toml")
+    commands.add_parser(
+        "schema", help="print the JSON Schema of scrimmage.toml", allow_abbrev=False
+    )
     init = commands.add_parser(
         "init", help="draft a scrimmage.toml by reading the code", allow_abbrev=False
     )
@@ -240,36 +252,34 @@ def main(argv: list[str] | None = None, *, process: bool = False) -> int:
     if args.command == "show":
         return show_command(args, process)
     if args.command == "schema":
-        sys.stdout.write((SCHEMAS / "scrimmage-toml.v1.json").read_text())
+        sys.stdout.write((SCHEMAS / "scrimmage-toml.v1.json").read_text(encoding="utf-8"))
         return OK
     run = chosen_command(args)
     if not args.json:
-        return run(args.path, None)
+        return run(None)
     return as_json(args.command, args.path, run, process)
 
 
-def chosen_command(args: argparse.Namespace) -> Callable[[Path, Found | None], int]:
+def chosen_command(args: argparse.Namespace) -> Callable[[Found | None], int]:
     """The function that runs this command, with a command's own flags already bound."""
     if args.command == "test":
-        compare, records = args.compare, args.records
 
-        def test(path: Path, found: Found | None) -> int:
-            return run_test(path, found, compare, records)
+        def test(found: Found | None) -> int:
+            return run_test(args.path, found, args.compare, args.records)
 
         return test
     if args.command == "check":
 
-        def check(path: Path, found: Found | None) -> int:
-            code = run_check(path, found, hint=not args.service)
+        def check(found: Found | None) -> int:
+            code = run_check(args.path, found, hint=not args.service)
             if code != OK or not args.service:
                 return code
-            return run_check_service(path, found)
+            return run_check_service(args.path, found)
 
         return check
-    names, refresh, runs = list(args.test), list(args.refresh), str(args.runs)
 
-    def record(path: Path, found: Found | None) -> int:
-        return run_record(path, found, names, refresh, runs)
+    def record(found: Found | None) -> int:
+        return run_record(args.path, found, args.test, args.refresh, args.runs)
 
     return record
 
@@ -305,9 +315,7 @@ def stop_point() -> None:
         raise Stopped(entry.pending[0])
 
 
-def as_json(
-    command: str, path: Path, run: Callable[[Path, Found | None], int], process: bool
-) -> int:
+def as_json(command: str, path: Path, run: Callable[[Found | None], int], process: bool) -> int:
     """Run a command for --json: one document on standard output, whatever happens."""
     version = versions.installed()
     found = Found(command, str(path))
@@ -319,7 +327,7 @@ def as_json(
                 for sig in STOP_SIGNALS:
                     signal.signal(sig, stop)
             stop_point()  # a signal that came while Scrimmage was still loading
-            code = run(path, found)
+            code = run(found)
             stop_point()  # one that came after the last stop point inside the command
         except (Stopped, KeyboardInterrupt) as exc:
             code = found.fail(f"stopped by {str(exc) or 'SIGINT'}")  # Ctrl-C has no name
@@ -446,7 +454,7 @@ def document(
 
 
 def read(path: Path) -> tuple[settings.Config | None, list[str]]:
-    """The file, or its problems: the one reading both scrimmage test and scrimmage check do."""
+    """Return the config and no problems, or None and the problems found in the file."""
     try:
         config = settings.load(path.resolve())
     except ConfigError as exc:
@@ -803,15 +811,10 @@ def run_check(
     found: Found | None,
     hint: bool = True,
 ) -> int:
-    """Check the file at path and report the result. It runs nothing and costs nothing.
+    """Check scrimmage.toml and return the exit code.
 
-    The file is read with the same rules scrimmage test uses before its first run. A valid file
-    prints one summary line, the price sources and any notes, and returns OK. A bad file prints
-    each problem and returns MISTAKE. With found, for --json, all of this goes into found
-    instead of the screen.
-
-    hint is True unless --service was given. It prints how to start the service, which
-    --service does not need because the service is already running.
+    With found, for --json, the result goes into found and nothing is printed.
+    With hint, it also prints how to start the agent's web service.
     """
     try:
         config, problems = read(path)
@@ -853,21 +856,23 @@ def run_check(
         "service_tier": agent.service_tier,
         "price_sources": prices.source_list(agent.prices, config.team_prices),
     }
-    setup_notes = [*settings.writes_unset_notes(config), *settings.reads_unset_notes(config)]
+    note = settings.unset_note(config)
     if found is not None:
         found.fields["summary"] = summary
-        found.messages += [(NOTES, n) for n in setup_notes]
+        if note is not None:
+            found.messages.append((NOTES, note))
         return OK
-    tools = plural(len(agent.tools), "tool") if agent.tools else "no tools list"
-    budget = "no budget"
-    if agent.max_cost_usd is not None:
-        budget = f"a budget of ${agent.max_cost_usd:g}, {prices.age(config.team_prices)}"
-    print(
-        f"scrimmage check: {path} is valid: {plural(len(config.tests), 'test')}, "
-        f"{plural(rows, 'row')}, {plural(runs, 'run')}, {tools}, {budget}"
+    budget = "none" if agent.max_cost_usd is None else f"${agent.max_cost_usd:g}"
+    counts = ", ".join(
+        (plural(len(config.tests), "test"), plural(rows, "row"), plural(runs, "run"))
     )
-    for line in prices.sources(agent.prices, config.team_prices):
-        print(line)
+    print(f"{path} is valid\n")
+    print(f"  tests    {counts}")
+    print(f"  tools    {len(agent.tools) or 'none'}")
+    print(f"  budget   {budget}")
+    print(f"  prices   {prices.age(config.team_prices)}")
+    if sources := prices.sources(agent.prices, config.team_prices):
+        print("", *sources, sep="\n")
     for unused in prices.unused_fees(config.team_prices):
         print(
             f"scrimmage: warning: {prices.RUNS}/{prices.SHIPPED} sets the fee {unused}, which "
@@ -880,12 +885,12 @@ def run_check(
             "names no provider Scrimmage knows, so no price in it is used",
             file=sys.stderr,
         )
-    for note in setup_notes:
-        print(f"note: {note}")
+    if note is not None:
+        print(f"\nnote: {note}")
     if agent.start:  # the runner starts it, with every setting: nothing is set by hand
-        print(f"the service starts with: {agent.start_written}")
+        print(f"\nthe service starts with: {agent.start_written}")
     elif agent.service and hint:
-        print("start the service with these two set, with scrimmage-run and SCRIMMAGE_SERVICE=1:")
+        print("\nstart the service with these two set, with scrimmage-run and SCRIMMAGE_SERVICE=1:")
         for line in service_lines(agent):
             print(f"  {line}")
     return OK
@@ -952,6 +957,7 @@ def run_check_service(path: Path, found: Found | None) -> int:
         service_check.INFRA_LEVEL: INFRA_ERRORS,
     }
     if found is None:
+        print()
         for line in result.lines:
             line.text = redact.remove_values(line.text, scrub)[0]
         service_check.print_lines(result.lines, sys.stdout)
@@ -1020,19 +1026,18 @@ def init_command(args: argparse.Namespace, process: bool) -> int:
     folder, probe = args.folder or Path(), args.probe
     out = args.out if args.out is not None else folder / "scrimmage.toml"
 
-    def run(path: Path, found: Found | None) -> int:
-        return run_init(folder, path, probe, found)
+    def run(found: Found | None) -> int:
+        return run_init(folder, out, probe, found)
 
-    return as_json("init", out, run, process) if args.json else run(out, None)
+    return as_json("init", out, run, process) if args.json else run(None)
 
 
 def example_command(folder: Path, as_document: bool, process: bool) -> int:
-    def run(path: Path, found: Found | None) -> int:
-        del path
+    def run(found: Found | None) -> int:
         return run_example(folder, found)
 
     out = folder / "scrimmage.toml"
-    return as_json("init", out, run, process) if as_document else run(out, None)
+    return as_json("init", out, run, process) if as_document else run(None)
 
 
 def run_example(folder: Path, found: Found | None) -> int:
@@ -1061,12 +1066,11 @@ def run_example(folder: Path, found: Found | None) -> int:
 def show_command(args: argparse.Namespace, process: bool) -> int:
     target, run_id, compare = args.target, args.run, args.compare
 
-    def run(path: Path, found: Found | None) -> int:
-        del path
+    def run(found: Found | None) -> int:
         return run_show(target, run_id, compare, found)
 
     shown_path = target if target is not None else Path()
-    return as_json("show", shown_path, run, process) if args.json else run(shown_path, None)
+    return as_json("show", shown_path, run, process) if args.json else run(None)
 
 
 def run_show(
