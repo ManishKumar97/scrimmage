@@ -4,17 +4,14 @@ import importlib.metadata
 import os
 import subprocess
 import zipfile
-from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
-from fakes.openai_server import FakeOpenAI
-
 pytestmark = pytest.mark.slow
 
 VERSION = importlib.metadata.version("scrimmage")
-OLDEST_PYTHON, NEWEST_PYTHON = "3.11", "3.14"
+OLDEST_PYTHON = "3.11"
 # Keeps this machine's settings, such as API keys, out of the tests. PATH is needed to find uv.
 CLEAN_ENV = {"PATH": os.environ["PATH"]}
 
@@ -56,44 +53,12 @@ def test_the_package_holds_only_scrimmage(package_file: Path) -> None:
     assert folders == {"scrimmage", f"scrimmage-{VERSION}.dist-info"}
 
 
-def test_all_three_commands_start(package_file: Path, tmp_path: Path) -> None:
+def test_the_command_starts(package_file: Path, tmp_path: Path) -> None:
     commands = install_scrimmage(package_file, tmp_path / "env")
 
     result = run_process([commands / "scrimmage", "--version"], tmp_path)
     assert result.returncode == 0
     assert result.stdout == f"scrimmage {VERSION}\n"
-
-    result = run_process([commands / "scrimmage-run", "--help"], tmp_path)
-    assert result.returncode == 0
-    assert result.stdout.startswith("usage: scrimmage-run")
-
-    # Without its optional extra, scrimmage-mcp says how to install it.
-    result = run_process([commands / "scrimmage-mcp"], tmp_path)
-    assert result.returncode == 2
-    assert 'pip install "scrimmage[mcp]"' in result.stderr
-
-
-@pytest.mark.parametrize("python_version", [OLDEST_PYTHON, NEWEST_PYTHON])
-def test_a_customer_can_follow_the_quickstart(
-    python_version: str, package_file: Path, tmp_path: Path, fake_openai: Callable[..., FakeOpenAI]
-) -> None:
-    commands = install_scrimmage(package_file, tmp_path / "env", python_version)
-    result = run_process(["uv", "pip", "install", "-p", commands / "python", "openai"], tmp_path)
-    assert result.returncode == 0
-
-    result = run_process([commands / "scrimmage", "init", "--example", "order-bot"], tmp_path)
-    assert result.returncode == 0
-
-    # Allow the local fake model that stands in for OpenAI.
-    settings = tmp_path / "order-bot" / "scrimmage.toml"
-    allowed = '[agent]\nmodel_hosts = [{host = "127.0.0.1", provider = "openai"}]\n'
-    settings.write_text(settings.read_text().replace("[agent]\n", allowed))
-    model = fake_openai(["acme_get_order", "acme_answer|acme_admits"])
-    env = {**CLEAN_ENV, "OPENAI_BASE_URL": model.base_url, "OPENAI_API_KEY": "test"}
-
-    result = run_process([commands / "scrimmage", "test"], settings.parent, env)
-    assert result.returncode == 0
-    assert "2 rows" in result.stdout
 
 
 def test_importing_scrimmage_loads_nothing_else(package_file: Path, tmp_path: Path) -> None:

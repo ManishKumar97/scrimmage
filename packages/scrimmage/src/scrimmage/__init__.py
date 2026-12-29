@@ -1,1 +1,1 @@
-"""The Scrimmage SDK. Built slice by slice."""
+"""Scrimmage tests how an AI agent behaves when its tools and its model fail."""

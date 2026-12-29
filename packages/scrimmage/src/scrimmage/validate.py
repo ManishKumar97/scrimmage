@@ -15,7 +15,6 @@ from pathlib import Path
 from typing import Any, cast
 
 from scrimmage.errors import docs_url
-from scrimmage.redact import redact
 
 SCHEMA = Path(__file__).parent / "schemas" / "scrimmage-toml.v1.json"
 Schema = dict[str, Any]
@@ -37,11 +36,6 @@ def load_schema() -> Schema:
 def validate_file(data: dict[str, object]) -> list[str]:
     """Return every mistake in the parsed file."""
     return [*find_dates(data, ""), *find_mistakes(data, load_schema(), "")]
-
-
-def validate_part(name: str, value: object, where: str) -> list[str]:
-    """Return every mistake in one part of the file, such as a mock."""
-    return [*find_dates(value, where), *find_mistakes(value, load_schema()["$defs"][name], where)]
 
 
 def find_mistakes(value: object, schema: Schema, where: str) -> list[str]:
@@ -87,12 +81,9 @@ def name_item(where: str, index: int, item: object) -> str:
 
 
 def show_value(value: object) -> str:
-    """The wrong value for a message, with no secret in it.
-
-    A long value is left out, not cut. Part of a secret would no longer be found and removed.
-    """
+    """The wrong value for a message. A long one is left out."""
     try:
-        text = redact(repr(value))
+        text = repr(value)
     except ValueError:  # Python does not print a number of thousands of digits
         return "a number that is too long to show"
     return text if len(text) <= 80 else f"a value of {len(text)} characters"

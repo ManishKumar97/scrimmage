@@ -23,16 +23,8 @@ Documentation = "https://manishkumar97.github.io/scrimmage/"
 Source = "https://github.com/ManishKumar97/scrimmage"
 Issues = "https://github.com/ManishKumar97/scrimmage/issues"
 
-[project.optional-dependencies]
-# The Scrimmage MCP server. Pinned to one minor: its middleware list may change within 2.x.
-mcp = ["mcp>=2.3,<2.4"]
-# scrimmage cert: the throwaway authority and server certificate.
-cert = ["cryptography>=46"]
-
 [project.scripts]
 scrimmage = "scrimmage.entry:main"
-scrimmage-run = "scrimmage.run_command:main"
-scrimmage-mcp = "scrimmage.mcp_server:main"
 
 [build-system]
 # Pinned: a byte-identical rebuild of a release needs the same hatchling that built it.
