@@ -1,0 +1,108 @@
+"""Reads scrimmage.toml and turns it into the settings of a test.
+
+validate.py finds the mistakes first, so the functions here only build objects.
+"""
+
+import tomllib
+from collections import Counter
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from scrimmage import validate
+from scrimmage.errors import ConfigError
+
+
+@dataclass(frozen=True)
+class Agent:
+    """The [agent] table."""
+
+    function: str  # the function that answers a question, such as shop.agent:answer
+
+
+@dataclass(frozen=True)
+class Expect:
+    """The [test.expect] table. With neither setting, a run only has to finish without an error."""
+
+    answer: list[str]  # the texts that must all be in the agent's answer
+    verify: str | None  # the customer's own function that checks the end state
+
+
+@dataclass(frozen=True)
+class Test:
+    """One [[test]] table."""
+
+    name: str
+    question: str
+    expect: Expect
+
+
+@dataclass(frozen=True)
+class Config:
+    """Everything in one scrimmage.toml."""
+
+    agent: Agent
+    tests: list[Test]
+    root: Path  # the folder that holds the file
+
+
+def load(path: Path) -> Config:
+    """Read scrimmage.toml and return its settings, or raise ConfigError with every mistake."""
+    data = read_toml(path)
+    mistakes = validate.validate_file(data)
+    if mistakes:
+        raise ConfigError(*mistakes)
+    return build(path, data)
+
+
+def read_toml(path: Path) -> dict[str, Any]:
+    """Read the file as TOML, or raise ConfigError with the reason it cannot be read."""
+    try:
+        return tomllib.loads(path.read_text(encoding="utf-8"))
+    except tomllib.TOMLDecodeError as exc:
+        raise ConfigError(f"{path.name}: {exc}") from None
+    except UnicodeDecodeError:
+        raise ConfigError(f"{path.name}: the file is not UTF-8 text") from None
+    except OSError as exc:
+        raise ConfigError(f"{path.name}: cannot read it ({exc.strerror})") from None
+
+
+def build(path: Path, data: dict[str, Any]) -> Config:
+    """Make the settings from a file that fits the schema."""
+    config = Config(
+        agent=read_agent(data["agent"]),
+        tests=[read_test(test) for test in data["test"]],
+        root=path.parent,
+    )
+    repeated = find_repeated_tests(config.tests)
+    if repeated:
+        raise ConfigError(*repeated)
+    return config
+
+
+def find_repeated_tests(tests: list[Test]) -> list[str]:
+    """Return a message for each name that more than one test has.
+
+    The schema cannot find these, because it looks at one test at a time.
+    """
+    messages: list[str] = []
+    for name, count in Counter(test.name for test in tests).items():
+        if count > 1:
+            messages.append(f"[[test]] {name!r}: {count} tests have this name")
+    return messages
+
+
+def read_agent(table: dict[str, Any]) -> Agent:
+    return Agent(function=table["function"])
+
+
+def read_test(table: dict[str, Any]) -> Test:
+    return Test(
+        name=table["name"],
+        question=table["question"],
+        expect=read_expect(table.get("expect", {})),
+    )
+
+
+def read_expect(table: dict[str, Any]) -> Expect:
+    return Expect(answer=table.get("answer", []), verify=table.get("verify"))
