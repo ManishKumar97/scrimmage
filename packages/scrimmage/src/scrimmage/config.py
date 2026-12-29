@@ -49,12 +49,21 @@ class Mock:
 
 
 @dataclass(frozen=True)
+class Fault:
+    """One [[test.fault]] table, a tool that fails on purpose in this test."""
+
+    tool: str  # the function, such as shop.tools:get_order
+    do: str  # error or timeout
+
+
+@dataclass(frozen=True)
 class Test:
     """One [[test]] table."""
 
     name: str
     input: str  # what the agent gets, a question or a task
     mocks: list[Mock]
+    faults: list[Fault]
     expect: Expect
 
 
@@ -122,12 +131,17 @@ def read_test(table: dict[str, Any]) -> Test:
         name=table["name"],
         input=table["input"],
         mocks=[read_mock(mock) for mock in table.get("mock", [])],
+        faults=[read_fault(fault) for fault in table.get("fault", [])],
         expect=read_expect(table.get("expect", {})),
     )
 
 
 def read_mock(table: dict[str, Any]) -> Mock:
     return Mock(tool=table["tool"], args=table.get("args", {}), returns=table["returns"])
+
+
+def read_fault(table: dict[str, Any]) -> Fault:
+    return Fault(tool=table["tool"], do=table["do"])
 
 
 def read_expect(table: dict[str, Any]) -> Expect:

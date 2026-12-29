@@ -78,6 +78,26 @@
         }
       }
     },
+    "fault": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool",
+        "do"
+      ],
+      "properties": {
+        "tool": {
+          "$ref": "#/$defs/import_path"
+        },
+        "do": {
+          "enum": [
+            "error",
+            "timeout"
+          ],
+          "errorMessage": "must be error or timeout"
+        }
+      }
+    },
     "import_path": {
       "type": "string",
       "pattern": "^[\\w.]+:\\w+$",
@@ -123,6 +143,12 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/mock"
+          }
+        },
+        "fault": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/fault"
           }
         }
       }

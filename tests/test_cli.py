@@ -44,7 +44,7 @@ def test_check_says_that_a_good_file_is_valid(
     monkeypatch.chdir(tmp_path)
     assert cli.main(["check"]) == 0
     output = capsys.readouterr()
-    assert output.out == "scrimmage.toml is valid\n\n  tests    3\n"
+    assert output.out == "scrimmage.toml is valid\n\n  tests    4\n"
     assert output.err == ""
 
 

@@ -31,6 +31,7 @@ def test_a_good_file_becomes_the_settings(tmp_path: Path) -> None:
                     ),
                     config.Mock("acme.tools:send_email", args={}, returns={"status": "sent"}),
                 ],
+                faults=[],
                 expect=config.Expect(
                     answer=["1234", "shipped"],
                     calls=[
@@ -49,15 +50,24 @@ def test_a_good_file_becomes_the_settings(tmp_path: Path) -> None:
                 ),
             ),
             config.Test(
+                name="order-status, but the lookup fails",
+                input="Where is order 1234?",
+                mocks=[],
+                faults=[config.Fault("acme.tools:get_order", do="timeout")],
+                expect=config.Expect(answer=["could not find"], calls=[], verify=None),
+            ),
+            config.Test(
                 name="refund",
                 input="Refund order 1234",
                 mocks=[],
+                faults=[],
                 expect=config.Expect(answer=[], calls=[], verify="acme.checks:order_is_refunded"),
             ),
             config.Test(
                 name="finishes",
                 input="Hello",
                 mocks=[],
+                faults=[],
                 expect=config.Expect(answer=[], calls=[], verify=None),
             ),
         ],

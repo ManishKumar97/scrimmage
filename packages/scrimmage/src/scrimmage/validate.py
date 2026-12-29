@@ -172,6 +172,10 @@ def check_minimum(value: object, wanted: int, schema: Schema, where: str) -> lis
     return [f"{where}: must be at least {wanted}, got {value}"]
 
 
+def check_enum(value: object, wanted: list[str], schema: Schema, where: str) -> list[str]:
+    return [] if value in wanted else [f"{where}: must be one of {', '.join(wanted)}"]
+
+
 # The function for each rule. find_mistakes looks a rule up here by its name in the schema.
 RULES: dict[str, Callable[[object, Any, Schema, str], list[str]]] = {
     "$ref": check_ref,
@@ -182,4 +186,5 @@ RULES: dict[str, Callable[[object, Any, Schema, str], list[str]]] = {
     "minItems": check_min_items,
     "pattern": check_pattern,
     "minimum": check_minimum,
+    "enum": check_enum,
 }

@@ -34,6 +34,17 @@ tool  = "acme.tools:cancel_order"
 times = 0
 
 [[test]]
+name  = "order-status, but the lookup fails"
+input = "Where is order 1234?"
+
+[[test.fault]]
+tool = "acme.tools:get_order"
+do   = "timeout"
+
+[test.expect]
+answer = ["could not find"]
+
+[[test]]
 name  = "refund"
 input = "Refund order 1234"
 
@@ -144,6 +155,27 @@ return = "sent"
             "[[test]] 't' mock 2 return is not a setting. Did you mean returns?",
             "[[test]] 't' mock 2 tool is required",
             "[[test]] 't' mock 2 returns is required",
+        ],
+    ),
+    "faults": (
+        """
+[agent]
+function = "acme.agent:answer"
+[[test]]
+name  = "t"
+input = "q"
+[[test.fault]]
+tool = "get_order"
+do   = "explode"
+[[test.fault]]
+do = 5
+""",
+        [
+            "[[test]] 't' fault 1 tool: must be an import path, such as shop.agent:answer, "
+            "got 'get_order'",
+            "[[test]] 't' fault 1 do: must be error or timeout, got 'explode'",
+            "[[test]] 't' fault 2 tool is required",
+            "[[test]] 't' fault 2 do: must be error or timeout, got 5",
         ],
     ),
     "no tests": (
