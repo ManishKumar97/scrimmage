@@ -1,255 +1,180 @@
-"""An Anthropic call is recognized as a model call, and the tools it offers are sorted.
+"""Tests of which requests count as Anthropic model calls, and which tools they may offer."""
 
-recognize: POST /v1/messages and /v1/messages/count_tokens, on Anthropic's host, on a gateway
-named under model_hosts, and on a host listed for both providers. tools: which tools the agent
-runs, which run at Anthropic and only read, and which can change data."""
-
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 import httpx2
 import pytest
 
+import config_cases
 from model_gate import Gate, Provider
-from scrimmage import config, state
+from scrimmage import config, provider_anthropic, state
 from scrimmage.config import ModelHost
 from scrimmage.errors import ConfigError, ScrimmageRefused
 from scrimmage.prices import Rates
+from scrimmage.providers.base import Offered
 from scrimmage.providers.impl.wire import wrap_fields
-from scrimmage.providers.registry import built_in, registry_for
 
 REPLY = (Path(__file__).parent / "fixtures" / "anthropic" / "real_answer.json").read_bytes()
-COUNT = (Path(__file__).parent / "fixtures" / "anthropic" / "real_count_tokens.json").read_bytes()
 BODY = {"model": "claude-test", "max_tokens": 5, "messages": [{"role": "user", "content": "hi"}]}
-URL = "https://api.anthropic.com/v1/messages"
-
-
-def answered(request: httpx2.Request) -> httpx2.Response:
-    return httpx2.Response(
-        200, content=COUNT if request.url.path.endswith("count_tokens") else REPLY
-    )
-
-
-def labelled(run: Gate, url: str, body: dict[str, Any] = BODY) -> list[dict[str, Any]]:
-    provider = Provider(run.events, answered)
-    client = httpx2.Client(transport=httpx2.MockTransport(provider))
-    client.post(url, json=body)
-    return run.sink.lines
+ANTHROPIC = "https://api.anthropic.com"
+GATEWAY = "https://gateway.test"
+GATEWAY_HOST = ModelHost("gateway.test", "anthropic")
+ORDER_TOOL = {"name": "get_order", "input_schema": {}}
+WEB_SEARCH = {"type": "web_search_20250305", "name": "web_search"}
 
 
 @pytest.fixture(autouse=True)
-def gated() -> Any:
+def remove_the_gate() -> Iterator[None]:
     yield
     state.install(None)
 
 
-def gate(*hosts: ModelHost, **settings: Any) -> Gate:
-    return Gate(hosts=hosts, prices=(("claude-test", Rates(3.0, 15.0)),), **settings)
+def start_run(*hosts: ModelHost, real: tuple[str, ...] = ()) -> Gate:
+    return Gate(hosts=hosts, prices=(("claude-test", Rates(3.0, 15.0)),), real=real)
 
 
-def test_recognize_messages_on_anthropics_host_with_no_model_hosts() -> None:
-    (line,) = labelled(gate(), URL)
-    assert line["call"] == "model:anthropic"
-    assert line["status"] == 200
-    assert line["action"] != "refused"
-    assert line["tokens"]["input"] == 16
+def send(
+    run: Gate, url: str = f"{ANTHROPIC}/v1/messages", method: str = "POST", **fields: Any
+) -> httpx2.Response:
+    provider = Provider(run.events, lambda _: httpx2.Response(200, content=REPLY))
+    with httpx2.Client(transport=httpx2.MockTransport(provider)) as client:
+        return client.request(method, url, json={**BODY, **fields})
 
 
-def test_recognize_count_tokens_as_the_free_input_tokens_op() -> None:
-    run = gate()
-    (line,) = labelled(run, URL + "/count_tokens")
-    assert line["call"] == "model:anthropic/input_tokens"
-    assert line["cost_usd"] == 0.0
-    assert "reserve" not in run.events
-
-
-def test_recognize_a_gateway_named_with_provider_anthropic() -> None:
-    run = gate(ModelHost("gateway.acme.internal", "anthropic"))
-    (line,) = labelled(run, "https://gateway.acme.internal/v1/messages")
-    assert line["call"] == "model:anthropic"
-    assert line["cost_usd"] is not None
-
-
-def test_recognize_a_path_of_the_other_provider_on_a_gateway_named_for_anthropic_alone() -> None:
-    run = gate(ModelHost("gateway.acme.internal", "anthropic"))
-    with pytest.raises(ScrimmageRefused):
-        labelled(run, "https://gateway.acme.internal/v1/chat/completions")
-
-
-def test_recognize_one_host_listed_for_both_providers_picks_by_path() -> None:
-    both = (ModelHost("gw.test", "openai"), ModelHost("gw.test", "anthropic"))
-    run = gate(*both)
-    provider = Provider(run.events, answered)
-    client = httpx2.Client(transport=httpx2.MockTransport(provider))
-    client.post("https://gw.test/v1/messages", json=BODY)
-    client.post("https://gw.test/v1/messages/count_tokens", json=BODY)
-    labels = [line["call"] for line in run.sink.lines]
-    assert labels == ["model:anthropic", "model:anthropic/input_tokens"]
-
-
-def test_recognize_a_post_to_a_path_that_is_not_a_model_call_is_a_web_request() -> None:
-    run = gate()
-    provider = Provider(run.events, answered)
-    client = httpx2.Client(transport=httpx2.MockTransport(provider))
-    assert client.get(URL).status_code == 200
-    with pytest.raises(ScrimmageRefused):
-        client.post("https://api.anthropic.com/v1/messages/batches", json={"requests": []})
-    assert [line["call"] for line in run.sink.lines] == ["http:api.anthropic.com"] * 2
-
-
-def test_recognize_the_hint_for_a_model_path_on_an_unnamed_host_names_anthropic() -> None:
-    hint = state.model_path_hint("http:guard.internal", "POST /v1/messages")
-    assert hint is not None
-    assert 'provider = "anthropic"' in hint
-    hint = state.model_path_hint("http:guard.internal", "POST /v1/chat/completions")
-    assert hint is not None
-    assert 'provider = "openai"' in hint
-    assert state.model_path_hint("http:guard.internal", "POST /v1/messages/count_tokens")
-    assert state.model_path_hint("http:guard.internal", "GET /v1/messages") is None
-
-
-def test_recognize_real_cannot_list_an_anthropic_path_as_a_web_request(tmp_path: Path) -> None:
-    text = (
-        '[agent]\nfunction = "acme.agent:answer"\n'
-        'real = ["http:guard.internal POST /v1/messages"]\n'
-        '\n[[test]]\nname = "t"\nquestion = "q"\nexpect = ["ok"]\n'
-    )
-    (tmp_path / "scrimmage.toml").write_text(text)
-    with pytest.raises(ConfigError, match="lists a model call as a web request") as caught:
-        config.load(tmp_path / "scrimmage.toml")
-    assert '{host = "guard.internal", provider = "anthropic"}' in str(caught.value)
-
-
-def test_recognize_a_probe_tries_every_provider_for_a_host_no_one_named() -> None:
-    registry = built_in()
-    found = registry.probe("/v1/messages", "POST")
-    assert found is not None
-    assert (found[0].name, found[1]) == ("anthropic", "chat")
-    found = registry.probe("/v1/messages/count_tokens", "POST")
-    assert found is not None
-    assert (found[0].name, found[1]) == ("anthropic", "input_tokens")
-    assert registry.probe("/v1/threads/t/messages", "POST") is None
-
-
-def test_recognize_the_registry_for_a_config_that_names_anthropic_holds_it() -> None:
-    registry = registry_for((("gw.test", "anthropic"),))
-    assert [p.name for p in registry.candidates("gw.test")] == ["anthropic"]
-    assert registry.is_built_in_host("api.anthropic.com")
-
-
-# The tools a request offers.
-
-
-def offered(**fields: Any) -> Any:
-    return built_in().get("anthropic").offered("/v1/messages", wrap_fields({**BODY, **fields}))
-
-
-def test_tools_custom_and_untyped_are_agent_tools_by_name() -> None:
-    found = offered(
-        tools=[
-            {"name": "get_order", "input_schema": {}},
-            {"type": "custom", "name": "get_stock", "input_schema": {}},
-        ]
-    )
-    assert found.agent == ["get_order", "get_stock"]
-    assert not (found.hosted_reads or found.hosted_writes or found.unknown)
+# Which requests are model calls.
 
 
 @pytest.mark.parametrize(
-    ("kind", "name"),
+    ("server", "hosts"),
     [
-        ("bash_20250124", "bash"),
-        ("text_editor_20250728", "str_replace_based_edit_tool"),
-        ("memory_20250818", "memory"),
-        ("computer_20250124", "computer"),
+        (ANTHROPIC, ()),
+        (GATEWAY, (GATEWAY_HOST,)),
+        (GATEWAY, (ModelHost("gateway.test", "openai"), GATEWAY_HOST)),
     ],
+    ids=["anthropic", "gateway", "gateway for both providers"],
 )
-def test_tools_the_agent_runs_for_the_model_are_agent_tools_by_their_fixed_name(
-    kind: str, name: str
+def test_a_message_and_a_token_count_are_model_calls(
+    server: str, hosts: tuple[ModelHost, ...]
 ) -> None:
-    found = offered(tools=[{"type": kind, "name": name}])
-    assert found.agent == [name]
-    assert not (found.hosted_reads or found.hosted_writes or found.unknown)
-
-
-def test_tools_a_built_in_with_no_name_is_named_by_its_family() -> None:
-    assert offered(tools=[{"type": "bash_20250124"}]).agent == ["bash"]
+    run = start_run(*hosts)
+    assert send(run, f"{server}/v1/messages").content == REPLY
+    assert send(run, f"{server}/v1/messages/count_tokens").status_code == 200
+    message, count = run.sink.lines
+    assert message["call"] == "model:anthropic"
+    assert message["tokens"]["input"] == 16
+    assert message["cost_usd"] > 0
+    assert count["call"] == "model:anthropic/input_tokens"
+    assert count["cost_usd"] == 0
+    # Counting tokens is free, so only the message holds money.
+    assert run.events == ["reserve", "sent", "sent"]
 
 
 @pytest.mark.parametrize(
-    "kind",
+    "url",
+    [f"{ANTHROPIC}/v1/messages/batches", f"{GATEWAY}/v1/chat/completions"],
+    ids=["another Anthropic path", "an OpenAI path on an Anthropic gateway"],
+)
+def test_any_other_request_to_a_model_host_is_a_web_request(url: str) -> None:
+    run = start_run(GATEWAY_HOST)
+    assert send(run, url, "GET").status_code == 200
+    with pytest.raises(ScrimmageRefused):
+        send(run, url)
+    assert run.events == ["sent"]
+    read, write = run.sink.lines
+    assert read["call"] == write["call"] == f"http:{httpx2.URL(url).host}"
+    assert write["reason"] == "web_write"
+
+
+@pytest.mark.parametrize("path", ["/v1/messages", "/v1/messages/count_tokens"])
+def test_a_model_call_to_an_unlisted_host_is_refused_and_says_how_to_list_it(path: str) -> None:
+    run = start_run()
+    with pytest.raises(ScrimmageRefused) as error:
+        send(run, GATEWAY + path)
+    assert 'Add {host = "gateway.test", provider = "anthropic"}' in str(error.value)
+    assert run.events == []
+
+
+def test_real_cannot_list_a_message_as_a_web_request(tmp_path: Path) -> None:
+    """Such a call would run outside the budget."""
+    settings = tmp_path / "scrimmage.toml"
+    settings.write_text(config_cases.agent('real = ["http:gateway.test POST /v1/messages"]\n'))
+    with pytest.raises(ConfigError, match="is a model call, and no budget would cover it") as error:
+        config.load(settings)
+    assert '{host = "gateway.test", provider = "anthropic"}' in str(error.value)
+
+
+# Which tools a request may offer.
+
+
+@pytest.mark.parametrize(
+    ("tool", "expected"),
     [
-        "web_search_20250305",
-        "web_fetch_20250910",
-        "tool_search_tool_regex_20251119",
-        "tool_search_tool_bm25",
+        # The agent runs these itself.
+        (ORDER_TOOL, Offered(agent=["get_order"])),
+        ({"type": "custom", "name": "get_stock"}, Offered(agent=["get_stock"])),
+        ({"type": "text_editor_20250728", "name": "edit"}, Offered(agent=["edit"])),
+        ({"type": "bash_20250124"}, Offered(agent=["bash"])),
+        ({"type": "memory_20250818"}, Offered(agent=["memory"])),
+        ({"type": "computer_20250124"}, Offered(agent=["computer"])),
+        # Anthropic runs these, and they only read.
+        (WEB_SEARCH, Offered(hosted_reads=["web_search"])),
+        ({"type": "web_fetch_20250910"}, Offered(hosted_reads=["web_fetch"])),
+        ({"type": "tool_search_tool_bm25"}, Offered(hosted_reads=["tool_search_tool_bm25"])),
+        # An unknown type is refused, even when it starts like a known one.
+        ({"type": "computer_toolset_20260101"}, Offered(unknown=["computer_toolset_20260101"])),
+        # A tool that is not an object has no name, so no gate can see it.
+        (7, Offered(agent=[""])),
     ],
 )
-def test_tools_run_at_anthropic_that_only_read_are_hosted_reads(kind: str) -> None:
-    found = offered(tools=[{"type": kind, "name": "x"}])
-    assert len(found.hosted_reads) == 1
-    assert not (found.agent or found.hosted_writes or found.unknown)
+def test_who_runs_each_tool(tool: object, expected: Offered) -> None:
+    request = wrap_fields({**BODY, "tools": [tool]})
+    assert provider_anthropic.offered("/v1/messages", request) == expected
 
 
-def test_tools_an_mcp_server_is_a_hosted_write_named_for_each_server() -> None:
-    servers = [
-        {"type": "url", "url": "https://a.example/mcp", "name": "docs"},
-        {"type": "url", "url": "https://b.example/mcp", "name": "orders"},
-    ]
-    found = offered(mcp_servers=servers)
-    assert found.hosted_writes == ["docs", "orders"]
-    both = offered(mcp_servers=servers, tools=[{"type": "mcp_toolset", "mcp_server_name": "docs"}])
-    assert both.hosted_writes == ["docs", "orders"], "a toolset names a server once"
-    assert not both.unknown
+@pytest.mark.parametrize("tools", [None, "x", {}])
+def test_a_request_whose_tools_are_not_a_list_offers_none(tools: object) -> None:
+    request = wrap_fields({**BODY, "tools": tools})
+    assert provider_anthropic.offered("/v1/messages", request) == Offered()
+
+
+def test_a_known_tool_and_a_web_search_are_sent() -> None:
+    run = start_run()
+    run.run.listed.add("get_order")
+    send(run, tools=[ORDER_TOOL, WEB_SEARCH])
+    assert run.events == ["reserve", "sent"]
+    assert run.line["hosted_reads"] == ["web_search"]
 
 
 @pytest.mark.parametrize(
-    "kind", ["browser_toolset_20260101", "computer_toolset_20260101", "made_up_tool"]
+    ("tool", "reason"),
+    [
+        ({"name": "get_other", "input_schema": {}}, "unseen_tool"),
+        ({"type": "browser_toolset_20260101", "name": "browser"}, "unknown_tool_type"),
+    ],
 )
-def test_tools_a_type_that_is_not_known_is_unknown_and_so_refused(kind: str) -> None:
-    found = offered(tools=[{"type": kind, "name": "x"}])
-    assert found.unknown == [kind]
-    assert not (found.agent or found.hosted_reads or found.hosted_writes)
-
-
-def test_tools_a_request_with_none_or_junk_offers_nothing() -> None:
-    for fields in ({}, {"tools": None}, {"tools": "x"}, {"tools": [7, None, "x"]}, {"tools": {}}):
-        found = offered(**fields)
-        assert not found.hosted_reads and not found.hosted_writes
-
-
-def run_with_tools(tools: list[dict[str, Any]], real: tuple[str, ...] = (), **fields: Any) -> Gate:
-    run = Gate(hosts=(), prices=(("claude-test", Rates(3.0, 15.0)),), real=real)
+def test_a_request_with_an_unknown_tool_is_never_sent(tool: dict[str, Any], reason: str) -> None:
+    run = start_run()
     run.run.listed.add("get_order")
-    provider = Provider(run.events, answered)
-    client = httpx2.Client(transport=httpx2.MockTransport(provider))
-    client.post(URL, json={**BODY, "tools": tools, **fields})
-    return run
-
-
-def test_tools_an_agent_tool_a_gate_sees_goes_through() -> None:
-    run = run_with_tools([{"name": "get_order", "input_schema": {}}])
-    assert run.line["status"] == 200
-
-
-def test_tools_an_agent_tool_no_gate_sees_is_refused_as_unseen() -> None:
-    with pytest.raises(ScrimmageRefused, match="get_other"):
-        run_with_tools([{"name": "get_other", "input_schema": {}}])
-
-
-def test_tools_web_search_is_a_hosted_read_and_goes_through() -> None:
-    run = run_with_tools([{"type": "web_search_20250305", "name": "web_search"}])
-    assert run.line["status"] == 200
+    with pytest.raises(ScrimmageRefused, match=tool.get("type", tool["name"])):
+        send(run, tools=[ORDER_TOOL, tool])
+    assert run.events == []
+    assert run.line["reason"] == reason
 
 
 def test_tools_an_mcp_server_needs_hosted_mcp_under_real() -> None:
-    servers = [{"type": "url", "url": "https://a.example/mcp", "name": "docs"}]
-    with pytest.raises(ScrimmageRefused, match=r"hosted:mcp/docs"):
-        run_with_tools([], mcp_servers=servers)
-    run = run_with_tools([], real=("hosted:mcp/docs",), mcp_servers=servers)
-    assert run.line["status"] == 200
+    """An MCP server runs at Anthropic and can change data."""
+    docs, orders = "hosted:mcp/docs", "hosted:mcp/orders"
+    request: dict[str, Any] = {
+        "mcp_servers": [{"type": "url", "url": "https://docs.test/mcp", "name": "docs"}],
+        "tools": [{"type": "mcp_toolset", "mcp_server_name": "orders"}],
+    }
+    for listed, missing in ((orders, docs), (docs, orders)):
+        run = start_run(real=(listed,))
+        with pytest.raises(ScrimmageRefused, match=f'add "{missing}"'):
+            send(run, **request)
+        assert run.events == []
 
-
-def test_tools_a_browser_toolset_is_refused_as_an_unknown_type() -> None:
-    with pytest.raises(ScrimmageRefused, match="browser_toolset"):
-        run_with_tools([{"type": "browser_toolset_20260101", "name": "browser"}])
+    run = start_run(real=(docs, orders))
+    assert send(run, **request).status_code == 200

@@ -1,4 +1,4 @@
-"""Importing the command line must stay cheap: nothing compiled, no unused module loaded."""
+"""The scrimmage command starts fast, as it loads and prepares only what every command needs."""
 
 import json
 import subprocess
@@ -6,25 +6,27 @@ import sys
 
 import pytest
 
-PROBE = """
-import functools, json, sys
+# Prints whether secrets was loaded, and how many results each cached function in redact holds.
+IMPORT_THE_CLI = """
+import json, sys
 import scrimmage.cli
 from scrimmage import redact
 
-getters = {
+cached = {
     name: value.cache_info().currsize
     for name, value in vars(redact).items()
-    if hasattr(value, "cache_info") and isinstance(value, functools._lru_cache_wrapper)
+    if hasattr(value, "cache_info")
 }
-print(json.dumps(["secrets" in sys.modules, getters]))
+print(json.dumps(["secrets" in sys.modules, cached]))
 """
 
 
-@pytest.mark.slow  # it starts a Python
+@pytest.mark.slow
 def test_importing_the_cli_loads_no_secrets_and_compiles_no_redact_pattern() -> None:
-    done = subprocess.run([sys.executable, "-c", PROBE], check=True, capture_output=True, text=True)
-    secrets_loaded, getters = json.loads(done.stdout)
-    assert not secrets_loaded, "secrets was imported at import time of scrimmage.cli"
-    assert getters, "no redact getter found; the probe looks at nothing"
-    compiled = {name: size for name, size in getters.items() if size}
-    assert not compiled, f"redact patterns compiled at import: {compiled}"
+    result = subprocess.run(
+        [sys.executable, "-c", IMPORT_THE_CLI], check=True, capture_output=True, text=True
+    )
+    secrets_loaded, cached = json.loads(result.stdout)
+    assert not secrets_loaded
+    assert cached, "redact has no cached function, so this test checks nothing"
+    assert set(cached.values()) == {0}, cached

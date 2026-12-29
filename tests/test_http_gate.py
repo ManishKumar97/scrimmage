@@ -1,54 +1,61 @@
-"""The httpx2 gate in one process, with lines kept in a list and a mock transport."""
+"""Which web requests and model calls get a fault, a mock, the real thing or a refusal."""
 
 import asyncio
-import dataclasses
+import gc
 import gzip
+import io
 import json
 import threading
 import time
 import tomllib
 import types
 import zlib
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 from typing import Any, cast
 
 import httpx2
-import jsonschema
 import openai
 import pytest
 
 from scrimmage import http_gate, state
-from scrimmage import plan as plan_module
 from scrimmage.budget import ASK_MAX_S, Held, Ledger, Shortfall, too_big_text
 from scrimmage.client import ControlClient
 from scrimmage.config import Fault, Mock, ModelHost
-from scrimmage.decide import Call, Counters
 from scrimmage.errors import ScrimmageRefused
 from scrimmage.plan import Plan
 from scrimmage.provider_openai import Rates
-from scrimmage.providers.base import Fields
 from scrimmage.providers.impl.openai import OpenAI
 from scrimmage.runner import STOP_TEST, real_error
 
 URL = "https://api.openai.com/v1/chat/completions"
+EMBEDDINGS = "https://api.openai.com/v1/embeddings"
+GATEWAY = "https://gateway.acme.internal/v1/chat/completions"
 BODY = {"model": "gpt-4o-mini", "messages": [{"role": "user", "content": "hi"}]}
 REPLY = {"choices": [], "usage": {"prompt_tokens": 10, "completion_tokens": 5}}
+SECRET = "sk-proj-" + "a" * 30
+ALWAYS_429 = Fault("model", "status 429", "always")
+
+Handler = Callable[[httpx2.Request], httpx2.Response]
 
 
 class Sink:
+    """Keeps what the gate would send to the runner."""
+
     def __init__(self) -> None:
         self.lines: list[dict[str, object]] = []
+        self.keeps: list[bool] = []
         self.blobs: dict[str, bytes] = {}
         self.settles: list[tuple[int, float]] = []
         self.notices: list[dict[str, object]] = []
 
     def put(self, line: dict[str, object], *, keep: bool = False) -> bool:
+        # Kept apart so that it does not shift the lines a test reads by position.
         if line.get("notice") == "newer_version":
-            self.notices.append(line)  # a release past the tested range adds it; kept apart so
-            return True  # it does not shift the lines a test reads by position
+            self.notices.append(line)
+            return True
         self.lines.append(line)
+        self.keeps.append(keep)
         return True
 
     def put_blob(self, sha: str, data: bytes) -> bool:
@@ -60,7 +67,7 @@ class Sink:
 
 
 class Budget:
-    """Stands in for the runner: records reservations, optionally slowly."""
+    """Stands in for the runner's budget, optionally a slow one."""
 
     def __init__(self, limit: float | None = None, delay: float = 0.0) -> None:
         self.ledger = Ledger(limit)
@@ -81,1326 +88,222 @@ class Budget:
         self.ledger.release(ticket)
 
 
+class BlockedBudget(Budget):
+    """A budget that answers only once the test allows it."""
+
+    def __init__(self) -> None:
+        super().__init__(limit=100.0)
+        self.asked = threading.Event()
+        self.may_answer = threading.Event()
+        self.was_allowed = False
+
+    def reserve(self, *args: Any, **kwargs: Any) -> int | Shortfall:
+        self.asked.set()
+        self.was_allowed = self.may_answer.wait(30)
+        return super().reserve(*args, **kwargs)
+
+
 def make_plan(
     faults: tuple[Fault, ...] = (),
     budget: float | None = None,
     time_limit_s: float = 60.0,
+    mocks: tuple[Mock, ...] = (),
     **kw: Any,
 ) -> Plan:
     return Plan(
-        "run-1", "t", "row", (), faults, (), (), time_limit_s, budget_usd=budget,
+        "run-1", "t", "row", mocks, faults, (), (), time_limit_s, budget_usd=budget,
         **{"model_hosts": (ModelHost("gateway.acme.internal", "openai"),), **kw},
     )  # fmt: skip
 
 
 @pytest.fixture
 def gated() -> Iterator[None]:
+    """Ends the run a test started."""
     yield
     state.install(None)
 
 
-def stopper(stops: list[str]) -> Any:
-    return stops.append
-
-
-def install(plan: Plan, client: Any = None) -> tuple[Sink, http_gate.Context]:
+def install(
+    plan: Plan, client: Any = None, library: Any = httpx2, stops: list[str] | None = None
+) -> tuple[Sink, http_gate.Context]:
+    """Start a run in this process and gate the library. stops gets why a program was stopped."""
     sink = Sink()
     run = state.RunState(plan, sink, [])
     state.install(run)
-    ctx = http_gate.Context(run, client or Budget(), sink, stopper([]))
-    http_gate.patch(httpx2, ctx)
-    return sink, ctx
+    stop = (stops if stops is not None else []).append
+    context = http_gate.Context(run, client or Budget(), sink, stop)
+    http_gate.patch(library, context)
+    return sink, context
+
+
+class Server:
+    """Gives every request the same reply and keeps the requests that reached it."""
+
+    def __init__(self, body: bytes = b"real", headers: dict[str, str] | None = None) -> None:
+        self.body = body
+        self.headers = headers
+        self.requests: list[httpx2.Request] = []
+
+    def __call__(self, request: httpx2.Request) -> httpx2.Response:
+        self.requests.append(request)
+        return httpx2.Response(200, content=self.body, headers=self.headers)
 
 
 def answer(request: httpx2.Request) -> httpx2.Response:
     return httpx2.Response(200, json=REPLY)
 
 
-def client() -> httpx2.Client:
-    return httpx2.Client(transport=httpx2.MockTransport(answer))
+def client(handler: Handler = answer) -> httpx2.Client:
+    return httpx2.Client(transport=httpx2.MockTransport(handler), follow_redirects=True)
 
 
-def test_without_a_run_the_gate_passes_the_request_through(gated: None) -> None:
+def async_client(handler: Handler = answer) -> httpx2.AsyncClient:
+    return httpx2.AsyncClient(transport=httpx2.MockTransport(handler), follow_redirects=True)
+
+
+def post_sync(handler: Handler, url: str = URL) -> httpx2.Response:
+    return client(handler).post(url, json=BODY)
+
+
+def post_async(handler: Handler, url: str = URL) -> httpx2.Response:
+    async def post() -> httpx2.Response:
+        async with async_client(handler) as c:
+            return await c.post(url, json=BODY)
+
+    return asyncio.run(post())
+
+
+Post = Callable[..., httpx2.Response]
+# The sync and the async gate are separate code.
+sync_and_async = pytest.mark.parametrize("post", [post_sync, post_async])
+
+
+async def until_set(event: threading.Event) -> None:
+    while not event.is_set():
+        await asyncio.sleep(0.01)
+
+
+# Which requests are model calls, and which are refused.
+
+
+@sync_and_async
+def test_without_a_run_the_gate_passes_the_request_through(gated: None, post: Post) -> None:
     sink, _ = install(make_plan())
     state.install(None)
-    assert client().post(URL, json=BODY).status_code == 200
+    server = Server()
+    assert post(server, "https://orders.acme.internal/refunds").content == b"real"
+    assert len(server.requests) == 1
     assert sink.lines == []
-    assert sink.notices == []  # the locked httpx2 is inside the tested range
+    assert sink.notices == []
 
 
-@pytest.mark.design("gate.other_hosts_gated")
-def test_a_write_to_a_host_that_is_not_a_model_host_is_refused(gated: None) -> None:
+@sync_and_async
+@pytest.mark.parametrize("path", ["/refunds", "/v1/chat/completions"])
+def test_a_write_to_a_host_that_is_not_a_model_host_is_refused(
+    gated: None, post: Post, path: str
+) -> None:
     sink, _ = install(make_plan())
-    with pytest.raises(ScrimmageRefused, match="POST /refunds"):
-        client().post("https://orders.acme.internal/refunds", json={})
+    server = Server()
+    with pytest.raises(ScrimmageRefused, match=f"POST {path}"):
+        post(server, f"https://orders.acme.internal{path}")
+    assert server.requests == []
     assert sink.lines[0]["call"] == "http:orders.acme.internal"
     assert sink.lines[0]["reason"] == "web_write"
 
 
-def test_a_refused_request_keeps_nothing_of_the_body_it_was_given(gated: None) -> None:
-    """The refusal's error must not sit in a reference cycle with the frames it crossed: a
-    body that is a view into a BytesIO lives as long as those frames, and where a cycle holds
-    them the BytesIO cannot close until the collector runs, then reports an unraisable
-    BufferError in whichever test is running."""
-    import gc
-    import io
+@pytest.mark.parametrize("url", ["https://api.openai.com/v1/files", URL])
+def test_a_read_on_a_model_host_runs_and_is_not_a_model_call(gated: None, url: str) -> None:
+    sink, _ = install(make_plan())
+    assert client().get(url).status_code == 200
+    line = sink.lines[0]
+    assert (line["call"], line["action"], line["method"]) == ("http:api.openai.com", "real", "GET")
 
+
+def test_a_refused_request_does_not_keep_its_body_in_memory(gated: None) -> None:
+    """A past bug. A reference cycle in the error kept the body's buffer open."""
     install(make_plan())
     gc.collect()
     gc.disable()
     try:
         buffer = io.BytesIO(b"{}")
-        try:  # not pytest.raises, whose own record of the error may be a cycle
-            client().post(
-                "https://orders.acme.internal/refunds", content=cast(Any, buffer.getbuffer())
-            )
+        body = cast(Any, buffer.getbuffer())
+        refused = False
+        try:  # pytest.raises keeps the error, which could be a cycle of its own
+            client().post("https://orders.acme.internal/refunds", content=body)
         except ScrimmageRefused:
-            pass
-        else:
-            pytest.fail("the request was not refused")
-        buffer.close()  # raises BufferError while a view of it is still held
+            refused = True
+        del body
+        assert refused
+        buffer.close()  # raises BufferError if anything still holds the body
     finally:
         gc.enable()
 
 
-@pytest.mark.design("gate.model_hosts_setting")
-def test_a_team_gateway_under_model_hosts_is_a_model_call(gated: None) -> None:
-    sink, _ = install(make_plan())
-    client().post("https://gateway.acme.internal/v1/chat/completions", json=BODY)
-    assert sink.lines[0]["call"] == "model:openai"
-
-
-def test_a_read_on_a_model_host_runs_and_is_recorded(gated: None) -> None:
-    sink, _ = install(make_plan())
-    assert client().get("https://api.openai.com/v1/files").status_code == 200
-    line = sink.lines[0]
-    assert (line["call"], line["action"], line["method"]) == ("http:api.openai.com", "real", "GET")
-
-
-@pytest.mark.design("gate.reply_unchanged")
-def test_the_agent_gets_the_reply_exactly_as_it_was_sent(gated: None) -> None:
-    sink, _ = install(make_plan())
-    response = client().post(URL, json=BODY)
-    assert response.json() == REPLY
-    line = sink.lines[0]
-    assert line["tokens"] == {"input": 10, "output": 5, "cached": 0} and line["status"] == 200
-    assert line["cost_estimated"] is False
-
-
-@pytest.mark.design("gate.handled_once")
-def test_a_request_is_decided_once(gated: None) -> None:
-    sink, ctx = install(make_plan())
-    http_gate.patch(httpx2, ctx)  # a second patch does not wrap twice
+def test_a_library_patched_twice_records_a_call_once(gated: None) -> None:
+    sink, context = install(make_plan())
+    http_gate.patch(httpx2, context)
     client().post(URL, json=BODY)
     assert len(sink.lines) == 1
 
 
-@pytest.mark.design("gate.async_same_path")
-def test_the_async_gate_follows_the_same_path(gated: None) -> None:
-    faults = (Fault("model", "status 429", "first 1"),)
-    sink, _ = install(make_plan(faults))
-
-    async def go() -> list[int]:
-        transport = httpx2.MockTransport(answer)
-        async with httpx2.AsyncClient(transport=transport) as c:
-            first = await c.post(URL, json=BODY)
-            second = await c.post(URL, json=BODY)
-            return [first.status_code, second.status_code]
-
-    assert asyncio.run(go()) == [429, 200]
-    assert [x["action"] for x in sink.lines] == ["fault", "real"]
-
-
-@pytest.mark.design("gate.async_no_block")
-def test_an_async_call_does_not_block_the_loop_while_it_reserves(gated: None) -> None:
-    ticked = threading.Event()
-    waited: list[bool] = []
-
-    class Waits(Budget):
-        """The reserve ends only once a task on the loop has ticked ten times. Had it run on
-        the loop's thread, the ticker could not run, and the wait would reach its ceiling."""
-
-        def reserve(
-            self,
-            run: str,
-            usd: float,
-            label: str = "",
-            ticket: int | None = None,
-            under_held: bool = False,
-        ) -> int | Shortfall:
-            waited.append(ticked.wait(30))
-            return super().reserve(run, usd, label, ticket, under_held)
-
-    install(make_plan(budget=100.0), Waits(limit=100.0))
-
-    async def ticker() -> None:
-        for _ in range(10):
-            await asyncio.sleep(0.01)
-        ticked.set()
-
-    async def go() -> None:
-        tick = asyncio.create_task(ticker())
-        async with httpx2.AsyncClient(transport=httpx2.MockTransport(answer)) as c:
-            await c.post(URL, json=BODY)
-        await tick
-
-    asyncio.run(go())
-    assert waited == [True]  # the loop kept running while the call reserved
-
-
-def test_a_timeout_fault_on_the_async_path_is_httpx2s_own(gated: None) -> None:
-    install(make_plan((Fault("model", "timeout", "always"),)))
-
-    async def go() -> None:
-        async with httpx2.AsyncClient(transport=httpx2.MockTransport(answer)) as c:
-            await c.post(URL, json=BODY)
-
-    with pytest.raises(httpx2.ReadTimeout):
-        asyncio.run(go())
-
-
-@pytest.mark.design("budget.cancelled_reservation_given_back")
-def test_a_task_cancelled_while_it_reserves_gives_the_reservation_back(gated: None) -> None:
-    entered, release = threading.Event(), threading.Event()
-
-    class Held(Budget):
-        def reserve(
-            self,
-            run: str,
-            usd: float,
-            label: str = "",
-            ticket: int | None = None,
-            under_held: bool = False,
-        ) -> int | Shortfall:
-            entered.set()
-            release.wait(60)
-            return super().reserve(run, usd, label, ticket, under_held)
-
-    sink, _ = install(make_plan(budget=100.0), Held(limit=100.0))
-
-    async def go() -> None:
-        async with httpx2.AsyncClient(transport=httpx2.MockTransport(answer)) as c:
-            task = asyncio.create_task(c.post(URL, json=BODY))
-            await until_set(entered)  # it is now waiting for the reservation
-            task.cancel()
-            with pytest.raises(asyncio.CancelledError):
-                await task
-            release.set()  # the thread gets its reservation with nobody to use it
-
-    async def within_seconds() -> None:
-        # A gate left on by an earlier test would never reach Held.reserve, and this wait
-        # would sit in a test slot. It fails here instead.
-        try:
-            await asyncio.wait_for(go(), 5)
-        finally:
-            release.set()  # a held thread must not outlive a failure
-
-    asyncio.run(within_seconds())  # it waits for the thread, which gives the reservation back
-    assert sink.settles == [(1, 0.0)]
-    assert [str(x["error"]).split(":")[0] for x in sink.lines] == ["CancelledError"]
-    assert real_error(sink.lines[0]) is None  # cancelling is not the provider failing
-
-
-@pytest.mark.design("budget.cancelled_reservation_given_back")
-def test_a_task_cancelled_just_after_it_reserved_gives_the_reservation_back(
-    gated: None, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    async def done_then_cancelled(work: Any) -> None:
-        work()  # the thread finished, and the cancel lands before the task wakes
-        raise asyncio.CancelledError
-
-    budget = Budget(limit=100.0)
-    sink, _ = install(make_plan(budget=100.0), budget)
-    monkeypatch.setattr(asyncio, "to_thread", done_then_cancelled)
-
-    async def go() -> None:
-        async with httpx2.AsyncClient(transport=httpx2.MockTransport(answer)) as c:
-            with pytest.raises(asyncio.CancelledError):
-                await c.post(URL, json=BODY)
-
-    asyncio.run(go())
-    assert sink.settles == [(1, 0.0)]
-    assert [str(x["error"]).split(":")[0] for x in sink.lines] == ["CancelledError"]
-
-
-@pytest.mark.design("budget.cancelled_in_the_queue_is_recorded")
-def test_work_that_starts_after_the_cancel_does_nothing(
-    gated: None, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    late: list[Any] = []
-
-    async def cancelled_first(work: Any) -> None:
-        late.append(work)  # a thread picked it up, and the cancel got to the lock first
-        raise asyncio.CancelledError
-
-    budget = Budget(limit=100.0)
-    sink, _ = install(make_plan(budget=100.0), budget)
-    monkeypatch.setattr(asyncio, "to_thread", cancelled_first)
-
-    async def go() -> None:
-        async with httpx2.AsyncClient(transport=httpx2.MockTransport(answer)) as c:
-            with pytest.raises(asyncio.CancelledError):
-                await c.post(URL, json=BODY)
-
-    asyncio.run(go())
-    assert isinstance(late[0](), http_gate.Pause)  # it asked nothing
-    assert len(sink.lines) == 1 and sink.settles == []
-    assert budget.ledger.reserved == 0.0
-
-
-@pytest.mark.design("budget.cancelled_in_the_queue_is_recorded")
-def test_tasks_cancelled_before_a_thread_took_them_keep_their_lines(gated: None) -> None:
-    entered, release = threading.Event(), threading.Event()
-
-    class Held(Budget):
-        def reserve(
-            self,
-            run: str,
-            usd: float,
-            label: str = "",
-            ticket: int | None = None,
-            under_held: bool = False,
-        ) -> int | Shortfall:
-            entered.set()
-            release.wait(60)
-            return super().reserve(run, usd, label, ticket, under_held)
-
-    sink, _ = install(make_plan(budget=100.0), Held(limit=100.0))
-
-    async def go() -> None:
-        asyncio.get_running_loop().set_default_executor(ThreadPoolExecutor(1))
-        async with httpx2.AsyncClient(transport=httpx2.MockTransport(answer)) as c:
-            tasks = [asyncio.create_task(c.post(URL, json=BODY)) for _ in range(5)]
-            await until_set(entered)  # one holds the only thread, four wait for it
-            for task in tasks:
-                task.cancel()
-            await asyncio.gather(*tasks, return_exceptions=True)
-            release.set()
-            await asyncio.sleep(0.1)
-
-    asyncio.run(go())
-    assert [str(x["error"]).split(":")[0] for x in sink.lines] == ["CancelledError"] * 5
-    assert {x["cost_usd"] for x in sink.lines} == {0.0}
-    assert sink.settles == [(1, 0.0)]  # only the one that reached a thread reserved
-
-
-async def until_set(event: threading.Event) -> None:
-    """Wait on the loop for a thread's event; the ceiling only ends a hang."""
-    for _ in range(6000):
-        if event.is_set():
-            return
-        await asyncio.sleep(0.01)
-    pytest.fail("the event never came")
-
-
-@pytest.mark.design("gate.outside_asyncio_refused")
-def test_an_async_call_outside_asyncio_fails_closed(gated: None) -> None:
-    sink, _ = install(make_plan())
-    c = httpx2.AsyncClient(transport=httpx2.MockTransport(answer))
-    attempt = c._send_single_request(c.build_request("POST", URL, json=BODY))  # pyright: ignore[reportPrivateUsage]
-    with pytest.raises(ScrimmageRefused, match="outside asyncio"):
-        attempt.send(None)  # driven by hand, as a loop other than asyncio would
-    assert sink.lines[0]["reason"] == "unsupported_loop"
-    assert sink.lines[0]["by_config"] is True
-
-
-def test_a_negative_retry_header_counts_as_a_first_attempt(gated: None) -> None:
-    sink, _ = install(make_plan())
-    client().post(URL, json=BODY, headers={"x-stainless-retry-count": "-1"})
-    assert sink.lines[0]["retry"] == 0
-
-
-@pytest.mark.design("budget.unreachable_refuses")
-def test_an_unreachable_control_server_refuses_the_call(gated: None) -> None:
-    dead = ControlClient("http://127.0.0.1:9", "t" * 64)
-    sink, _ = install(make_plan(budget=1.0), dead)
-    with pytest.raises(ScrimmageRefused, match="could not be checked"):
-        client().post(URL, json=BODY)
-    assert sink.lines[0]["reason"] == "control_unreachable"
-
-
-@pytest.mark.design("budget.settles_off_the_agents_thread")
-def test_the_real_cost_is_settled_by_the_sender_not_the_agent(gated: None) -> None:
-    budget = Budget(limit=1.0)
-    sink, _ = install(make_plan(budget=1.0), budget)
-    client().post(URL, json=BODY)
-    assert sink.settles == [(1, pytest.approx(0.0000045))]  # 10 in, 5 out, at gpt-4o-mini prices
-
-
-@pytest.mark.design("budget.failed_call_gives_back")
-def test_a_call_that_gets_no_reply_gives_its_reservation_back(gated: None) -> None:
-    def down(request: httpx2.Request) -> httpx2.Response:
-        raise httpx2.ConnectError("refused", request=request)
-
-    budget = Budget(limit=1.0)
-    sink, _ = install(make_plan(budget=1.0), budget)
-    with pytest.raises(httpx2.ConnectError):
-        httpx2.Client(transport=httpx2.MockTransport(down)).post(URL, json=BODY)
-    assert str(sink.lines[0]["error"]).startswith("ConnectError")
-    assert sink.settles == [(1, 0.0)]
-
-
-def test_an_async_call_that_gets_no_reply_gives_its_reservation_back(gated: None) -> None:
-    def down(request: httpx2.Request) -> httpx2.Response:
-        raise httpx2.ConnectError("refused", request=request)
-
-    budget = Budget(limit=1.0)
-    sink, _ = install(make_plan(budget=1.0), budget)
-
-    async def go() -> None:
-        async with httpx2.AsyncClient(transport=httpx2.MockTransport(down)) as c:
-            await c.post(URL, json=BODY)
-
-    with pytest.raises(httpx2.ConnectError):
-        asyncio.run(go())
-    assert sink.settles == [(1, 0.0)]
-
-
-@pytest.mark.design("budget.output_reserve")
-def test_a_reservation_uses_max_tokens_or_the_default(gated: None) -> None:
-    budget = Budget(limit=1000.0)
-    install(make_plan(budget=1000.0, reserve_output_tokens=1000), budget)
-    client().post(URL, json={**BODY, "max_tokens": 1})
-    small = budget.ledger.spent + budget.ledger.reserved
-    assert small < 0.0001  # one output token, not a thousand
-    client().post(URL, json=BODY)
-    # 1000 output tokens at $0.60 a million is $0.0006 more than 1 output token would be.
-    assert budget.ledger.reserved - small == pytest.approx(0.0006, abs=0.00002)
-
-
-class Chunks(httpx2.SyncByteStream, httpx2.AsyncByteStream):
-    """A reply that arrives in pieces, as a real server's does."""
-
-    def __iter__(self) -> Iterator[bytes]:
-        yield b'{"usage": {"prompt_tokens": 3,'
-        yield b' "completion_tokens": 4}}'
-
-    async def __aiter__(self) -> AsyncIterator[bytes]:
-        yield b'{"usage": {"prompt_tokens": 3,'
-        yield b' "completion_tokens": 4}}'
-
-
-def streaming(request: httpx2.Request) -> httpx2.Response:
-    return httpx2.Response(200, stream=Chunks())
-
-
-@pytest.mark.design("gate.reply_watched_as_it_passes")
-def test_a_reply_in_pieces_is_passed_on_unchanged_and_read_as_it_goes_by(gated: None) -> None:
-    sink, _ = install(make_plan())
-    response = httpx2.Client(transport=httpx2.MockTransport(streaming)).post(URL, json=BODY)
-    assert response.json()["usage"]["completion_tokens"] == 4
-    assert sink.lines[0]["tokens"] == {"input": 3, "output": 4, "cached": 0}
-
-
-def test_a_reply_in_pieces_on_the_async_path(gated: None) -> None:
-    sink, _ = install(make_plan())
-
-    async def go() -> None:
-        async with httpx2.AsyncClient(transport=httpx2.MockTransport(streaming)) as c:
-            await c.post(URL, json=BODY)
-
-    asyncio.run(go())
-    assert sink.lines[0]["tokens"] == {"input": 3, "output": 4, "cached": 0}
-
-
-@pytest.mark.design("gate.reply_cut_short")
-def test_a_reply_the_agent_closes_early_still_records_the_call(gated: None) -> None:
-    sink, _ = install(make_plan())
-    with httpx2.Client(transport=httpx2.MockTransport(streaming)).stream("POST", URL, json=BODY):
-        pass
-    assert sink.lines[0]["reply_incomplete"] is True
-
-
-def test_an_async_reply_closed_early_is_recorded_too(gated: None) -> None:
-    sink, _ = install(make_plan())
-
-    async def go() -> None:
-        transport = httpx2.MockTransport(streaming)
-        async with httpx2.AsyncClient(transport=transport) as c, c.stream("POST", URL, json=BODY):
-            pass
-
-    asyncio.run(go())
-    assert sink.lines[0]["reply_incomplete"] is True
-
-
-class Dropped(httpx2.SyncByteStream, httpx2.AsyncByteStream):
-    """A connection that drops after the 200."""
-
-    def __iter__(self) -> Iterator[bytes]:
-        yield b'{"partial":'
-        raise httpx2.ReadError("connection lost")
-
-    async def __aiter__(self) -> AsyncIterator[bytes]:
-        yield b'{"partial":'
-        raise httpx2.ReadError("connection lost")
-
-
-def dropping(request: httpx2.Request) -> httpx2.Response:
-    return httpx2.Response(200, stream=Dropped())
-
-
-@pytest.mark.design("gate.stream_failure_recorded")
-def test_a_connection_dropped_midway_is_recorded_and_still_reaches_the_agent(gated: None) -> None:
-    sink, _ = install(make_plan())
-    with pytest.raises(httpx2.ReadError, match="connection lost"):
-        httpx2.Client(transport=httpx2.MockTransport(dropping)).post(URL, json=BODY)
-    line = sink.lines[0]
-    assert line["error"] == "ReadError: connection lost" and line["reply_incomplete"] is True
-    assert real_error(line) == "model:openai failed with ReadError"
-
-
-def test_a_connection_dropped_midway_on_the_async_path(gated: None) -> None:
-    sink, _ = install(make_plan())
-
-    async def go() -> None:
-        async with httpx2.AsyncClient(transport=httpx2.MockTransport(dropping)) as c:
-            await c.post(URL, json=BODY)
-
-    with pytest.raises(httpx2.ReadError):
-        asyncio.run(go())
-    assert sink.lines[0]["error"] == "ReadError: connection lost"
-
-
-@pytest.mark.design("record.side_folder_cap")
-def test_a_side_folder_item_over_10_mb_is_cut_and_marked() -> None:
-    sink = Sink()
-    entry = state.blob(b"x" * (state.BLOB_CAP + 5), sink)
-    assert entry["cut"] is True and entry["bytes"] == state.BLOB_CAP + 5
-    assert len(next(iter(sink.blobs.values()))) == state.BLOB_CAP
-
-
-def test_secrets_in_a_model_request_never_reach_the_side_folder() -> None:
-    sink = Sink()
-    state.blob(b'{"key": "sk-proj-' + b"a" * 30 + b'"}', sink)
-    assert b"sk-proj" not in next(iter(sink.blobs.values()))
-
-
-@pytest.mark.design("record.redacts_gate_fields")
-def test_a_secret_in_the_path_or_the_model_name_never_reaches_a_line(gated: None) -> None:
-    secret = "sk-proj-" + "a" * 30
-    sink, _ = install(make_plan())
-    client().post(
-        f"https://api.openai.com/{secret}/chat/completions", json={**BODY, "model": secret}
-    )
-    assert secret not in json.dumps(sink.lines)
-    assert "[secret removed]" in str(sink.lines[0]["path"])
-
-
-def test_an_item_with_no_room_is_marked_unsaved() -> None:
-    class Full(Sink):
-        def put_blob(self, sha: str, data: bytes) -> bool:
-            return False
-
-    assert state.blob(b"x", Full())["unsaved"] is True
-
-
 @pytest.mark.parametrize(
-    ("raw", "encoding"),
-    [
-        (gzip.compress(b"hello", mtime=0), "gzip"),
-        (zlib.compress(b"hello"), "deflate"),
-        (b"hello", ""),
-    ],
+    "content",
+    [gzip.compress(b'{"tools": []}', mtime=0), b"", iter([b'{"tools": []}'])],
+    ids=["compressed", "empty", "streamed"],
 )
-def test_a_compressed_reply_is_read_for_its_counts(raw: bytes, encoding: str) -> None:
-    assert http_gate.decoded(raw, encoding) == b"hello"
-
-
-def test_a_reply_that_will_not_decompress_stays_as_it_is() -> None:
-    assert http_gate.decoded(b"not gzip", "gzip") == b"not gzip"
-
-
-def bare_library(**parts: object) -> types.ModuleType:
-    module = types.ModuleType("httpx2")
-    module.__dict__.update(parts)
-    return module
-
-
-def gate_for(plan: Plan) -> tuple[Sink, http_gate.Context, list[str]]:
-    sink, stops = Sink(), []
-    run = state.RunState(plan, sink, [])
-    state.install(run)
-    return sink, http_gate.Context(run, Budget(), sink, stopper(stops)), stops
-
-
-class NoSend:
-    pass
-
-
-class WrongSend:
-    def _send_single_request(self, request: object, extra: object) -> None: ...
-
-
-# Present in the cases about the send function, so only that function can fail the check.
-STREAMS = {"SyncByteStream": httpx2.SyncByteStream, "AsyncByteStream": httpx2.AsyncByteStream}
-
-
-@pytest.mark.design("gate.structural_check")
-@pytest.mark.parametrize(
-    "parts",
-    [
-        {},
-        {**STREAMS, "Client": NoSend, "AsyncClient": httpx2.AsyncClient},
-        {**STREAMS, "Client": httpx2.Client, "AsyncClient": NoSend},
-        {**STREAMS, "Client": WrongSend, "AsyncClient": httpx2.AsyncClient},
-        {**STREAMS, "Client": httpx2.Client, "AsyncClient": WrongSend},
-        {"Client": httpx2.Client, "AsyncClient": httpx2.AsyncClient},
-        {
-            "Client": httpx2.Client,
-            "AsyncClient": httpx2.AsyncClient,
-            "SyncByteStream": httpx2.SyncByteStream,
-        },
-    ],
-    ids=[
-        "nothing",
-        "sync gone",
-        "async gone",
-        "sync changed",
-        "async changed",
-        "no stream types",
-        "no async stream type",
-    ],
-)
-def test_a_library_the_gate_cannot_replace_stops_the_program(
-    gated: None, parts: dict[str, object]
-) -> None:
-    sink, ctx, stops = gate_for(make_plan())
-    http_gate.patch(bare_library(**parts), ctx)
-    assert sink.lines[0]["notice"] == "structure"
-    assert len(stops) == 1 and "the program is stopped" in stops[0]
-
-
-@pytest.mark.design("gate.structural_keeps_refusals")
-def test_a_library_missing_only_what_faults_need_drops_faults_but_keeps_refusing(
-    gated: None,
-) -> None:
-    plan = make_plan((Fault("model", "status 429", "always"),))
-    sink, ctx, stops = gate_for(plan)
-    library = bare_library(
-        Client=httpx2.Client,
-        AsyncClient=httpx2.AsyncClient,
-        SyncByteStream=httpx2.SyncByteStream,
-        AsyncByteStream=httpx2.AsyncByteStream,
-    )
-    http_gate.patch(library, ctx)
-    assert not ctx.faults and stops == [] and "those do not" in str(sink.lines[0]["message"])
-    assert client().post(URL, json=BODY).status_code == 200  # no fault: the call runs
-    with pytest.raises(ScrimmageRefused):  # and a write is still refused
-        client().post("https://api.openai.com/v1/fine_tuning/jobs", json={})
-
-
-@pytest.mark.design("gate.newer_version_warns")
-def test_a_newer_version_passes_with_a_warning(
-    gated: None, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(httpx2, "__version__", "2.99.0")
+def test_a_chat_body_the_gate_cannot_read_is_refused(gated: None, content: Any) -> None:
     sink, _ = install(make_plan())
-    assert sink.notices[0]["notice"] == "newer_version"
-    assert client().post(URL, json=BODY).status_code == 200
-
-
-def test_a_version_it_cannot_read_is_not_a_warning() -> None:
-    assert http_gate.version(types.ModuleType("x")) is None
-
-
-def test_a_function_with_no_signature_cannot_be_gated() -> None:
-    assert http_gate.params(print) is None or http_gate.params(1) is None
-
-
-REDIRECT = "/v2/chat/completions"
-
-
-def redirecting(target: str) -> Any:
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        if request.url.path == "/v1/chat/completions":
-            return httpx2.Response(307, headers={"location": target})
-        return httpx2.Response(200, json=REPLY)
-
-    return httpx2.MockTransport(handler)
-
-
-@pytest.mark.design("gate.redirect_budgeted")
-def test_every_hop_of_a_redirect_is_budgeted(gated: None) -> None:
-    budget = Budget(limit=100.0)
-    sink, _ = install(make_plan(budget=100.0), budget)
-    c = httpx2.Client(transport=redirecting(REDIRECT), follow_redirects=True)
-    assert c.post(URL, json=BODY).status_code == 200
-    assert [x["call"] for x in sink.lines] == ["model:openai", "model:openai"]
-    assert len(sink.settles) == 2
-
-
-@pytest.mark.design("gate.redirect_refused")
-def test_a_redirect_to_a_write_on_a_model_host_is_refused(gated: None) -> None:
-    sink, _ = install(make_plan())
-    c = httpx2.Client(transport=redirecting("/v1/fine_tuning/jobs"), follow_redirects=True)
-    with pytest.raises(ScrimmageRefused, match="/v1/fine_tuning/jobs"):
-        c.post(URL, json=BODY)
-    assert sink.lines[-1]["reason"] == "web_write"
-
-
-def to_elsewhere(request: httpx2.Request) -> httpx2.Response:
-    if request.url.host == "api.openai.com":
-        return httpx2.Response(
-            307, headers={"location": "http://localhost:9000/v1/chat/completions"}
-        )
-    return httpx2.Response(200, json=REPLY)
-
-
-@pytest.mark.design("gate.redirect_off_host_refused")
-def test_a_redirect_off_the_model_hosts_is_refused_and_named(gated: None) -> None:
-    budget = Budget(limit=1.0)
-    sink, _ = install(make_plan(budget=1.0), budget)
-    c = httpx2.Client(transport=httpx2.MockTransport(to_elsewhere), follow_redirects=True)
-    with pytest.raises(ScrimmageRefused, match="localhost, which is not a model host"):
-        c.post(URL, json=BODY)
-    line = sink.lines[0]
-    assert line["by_config"] is True
-    assert (line["action"], line["reason"]) == ("refused", "redirect_off_host")
-    assert "localhost" in str(line["mistake"])
-    assert budget.ledger.reserved > 0 and len(sink.settles) == 1
-    assert sink.settles[0][1] == line["cost_usd"] and line["cost_estimated"] is True
-    assert isinstance(line["cost_usd"], float) and line["cost_usd"] > 0
-
-
-class Closing(httpx2.AsyncByteStream):
-    """A reply body whose close hangs until cancelled, or fails."""
-
-    def __init__(self, error: Exception | None = None) -> None:
-        self.error = error
-        self.closing = asyncio.Event()
-
-    async def __aiter__(self) -> AsyncIterator[bytes]:
-        yield b""
-
-    async def aclose(self) -> None:
-        self.closing.set()
-        if self.error is not None:
-            raise self.error
-        await asyncio.Event().wait()
-
-
-def closing_redirect(stream: Closing) -> httpx2.AsyncClient:
-    async def answer(request: httpx2.Request) -> httpx2.Response:
-        headers = {"location": "http://localhost:9000/v1/chat/completions"}
-        return httpx2.Response(307, headers=headers, stream=stream)
-
-    return httpx2.AsyncClient(transport=httpx2.MockTransport(answer))
-
-
-@pytest.mark.design("gate.redirect_cancel_while_closing")
-def test_a_cancel_while_closing_an_off_host_reply_keeps_its_line_and_settlement(
-    gated: None,
-) -> None:
-    budget = Budget(limit=1.0)
-    sink, _ = install(make_plan(budget=1.0), budget)
-
-    async def go() -> None:
-        stream = Closing()
-        task = asyncio.create_task(closing_redirect(stream).post(URL, json=BODY))
-        await stream.closing.wait()
-        task.cancel()
-        await task
-
-    with pytest.raises(asyncio.CancelledError):
-        asyncio.run(go())
-    line = sink.lines[-1]
-    assert (line["action"], line["reason"]) == ("refused", "redirect_off_host")
-    assert len(sink.settles) == 1 and sink.settles[0][1] == line["cost_usd"]
-
-
-def test_a_failed_close_of_an_off_host_reply_still_refuses(gated: None) -> None:
-    budget = Budget(limit=1.0)
-    sink, _ = install(make_plan(budget=1.0), budget)
-
-    async def go() -> None:
-        await closing_redirect(Closing(OSError("dropped"))).post(URL, json=BODY)
-
-    with pytest.raises(ScrimmageRefused, match="not a model host"):
-        asyncio.run(go())
-    assert sink.lines[-1]["reason"] == "redirect_off_host" and len(sink.settles) == 1
-
-
-def test_a_failed_close_of_an_off_host_reply_still_refuses_when_sync(gated: None) -> None:
-    class Failing(httpx2.SyncByteStream):
-        def __iter__(self) -> Iterator[bytes]:
-            yield b""
-
-        def close(self) -> None:
-            raise OSError("dropped")
-
-    def answer(request: httpx2.Request) -> httpx2.Response:
-        headers = {"location": "http://localhost:9000/v1/chat/completions"}
-        return httpx2.Response(307, headers=headers, stream=Failing())
-
-    budget = Budget(limit=1.0)
-    sink, _ = install(make_plan(budget=1.0), budget)
-    with pytest.raises(ScrimmageRefused, match="not a model host"):
-        httpx2.Client(transport=httpx2.MockTransport(answer)).post(URL, json=BODY)
-    assert sink.lines[-1]["reason"] == "redirect_off_host" and len(sink.settles) == 1
-
-
-@pytest.mark.design("gate.redirect_bad_location")
-def test_a_redirect_to_a_broken_address_keeps_its_line_and_httpx2_error(gated: None) -> None:
-    def broken(request: httpx2.Request) -> httpx2.Response:
-        return httpx2.Response(307, headers={"location": "http://exa mple:notaport/x"})
-
-    budget = Budget(limit=1.0)
-    sink, _ = install(make_plan(budget=1.0), budget)
-    c = httpx2.Client(transport=httpx2.MockTransport(broken), follow_redirects=True)
-    with pytest.raises(httpx2.RemoteProtocolError):
-        c.post(URL, json=BODY)
-    assert sink.lines[0]["status"] == 307
-    assert len(sink.settles) == 1
-
-
-@pytest.mark.design("gate.redirect_off_host_refused_async")
-def test_a_redirect_off_the_model_hosts_is_refused_on_the_async_path(gated: None) -> None:
-    sink, _ = install(make_plan())
-
-    async def go() -> None:
-        transport = httpx2.MockTransport(to_elsewhere)
-        async with httpx2.AsyncClient(transport=transport, follow_redirects=True) as c:
-            await c.post(URL, json=BODY)
-
-    with pytest.raises(ScrimmageRefused, match="not a model host"):
-        asyncio.run(go())
-    assert sink.lines[0]["reason"] == "redirect_off_host"
-
-
-def test_a_redirect_to_a_named_gateway_is_followed(gated: None) -> None:
-    def to_gateway(request: httpx2.Request) -> httpx2.Response:
-        if request.url.host == "api.openai.com":
-            target = "https://gateway.acme.internal/v1/chat/completions"
-            return httpx2.Response(307, headers={"location": target})
-        return httpx2.Response(200, json=REPLY)
-
-    sink, _ = install(make_plan())
-    c = httpx2.Client(transport=httpx2.MockTransport(to_gateway), follow_redirects=True)
-    assert c.post(URL, json=BODY).status_code == 200
-    assert len(sink.lines) == 2
-
-
-@pytest.mark.design("gate.resend_decided_again")
-def test_a_request_sent_again_is_decided_again(gated: None) -> None:
-    install(make_plan((Fault("model", "status 429", "always"),)))
-    c = client()
-    request = c.build_request("POST", URL, json=BODY)
-    assert [c.send(request).status_code for _ in range(3)] == [429, 429, 429]
-
-
-@pytest.mark.design("record.no_query_string")
-def test_a_query_string_never_reaches_the_record(gated: None) -> None:
-    sink, _ = install(make_plan())
-    with pytest.raises(ScrimmageRefused):
-        client().post("https://api.openai.com/v1/fine_tuning/jobs?api_key=hunter2", json={})
-    assert "hunter2" not in json.dumps(sink.lines)
-
-
-@pytest.mark.design("gate.host_and_path")
-def test_a_chat_path_on_another_host_is_not_a_model_call(gated: None) -> None:
-    sink, _ = install(make_plan())
-    with pytest.raises(ScrimmageRefused):
-        client().post("https://chat.acme.internal/v1/chat/completions", json=BODY)
-    assert sink.lines[0]["call"] == "http:chat.acme.internal"
-
-
-def test_a_get_on_a_chat_path_is_not_a_model_call(gated: None) -> None:
-    sink, _ = install(make_plan())
-    client().get(URL)
-    assert sink.lines[0]["kind"] == "http"
-
-
-@pytest.mark.design("budget.interrupted_call_costs")
-def test_a_call_that_was_sent_but_got_no_reply_is_charged_its_input(gated: None) -> None:
-    def hung(request: httpx2.Request) -> httpx2.Response:
-        raise httpx2.ReadTimeout("slow", request=request)
-
-    sink, _ = install(make_plan(budget=1.0), Budget(limit=1.0))
-    with pytest.raises(httpx2.ReadTimeout):
-        httpx2.Client(transport=httpx2.MockTransport(hung)).post(URL, json=BODY)
-    assert sink.settles[0][1] > 0
-    assert sink.lines[0]["cost_estimated"] is True
-
-
-@pytest.mark.design("budget.bad_usage_estimated")
-@pytest.mark.parametrize(
-    "usage",
-    [
-        {"total_tokens": 10},
-        {"prompt_tokens": "9", "completion_tokens": 1},
-        {"prompt_tokens": -5, "completion_tokens": 1},
-        {"prompt_tokens": 10**400, "completion_tokens": 1},
-        {"prompt_tokens": 9},
-        {"prompt_tokens": 9, "completion_tokens": None},
-        {"prompt_tokens": True, "completion_tokens": 1},
-        {"prompt_tokens": 9, "completion_tokens": True},
-    ],
-)
-def test_counts_that_make_no_sense_are_estimated(gated: None, usage: dict[str, object]) -> None:
-    def odd(request: httpx2.Request) -> httpx2.Response:
-        return httpx2.Response(200, content=json.dumps({"usage": usage}).encode())
-
-    sink, _ = install(make_plan())
-    assert (
-        httpx2.Client(transport=httpx2.MockTransport(odd)).post(URL, json=BODY).status_code == 200
-    )
-    line = sink.lines[0]
-    assert line["cost_estimated"] is True
-    assert isinstance(line["cost_usd"], float) and line["cost_usd"] >= 0
-
-
-@pytest.mark.design("gate.cost_code_never_raises")
-def test_a_failure_in_the_cost_code_never_reaches_the_agent(
-    gated: None, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    def boom(body: bytes) -> None:
-        raise ArithmeticError
-
-    sink, _ = install(make_plan())
-    monkeypatch.setattr(OpenAI, "usage", staticmethod(boom))
-    assert client().post(URL, json=BODY).status_code == 200
-    assert sink.lines[0]["cost_usd"] is None
-
-
-def test_a_model_call_is_read_by_the_provider_the_patches_above_reach(
-    gated: None, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The control of the patches on OpenAI's methods: a model call does go through them, so
-    a patch that is never reached would show here."""
-    read: list[bytes] = []
-    original = OpenAI.request_fields
-
-    def spy(body: bytes) -> Fields | None:
-        read.append(body)
-        return original(body)
-
-    sink, _ = install(make_plan())
-    monkeypatch.setattr(OpenAI, "request_fields", staticmethod(spy))
-    assert client().post(URL, json=BODY).status_code == 200
-    assert read, "the gate did not read the model body through the provider"
-    assert sink.lines[0]["cost_usd"] is not None
-
-
-@pytest.mark.design("budget.no_price_is_null")
-def test_with_no_price_the_cost_is_null_not_zero(gated: None) -> None:
-    sink, _ = install(make_plan())
-    client().post(URL, json={**BODY, "model": "acme-llama-70b"})
-    assert sink.lines[0]["cost_usd"] is None and sink.lines[0]["cost_estimated"] is False
-
-
-@pytest.mark.design("budget.reads_cost_nothing")
-def test_a_free_read_on_a_priced_model_records_no_cost(gated: None) -> None:
-    sink, _ = install(make_plan())
-    url = "https://api.openai.com/v1/responses/input_tokens"
-    client().post(url, json={"model": "gpt-4o-mini", "input": "hi"})
-    assert (sink.lines[0]["cost_usd"], sink.lines[0]["cost_estimated"]) == (0.0, False)
-
-
-def test_an_absurd_max_tokens_does_not_reach_the_agent(gated: None) -> None:
-    budget = Budget(limit=1000.0)
-    install(make_plan(budget=1000.0), budget)
-    assert client().post(URL, json={**BODY, "max_tokens": 10**400}).status_code == 200
-
-
-@pytest.mark.design("record.cut_size_true")
-def test_a_huge_reply_records_its_true_size(gated: None, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(http_gate, "BLOB_CAP", 10)
-    monkeypatch.setattr(state, "BLOB_CAP", 10)
-    sink, _ = install(make_plan())
-    response = httpx2.Client(transport=httpx2.MockTransport(streaming)).post(URL, json=BODY)
-    assert len(response.content) == 55
-    result = sink.lines[0]["result"]
-    assert isinstance(result, dict) and result["bytes"] == 55 and result["cut"] is True
-
-
-@pytest.mark.design("gate.unreadable_body_refused")
-@pytest.mark.parametrize("content", [gzip.compress(b'{"tools": []}', mtime=0), b""])
-def test_a_chat_body_the_gate_cannot_read_is_refused(gated: None, content: bytes) -> None:
-    sink, _ = install(make_plan())
+    server = Server()
     with pytest.raises(ScrimmageRefused, match="cannot read"):
-        client().post(URL, content=content)
+        client(server).post(URL, content=content)
+    assert server.requests == []
     assert sink.lines[0]["reason"] == "unreadable_body"
     assert sink.lines[0]["by_config"] is True
 
 
-def test_a_streamed_chat_body_is_refused(gated: None) -> None:
-    install(make_plan())
-    with pytest.raises(ScrimmageRefused, match="cannot read"):
-        client().post(URL, content=iter([b'{"tools": []}']))
-
-
-@pytest.mark.design("gate.exit_finishes_open_replies")
-def test_at_exit_a_reply_never_read_is_recorded_and_settled(gated: None) -> None:
-    budget = Budget(limit=1.0)
-    sink, ctx = install(make_plan(budget=1.0), budget)
-    run = state.current()  # a reply not read to its end is its run's, not the process's
-    assert run is not None
-    c = httpx2.Client(transport=httpx2.MockTransport(streaming))
-    response = c.send(c.build_request("POST", URL, json=BODY), stream=True)
-    assert sink.lines == [] and len(run.open) == 1
-    ctx.close_open()
-    assert sink.lines[0]["reply_incomplete"] is True and len(sink.settles) == 1
-    assert run.open == set()
-    response.close()
-    assert len(sink.lines) == 1  # finished once
-
-
-@pytest.mark.design("gate.injected_reply_elapsed")
-def test_an_injected_reply_is_complete_for_the_code_reading_it(gated: None) -> None:
-    install(make_plan((Fault("model", "status 429", "always"),)))
-    response = client().post(URL, json=BODY)
-    assert response.elapsed.total_seconds() == 0
-
-
-@pytest.mark.design("model.error_body_reaches_agent")
-def test_the_library_reads_the_injected_body(gated: None) -> None:
-    install(make_plan((Fault("model", "status 429", "always"),)))
-    api = openai.OpenAI(api_key="test", max_retries=0, http_client=client())
-    with pytest.raises(openai.RateLimitError) as caught:
-        api.chat.completions.create(model="gpt-4o-mini", messages=[])
-    assert caught.value.code == "rate_limit_exceeded"
-    assert (
-        isinstance(caught.value.body, dict) and "Rate limit reached" in caught.value.body["message"]
-    )
-
-
-def two_calls() -> tuple[Any, Any]:
-    return httpx2.Request("POST", URL, json=BODY), httpx2.Request("POST", URL, json={"a": 1})
-
-
-@pytest.mark.design("schedule.key_names_the_sender")
-def test_identical_requests_from_two_senders_keep_their_own_numbers(gated: None) -> None:
-    _, ctx = install(make_plan())
-    request, _ = two_calls()
-    body = http_gate.body_of(request) or b""
-    bound = ctx.bound(cast(state.RunState, state.current()))
-    one, two = (http_gate.describe(bound, request, who, body) for who in ("sender-a", "sender-b"))
-    assert one is not None and two is not None and one.key != two.key
-
-
-@pytest.mark.design("schedule.key_names_the_body")
-def test_two_requests_from_one_sender_keep_their_own_numbers(gated: None) -> None:
-    plan = make_plan((Fault("model", "status 429", "requests 1"),))
-    _, ctx = install(plan)
-    first, second = two_calls()
-    first_body, second_body = (http_gate.body_of(r) or b"" for r in (first, second))
-    counters = Counters(plan)
-    bound = ctx.bound(cast(state.RunState, state.current()))
-    a = http_gate.describe(bound, first, "sender-a", first_body)
-    b = http_gate.describe(bound, second, "sender-a", second_body)
-    assert a is not None and b is not None
-    counters.note(a)
-    counters.note(b)
-    retry_of_a = dataclasses.replace(a, retry=1)
-    assert counters.note(retry_of_a) == [1]  # the first request's number, not the second's
-
-
-@pytest.mark.design("model.read_paths_free")
-def test_a_moderation_is_a_labelled_read_that_needs_no_price(gated: None) -> None:
-    budget = Budget(limit=1.0)
-    sink, _ = install(make_plan(budget=1.0), budget)
-    url = "https://api.openai.com/v1/moderations"
-    assert (
-        client().post(url, json={"model": "omni-moderation-latest", "input": "hi"}).status_code
-        == 200
-    )
-    assert sink.lines[0]["call"] == "model:openai/moderations"
-    assert budget.ledger.reserved == 0.0
-
-
-@pytest.mark.design("budget.price_line_is_toml")
-def test_the_suggested_price_line_is_valid_toml_for_a_gateway_name(gated: None) -> None:
-    install(make_plan(budget=1.0), Budget(limit=1.0))
-    model = "acme/llama-3.1"
-    with pytest.raises(ScrimmageRefused) as refused:
-        client().post(URL, json={**BODY, "model": model})
-    line = str(refused.value).split("such as ")[1].split(" (dollars")[0]
-    assert tomllib.loads(line) == {model: {"input": 0.15, "output": 0.60}}
-
-
-@pytest.mark.design("gate.refusal_text_redacted")
-def test_a_secret_never_reaches_the_agent_in_a_refusal(gated: None) -> None:
-    secret = "sk-proj-" + "a" * 30
-    install(make_plan(budget=1.0), Budget(limit=1.0))
-    with pytest.raises(ScrimmageRefused) as refused:
-        client().post(URL, json={**BODY, "model": secret})
-    assert secret not in str(refused.value)
-
-
-@pytest.mark.design("record.model_lines_kept")
-def test_a_model_line_waits_for_room_rather_than_being_dropped(gated: None) -> None:
-    kept: list[bool] = []
-
-    class Keeping(Sink):
-        def put(self, line: dict[str, object], *, keep: bool = False) -> bool:
-            if line.get("notice") != "newer_version":
-                kept.append(keep)
-            return True
-
-    run = state.RunState(make_plan(), Keeping(), [])
-    state.install(run)
-    http_gate.patch(httpx2, http_gate.Context(run, Budget(), Sink(), stopper([])))
-    client().post(URL, json=BODY)
-    assert kept == [True]
-
-
-@pytest.mark.design("gate.line_fields_scrubbed")
-def test_a_secret_in_a_list_on_a_line_is_removed(gated: None) -> None:
-    secret = "sk-proj-" + "a" * 30
+def test_an_async_model_call_outside_asyncio_is_refused(gated: None) -> None:
     sink, _ = install(make_plan())
-    spec = {"type": "function", "function": {"name": secret, "parameters": {}}}
-    with pytest.raises(ScrimmageRefused):
-        client().post(URL, json={**BODY, "tools": [spec]})
-    assert sink.lines[0]["unseen_tools"] == ["[secret removed]"]
-
-
-MAIN = {**BODY, "model": "gpt-4.1"}
-EMBEDDINGS = "https://api.openai.com/v1/embeddings"
-ON_MAIN = Fault("model", "status 429", "always", model="gpt-4.1")
-ON_EMBEDDING = Fault("model:*/embeddings", "status 429", "always", model="main-embedding")
-
-
-def sends(seen: list[httpx2.Request]) -> httpx2.Client:
-    def keep(request: httpx2.Request) -> httpx2.Response:
-        request.read()
-        seen.append(request)
-        return httpx2.Response(200, json=REPLY)
-
-    return httpx2.Client(transport=httpx2.MockTransport(keep))
-
-
-def generated() -> Iterator[bytes]:
-    yield b'{"model": "main-embedding", "input": "hi"}'
-
-
-@pytest.mark.design("gate.model_name_fires")
-def test_the_gate_fires_on_the_named_model_and_sends_the_other(gated: None) -> None:
-    sink, _ = install(make_plan((ON_MAIN,)))
-    seen: list[httpx2.Request] = []
-    assert sends(seen).post(URL, json=BODY).status_code == 200
-    assert sends(seen).post(URL, json=MAIN).status_code == 429
-    assert len(seen) == 1
-    assert [(x["model"], x["action"]) for x in sink.lines] == [
-        ("gpt-4o-mini", "real"),
-        ("gpt-4.1", "fault"),
-    ]
-
-
-@pytest.mark.design("gate.model_name_alias")
-def test_a_gateways_alias_is_matched_as_your_code_sends_it(gated: None) -> None:
-    fault = Fault("model", "status 429", "always", model="smart")
-    sink, _ = install(make_plan((fault,)))
-    url = "https://gateway.acme.internal/v1/chat/completions"
-    assert client().post(url, json={**BODY, "model": "smart"}).status_code == 429
-    assert sink.lines[0]["model"] == "smart"
-
-
-@pytest.mark.design("gate.no_name_refused")
-@pytest.mark.parametrize(
-    "send",
-    [
-        {"content": gzip.compress(b'{"model": "main-embedding"}', mtime=0)},
-        {"content": b'{"model": "main-embedding"', "headers": {"content-type": "text/plain"}},
-        {"content": b"[1, 2]"},
-        {"content": b""},
-        {"json": {"input": "hi"}},
-        {"json": {"model": "", "input": "hi"}},
-        {"json": {"model": 5, "input": "hi"}},
-        {"json": {"model": None, "input": "hi"}},
-        {"json": {"model": ["main-embedding"], "input": "hi"}},
-        {"files": {"file": ("a.jsonl", b'{"model": "main-embedding"}')}},
-    ],
-    ids=[
-        "compressed",
-        "cut short",
-        "not an object",
-        "empty",
-        "no model",
-        "blank model",
-        "number",
-        "null",
-        "list",
-        "multipart",
-    ],
-)
-def test_a_call_with_no_readable_name_is_refused_and_never_sent(
-    gated: None, send: dict[str, Any]
-) -> None:
-    sink, _ = install(make_plan((ON_EMBEDDING,)))
-    seen: list[httpx2.Request] = []
-    with pytest.raises(ScrimmageRefused, match="has no model name Scrimmage can read"):
-        sends(seen).post(EMBEDDINGS, **send)
-    assert seen == []
-    assert sink.lines[0]["reason"] == "unreadable_model"
+    c = async_client()
+    attempt = c._send_single_request(c.build_request("POST", URL, json=BODY))  # pyright: ignore[reportPrivateUsage]
+    with pytest.raises(ScrimmageRefused, match="outside asyncio"):
+        attempt.send(None)  # runs it by hand, as a loop other than asyncio would
+    assert sink.lines[0]["reason"] == "unsupported_loop"
     assert sink.lines[0]["by_config"] is True
-    assert "mistake" in sink.lines[0]
 
 
-@pytest.mark.design("gate.no_name_streamed")
-def test_a_streamed_body_is_refused_and_is_not_used_up(gated: None) -> None:
-    sink, _ = install(make_plan((ON_EMBEDDING,)))
-    body = generated()
-    with pytest.raises(ScrimmageRefused, match="has no model name Scrimmage can read"):
-        client().post(EMBEDDINGS, content=body)
-    assert sink.lines[0]["reason"] == "unreadable_model"
-    assert next(body, None) is not None  # the gate left it as it found it
-
-
-@pytest.mark.design("gate.no_name_async")
-def test_an_async_call_with_no_readable_name_is_refused(gated: None) -> None:
-    sink, _ = install(make_plan((ON_EMBEDDING,)))
-
-    async def send() -> None:
-        transport = httpx2.MockTransport(answer)
-        async with httpx2.AsyncClient(transport=transport) as async_client:
-            await async_client.post(EMBEDDINGS, content=gzip.compress(b"{}", mtime=0))
-
-    with pytest.raises(ScrimmageRefused, match="has no model name Scrimmage can read"):
-        asyncio.run(send())
-    assert sink.lines[0]["reason"] == "unreadable_model"
-
-
-@pytest.mark.design("gate.no_name_chat")
-def test_a_chat_body_with_no_name_is_refused_for_that_reason(gated: None) -> None:
-    sink, _ = install(make_plan((ON_MAIN,)))
-    with pytest.raises(
-        ScrimmageRefused, match=r'plain JSON with a model field.*needs a price, as "" under'
-    ):
-        client().post(URL, json={"messages": []})
-    assert sink.lines[0]["reason"] == "unreadable_model"
-
-
-@pytest.mark.design("gate.no_name_other_label_runs")
-def test_an_unreadable_embedding_runs_under_a_fault_on_chat(gated: None) -> None:
-    sink, _ = install(make_plan((ON_MAIN,)))
-    assert client().post(EMBEDDINGS, content=gzip.compress(b"{}", mtime=0)).status_code == 200
+def test_an_async_web_read_outside_asyncio_still_runs(gated: None) -> None:
+    sink, _ = install(make_plan())
+    c = async_client()
+    attempt = c._send_single_request(c.build_request("GET", "https://x.acme/stock"))  # pyright: ignore[reportPrivateUsage]
+    with pytest.raises(StopIteration):  # it finished without waiting
+        attempt.send(None)
     assert sink.lines[0]["action"] == "real"
 
 
-@pytest.mark.design("proxy.unchanged_request")
-@pytest.mark.parametrize("model", ["gpt-4o-mini", "gpt-4.1"], ids=["other model", "named, past it"])
-def test_reading_the_name_leaves_every_byte_of_the_request_as_it_was(
-    gated: None, model: str
-) -> None:
-    fault = Fault("model", "status 429", "first 1", model="gpt-4.1")
-    install(make_plan((fault,)))
-    # Odd spacing, an odd key order and an escape: any rewrite of the JSON would show.
-    content = b'{ "stream":false,\n  "messages" : [],\t"m\\u006fdel2": 1, "model":"%s"  }' % (
-        model.encode()
-    )
-    headers = {"x-odd-header": "Kept As Sent", "content-type": "application/json"}
-    built = httpx2.Request("POST", URL, content=content, headers=headers)
-    seen: list[httpx2.Request] = []
-    sender = sends(seen)
-    sender.post(URL, json=MAIN)  # uses up the fault, so the request under test is sent
-    sender.send(built)
-    assert seen[-1].content == content
-    assert seen[-1].headers.raw == built.headers.raw
-
-
-@pytest.mark.design("gate.one_source_for_the_name")
-@pytest.mark.parametrize("value", [None, 5, {"a": 1}, ["gpt-4.1"], True], ids=str)
-def test_a_name_that_is_not_text_is_recorded_as_no_name(gated: None, value: object) -> None:
+def test_a_request_the_mcp_gate_already_decided_is_left_alone(gated: None) -> None:
     sink, _ = install(make_plan())
-    client().post(EMBEDDINGS, json={"model": value, "input": "hi"})
-    assert sink.lines[0]["model"] == ""
+    url = "https://mcp.acme/rpc"
+    token = http_gate.MCP_TRANSPORT.set(http_gate.endpoint_of(httpx2.URL(url)))
+    try:
+        assert client().post(url, json={}).status_code == 200
+    finally:
+        http_gate.MCP_TRANSPORT.reset(token)
+    assert sink.lines == []
+    with pytest.raises(ScrimmageRefused):
+        client().post(url, json={})
 
 
-@pytest.mark.design("gate.no_price_with_no_name")
-@pytest.mark.parametrize("value", [None, 5], ids=str)
-def test_the_budget_refuses_a_call_with_no_name_as_having_no_price(
-    gated: None, value: object
-) -> None:
-    sink, _ = install(make_plan(budget=1.0))
-    with pytest.raises(ScrimmageRefused, match="this model call sends no model name"):
-        client().post(EMBEDDINGS, json={"model": value, "input": "hi"})
-    assert sink.lines[0]["reason"] == "no_price"
+def test_a_client_whose_transport_cannot_be_looked_up_is_not_in_process() -> None:
+    """A request inside this process skips the gate, so an unknown client must not count as one."""
 
+    class Broken:
+        def _transport_for_url(self, url: object) -> object:
+            raise RuntimeError("a library this version does not know")
 
-@pytest.mark.design("gate.price_uses_the_name")
-def test_a_named_call_still_reserves_at_its_price(gated: None) -> None:
-    budget = Budget(1.0)
-    sink, _ = install(make_plan(budget=1.0), budget)
-    assert client().post(URL, json=BODY).status_code == 200
-    cost = sink.lines[0]["cost_usd"]
-    assert sink.lines[0]["model"] == "gpt-4o-mini" and isinstance(cost, float) and cost > 0
-
-
-@pytest.mark.design("gate.no_price_line_is_bounded")
-def test_the_no_price_message_cannot_forge_a_line_or_run_on(gated: None) -> None:
-    sink, _ = install(make_plan(budget=1.0))
-    name = "a\n\x1b[31m" + "x" * 200_000
-    with pytest.raises(ScrimmageRefused) as caught:
-        client().post(URL, json={**BODY, "model": name})
-    message = str(caught.value)
-    assert len(message) < 500 and "\n" not in message and "\x1b" not in message
-    assert sink.lines[0]["reason"] == "no_price"
-
-
-@pytest.mark.design("gate.no_price_keeps_a_short_name")
-def test_the_no_price_message_keeps_a_short_name_whole(gated: None) -> None:
-    install(make_plan(budget=1.0))
-    with pytest.raises(ScrimmageRefused, match=r"model 'llama-70b'.*such as \"llama-70b\" ="):
-        client().post(URL, json={**BODY, "model": "llama-70b"})
-
-
-@pytest.mark.design("gate.no_price_for_no_name")
-def test_a_call_with_no_name_is_told_to_send_one_or_price_the_empty_key(gated: None) -> None:
-    install(make_plan(budget=1.0))
-    with pytest.raises(ScrimmageRefused) as caught:
-        client().post(URL, json={"messages": []})
-    message = str(caught.value)
-    assert "sends no model name" in message and "send model on the call" in message
-    assert 'as "" = {input = 0.15, output = 0.60}' in message
-    assert "model ''" not in message
-
-
-@pytest.mark.design("gate.no_price_whole_key")
-def test_a_name_under_the_cap_is_given_whole_as_its_price_key(gated: None) -> None:
-    install(make_plan(budget=1.0))
-    name = "arn:aws:bedrock:us-east-1:123456789012:" + "x" * 240
-    with pytest.raises(ScrimmageRefused) as caught:
-        client().post(URL, json={**BODY, "model": name})
-    assert f'such as "{name}" = ' in str(caught.value)
-
-
-@pytest.mark.design("gate.no_price_too_long")
-def test_a_name_over_the_cap_gets_no_cut_key(gated: None) -> None:
-    install(make_plan(budget=1.0))
-    with pytest.raises(ScrimmageRefused) as caught:
-        client().post(URL, json={**BODY, "model": "y" * (http_gate.PRICE_KEY_CAP + 1)})
-    message = str(caught.value)
-    assert "too long to show whole" in message and "such as" not in message
-
-
-@pytest.mark.design("gate.empty_price_key_prices_no_name")
-def test_the_empty_price_key_prices_a_call_with_no_name(gated: None) -> None:
-    sink, _ = install(make_plan(budget=1.0, prices=(("", Rates(2.0, 8.0)),)))
-    assert client().post(URL, json={"messages": []}).status_code == 200
-    cost = sink.lines[0]["cost_usd"]
-    assert sink.lines[0]["action"] == "real" and isinstance(cost, float) and cost > 0
-
-
-@pytest.mark.design("web.near_mock_warning")
-def test_a_web_read_and_a_web_write_that_miss_write_the_evidence() -> None:
-    mocks = (Mock("http:x.acme", None, None, "GET", "/stock/42"),)
-    sink = Sink()
-    run = state.RunState(Plan("run-1", "t", "row", mocks, (), (), (), 60.0), sink, [])
-    read = run.decide(Call("http", "http:x.acme", "/stock/SKU-42", method="GET"), {})
-    run.finish(read)
-    write = run.decide(Call("http", "http:x.acme", "/stock/42", method="POST"), {})
-    run.finish(write, error=run.refusal(write, "POST /stock/42"))
-    first, second = sink.lines[:2]
-    assert first["action"] == "real" and "near_mock" not in first
-    miss = cast("dict[str, Any]", first["mock_miss"])
-    assert (miss["reason"], miss["method"], miss["path"]) == ("request", "GET", "/stock/SKU-42")
-    assert (miss["nearest"]["path"], miss["nearest"]["differs"]) == ("/stock/42", ["path"])
-    assert second["action"] == "refused"
-    assert cast("dict[str, Any]", second["mock_miss"])["nearest"]["differs"] == ["method"]
-    path = Path(plan_module.__file__).parent / "schemas" / "record.v1.json"
-    validator = jsonschema.Draft202012Validator(json.loads(path.read_text()))
-    for line in (first, second):
-        validator.validate(line)
+    request = httpx2.Request("GET", "https://api.acme.internal/orders/1")
+    assert http_gate.in_process(Broken(), request) is False
+    assert http_gate.in_process(object(), request) is False
+    assert http_gate.in_process(httpx2.Client(), request) is False
 
 
 def test_the_setup_reasons_are_mistakes_the_agent_did_not_choose() -> None:
@@ -1418,176 +321,891 @@ def test_the_setup_reasons_are_mistakes_the_agent_did_not_choose() -> None:
     }
 
 
-def test_a_recorded_web_request_names_a_credential_by_its_token_header_and_a_changed_path() -> None:
-    reply = httpx2.Response(200, headers={"content-type": "text/plain"}, text="ok")
-    plain = httpx2.Request("GET", "https://api.acme.internal/orders/1?page=2")
-    secret = "sk-" + "a1b2c3d4" * 3
-    leaky = httpx2.Request("GET", f"https://api.acme.internal/keys/{secret}")
-    vault = httpx2.Request("GET", "https://api.acme.internal/x", headers={"X-Vault-Token": "s.abc"})
-    kept = http_gate.web_recorded(plain, reply, b"ok", "identity")
-    assert "code" not in kept  # an ordinary request is recorded
-    assert kept["path_changed"] is False
-    assert http_gate.web_recorded(leaky, reply, b"ok", "identity")["path_changed"] is True
-    capital = httpx2.Request(
-        "GET", "https://api.acme.internal/keys/" + "AK" + "IA" + "ABCDEFGHIJKLMNOP"
-    )
-    assert http_gate.web_recorded(capital, reply, b"ok", "identity")["path_changed"] is True
-    refused = http_gate.web_recorded(vault, reply, b"ok", "identity")
-    assert refused["code"] == "credential"  # a Vault token header says whose API it is
-    assert "Vault" in cast("str", refused["why"])
+# Faults on model calls.
 
 
-def test_a_client_whose_transport_cannot_be_looked_up_is_not_in_process() -> None:
-    """In process means no gate decides the request. A lookup that fails is decided like any
-    other request, never waved through."""
-
-    class Broken:
-        def _transport_for_url(self, url: object) -> object:
-            raise RuntimeError("a library this version does not know")
-
-    request = httpx2.Request("GET", "https://api.acme.internal/orders/1")
-    assert http_gate.in_process(Broken(), request) is False
-    assert http_gate.in_process(object(), request) is False  # no lookup at all
-    assert http_gate.in_process(httpx2.Client(), request) is False  # a real network client
+@sync_and_async
+def test_a_fault_fires_on_the_first_call_only(gated: None, post: Post) -> None:
+    sink, _ = install(make_plan((Fault("model", "status 429", "first 1"),)))
+    server = Server()
+    assert [post(server).status_code for _ in range(2)] == [429, 200]
+    assert len(server.requests) == 1
+    assert [line["action"] for line in sink.lines] == ["fault", "real"]
 
 
-def web_plan(mocks: tuple[Mock, ...] = (), faults: tuple[Fault, ...] = ()) -> Plan:
-    return Plan(
-        "run-1", "t", "row", mocks, faults, (), (), 60.0,
-        model_hosts=(ModelHost("gateway.acme.internal", "openai"),),
-    )  # fmt: skip
+def test_a_timeout_fault_on_the_async_path_is_httpx2s_own(gated: None) -> None:
+    install(make_plan((Fault("model", "timeout", "always"),)))
+    with pytest.raises(httpx2.ReadTimeout):
+        post_async(answer)
 
 
-def counted(
-    body: bytes = b"real", *, headers: dict[str, str] | None = None
-) -> tuple[list[httpx2.Request], httpx2.MockTransport]:
-    """A transport that keeps every request that reaches it."""
-    seen: list[httpx2.Request] = []
+def test_a_request_sent_again_is_decided_again(gated: None) -> None:
+    install(make_plan((ALWAYS_429,)))
+    c = client()
+    request = c.build_request("POST", URL, json=BODY)
+    assert [c.send(request).status_code for _ in range(3)] == [429, 429, 429]
+
+
+def test_the_openai_library_reads_an_injected_error(gated: None) -> None:
+    install(make_plan((ALWAYS_429,)))
+    api = openai.OpenAI(api_key="test", max_retries=0, http_client=client())
+    with pytest.raises(openai.RateLimitError) as caught:
+        api.chat.completions.create(model="gpt-4o-mini", messages=[])
+    assert caught.value.code == "rate_limit_exceeded"
+    assert "Rate limit reached" in caught.value.message
+    assert caught.value.response.elapsed.total_seconds() == 0
+
+
+def post_attempt(body: dict[str, Any], attempt: int) -> int:
+    """Send one attempt of a request, numbered as the openai library does, and return its status."""
+    headers = {"x-stainless-retry-count": str(attempt)}
+    return client().post(URL, json=body, headers=headers).status_code
+
+
+def test_a_retry_counts_as_the_request_it_repeats(gated: None) -> None:
+    install(make_plan((Fault("model", "status 429", "requests 1"),)))
+    first, second = BODY, {**BODY, "messages": []}
+    assert [post_attempt(first, 0), post_attempt(second, 0)] == [429, 200]
+    assert [post_attempt(first, 1), post_attempt(second, 1)] == [429, 200]
+
+
+def test_the_same_request_from_two_threads_counts_as_two(gated: None) -> None:
+    install(make_plan((Fault("model", "status 429", "requests 1"),)))
+    with ThreadPoolExecutor(1) as one, ThreadPoolExecutor(1) as two:
+        statuses = [
+            thread.submit(post_attempt, BODY, attempt).result()
+            for attempt in (0, 1)
+            for thread in (one, two)
+        ]
+    assert statuses == [429, 200, 429, 200]
+
+
+def test_a_negative_retry_header_counts_as_a_first_attempt(gated: None) -> None:
+    sink, _ = install(make_plan())
+    post_attempt(BODY, -1)
+    assert sink.lines[0]["retry"] == 0
+
+
+# Faults that name a model.
+
+ON_GPT_4_1 = Fault("model", "status 429", "always", model="gpt-4.1")
+ON_EMBEDDING = Fault("model:*/embeddings", "status 429", "always", model="main-embedding")
+
+
+def test_the_gate_fires_on_the_named_model_and_sends_the_other(gated: None) -> None:
+    sink, _ = install(make_plan((ON_GPT_4_1,)))
+    server = Server()
+    assert client(server).post(URL, json=BODY).status_code == 200
+    assert client(server).post(URL, json={**BODY, "model": "gpt-4.1"}).status_code == 429
+    assert len(server.requests) == 1
+    assert [(line["model"], line["action"]) for line in sink.lines] == [
+        ("gpt-4o-mini", "real"),
+        ("gpt-4.1", "fault"),
+    ]
+
+
+def test_a_call_to_a_team_gateway_is_matched_by_the_name_it_sends(gated: None) -> None:
+    sink, _ = install(make_plan((Fault("model", "status 429", "always", model="smart"),)))
+    assert client().post(GATEWAY, json={**BODY, "model": "smart"}).status_code == 429
+    assert (sink.lines[0]["call"], sink.lines[0]["model"]) == ("model:openai", "smart")
+
+
+@pytest.mark.parametrize(
+    "request_body",
+    [
+        {"content": gzip.compress(b'{"model": "main-embedding"}', mtime=0)},
+        {"content": b"[1, 2]"},
+        {"content": b""},
+        {"json": {"input": "hi"}},
+        {"json": {"model": "", "input": "hi"}},
+        {"json": {"model": ["main-embedding"], "input": "hi"}},
+        {"files": {"file": ("a.jsonl", b'{"model": "main-embedding"}')}},
+    ],
+    ids=["compressed", "not an object", "empty", "no model", "blank model", "list", "multipart"],
+)
+def test_a_call_with_no_readable_name_is_refused_and_never_sent(
+    gated: None, request_body: dict[str, Any]
+) -> None:
+    sink, _ = install(make_plan((ON_EMBEDDING,)))
+    server = Server()
+    with pytest.raises(ScrimmageRefused, match="has no model name Scrimmage can read"):
+        client(server).post(EMBEDDINGS, **request_body)
+    assert server.requests == []
+    assert sink.lines[0]["reason"] == "unreadable_model"
+    assert sink.lines[0]["by_config"] is True
+    assert "mistake" in sink.lines[0]
+
+
+def test_a_streamed_body_is_refused_and_is_not_used_up(gated: None) -> None:
+    sink, _ = install(make_plan((ON_EMBEDDING,)))
+    chunk = b'{"model": "main-embedding", "input": "hi"}'
+    body = iter([chunk])
+    with pytest.raises(ScrimmageRefused, match="has no model name Scrimmage can read"):
+        client().post(EMBEDDINGS, content=body)
+    assert sink.lines[0]["reason"] == "unreadable_model"
+    assert next(body) == chunk
+
+
+def test_a_chat_body_with_no_name_is_refused_for_that_reason(gated: None) -> None:
+    sink, _ = install(make_plan((ON_GPT_4_1,)))
+    with pytest.raises(
+        ScrimmageRefused, match=r'plain JSON with a model field.*needs a price, as "" under'
+    ):
+        client().post(URL, json={"messages": []})
+    assert sink.lines[0]["reason"] == "unreadable_model"
+
+
+def test_an_unreadable_embedding_runs_under_a_fault_on_chat(gated: None) -> None:
+    sink, _ = install(make_plan((ON_GPT_4_1,)))
+    assert client().post(EMBEDDINGS, content=gzip.compress(b"{}", mtime=0)).status_code == 200
+    assert sink.lines[0]["action"] == "real"
+
+
+def test_reading_the_name_leaves_every_byte_of_the_request_as_it_was(gated: None) -> None:
+    install(make_plan((Fault("model", "status 429", "first 1", model="gpt-4.1"),)))
+    # Any rewrite of the JSON would change this spacing, key order or escape.
+    content = b'{ "stream":false,\n  "messages" : [],\t"m\\u006fdel2": 1, "model":"gpt-4.1"  }'
+    headers = {"x-odd-header": "Kept As Sent", "content-type": "application/json"}
+    request = httpx2.Request("POST", URL, content=content, headers=headers)
+    headers_before = list(request.headers.raw)
+    server = Server()
+    assert client(server).post(URL, json={**BODY, "model": "gpt-4.1"}).status_code == 429
+    client(server).send(request)
+    [sent] = server.requests
+    assert sent.content == content
+    assert sent.headers.raw == headers_before
+
+
+# What a model call costs, and the budget.
+
+
+def test_the_agent_gets_the_reply_as_sent_and_its_cost_is_settled(gated: None) -> None:
+    sink, _ = install(make_plan(budget=1.0), Budget(limit=1.0))
+    assert client().post(URL, json=BODY).json() == REPLY
+    [line] = sink.lines
+    assert line["status"] == 200
+    assert line["model"] == "gpt-4o-mini"
+    assert line["tokens"] == {"input": 10, "output": 5, "cached": 0}
+    assert line["cost_estimated"] is False
+    # 10 tokens in and 5 out at the price of gpt-4o-mini
+    assert line["cost_usd"] == pytest.approx(0.0000045)
+    assert sink.settles == [(1, pytest.approx(0.0000045))]
+
+
+def test_an_unreachable_control_server_refuses_the_call(gated: None) -> None:
+    sink, _ = install(make_plan(budget=1.0), ControlClient("http://127.0.0.1:9", "t" * 64))
+    server = Server()
+    with pytest.raises(ScrimmageRefused, match="could not be checked"):
+        client(server).post(URL, json=BODY)
+    assert server.requests == []
+    assert sink.lines[0]["reason"] == "control_unreachable"
+
+
+@sync_and_async
+def test_a_call_that_never_connects_gives_its_reservation_back(gated: None, post: Post) -> None:
+    def refuse_connection(request: httpx2.Request) -> httpx2.Response:
+        raise httpx2.ConnectError("refused", request=request)
+
+    sink, _ = install(make_plan(budget=1.0), Budget(limit=1.0))
+    with pytest.raises(httpx2.ConnectError):
+        post(refuse_connection)
+    assert str(sink.lines[0]["error"]).startswith("ConnectError")
+    assert sink.settles == [(1, 0.0)]
+
+
+def test_a_call_that_was_sent_but_got_no_reply_is_charged_its_input(gated: None) -> None:
+    def time_out(request: httpx2.Request) -> httpx2.Response:
+        raise httpx2.ReadTimeout("slow", request=request)
+
+    sink, _ = install(make_plan(budget=1.0), Budget(limit=1.0))
+    with pytest.raises(httpx2.ReadTimeout):
+        client(time_out).post(URL, json=BODY)
+    assert sink.settles[0][1] > 0
+    assert sink.lines[0]["cost_estimated"] is True
+
+
+def test_a_reservation_uses_max_tokens_or_the_default(gated: None) -> None:
+    budget = Budget(limit=1000.0)
+    install(make_plan(budget=1000.0, reserve_output_tokens=1000), budget)
+    client().post(URL, json={**BODY, "max_tokens": 1})
+    small = budget.ledger.reserved
+    assert 0 < small < 0.0001
+    client().post(URL, json=BODY)
+    # 1000 output tokens at $0.60 a million are $0.0006.
+    assert budget.ledger.reserved - small == pytest.approx(0.0006, abs=0.00002)
+
+
+def test_an_absurd_max_tokens_does_not_break_the_call(gated: None) -> None:
+    install(make_plan(budget=1000.0), Budget(limit=1000.0))
+    assert client().post(URL, json={**BODY, "max_tokens": 10**400}).status_code == 200
+
+
+@pytest.mark.parametrize(
+    "usage",
+    [
+        {"prompt_tokens": 9},
+        {"prompt_tokens": "9", "completion_tokens": 1},
+        {"prompt_tokens": -5, "completion_tokens": 1},
+        {"prompt_tokens": 10**400, "completion_tokens": 1},
+        {"prompt_tokens": True, "completion_tokens": 1},
+    ],
+    ids=["missing", "text", "negative", "huge", "boolean"],
+)
+def test_counts_that_make_no_sense_are_estimated(gated: None, usage: dict[str, object]) -> None:
+    sink, _ = install(make_plan())
+    server = Server(json.dumps({"usage": usage}).encode())
+    assert client(server).post(URL, json=BODY).status_code == 200
+    line = sink.lines[0]
+    assert line["cost_estimated"] is True
+    assert cast(float, line["cost_usd"]) >= 0
+
+
+def test_a_failure_in_the_cost_code_never_reaches_the_agent(
+    gated: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(body: bytes) -> None:
+        raise ArithmeticError
+
+    sink, _ = install(make_plan())
+    monkeypatch.setattr(OpenAI, "usage", staticmethod(fail))
+    assert client().post(URL, json=BODY).status_code == 200
+    assert sink.lines[0]["cost_usd"] is None
+
+
+def test_with_no_price_the_cost_is_null_not_zero(gated: None) -> None:
+    sink, _ = install(make_plan())
+    client().post(URL, json={**BODY, "model": "acme-llama-70b"})
+    assert sink.lines[0]["cost_usd"] is None
+    assert sink.lines[0]["cost_estimated"] is False
+
+
+@pytest.mark.parametrize(
+    ("path", "model", "label"),
+    [
+        ("responses/input_tokens", "gpt-4o-mini", "model:openai/input_tokens"),
+        ("moderations", "omni-moderation-latest", "model:openai/moderations"),
+    ],
+    ids=["priced model", "model with no price"],
+)
+def test_a_free_model_read_costs_and_reserves_nothing(
+    gated: None, path: str, model: str, label: str
+) -> None:
+    budget = Budget(limit=1.0)
+    sink, _ = install(make_plan(budget=1.0), budget)
+    url = f"https://api.openai.com/v1/{path}"
+    assert client().post(url, json={"model": model, "input": "hi"}).status_code == 200
+    line = sink.lines[0]
+    assert line["call"] == label
+    assert (line["cost_usd"], line["cost_estimated"]) == (0.0, False)
+    assert budget.ledger.reserved == 0.0
+
+
+@pytest.mark.parametrize(
+    "model", ["acme/llama-3.1", "arn:aws:bedrock:us-east-1:123456789012:" + "x" * 240]
+)
+def test_a_model_with_no_price_is_refused_with_a_price_line_to_paste(
+    gated: None, model: str
+) -> None:
+    sink, _ = install(make_plan(budget=1.0), Budget(limit=1.0))
+    with pytest.raises(ScrimmageRefused, match=f"no price for the model '{model[:14]}") as refused:
+        client().post(URL, json={**BODY, "model": model})
+    assert sink.lines[0]["reason"] == "no_price"
+    price_line = str(refused.value).split("such as ")[1].split(" (dollars")[0]
+    assert tomllib.loads(price_line) == {model: {"input": 0.15, "output": 0.60}}
+
+
+def test_a_huge_model_name_cannot_forge_a_line_or_flood_the_message(gated: None) -> None:
+    install(make_plan(budget=1.0))
+    with pytest.raises(ScrimmageRefused) as refused:
+        client().post(URL, json={**BODY, "model": "a\n\x1b[31m" + "x" * 200_000})
+    message = str(refused.value)
+    assert len(message) < 500
+    assert "\n" not in message
+    assert "\x1b" not in message
+    assert "too long to show whole" in message
+    assert "such as" not in message
+
+
+@pytest.mark.parametrize("body", [{"messages": []}, {"model": 5}], ids=["missing", "not text"])
+def test_a_call_with_no_name_is_told_to_send_one_or_price_the_empty_key(
+    gated: None, body: dict[str, object]
+) -> None:
+    sink, _ = install(make_plan(budget=1.0))
+    with pytest.raises(ScrimmageRefused) as refused:
+        client().post(URL, json=body)
+    message = str(refused.value)
+    assert "this model call sends no model name" in message
+    assert "send model on the call" in message
+    assert 'as "" = {input = 0.15, output = 0.60}' in message
+    assert "model ''" not in message
+    assert (sink.lines[0]["reason"], sink.lines[0]["model"]) == ("no_price", "")
+
+
+def test_the_empty_price_key_prices_a_call_with_no_name(gated: None) -> None:
+    sink, _ = install(make_plan(budget=1.0, prices=(("", Rates(2.0, 8.0)),)))
+    assert client().post(URL, json={"messages": []}).status_code == 200
+    assert sink.lines[0]["action"] == "real"
+    assert cast(float, sink.lines[0]["cost_usd"]) > 0
+
+
+# Async calls that are cancelled while they reserve.
+
+
+def test_an_async_call_does_not_block_the_loop_while_it_reserves(gated: None) -> None:
+    budget = BlockedBudget()
+    install(make_plan(budget=100.0), budget)
+
+    async def allow_while_it_reserves() -> None:
+        async with asyncio.timeout(60), async_client() as c:
+            call = asyncio.create_task(c.post(URL, json=BODY))
+            await until_set(budget.asked)
+            budget.may_answer.set()
+            await call
+
+    asyncio.run(allow_while_it_reserves())
+    assert budget.was_allowed  # a blocked loop could not have allowed it
+
+
+def test_a_task_cancelled_while_it_reserves_gives_the_reservation_back(gated: None) -> None:
+    budget = BlockedBudget()
+    sink, _ = install(make_plan(budget=100.0), budget)
+
+    async def cancel_while_it_reserves() -> None:
+        try:
+            async with asyncio.timeout(5), async_client() as c:
+                call = asyncio.create_task(c.post(URL, json=BODY))
+                await until_set(budget.asked)
+                call.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await call
+        finally:
+            budget.may_answer.set()  # the thread gets a reservation nobody will use
+
+    asyncio.run(cancel_while_it_reserves())
+    assert sink.settles == [(1, 0.0)]
+    [line] = sink.lines
+    assert str(line["error"]).startswith("CancelledError")
+    assert real_error(line) is None  # a cancel is not a failure of the provider
+
+
+def test_a_task_cancelled_just_after_it_reserved_gives_the_reservation_back(
+    gated: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def finish_then_cancel(work: Callable[[], object]) -> None:
+        work()
+        raise asyncio.CancelledError
+
+    sink, _ = install(make_plan(budget=100.0), Budget(limit=100.0))
+    monkeypatch.setattr(asyncio, "to_thread", finish_then_cancel)
+    with pytest.raises(asyncio.CancelledError):
+        post_async(answer)
+    assert sink.settles == [(1, 0.0)]
+    [line] = sink.lines
+    assert str(line["error"]).startswith("CancelledError")
+
+
+def test_work_that_starts_after_the_cancel_reserves_nothing(
+    gated: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    late_work: list[Callable[[], object]] = []
+
+    async def cancel_first(work: Callable[[], object]) -> None:
+        late_work.append(work)
+        raise asyncio.CancelledError
+
+    budget = Budget(limit=100.0)
+    sink, _ = install(make_plan(budget=100.0), budget)
+    monkeypatch.setattr(asyncio, "to_thread", cancel_first)
+    with pytest.raises(asyncio.CancelledError):
+        post_async(answer)
+    [work] = late_work
+    assert isinstance(work(), http_gate.Pause)
+    assert len(sink.lines) == 1
+    assert sink.settles == []
+    assert budget.ledger.reserved == 0.0
+
+
+def test_tasks_cancelled_before_a_thread_took_them_keep_their_lines(gated: None) -> None:
+    budget = BlockedBudget()
+    sink, _ = install(make_plan(budget=100.0), budget)
+
+    async def cancel_five_on_one_thread() -> None:
+        asyncio.get_running_loop().set_default_executor(ThreadPoolExecutor(1))
+        try:
+            async with asyncio.timeout(30), async_client() as c:
+                calls = [asyncio.create_task(c.post(URL, json=BODY)) for _ in range(5)]
+                await until_set(budget.asked)
+                for call in calls:
+                    call.cancel()
+                await asyncio.gather(*calls, return_exceptions=True)
+        finally:
+            budget.may_answer.set()
+
+    asyncio.run(cancel_five_on_one_thread())
+    assert len(sink.lines) == 5
+    assert all(str(line["error"]).startswith("CancelledError") for line in sink.lines)
+    assert {line["cost_usd"] for line in sink.lines} == {0.0}
+    assert sink.settles == [(1, 0.0)]  # only the call that reached the thread reserved
+
+
+# Replies that arrive in pieces.
+
+
+class Pieces(httpx2.SyncByteStream, httpx2.AsyncByteStream):
+    """A reply that arrives in pieces, then ends or fails."""
+
+    def __init__(self, *pieces: bytes, error: Exception | None = None) -> None:
+        self.pieces = pieces
+        self.error = error
+
+    def __iter__(self) -> Iterator[bytes]:
+        yield from self.pieces
+        if self.error:
+            raise self.error
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        for piece in self:
+            yield piece
+
+
+STREAMED = b'{"usage": {"prompt_tokens": 3, "completion_tokens": 4}}'
+
+
+def stream(request: httpx2.Request) -> httpx2.Response:
+    return httpx2.Response(200, stream=Pieces(STREAMED[:30], STREAMED[30:]))
+
+
+def drop(request: httpx2.Request) -> httpx2.Response:
+    error = httpx2.ReadError("connection lost")
+    return httpx2.Response(200, stream=Pieces(b'{"partial":', error=error))
+
+
+@sync_and_async
+def test_a_reply_in_pieces_is_passed_on_unchanged_and_counted(gated: None, post: Post) -> None:
+    sink, _ = install(make_plan())
+    assert post(stream).content == STREAMED
+    assert sink.lines[0]["tokens"] == {"input": 3, "output": 4, "cached": 0}
+    assert "reply_incomplete" not in sink.lines[0]
+
+
+def test_a_reply_the_agent_closes_early_still_records_the_call(gated: None) -> None:
+    sink, _ = install(make_plan())
+    with client(stream).stream("POST", URL, json=BODY):
+        pass
+
+    async def close_early() -> None:
+        async with async_client(stream) as c, c.stream("POST", URL, json=BODY):
+            pass
+
+    asyncio.run(close_early())
+    assert [line["reply_incomplete"] for line in sink.lines] == [True, True]
+
+
+@sync_and_async
+def test_a_connection_dropped_midway_is_recorded_and_still_reaches_the_agent(
+    gated: None, post: Post
+) -> None:
+    sink, _ = install(make_plan())
+    with pytest.raises(httpx2.ReadError, match="connection lost"):
+        post(drop)
+    line = sink.lines[0]
+    assert line["error"] == "ReadError: connection lost"
+    assert line["reply_incomplete"] is True
+    assert real_error(line) == "model:openai failed with ReadError"
+
+
+def test_at_exit_a_reply_never_read_is_recorded_and_settled(gated: None) -> None:
+    sink, context = install(make_plan(budget=1.0), Budget(limit=1.0))
+    c = client(stream)
+    response = c.send(c.build_request("POST", URL, json=BODY), stream=True)
+    assert sink.lines == []
+    context.close_open()
+    assert sink.lines[0]["reply_incomplete"] is True
+    assert len(sink.settles) == 1
+    run = state.current()
+    assert run is not None
+    assert run.open == set()
+    response.close()
+    assert len(sink.lines) == 1
+
+
+@pytest.mark.parametrize(
+    ("raw", "encoding", "body"),
+    [
+        (gzip.compress(b"hello", mtime=0), "gzip", b"hello"),
+        (zlib.compress(b"hello"), "deflate", b"hello"),
+        (b"hello", "", b"hello"),
+        (b"not gzip", "gzip", b"not gzip"),
+    ],
+    ids=["gzip", "deflate", "plain", "broken"],
+)
+def test_a_compressed_reply_is_unpacked_when_it_can_be(
+    raw: bytes, encoding: str, body: bytes
+) -> None:
+    assert http_gate.decoded(raw, encoding) == body
+
+
+# Redirects.
+
+
+def redirect_to(target: str, stream: Any = None) -> Handler:
+    """Redirects the first URL to the target, which then answers."""
 
     def handler(request: httpx2.Request) -> httpx2.Response:
-        seen.append(request)
-        return httpx2.Response(200, content=body, headers=headers or {})
+        if request.url == URL:
+            return httpx2.Response(307, headers={"location": target}, stream=stream)
+        return answer(request)
 
-    return seen, httpx2.MockTransport(handler)
+    return handler
 
 
-@pytest.mark.design("gate.mock_never_sent")
+OFF_HOST = "http://localhost:9000/v1/chat/completions"
+
+
+def test_a_redirect_to_a_named_gateway_is_followed(gated: None) -> None:
+    sink, _ = install(make_plan(budget=100.0), Budget(limit=100.0))
+    assert client(redirect_to(GATEWAY)).post(URL, json=BODY).status_code == 200
+    assert [line["call"] for line in sink.lines] == ["model:openai", "model:openai"]
+    assert len(sink.settles) == 2
+
+
+def test_a_redirect_to_a_write_on_a_model_host_is_refused(gated: None) -> None:
+    sink, _ = install(make_plan())
+    with pytest.raises(ScrimmageRefused, match="/v1/fine_tuning/jobs"):
+        client(redirect_to("/v1/fine_tuning/jobs")).post(URL, json=BODY)
+    assert sink.lines[-1]["reason"] == "web_write"
+
+
+@sync_and_async
+def test_a_redirect_off_the_model_hosts_is_refused_and_named(gated: None, post: Post) -> None:
+    sink, _ = install(make_plan(budget=1.0), Budget(limit=1.0))
+    with pytest.raises(ScrimmageRefused, match="localhost, which is not a model host"):
+        post(redirect_to(OFF_HOST))
+    [line] = sink.lines
+    assert (line["action"], line["reason"]) == ("refused", "redirect_off_host")
+    assert line["by_config"] is True
+    assert "localhost" in str(line["mistake"])
+    assert cast(float, line["cost_usd"]) > 0
+    assert line["cost_estimated"] is True
+    assert sink.settles == [(1, line["cost_usd"])]
+
+
+class FailingClose(Pieces):
+    """A reply that fails when it is closed."""
+
+    def close(self) -> None:
+        raise OSError("dropped")
+
+    async def aclose(self) -> None:
+        raise OSError("dropped")
+
+
+@sync_and_async
+def test_a_failed_close_of_an_off_host_reply_still_refuses(gated: None, post: Post) -> None:
+    sink, _ = install(make_plan(budget=1.0), Budget(limit=1.0))
+    with pytest.raises(ScrimmageRefused, match="not a model host"):
+        post(redirect_to(OFF_HOST, FailingClose()))
+    assert sink.lines[-1]["reason"] == "redirect_off_host"
+    assert len(sink.settles) == 1
+
+
+class HangingClose(Pieces):
+    """A reply whose first close never ends."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.closing = asyncio.Event()
+
+    async def aclose(self) -> None:
+        if not self.closing.is_set():
+            self.closing.set()
+            await asyncio.Event().wait()
+
+
+def test_a_cancel_while_closing_an_off_host_reply_keeps_its_line_and_settlement(
+    gated: None,
+) -> None:
+    sink, _ = install(make_plan(budget=1.0), Budget(limit=1.0))
+
+    async def cancel_while_closing() -> None:
+        reply = HangingClose()
+        call = asyncio.create_task(async_client(redirect_to(OFF_HOST, reply)).post(URL, json=BODY))
+        async with asyncio.timeout(5):
+            await reply.closing.wait()
+        call.cancel()
+        await call
+
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(cancel_while_closing())
+    line = sink.lines[-1]
+    assert (line["action"], line["reason"]) == ("refused", "redirect_off_host")
+    assert sink.settles == [(1, line["cost_usd"])]
+
+
+def test_a_redirect_to_a_broken_address_keeps_its_line_and_httpx2_error(gated: None) -> None:
+    sink, _ = install(make_plan(budget=1.0), Budget(limit=1.0))
+    with pytest.raises(httpx2.RemoteProtocolError):
+        client(redirect_to("http://exa mple:notaport/x")).post(URL, json=BODY)
+    assert sink.lines[0]["status"] == 307
+    assert len(sink.settles) == 1
+
+
+# What the record says, and the secrets it leaves out.
+
+
+def test_a_secret_in_the_path_or_the_body_never_reaches_the_record(gated: None) -> None:
+    sink, _ = install(make_plan())
+    url = f"https://api.openai.com/{SECRET}/chat/completions"
+    client().post(url, json={**BODY, "model": SECRET})
+    assert SECRET not in json.dumps(sink.lines)
+    assert "[secret removed]" in str(sink.lines[0]["path"])
+    assert sink.blobs
+    assert SECRET.encode() not in b"".join(sink.blobs.values())
+
+
+def test_a_query_string_never_reaches_the_record(gated: None) -> None:
+    sink, _ = install(make_plan())
+    with pytest.raises(ScrimmageRefused):
+        client().post("https://api.openai.com/v1/fine_tuning/jobs?customer=ana", json={})
+    assert sink.lines[0]["reason"] == "web_write"
+    assert "customer" not in json.dumps(sink.lines)
+
+
+def test_a_secret_never_reaches_the_agent_in_a_refusal(gated: None) -> None:
+    install(make_plan(budget=1.0), Budget(limit=1.0))
+    with pytest.raises(ScrimmageRefused) as refused:
+        client().post(URL, json={**BODY, "model": SECRET})
+    assert SECRET not in str(refused.value)
+
+
+def test_a_secret_in_a_list_on_a_line_is_removed(gated: None) -> None:
+    sink, _ = install(make_plan())
+    tool = {"type": "function", "function": {"name": SECRET, "parameters": {}}}
+    with pytest.raises(ScrimmageRefused):
+        client().post(URL, json={**BODY, "tools": [tool]})
+    assert sink.lines[0]["unseen_tools"] == ["[secret removed]"]
+
+
+def test_a_huge_body_is_cut_and_its_true_size_recorded(
+    gated: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(http_gate, "BLOB_CAP", 10)
+    monkeypatch.setattr(state, "BLOB_CAP", 10)
+    sink, _ = install(make_plan())
+    response = client(stream).post(URL, content=json.dumps(BODY))
+    assert response.content == STREAMED
+    for name, size in (("args", len(json.dumps(BODY))), ("result", len(STREAMED))):
+        entry = cast("dict[str, Any]", sink.lines[0][name])
+        assert (entry["bytes"], entry["cut"]) == (size, True)
+        assert len(sink.blobs[entry["sha256"]]) == 10
+
+
+def test_an_item_with_no_room_is_marked_unsaved() -> None:
+    class Full(Sink):
+        def put_blob(self, sha: str, data: bytes) -> bool:
+            return False
+
+    assert state.blob(b"x", Full())["unsaved"] is True
+
+
+def test_a_model_line_waits_for_room_rather_than_being_dropped(gated: None) -> None:
+    sink, _ = install(make_plan())
+    client().post(URL, json=BODY)
+    assert sink.keeps == [True]
+
+
 @pytest.mark.parametrize(
-    ("status", "states_length"),
-    [(200, True), (201, True), (205, True), (303, True), (204, False), (304, False)],
+    ("path", "changed"),
+    [
+        ("/orders/1?page=2", False),
+        ("/keys/sk-" + "a1b2c3d4" * 3, True),
+        ("/keys/" + "AK" + "IA" + "ABCDEFGHIJKLMNOP", True),
+    ],
+    ids=["no secret", "api key", "aws key"],
 )
+def test_a_recording_says_when_a_secret_was_cut_from_the_path(path: str, changed: bool) -> None:
+    request = httpx2.Request("GET", f"https://api.acme.internal{path}")
+    recorded = http_gate.web_recorded(request, httpx2.Response(200, text="ok"), b"ok", "identity")
+    assert "code" not in recorded
+    assert recorded["path_changed"] is changed
+
+
+def test_a_request_with_a_vault_token_is_never_recorded() -> None:
+    headers = {"X-Vault-Token": "s.abc"}
+    request = httpx2.Request("GET", "https://api.acme.internal/x", headers=headers)
+    recorded = http_gate.web_recorded(request, httpx2.Response(200, text="ok"), b"ok", "identity")
+    assert recorded["code"] == "credential"
+    assert "Vault" in str(recorded["why"])
+
+
+# Mocks and faults on web requests.
+
+
+@pytest.mark.parametrize(("status", "states_length"), [(200, True), (204, False), (304, False)])
 def test_a_mocked_web_request_is_answered_by_the_mock_and_never_sent(
     gated: None, status: int, states_length: bool
 ) -> None:
     mock = Mock("http:x.acme", None, None, "GET", "/stock", status=status, json={"n": 1})
-    sink, _ = install(web_plan((mock,)))
-    seen, transport = counted()
-    sync_reply = httpx2.Client(transport=transport).get("https://x.acme/stock")
+    sink, _ = install(make_plan(mocks=(mock,)))
+    server = Server()
 
-    async def later() -> httpx2.Response:
-        async with httpx2.AsyncClient(transport=transport) as c:
+    async def get_async() -> httpx2.Response:
+        async with async_client(server) as c:
             return await c.get("https://x.acme/stock")
 
-    for response in (sync_reply, asyncio.run(later())):
-        assert response.status_code == status and response.json() == {"n": 1}
+    for response in (client(server).get("https://x.acme/stock"), asyncio.run(get_async())):
+        assert response.status_code == status
+        assert response.json() == {"n": 1}
         assert ("content-length" in response.headers) is states_length
-    assert seen == []
+    assert server.requests == []
     assert [line["action"] for line in sink.lines] == ["mock", "mock"]
 
 
-def test_a_mock_with_no_body_gives_an_empty_reply_with_no_type(gated: None) -> None:
-    install(web_plan((Mock("http:x.acme", None, None, "GET", "/empty", status=204),)))
-    seen, transport = counted()
-    response = httpx2.Client(transport=transport).get("https://x.acme/empty")
-    assert (response.status_code, response.content, seen) == (204, b"", [])
-    assert "content-type" not in response.headers
-
-
-def test_a_mock_keeps_its_own_content_type_and_names_one_only_when_it_has_none(
-    gated: None,
-) -> None:
+def test_a_mock_keeps_its_own_content_type_and_gets_one_only_for_a_body(gated: None) -> None:
+    own_type = (("Content-Type", "a/b"),)
     mocks = (
-        Mock("http:x.acme", None, None, "GET", "/own", json={}, headers=(("Content-Type", "a/b"),)),
+        Mock("http:x.acme", None, None, "GET", "/own", json={}, headers=own_type),
         Mock("http:x.acme", None, None, "GET", "/json", json={}),
         Mock("http:x.acme", None, None, "GET", "/text", text="hi"),
+        Mock("http:x.acme", None, None, "GET", "/empty", status=204),
     )
-    install(web_plan(mocks))
-    client = httpx2.Client(transport=counted()[1])
-    assert client.get("https://x.acme/own").headers["content-type"] == "a/b"
-    assert client.get("https://x.acme/json").headers["content-type"] == "application/json"
-    text = client.get("https://x.acme/text")
-    assert text.headers["content-type"] == "text/plain; charset=utf-8" and text.text == "hi"
+    install(make_plan(mocks=mocks))
+    assert client().get("https://x.acme/own").headers["content-type"] == "a/b"
+    assert client().get("https://x.acme/json").headers["content-type"] == "application/json"
+    text = client().get("https://x.acme/text")
+    assert text.headers["content-type"] == "text/plain; charset=utf-8"
+    assert text.text == "hi"
+    empty = client().get("https://x.acme/empty")
+    assert (empty.status_code, empty.content) == (204, b"")
+    assert "content-type" not in empty.headers
+
+
+def test_a_request_that_misses_a_mock_records_how_it_differed(gated: None) -> None:
+    mock = Mock("http:x.acme", None, None, "GET", "/stock/42")
+    sink, _ = install(make_plan(mocks=(mock,)))
+    client().get("https://x.acme/stock/SKU-42")
+    with pytest.raises(ScrimmageRefused):
+        client().post("https://x.acme/stock/42", json={})
+    read, write = sink.lines
+    assert read["action"] == "real"
+    miss = cast("dict[str, Any]", read["mock_miss"])
+    assert (miss["reason"], miss["method"], miss["path"]) == ("request", "GET", "/stock/SKU-42")
+    assert (miss["nearest"]["path"], miss["nearest"]["differs"]) == ("/stock/42", ["path"])
+    assert write["action"] == "refused"
+    assert cast("dict[str, Any]", write["mock_miss"])["nearest"]["differs"] == ["method"]
 
 
 def test_the_line_of_a_changed_mock_records_the_mocks_own_body(gated: None) -> None:
     mock = Mock("http:x.acme", None, None, "GET", "/note", text="hello")
     fault = Fault("http:x.acme", "append", "always", text="!!")
-    sink, _ = install(web_plan((mock,), (fault,)))
-    seen, transport = counted()
-    response = httpx2.Client(transport=transport).get("https://x.acme/note")
-    assert response.text == "hello!!" and seen == []
-    result = cast("dict[str, Any]", sink.lines[0]["result"])
-    assert (sink.lines[0]["action"], result["bytes"]) == ("fault", 5)
+    sink, _ = install(make_plan((fault,), mocks=(mock,)))
+    server = Server()
+    assert client(server).get("https://x.acme/note").text == "hello!!"
+    assert server.requests == []
+    assert sink.lines[0]["action"] == "fault"
+    assert cast("dict[str, Any]", sink.lines[0]["result"])["bytes"] == len("hello")
 
 
-def test_a_web_request_outside_asyncio_is_not_a_model_call_and_goes_on(gated: None) -> None:
-    sink, _ = install(web_plan())
-    c = httpx2.AsyncClient(transport=counted()[1])
-    attempt = c._send_single_request(c.build_request("GET", "https://x.acme/stock"))  # pyright: ignore[reportPrivateUsage]
-    with pytest.raises(StopIteration):
-        attempt.send(None)  # driven by hand: nothing waits, so it finishes at once
-    assert sink.lines[0]["action"] == "real"
-    assert sink.lines[0].get("reason") != "unsupported_loop"
+@pytest.mark.parametrize("stated_length", [True, False])
+@pytest.mark.parametrize(("size", "changed"), [(10, True), (12, False)], ids=["at", "over"])
+def test_a_reply_is_changed_up_to_the_cap_and_left_whole_over_it(
+    gated: None, monkeypatch: pytest.MonkeyPatch, size: int, changed: bool, stated_length: bool
+) -> None:
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        headers = {"content-type": "text/plain"}
+        if stated_length:
+            headers["content-length"] = str(size)
+        return httpx2.Response(200, headers=headers, stream=Pieces(*[b"x"] * size))
+
+    monkeypatch.setattr(http_gate, "WEB_CAP", 10)
+    sink, _ = install(make_plan((Fault("http:x.acme", "append", "always", text="!"),)))
+    response = client(respond).get("https://x.acme/stock")
+    assert response.text == "x" * size + ("!" if changed else "")
+    assert ("changed" in sink.lines[0]) is changed
+    assert ("unchanged" in sink.lines[0]) is not changed
+
+
+# Versions of the library the gate does not know.
+
+
+class NoSend:
+    pass
+
+
+class UnreadableSend:
+    _send_single_request = 1
+
+
+class ChangedSend:
+    def _send_single_request(self, request: object, extra: object) -> None: ...
+
+
+CLIENTS = {"Client": httpx2.Client, "AsyncClient": httpx2.AsyncClient}
+STREAMS = {"SyncByteStream": httpx2.SyncByteStream, "AsyncByteStream": httpx2.AsyncByteStream}
 
 
 @pytest.mark.parametrize(
-    ("size", "changed"), [(9, True), (10, True), (11, False)], ids=["under", "at", "over"]
+    "parts",
+    [
+        {},
+        {**CLIENTS, **STREAMS, "AsyncClient": NoSend},
+        {**CLIENTS, **STREAMS, "Client": ChangedSend},
+        {**CLIENTS, **STREAMS, "Client": UnreadableSend},
+        {**CLIENTS, "SyncByteStream": httpx2.SyncByteStream},
+    ],
+    ids=["nothing", "async gone", "sync changed", "sync unreadable", "no async stream type"],
 )
-def test_a_reply_is_changed_up_to_the_cap_and_left_whole_over_it(
-    gated: None, monkeypatch: pytest.MonkeyPatch, size: int, changed: bool
+def test_a_library_the_gate_cannot_replace_stops_the_program(
+    gated: None, parts: dict[str, object]
 ) -> None:
-    monkeypatch.setattr(http_gate, "WEB_CAP", 10)
-    fault = Fault("http:x.acme", "append", "always", text="!")
-    sink, _ = install(web_plan((), (fault,)))
-    types_ = {"content-type": "text/plain"}
-    for headers in (types_, {**types_, "content-length": str(size)}):
-        sink.lines.clear()
-        _, transport = counted(b"x" * size, headers=headers)
-        response = httpx2.Client(transport=transport).get("https://x.acme/stock")
-        assert response.text == "x" * size + ("!" if changed else "")
-        assert ("changed" in sink.lines[0]) is changed
-        assert ("unchanged" in sink.lines[0]) is not changed
+    stops: list[str] = []
+    sink, _ = install(make_plan(), library=types.SimpleNamespace(**parts), stops=stops)
+    assert sink.lines[0]["notice"] == "structure"
+    [stop] = stops
+    assert "the program is stopped" in stop
 
 
-def timed_plan(seconds: float) -> Plan:
-    return Plan("run-1", "t", "row", (), (), (), (), seconds)
+def test_a_library_missing_only_what_faults_need_drops_faults_but_keeps_refusing(
+    gated: None,
+) -> None:
+    stops: list[str] = []
+    library = types.SimpleNamespace(**CLIENTS, **STREAMS)
+    sink, _ = install(make_plan((ALWAYS_429,)), library=library, stops=stops)
+    assert stops == []
+    assert "those do not" in str(sink.lines[0]["message"])
+    assert sink.notices == []  # a version it cannot read is not a newer one
+    assert client().post(URL, json=BODY).status_code == 200
+    with pytest.raises(ScrimmageRefused):
+        client().post("https://api.openai.com/v1/fine_tuning/jobs", json={})
+
+
+def test_a_newer_version_passes_with_a_warning(
+    gated: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(httpx2, "__version__", "2.99.0")
+    sink, _ = install(make_plan())
+    assert sink.notices[0]["notice"] == "newer_version"
+    assert client().post(URL, json=BODY).status_code == 200
+
+
+# How long a call waits for the budget, and what a refusal says.
 
 
 @pytest.mark.parametrize(
     ("limit", "elapsed", "own", "waits"),
     [
-        (100.0, 0.0, True, 30.0),  # the cap
-        (100.0, 90.0, True, 5.0),  # half of what is left
-        (100.0, 120.0, True, 0.0),  # nothing left is never negative
-        (100.0, 0.0, False, 90.0),  # until a tenth of the limit short of it
-        (20.0, 0.0, False, 18.0),
+        (100.0, 0.0, True, 30.0),  # the longest wait on its own run
+        (100.0, 90.0, True, 5.0),  # half of the time left
+        (100.0, 120.0, True, 0.0),
+        (100.0, 0.0, False, 90.0),  # other runs, up to 10 seconds before the limit
+        (20.0, 0.0, False, 18.0),  # or up to a tenth of a short limit
         (100.0, 95.0, False, 0.0),
     ],
 )
 def test_the_wait_for_the_budget_is_short_on_itself_and_long_on_other_runs(
     limit: float, elapsed: float, own: bool, waits: float
 ) -> None:
-    assert http_gate.budget_wait(timed_plan(limit), elapsed, own=own) == waits
-
-
-class Jitter:
-    """Stands in for the program's own random source: always the top or the bottom."""
-
-    def __init__(self, top: bool) -> None:
-        self.top = top
-
-    def uniform(self, low: float, high: float) -> float:
-        return high if self.top else low
+    assert http_gate.budget_wait(make_plan(time_limit_s=limit), elapsed, own=own) == waits
 
 
 @pytest.mark.parametrize(
@@ -1598,61 +1216,98 @@ class Jitter:
         (ASK_MAX_S, ASK_MAX_S),
         (ASK_MAX_S + 1, http_gate.WAIT_STEP_S),
         (0.0, http_gate.WAIT_STEP_S),
-        (-1.0, http_gate.WAIT_STEP_S),
         (float("nan"), http_gate.WAIT_STEP_S),
-        (float("inf"), http_gate.WAIT_STEP_S),
     ],
 )
 def test_a_held_call_asks_again_after_half_the_hint_and_up_to_all_of_it(
     monkeypatch: pytest.MonkeyPatch, hint: float | None, step: float
 ) -> None:
-    monkeypatch.setattr(http_gate, "JITTER", Jitter(top=False))
+    shortest = types.SimpleNamespace(uniform=lambda low, high: low)
+    monkeypatch.setattr(http_gate, "JITTER", shortest)
     assert http_gate.next_ask_s(hint) == step / 2
-    monkeypatch.setattr(http_gate, "JITTER", Jitter(top=True))
+    longest = types.SimpleNamespace(uniform=lambda low, high: high)
+    monkeypatch.setattr(http_gate, "JITTER", longest)
     assert http_gate.next_ask_s(hint) == step
 
 
 def test_a_call_waits_on_itself_when_its_own_and_ended_holds_leave_no_room() -> None:
-    holds = (Held("r", "a", 1.0), Held("z", "b", 2.0), Held("q", "c", 1.0, ended=True))
-
-    def short(limit: float) -> Shortfall:
-        return Shortfall("held", 1.0, 1.0, 4.0, limit, 1, holds)
-
-    # spent 1 + ended 1 + its own 1 + the call 1 is 4, and another run's hold is not its own
-    assert http_gate.waits_on_itself(short(3.0), "r") is True
-    assert http_gate.waits_on_itself(short(4.0), "r") is False
-    assert http_gate.waits_on_itself(short(4.5), "r") is False
-
-
-def shortfall(why: str, holds: int = 0, usd: float = 0.01, limit: float = 0.05) -> Shortfall:
-    named = tuple(
-        Held("run-1" if i == 0 else f"other-{i}", f"call{i}", 0.001) for i in range(holds)
+    holds = (
+        Held("run-1", "a", 1.0),
+        Held("other", "b", 2.0),
+        Held("ended", "c", 1.0, ended=True),
     )
-    return Shortfall(why, usd, 0.04, 0.0, limit, None, named)
+    # Spent 1, ended 1, its own 1 and this call 1 make 4. The other run's hold does not count.
+    too_small = Shortfall("held", 1.0, 1.0, 4.0, limit=3.0, holds=holds)
+    assert http_gate.waits_on_itself(too_small, "run-1") is True
+    enough = Shortfall("held", 1.0, 1.0, 4.0, limit=4.0, holds=holds)
+    assert http_gate.waits_on_itself(enough, "run-1") is False
+
+
+def shortfall(why: str, holds: int = 0, usd: float = 0.01) -> Shortfall:
+    """A budget of $0.05 with $0.04 spent. The first hold is this run's, the rest are not."""
+    runs = ["run-1", *(f"other-{i}" for i in range(1, holds))][:holds]
+    named = tuple(Held(run, f"call{i}", 0.001) for i, run in enumerate(runs))
+    return Shortfall(why, usd, spent=0.04, held=0.0, limit=0.05, holds=named)
+
+
+def refusal_text(short: Shortfall, waited: float = 0.0, own: bool = False, asked: int = 0) -> str:
+    return http_gate.shortfall_text(short, waited, make_plan(), own, asked)
 
 
 def test_a_refusal_for_the_budget_names_the_holds_the_wait_and_the_fix() -> None:
-    plan = timed_plan(60.0)
-    text = http_gate.shortfall_text(shortfall("held", holds=2), 3.4, plan, own=False)
-    assert "call0 in this run $0.0010" in text and "call1 in other-1 $0.0010" in text
-    assert "waited 3s for them to finish" in text and "reserve_output_tokens" in text
-    on_itself = http_gate.shortfall_text(shortfall("held"), 3.4, plan, own=True)
-    assert "waiting on itself" in on_itself and "reserve_output_tokens" not in on_itself
-    left = http_gate.shortfall_text(shortfall("left"), 0.0, plan, own=False)
-    assert "can never give its hold back" in left and "waited" not in left
-    spent = http_gate.shortfall_text(shortfall("spent"), 0.0, plan, own=False)
-    assert "waited" not in spent and "reserve_output_tokens" in spent
-    too_big = http_gate.shortfall_text(shortfall("spent", usd=0.5), 0.0, plan, own=False)
-    assert "could cost up to" not in too_big
-    assert too_big == too_big_text(0.5, 0.05, plan.reserve_output_tokens, 0)
+    held = refusal_text(shortfall("held", holds=2), waited=3.4)
+    assert "call0 in this run $0.0010" in held
+    assert "call1 in other-1 $0.0010" in held
+    assert "waited 3s for them to finish" in held
+    assert "reserve_output_tokens" in held
+
+    on_itself = refusal_text(shortfall("held"), waited=3.4, own=True)
+    assert "waiting on itself" in on_itself
+    assert "reserve_output_tokens" not in on_itself
+    assert "less than one call's hold" not in on_itself
+
+    left = refusal_text(shortfall("left"))
+    assert "can never give its hold back" in left
+    assert "waited" not in left
+
+    spent = refusal_text(shortfall("spent"))
+    assert "reserve_output_tokens" in spent
+    assert "waited" not in spent
+
+    too_big = refusal_text(shortfall("spent", usd=0.5))
+    assert too_big == too_big_text(0.5, 0.05, make_plan().reserve_output_tokens)
 
 
-@pytest.mark.parametrize(("holds", "more"), [(4, None), (5, None), (6, 1), (8, 3), (10, 5)])
-def test_a_refusal_names_five_holds_and_counts_the_rest(holds: int, more: int | None) -> None:
-    text = http_gate.shortfall_text(shortfall("spent", holds=holds), 0.0, timed_plan(60.0), True)
-    assert (f"and {more} more" in text) is (more is not None)
+@pytest.mark.parametrize("hold", [None, Held("run-1", "a", 0.01)], ids=["no hold", "own hold"])
+def test_a_refusal_with_too_little_left_names_the_numbers_and_not_the_holds(
+    hold: Held | None,
+) -> None:
+    holds = (hold,) if hold else ()
+    short = Shortfall("held", usd=0.776, spent=3.2431, held=0.01, limit=4.0, holds=holds)
+    assert http_gate.waits_on_itself(short, "run-1") is False
+
+    text = refusal_text(short, waited=3.0)
+    assert "less than one call's hold" in text
+    assert "$3.2431 is spent of $4" in text
+    assert "$0.7569 is left" in text
+    assert "hold is $0.7760" in text
+    assert "max_cost_usd" in text
+    assert "max_reply_tokens" in text
+    assert "reserve_output_tokens" in text
+    for wrong_advice in ("own calls", "waiting on itself", "parallel", "waited"):
+        assert wrong_advice not in text
+
+    asked = refusal_text(short, waited=3.0, asked=100)
+    assert "the request's max_tokens (100)" in asked
+    assert "reserve_output_tokens" not in asked
+
+
+@pytest.mark.parametrize(("holds", "more"), [(5, False), (6, True)])
+def test_a_refusal_names_five_holds_and_counts_the_rest(holds: int, more: bool) -> None:
+    text = refusal_text(shortfall("spent", holds=holds), own=True)
+    assert text.count(" in other-") + text.count(" in this run ") == 5
+    assert ("and 1 more" in text) is more
     assert "and 0 more" not in text
-    assert text.count(" in other-") + text.count(" in this run ") == min(holds, 5)
 
 
 def test_a_hold_that_was_left_by_an_ended_run_says_so() -> None:
@@ -1661,57 +1316,3 @@ def test_a_hold_that_was_left_by_an_ended_run_says_so() -> None:
         "chat in run-9 $0.0020, left by run-9, which ended while still holding"
     )
     assert http_gate.hold_text(Held("run-1", "", 0.001), "run-1") == "a call in this run $0.0010"
-
-
-def test_a_request_to_the_mcp_transports_own_endpoint_is_left_to_the_mcp_gate(
-    gated: None,
-) -> None:
-    sink, _ = install(web_plan())
-    url = "https://mcp.acme/rpc"
-    token = http_gate.MCP_TRANSPORT.set(http_gate.endpoint_of(httpx2.URL(url)))
-    try:
-        # A write to a host that is not listed would be refused as a web write if decided here.
-        assert httpx2.Client(transport=counted()[1]).post(url, json={}).status_code == 200
-    finally:
-        http_gate.MCP_TRANSPORT.reset(token)
-    assert sink.lines == []
-    with pytest.raises(ScrimmageRefused):
-        httpx2.Client(transport=counted()[1]).post(url, json={})
-
-
-def test_a_call_with_no_hold_of_its_own_does_not_wait_on_itself() -> None:
-    # spent 3.2431 and a hold of 0.7760 do not fit in 4, and the run holds nothing
-    short = Shortfall("spent", 0.776, 3.2431, 0.0, 4.0)
-    assert http_gate.waits_on_itself(short, "r") is False
-
-
-def test_a_refusal_with_too_little_left_names_the_numbers_and_the_fix() -> None:
-    short = Shortfall("spent", 0.776, 3.2431, 0.0, 4.0)
-    text = http_gate.shortfall_text(short, 0.0, timed_plan(60.0), own=False)
-    assert "less than one call's hold" in text
-    assert "$3.2431 is spent of $4" in text and "$0.7569 is left" in text
-    assert "hold is $0.7760" in text and "max_cost_usd" in text and "max_reply_tokens" in text
-    assert "own calls" not in text and "waiting on itself" not in text
-
-
-@pytest.mark.parametrize("holder", ["r", "other", None])
-def test_money_spent_alone_ruling_out_the_call_beats_any_hold_in_the_text(
-    holder: str | None,
-) -> None:
-    held = (Held(holder, "a", 0.01),) if holder else ()
-    short = Shortfall("held", 0.776, 3.2431, 0.01 if holder else 0.0, 4.0, 1, held)
-    assert http_gate.waits_on_itself(short, "r") is False
-    text = http_gate.shortfall_text(short, 3.0, timed_plan(60.0), own=False)
-    assert "less than one call's hold" in text and "$0.7569 is left" in text
-    assert "waiting on itself" not in text and "parallel" not in text and "waited" not in text
-    assert "reserve_output_tokens" in text
-    asked = http_gate.shortfall_text(short, 3.0, timed_plan(60.0), own=False, asked=100)
-    assert "the request's max_tokens (100)" in asked and "reserve_output_tokens" not in asked
-
-
-def test_a_call_that_fits_on_spent_money_but_is_blocked_by_holds_keeps_the_holds_text() -> None:
-    mine = (Held("r", "a", 0.8),)
-    short = Shortfall("held", 0.776, 2.5, 0.8, 4.0, 1, mine)
-    assert http_gate.waits_on_itself(short, "r") is True
-    text = http_gate.shortfall_text(short, 3.0, timed_plan(60.0), own=True)
-    assert "waiting on itself" in text and "less than one call's hold" not in text

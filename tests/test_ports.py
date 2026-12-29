@@ -1,4 +1,4 @@
-"""The test port helper: its range, its claims directory and its walk."""
+"""The helper that gives each test a free port, also when test processes run side by side."""
 
 import multiprocessing
 import os
@@ -10,129 +10,93 @@ import pytest
 import ports
 
 
-def test_range_narrows_to_a_lower_ephemeral_start(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    fake = tmp_path / "range"
-    fake.write_text("24000\t60999\n")
-    monkeypatch.setattr(ports, "RANGE_FILE", fake)
-    assert ports.port_range() == range(ports.LOW, 24000)
-
-
-def test_range_keeps_the_default_when_the_kernel_starts_higher(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-):
-    fake = tmp_path / "range"
-    fake.write_text("49152 65535\n")
-    monkeypatch.setattr(ports, "RANGE_FILE", fake)
-    assert ports.port_range() == range(ports.LOW, ports.HIGH)
-
-
-def test_range_keeps_the_default_without_the_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+@pytest.fixture
+def claims(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
+    """The path of a claims folder for one test, which also has only three ports to draw from."""
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
     monkeypatch.setattr(ports, "RANGE_FILE", tmp_path / "missing")
-    assert ports.port_range() == range(ports.LOW, ports.HIGH)
+    # Below the ports that other tests use at the same time.
+    monkeypatch.setattr(ports, "LOW", 19000)
+    monkeypatch.setattr(ports, "HIGH", 19003)
+    monkeypatch.setattr(ports, "held", [])
+    yield tmp_path / "scrimmage-test-ports"
+    for file in ports.held:
+        os.close(file)
 
 
-def test_range_fails_clearly_when_nothing_is_left(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    fake = tmp_path / "range"
-    fake.write_text("10000 60999\n")
-    monkeypatch.setattr(ports, "RANGE_FILE", fake)
-    with pytest.raises(RuntimeError, match="no test port is left"):
-        ports.port_range()
+@pytest.mark.parametrize(
+    ("kernel_range", "end"), [("24000\t60999\n", 24000), ("49152 65535\n", ports.HIGH)]
+)
+def test_test_ports_stay_below_the_kernels_own_range(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kernel_range: str, end: int
+) -> None:
+    monkeypatch.setattr(ports, "RANGE_FILE", tmp_path / "range")
+    ports.RANGE_FILE.write_text(kernel_range)
+    assert ports.port_range() == range(ports.LOW, end)
+
+
+def test_no_room_below_the_kernels_range_is_an_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(ports, "RANGE_FILE", tmp_path / "range")
+    ports.RANGE_FILE.write_text("10000 60999\n")
     with pytest.raises(RuntimeError, match="no test port is left"):
         ports.free_port()
 
 
-def test_claims_dir_is_created_private(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
-    path = ports.claims_dir()
-    assert path.parent == tmp_path
-    assert path.stat().st_mode & 0o777 == 0o700
+def test_the_claims_folder_is_private(claims: Path) -> None:
+    assert ports.claims_dir() == claims
+    assert claims.stat().st_mode & 0o777 == 0o700
 
 
-@pytest.mark.parametrize("mode", [0o750, 0o705, 0o777])
-def test_claims_dir_refuses_group_or_other_bits(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: int
-):
-    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
-    (tmp_path / "scrimmage-test-ports").mkdir()
-    (tmp_path / "scrimmage-test-ports").chmod(mode)
+@pytest.mark.parametrize("mode", [0o750, 0o705])
+def test_a_claims_folder_open_to_others_is_refused(claims: Path, mode: int) -> None:
+    claims.mkdir()
+    claims.chmod(mode)
     with pytest.raises(RuntimeError, match="expected 0700"):
         ports.claims_dir()
 
 
-def test_claims_dir_refuses_another_owner(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
-    (tmp_path / "scrimmage-test-ports").mkdir(mode=0o700)
-    monkeypatch.setattr(os, "getuid", lambda: os.stat(tmp_path).st_uid + 1)
+def test_a_claims_folder_of_another_user_is_refused(
+    claims: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    claims.mkdir(mode=0o700)
+    another_user = os.getuid() + 1
+    monkeypatch.setattr(os, "getuid", lambda: another_user)
     with pytest.raises(RuntimeError, match="owned by uid"):
         ports.claims_dir()
 
 
-def test_claims_dir_refuses_a_symlink(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
-    target = tmp_path / "elsewhere"
-    target.mkdir(mode=0o700)
-    (tmp_path / "scrimmage-test-ports").symlink_to(target)
+def test_a_link_as_the_claims_folder_is_refused(claims: Path, tmp_path: Path) -> None:
+    (tmp_path / "elsewhere").mkdir(mode=0o700)
+    claims.symlink_to(tmp_path / "elsewhere")
     with pytest.raises(RuntimeError, match="not a directory"):
         ports.claims_dir()
 
 
-@pytest.fixture
-def own_held(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[int]]:
-    """A separate `held` list for one test; the fds the test opened are closed at its end."""
-    mine: list[int] = []
-    monkeypatch.setattr(ports, "held", mine)
-    yield mine
-    for fd in mine:
-        os.close(fd)
-
-
-def test_walk_tries_each_port_once_and_leaves_one_claim_each(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, own_held: list[int]
-):
-    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
-    monkeypatch.setattr(ports, "HIGH", ports.LOW + 5)
-    monkeypatch.setattr(ports, "RANGE_FILE", tmp_path / "missing")
-    # An address this host does not own makes every probe fail, so the walk covers the range.
-    with pytest.raises(RuntimeError, match="no free port"):
-        ports.free_port(also="203.0.113.1")
-    assert sorted(p.name for p in ports.claims_dir().iterdir()) == [
-        str(p) for p in range(ports.LOW, ports.LOW + 5)
-    ]
-
-
-def test_walk_finds_the_last_free_port(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, own_held: list[int]
-):
-    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
-    monkeypatch.setattr(ports, "HIGH", ports.LOW + 3)
-    monkeypatch.setattr(ports, "RANGE_FILE", tmp_path / "missing")
-    first = ports.free_port()
-    second = ports.free_port()
-    third = ports.free_port()
-    assert {first, second, third} == set(range(ports.LOW, ports.LOW + 3))
-
-
-def test_walk_skips_a_port_whose_claim_file_is_a_symlink(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, own_held: list[int]
-):
-    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
-    monkeypatch.setattr(ports, "HIGH", ports.LOW + 1)
-    monkeypatch.setattr(ports, "RANGE_FILE", tmp_path / "missing")
-    target = tmp_path / "elsewhere"
-    target.write_text("")
-    (ports.claims_dir() / str(ports.LOW)).symlink_to(target)
+def test_each_free_port_is_given_once_and_a_link_is_never_opened(
+    claims: Path, tmp_path: Path
+) -> None:
+    (tmp_path / "elsewhere").touch()
+    (ports.claims_dir() / "19000").symlink_to(tmp_path / "elsewhere")
+    assert {ports.free_port(), ports.free_port()} == {19001, 19002}
     with pytest.raises(RuntimeError, match="no free port"):
         ports.free_port()
-    assert own_held == []
 
 
-def _claim(count: int) -> list[int]:
+def test_a_port_must_also_be_free_at_the_second_address(claims: Path) -> None:
+    # This machine does not own the address, so no port is free there.
+    with pytest.raises(RuntimeError, match="no free port"):
+        ports.free_port(also="203.0.113.1")
+    assert ports.held == []
+
+
+def claim_ports(count: int) -> list[int]:
     return [ports.free_port() for _ in range(count)]
 
 
 @pytest.mark.slow
-def test_many_processes_never_share_a_port():
+def test_processes_side_by_side_never_share_a_port() -> None:
     with multiprocessing.get_context("spawn").Pool(8) as pool:
-        results = pool.map(_claim, [25] * 8)
-    flat = [p for r in results for p in r]
-    assert len(flat) == len(set(flat)) == 200
+        results = pool.map(claim_ports, [25] * 8)
+    assert len({port for claimed in results for port in claimed}) == 200

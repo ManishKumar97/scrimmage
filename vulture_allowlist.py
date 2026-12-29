@@ -11,7 +11,6 @@ _.daemon_threads  # control.py: socketserver.ThreadingMixIn reads it
 _.request_queue_size  # control.py: socketserver.TCPServer reads it
 _.address_family  # control.py: socketserver.TCPServer reads it to make its socket
 _.readable  # control.py: io.BufferedReader asks its raw stream by name
-_.auto_open  # tests/test_control_tls.py: http.client reads it before it reconnects
 _.maxsize  # test_protocol.py: queue.Queue reads it to decide when it is full
 _.get_order  # tests/example/acme/tools.py: the agent looks tools up by name
 _.check_inventory  # tests/example/acme/tools.py: the agent looks tools up by name
@@ -67,7 +66,6 @@ _.answer_overridden  # tests/example/acme/graph.py: a test's scrimmage.toml name
 _.report_tool  # tests/example/acme/graph.py: a test's scrimmage.toml names it
 _.NotAnError  # tests/test_tool_gate.py: named by import path in a fault's raises
 _.TwoArguments  # tests/test_tool_gate.py: named by import path in a fault's raises
-_.a_function  # tests/test_tool_gate.py: named by import path in a fault's raises
 _.plumbing  # tests/example/acme/graph.py: a test's scrimmage.toml names it
 _.answer_handled_text  # tests/example/acme/graph.py: a test's scrimmage.toml names it
 _.answer_handled_callable  # tests/example/acme/graph.py: a test's scrimmage.toml names it
@@ -185,17 +183,13 @@ _.answer_fastmcp  # tests/example/acme/docs_bot.py: a test's scrimmage.toml name
 _.answer_model  # tests/example/acme/docs_bot.py: a test's scrimmage.toml names it
 _.delete_doc  # tests/fakes/docs_server.py: the MCP server calls its tools by name
 _.output_model  # tests/fakes/docs_server.py: read by the MCP server's result check
-_._handle_resumption_request  # tests/test_mcp.py: a stand-in the MCP gate wraps by name
-_.handle_get_stream  # tests/test_mcp.py: a stand-in the MCP gate wraps by name
 _.signals_kept  # tests/conftest.py: a fixture, which pytest.mark.usefixtures names as text
 _.fast_tests_start_no_process  # tests/conftest.py: an autouse fixture, which pytest runs by itself
 _.no_sender_thread_outlives_its_test  # tests/conftest.py: an autouse fixture, run by pytest
 _.every_record_line_matches_the_public_schema  # tests/conftest.py: autouse
 _.collected_between_tests  # tests/test_service_processes.py: an autouse fixture, run by pytest
 _.gated_sends_are_put_back  # tests/conftest.py: an autouse fixture, run by pytest
-_.the_build_is_a_fixed_stamp  # tests/conftest.py: an autouse fixture, run by pytest
 _.pytestmark  # tests/test_cli_json.py and test_check.py: pytest reads it from the module
-_.nothing_pending  # tests/test_cli_in_process.py and test_results.py: an autouse fixture
 _.tz  # tests/test_results.py: the argument datetime.now is called with, which a stand-in ignores
 _.answer_with_a_deadline  # tests/example/acme/docs_bot.py: a test's scrimmage.toml names it
 _.close_connection  # tests/test_web_requests.py: http.server reads it to end a connection
@@ -221,7 +215,6 @@ _.late_request  # tests/example/acme/service.py: a FastAPI route, which FastAPI 
 _.late_background  # tests/example/acme/service.py: a FastAPI route, which FastAPI calls
 _._on_queue_feeder_error  # tests/test_service_processes.py: a queue's hook its feeder calls
 _.kind_load  # tests/k8s/images.py: the kind tests call it once they load the runner image
-_.LateStock  # tests/test_tool_gate.py: named only in a string annotation, on purpose
 _.CallbackManagerForToolRun  # tests/test_tool_gate.py: named only in a string annotation
 _.https_open  # scrimmage/prices_update.py: urllib calls an HTTPS handler's https_open by name
 _.do_DELETE  # tests/test_ungated.py: http.server calls do_<METHOD> by name
@@ -236,3 +229,25 @@ _.resume_reading  # aiohttp_gate.py: aiohttp's StreamReader calls its protocol's
 _.upgraded  # aiohttp_gate.py: aiohttp's ClientResponse reads it on the connection's protocol
 _.add_callback  # aiohttp_gate.py: aiohttp's _request calls it on a reply's connection
 _.__class__  # aiohttp_gate.py: the reply's stream takes the class that watches its reads
+_.service_stop_raises  # tests/test_control_tls.py: a fixture taken as an argument
+_.short_timeouts  # tests/test_control_tls.py: a fixture taken as an argument
+_.ask_often  # tests/test_control_unreachable.py: a fixture taken as an argument
+_.unusable_brotli  # tests/test_encodings.py: a fixture taken as an argument
+_.no_retry_wait  # tests/test_model_faults.py: a fixture taken as an argument
+_.output_buffer_limit  # tests/test_encodings.py: an argument the brotli library is called with
+_.middlewares  # tests/test_aiohttp_gate.py: in the signature a stand-in for aiohttp must have
+_.side_effect  # tests: unittest.mock reads it
+_.return_value  # tests: unittest.mock reads it
+_.__setattr__  # tests/test_method_tools.py: Python calls it when a class attribute is set
+_.helper  # tests/test_method_tools.py: set in __init__, which the gate must refuse as a tool
+_.make_pdf  # tests/test_returns_from.py: a mock names it as text
+_.pong  # tests/test_service_processes.py: a worker's method, called by name
+_.Rejecting  # tests/test_tool_gate.py: a mock or a class the gate reads names it
+_.Score  # tests/test_tool_gate.py: a mock or a class the gate reads names it
+_.Large  # tests/test_tool_gate.py: a mock or a class the gate reads names it
+_.PENDING  # tests/test_tool_gate.py: a mock or a class the gate reads names it
+_.customer  # tests/test_tool_gate.py: a mock or a class the gate reads names it
+_.password  # tests/test_tool_gate.py: a mock or a class the gate reads names it
+_.this  # tests/test_tool_gate.py: a mock or a class the gate reads names it
+_.warehouse  # tests/test_tool_gate.py: a mock or a class the gate reads names it
+_.generated  # tests/example/acme/railed.py: a test's scrimmage.toml names it

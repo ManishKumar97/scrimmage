@@ -1,12 +1,7 @@
-"""Claims on the security page that no other test held: where the control server listens,
-that it is the only connection Scrimmage makes, the record folder's mode, each secret shape
-redaction removes, a known gap in redaction, the numbers the page states, and that no fault
-but the carried ones sends a request."""
+"""What the security page promises about connections, processes, records and secrets."""
 
 import asyncio
 import contextlib
-import http.server
-import json
 import re
 import stat
 import subprocess
@@ -14,8 +9,8 @@ import sys
 import threading
 import urllib.request
 from collections.abc import Callable, Iterator
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import ClassVar
 
 import httpx2
 import mcp
@@ -23,7 +18,7 @@ import mcp.client.session as mcp_session
 import pytest
 from mcp.server.mcpserver import MCPServer
 
-from conftest import ACME, Project
+from conftest import ACME, EXAMPLE, Project
 from fakes.openai_server import FakeOpenAI
 from scrimmage import config, http_gate, mcp_gate, protocol, state, tool_gate
 from scrimmage.config import Fault, ModelHost
@@ -36,65 +31,55 @@ from test_connection_faults import never_stopped
 from test_http_gate import Budget, Sink
 from test_stdlib_only import imported_roots
 
-TOKEN = "f00d" * 16
 ROOT = Path(__file__).parents[1]
-PACKAGES = ROOT / "packages"
-SDK = PACKAGES / "scrimmage" / "src" / "scrimmage"
-# Every standard-library name that opens a connection or listens for one.
+SOURCE = ROOT / "packages" / "scrimmage" / "src" / "scrimmage"
+SOURCE_FILES = sorted((ROOT / "packages").rglob("*.py"))
+
+# Every standard library name that opens a connection or listens for one.
 NETWORK = re.compile(
     r"\b(HTTPS?Connection|urlopen|build_opener|urlretrieve|create_connection|open_connection|"
     r"open_unix_connection|create_server|start_server|SMTP(?:_SSL)?|FTP(?:_TLS)?|"
     r"ServerProxy|ThreadingHTTPServer|HTTPServer|TCPServer|UDPServer|wrap_socket|"
     r"socket(?=\())\b"
 )
+# Every standard library way to start a process, and the modules that hold them.
+PROCESS_STARTS = re.compile(
+    r"\b(?:subprocess\.\w+\s*\(|Popen\s*\(|os\.(?:exec\w*|spawn\w*|system|popen|posix_spawnp?|"
+    r"fork\w*)\s*\(|pty\.spawn\s*\(|ProcessPoolExecutor|multiprocessing\.\w+|"
+    r"create_subprocess_\w+|open_process\s*\(|run_process\s*\(|resource_tracker\.ensure_running\s*\()"
+)
+PROCESS_MODULES = {"subprocess", "pty", "multiprocessing", "concurrent", "asyncio"}
 
 
-@pytest.mark.design("security.no_telemetry")
+def find_in_source(pattern: re.Pattern[str]) -> dict[str, set[str]]:
+    """What the pattern finds in each source file, by file name."""
+    found: dict[str, set[str]] = {}
+    for path in SOURCE_FILES:
+        for text in pattern.findall(path.read_text()):
+            found.setdefault(path.name, set()).add(text)
+    return found
+
+
 def test_the_only_connections_are_to_the_control_server_and_the_service() -> None:
-    """A fast check by name. test_security_audit.py watches a script run do the same; no test
-    watches a service run's connections."""
-    found = {
-        (path.name, name)
-        for path in PACKAGES.rglob("*.py")
-        for name in NETWORK.findall(path.read_text())
+    """Reads the source. test_security_audit.py watches a real run for the same promise."""
+    assert find_in_source(NETWORK) == {
+        # The control server, and the client that talks to it from the agent.
+        "control.py": {"ThreadingHTTPServer", "wrap_socket"},
+        "client.py": {"HTTPConnection", "HTTPSConnection"},
+        # The request to a team's service, at the address its file names.
+        "service_client.py": {"HTTPConnection"},
+        # The download of prices, only when a person runs scrimmage prices update.
+        "prices_update.py": {"build_opener", "HTTPSConnection"},
+        # Picks a free local port for a service, then closes it.
+        "managed.py": {"socket"},
+        # These wrap the agent's own connections and open none.
+        "ungated.py": {"HTTPConnection"},
+        "urllib3_gate.py": {"HTTPConnection"},
+        "http_client_gate.py": {"HTTPConnection", "HTTPSConnection"},
     }
-    assert found == {
-        ("client.py", "HTTPConnection"),
-        ("client.py", "HTTPSConnection"),  # the same control server, over TLS
-        ("control.py", "ThreadingHTTPServer"),
-        ("control.py", "wrap_socket"),  # each accepted connection, in TLS
-        # The runner's own request to a team's service, at the address its file names.
-        ("service_client.py", "HTTPConnection"),
-        # The observer wraps http.client's putrequest to name a request the web gate does not
-        # cover. It opens no connection and sends nothing.
-        ("ungated.py", "HTTPConnection"),
-        # The gate wraps urllib3's HTTPConnection.request to decide a request. It opens nothing.
-        ("urllib3_gate.py", "HTTPConnection"),
-        # The gate wraps http.client's request and getresponse to decide a request and to hand
-        # out a mock's reply. It opens nothing: a mock or a refusal is decided before connect.
-        ("http_client_gate.py", "HTTPConnection"),
-        ("http_client_gate.py", "HTTPSConnection"),
-        # It binds 127.0.0.1 port 0 and closes it, to pick the port of a service it starts.
-        ("managed.py", "socket"),
-        # The one fetch: `scrimmage prices update` reads prices.toml from the repository's main
-        # over HTTPS, when a person types it. No test run calls it.
-        ("prices_update.py", "build_opener"),
-        (
-            "prices_update.py",
-            "HTTPSConnection",
-        ),  # the same fetch: its connection, cut at the deadline
-    }
-    uses = {
-        name
-        for path in PACKAGES.rglob("*.py")
-        for name in re.findall(r"\bsocket\.(\w+)", path.read_text())
-    }
-    # SHUT_RDWR: service_client cuts the runner's own probe to the service at its deadline.
-    # socket: managed.py's free port, bound and closed, never connected.
-    # gaierror, EAI_NONAME: the error http_gate builds for an injected dns fault; no lookup.
-    # getdefaulttimeout: the timeout a connection falls back on, read to tell when a slow fault
-    # outlasts it; it opens nothing.
-    assert uses == {
+    socket_names = set[str]().union(*find_in_source(re.compile(r"\bsocket\.(\w+)")).values())
+    # None of these connects. Only managed.py makes a socket, for the free port above.
+    assert socket_names == {
         "gethostname",
         "SHUT_RDWR",
         "socket",
@@ -104,207 +89,153 @@ def test_the_only_connections_are_to_the_control_server_and_the_service() -> Non
     }
 
 
-@pytest.mark.design("security.one_fetch")
 def test_only_the_prices_update_command_calls_the_one_fetch() -> None:
-    """prices_update.py is the one module with a connection out, and the scrimmage command's
-    prices update is the only caller: nothing a test run loads reaches it."""
-    callers = {
-        path.name
-        for path in SDK.glob("*.py")
-        if path.name != "prices_update.py" and "prices_update" in path.read_text()
-    }
-    assert callers == {"cli.py"}
-    cli_text = (SDK / "cli.py").read_text()
-    assert cli_text.count("prices_update.") == 1
-    assert "prices_update.update(args.path" in cli_text
-    # Its import is inside the prices command, never at the top of the module.
-    assert "        from scrimmage import prices_update\n" in cli_text
-    assert not re.search(r"^(?:from|import) .*prices_update", cli_text, re.M)
+    uses = [
+        (path.name, use)
+        for path in SOURCE_FILES
+        if path.name != "prices_update.py"
+        for use in re.findall(r"^.*\bprices_update\b[.\w]*", path.read_text(), re.M)
+    ]
+    # The import is indented, so it runs only inside the prices command.
+    assert uses == [
+        ("cli.py", "        from scrimmage import prices_update"),
+        ("cli.py", "        return prices_update.update"),
+    ]
 
 
-@pytest.mark.design("security.one_fetch")
 @pytest.mark.slow
-def test_loading_the_command_and_a_test_runs_modules_never_loads_the_fetch(tmp_path: Path) -> None:
-    """A fresh interpreter loads the command line, checks a file and imports what a test run
-    loads. The module that can connect out is not among them."""
-    (tmp_path / "scrimmage.toml").write_text(
-        '[agent]\nfunction = "acme.agent:answer"\n\n[[test]]\nname = "t"\nquestion = "q"\n'
-        'expect = ["x"]\n'
-    )
+def test_loading_the_command_and_a_test_runs_modules_never_loads_the_fetch() -> None:
     code = (
         "import sys\n"
         "from scrimmage import bootstrap, cli, config, control, http_gate, plan, runner\n"
-        "cli.main(['check', sys.argv[1]])\n"
-        "assert 'scrimmage.prices_update' not in sys.modules, 'loaded'\n"
-        "print('clean')\n"
+        "assert cli.main(['check', sys.argv[1]]) == 0\n"
+        "print('scrimmage.prices_update' in sys.modules)\n"
     )
-    found = subprocess.run(
-        [sys.executable, "-I", "-c", code, str(tmp_path / "scrimmage.toml")],
+    result = subprocess.run(
+        [sys.executable, "-I", "-c", code, EXAMPLE / "scrimmage.toml"],
         capture_output=True,
         text=True,
-        check=False,
     )
-    assert found.stdout.strip().endswith("clean"), found.stderr
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines()[-1] == "False"
 
 
-# Every standard-library way to start a process, and the modules that hold them.
-STARTS = re.compile(
-    r"\b(?:subprocess\.\w+\s*\(|Popen\s*\(|os\.(?:exec\w*|spawn\w*|system|popen|posix_spawnp?|"
-    r"fork\w*)\s*\(|pty\.spawn\s*\(|ProcessPoolExecutor|multiprocessing\.\w+|"
-    r"create_subprocess_\w+|open_process\s*\(|run_process\s*\(|resource_tracker\.ensure_running\s*\()"
-)
-STARTERS = {"subprocess", "pty", "multiprocessing", "concurrent", "asyncio"}
-
-
-@pytest.mark.design("security.process_starts_scanned")
 def test_the_only_processes_scrimmage_starts_are_its_runs() -> None:
-    """Scrimmage's start-up inside the agent runs before an audit hook could watch it, so this
-    scan is what checks it: no product module but the runner, the copy of a service that
-    [agent] start names, and scrimmage-run starts anything, and the Scrimmage MCP server, a
-    command of its own that never loads into the agent, which starts each scrimmage command it
-    runs. A service starts Python's resource tracker, once, at its startup, before any
-    request."""
-    found = {
-        (path.name, " ".join(call.split()))
-        for path in PACKAGES.rglob("*.py")
-        for call in STARTS.findall(path.read_text())
+    """Start-up inside the agent runs before anything could watch it, so this reads the source."""
+    assert find_in_source(PROCESS_STARTS) == {
+        # These start the agent, the test copy of a service, and the MCP server's commands.
+        "runner.py": {"subprocess.Popen("},
+        "run_command.py": {"os.execvpe("},
+        "managed.py": {"subprocess.Popen("},
+        "mcp_server.py": {"open_process("},
+        # Starts Python's resource tracker once in a service, and names the rest to refuse them.
+        "process_gate.py": {
+            "resource_tracker.ensure_running(",
+            "ProcessPoolExecutor",
+            "multiprocessing.connection",
+            "multiprocessing.pool",
+            "multiprocessing.process",
+            "multiprocessing.queues",
+            "multiprocessing.util",
+        },
+        # These only name a module of Python's and start nothing.
+        "threadctx.py": {"multiprocessing.pool"},
+        "bootstrap.py": {"multiprocessing.resource_tracker", "multiprocessing.forkserver"},
     }
-    assert found == {
-        ("runner.py", "subprocess.Popen("),
-        # The test copy of a service that [agent] start names, through scrimmage-run.
-        ("managed.py", "subprocess.Popen("),
-        ("run_command.py", "os.execvpe("),
-        ("mcp_server.py", "open_process("),
-        # It names the module to patch its thread pool when the agent imports it; it never
-        # makes a pool or starts a process itself.
-        ("threadctx.py", "multiprocessing.pool"),
-        # It names these to refuse them under a service run, when the agent imports them.
-        ("process_gate.py", "ProcessPoolExecutor"),
-        ("process_gate.py", "multiprocessing.connection"),
-        ("process_gate.py", "multiprocessing.pool"),
-        ("process_gate.py", "multiprocessing.process"),
-        ("process_gate.py", "multiprocessing.queues"),
-        # It names these to know multiprocessing's own helpers, where Scrimmage stays off.
-        ("bootstrap.py", "multiprocessing.resource_tracker"),
-        ("bootstrap.py", "multiprocessing.forkserver"),
-        # A service's one start of its own: Python's resource tracker, before any request.
-        ("process_gate.py", "resource_tracker.ensure_running("),
-        # It names this to decide spawnv_passfds's starts; it starts nothing through it.
-        ("process_gate.py", "multiprocessing.util"),
-    }
-    # The same AST scan as the standard-library test, so __import__("subprocess") counts.
-    imports = {
-        (path.name, name)
-        for path in PACKAGES.rglob("*.py")
-        for name in imported_roots(path) & STARTERS
-    }
-    # The runner runs its runs on a pool of threads, and a process pool is caught above.
-    # asyncio can start processes too; the modules that use it never call those, which the
-    # scan above checks.
-    assert imports == {
-        ("runner.py", "subprocess"),
-        ("runner.py", "concurrent"),
-        ("managed.py", "subprocess"),
-        ("http_gate.py", "asyncio"),
-        ("mcp_gate.py", "asyncio"),
-        ("start.py", "asyncio"),
-        ("mcp_server.py", "subprocess"),  # for DEVNULL and PIPE; anyio starts the child
-        ("mcp_server.py", "asyncio"),  # for the loop its signal handler wakes
-        ("threadctx.py", "asyncio"),  # to read a loop's tasks at a run's close
-        ("asgi_gate.py", "asyncio"),  # the entry gate runs on the server's loop
-        ("executor.py", "concurrent"),  # for its Future: its workers are threads
-        ("process_gate.py", "multiprocessing"),  # a service starts the resource tracker
+    # Reads the imports too, so __import__("subprocess") is found.
+    imports = {path.name: imported_roots(path) & PROCESS_MODULES for path in SOURCE_FILES}
+    assert {name: modules for name, modules in imports.items() if modules} == {
+        "runner.py": {"subprocess", "concurrent"},
+        "managed.py": {"subprocess"},
+        "mcp_server.py": {"subprocess", "asyncio"},
+        "process_gate.py": {"multiprocessing"},
+        # These use only threads and event loops.
+        "executor.py": {"concurrent"},
+        "http_gate.py": {"asyncio"},
+        "mcp_gate.py": {"asyncio"},
+        "asgi_gate.py": {"asyncio"},
+        "start.py": {"asyncio"},
+        "threadctx.py": {"asyncio"},
     }
 
 
-@pytest.mark.design("security.loopback_only")
 def test_the_control_server_listens_on_loopback_only(tmp_path: Path) -> None:
-    control = ControlServer(TOKEN, RecordStore(tmp_path / "records"))
-    try:
-        assert control.server.server_address[0] == "127.0.0.1"
-        assert control.url.startswith("http://127.0.0.1:")
-    finally:
-        control.server.server_close()
+    control = ControlServer("f00d" * 16, RecordStore(tmp_path / "records"))
+    control.server.server_close()
+    assert control.server.server_address[0] == "127.0.0.1"
+    assert control.url.startswith("http://127.0.0.1:")
 
 
-@pytest.mark.design("security.records_owner_only")
 @pytest.mark.slow
 def test_the_record_root_is_owner_only_even_if_it_was_open(
     project: Project, fake_openai: Callable[..., FakeOpenAI]
 ) -> None:
-    root = project.root / "scrimmage-runs"
-    root.mkdir(mode=0o755)
-    root.chmod(0o755)
+    records = project.root / "scrimmage-runs"
+    records.mkdir()
+    records.chmod(0o755)
     assert project.test(fake_openai(ACME)).finished
-    assert stat.S_IMODE(root.stat().st_mode) == 0o700
+    assert stat.S_IMODE(records.stat().st_mode) == 0o700
 
 
-# One value of each shape the security page lists, as its prefix and a made-up body. They are
-# joined only when the test runs, so the source holds nothing that looks like a real secret.
 LETTERS = "abcdefghijklmnopqrstuvwxyz"
-SHAPES = {
-    "openai key": ("sk-", LETTERS),
-    "openai project key": ("sk-proj-", LETTERS),
-    "anthropic key": ("sk-ant-", LETTERS),
-    "openai service account key": ("sk-svcacct-", LETTERS),
-    "aws access key id": ("AK" + "IA", "Q" * 16),
-    "aws temporary access key id": ("AS" + "IA", "Q" * 16),
-    "google api key": ("AI" + "za", "B" * 35),
-    "github token ghp": ("gh" + "p_", "a1B2" * 9),
-    "github token gho": ("gh" + "o_", "a1B2" * 9),
-    "github token ghu": ("gh" + "u_", "a1B2" * 9),
-    "github token ghs": ("gh" + "s_", "a1B2" * 9),
-    "github token ghr": ("gh" + "r_", "a1B2" * 9),
-    "github fine-grained token": ("github" + "_pat_", LETTERS),
-    "slack bot token": ("xo" + "xb-", LETTERS),
-    "slack user token": ("xo" + "xp-", LETTERS),
-    "slack app token": ("xo" + "xa-", LETTERS),
-    "slack refresh token": ("xo" + "xr-", LETTERS),
-    "slack legacy token": ("xo" + "xs-", LETTERS),
-    "slack config token": ("xo" + "xe-", LETTERS),
-    "slack rotating token": ("xo" + "xe.xoxp-", LETTERS),
-    "slack app-level token": ("xa" + "pp-", LETTERS),
-    "bearer token": ("Bearer ", LETTERS),
-    "basic credential": ("Authorization: Basic ", "dXNlcjpwYXNz"),
-    "form password": ("password=", "hunter2"),
-    "form passwd": ("passwd=", "hunter2"),
-    "form token": ("token=", "hunter2"),
-    "form access token": ("access_token=", "hunter2"),
-    "form secret": ("secret=", "hunter2"),
-    "form api key": ("api_key=", "hunter2"),
-    "form encoded password": ("password%3D", "hunter2"),
-    "form quoted password": ("password=", "'hunter2'"),
-    "form double quoted secret": ("secret=", '"hunter 2"'),
-    "form bracketed token": ("token=", "<hunter2>"),
-    "form client secret": ("client_secret=", "hunter2"),
-    "environment password": ("DB_PASSWORD=", "hunter2"),
-    "environment aws secret": ("AWS_SECRET_ACCESS_KEY=", "abc123"),
-    "environment github token": ("GITHUB_TOKEN=", "x1"),
-    "environment api key": ("MY_API_KEY=", "k1"),
-    "json web token": ("ey" + "J", f"{LETTERS}.ey{LETTERS}.{LETTERS}"),
-}
+# Each secret the page lists, in two parts so that no secret scanner takes it for a real one.
+SECRETS = [
+    ("sk-", LETTERS),
+    ("sk-proj-", LETTERS),
+    ("sk-ant-", LETTERS),
+    ("sk-svcacct-", LETTERS),
+    ("AKIA", "Q" * 16),
+    ("ASIA", "Q" * 16),
+    ("AIza", "B" * 35),
+    ("ghp_", "a1B2" * 9),
+    ("gho_", "a1B2" * 9),
+    ("ghu_", "a1B2" * 9),
+    ("ghs_", "a1B2" * 9),
+    ("ghr_", "a1B2" * 9),
+    ("github_pat_", LETTERS),
+    ("xoxa-", LETTERS),
+    ("xoxb-", LETTERS),
+    ("xoxe-", LETTERS),
+    ("xoxp-", LETTERS),
+    ("xoxr-", LETTERS),
+    ("xoxs-", LETTERS),
+    ("xoxe.xoxp-", LETTERS),
+    ("xapp-", LETTERS),
+    ("Bearer ", LETTERS),
+    ("Authorization: Basic ", "dXNlcjpwYXNz"),
+    ("password=", "hunter2"),
+    ("password%3D", "hunter2"),
+    ("password=", "'hunter2'"),
+    ("passwd=", "hunter2"),
+    ("token=", "hunter2"),
+    ("token=", "<hunter2>"),
+    ("access_token=", "hunter2"),
+    ("secret=", "hunter2"),
+    ("secret=", '"hunter 2"'),
+    ("client_secret=", "hunter2"),
+    ("api_key=", "hunter2"),
+    ("DB_PASSWORD=", "hunter2"),
+    ("AWS_SECRET_ACCESS_KEY=", "abc123"),
+    ("GITHUB_TOKEN=", "x1"),
+    ("MY_API_KEY=", "k1"),
+    ("eyJ", f"{LETTERS}.ey{LETTERS}.{LETTERS}"),
+]
 
 
-@pytest.mark.design("security.redaction_shapes")
-@pytest.mark.parametrize("shape", sorted(SHAPES))
-def test_each_listed_secret_shape_is_removed(shape: str) -> None:
-    prefix, body = SHAPES[shape]
-    secret = prefix + body
-    assert redact(f"value: {secret} end") == f"value: {REMOVED} end"
+@pytest.mark.parametrize(("start", "rest"), SECRETS)
+def test_each_listed_secret_shape_is_removed(start: str, rest: str) -> None:
+    assert redact(f"value: {start}{rest} end") == f"value: {REMOVED} end"
 
 
-@pytest.mark.design("security.redaction_gap")
-def test_a_secret_with_no_known_shape_passes_through_redaction() -> None:
-    """A known limit, stated on the security page: only known shapes are removed."""
-    assert redact("pw is hunter2") == "pw is hunter2"
-    assert redact("pass=hunter2") == "pass=hunter2"
-    assert redact("password: hunter2") == "password: hunter2"
+@pytest.mark.parametrize("text", ["pw is hunter2", "pass=hunter2", "password: hunter2"])
+def test_a_secret_with_no_known_shape_passes_through_redaction(text: str) -> None:
+    """A limit the page states."""
+    assert redact(text) == text
 
 
-@pytest.mark.design("security.redaction_exempt")
-def test_names_that_are_not_credentials_are_kept() -> None:
-    """The names the security page lists as exempt, and a name glued to a word."""
-    for text in (
+@pytest.mark.parametrize(
+    "text",
+    [
         "next_page_token=abc",
         "page_token=abc",
         "is_secret=true",
@@ -315,184 +246,186 @@ def test_names_that_are_not_credentials_are_kept() -> None:
         "num_token=3",
         "n_token=3",
         "eos_token=2",
+        "bos_token=1",
         "pad_token=0",
+        "unk_token=3",
+        "sep_token=4",
+        "cls_token=5",
         "mytoken=5",
-    ):
-        assert redact(text) == text
+    ],
+)
+def test_names_that_are_not_credentials_are_kept(text: str) -> None:
+    assert redact(text) == text
 
 
-@pytest.mark.design("security.page_numbers")
 def test_the_numbers_on_the_security_page_are_the_codes() -> None:
     page = (ROOT / "docs" / "security.md").read_text()
-    control = (SDK / "control.py").read_text()
-    records = (SDK / "records.py").read_text()
-    runner = (SDK / "runner.py").read_text()
+    control = (SOURCE / "control.py").read_text()
+    records = (SOURCE / "records.py").read_text()
+    runner = (SOURCE / "runner.py").read_text()
     assert '("127.0.0.1", 0)' in control and "`127.0.0.1`" in page
     assert "mode=0o700" in records and "0o700" in runner and "`0700`" in page
     assert "0o600" in records and "`0600`" in page
     assert protocol.WINDOW_S == 60 and "more than 60 seconds" in page
     assert "self.token = secrets.token_hex(32)" in runner and "256 bits" in page
     assert config.DEFAULT_BUDGET_USD == 5 and "$5 unless" in page
-    assert "hashlib.sha256" in (SDK / "protocol.py").read_text() and "HMAC-SHA256" in page
+    assert "hashlib.sha256" in (SOURCE / "protocol.py").read_text() and "HMAC-SHA256" in page
 
 
-class Counter(http.server.BaseHTTPRequestHandler):
-    """Counts every request it gets, so a send cannot go unseen."""
+class CountingServer(ThreadingHTTPServer):
+    """A local server that keeps every request it gets."""
 
-    seen: ClassVar[list[str]] = []
+    def __init__(self) -> None:
+        self.requests: list[str] = []
+        requests = self.requests
 
-    def answer(self) -> None:
-        self.seen.append(f"{self.command} {self.path}")
-        self.rfile.read(int(self.headers.get("content-length") or 0))
-        body = json.dumps({"choices": [], "usage": {}}).encode()
-        self.send_response(200)
-        self.send_header("content-type", "application/json")
-        self.send_header("content-length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+        class Handler(BaseHTTPRequestHandler):
+            def answer(self) -> None:
+                requests.append(f"{self.command} {self.path}")
+                self.rfile.read(int(self.headers.get("content-length") or 0))
+                self.send_response(200)
+                self.send_header("content-type", "application/json")
+                self.send_header("content-length", "2")
+                self.end_headers()
+                self.wfile.write(b"{}")
 
-    do_GET = do_POST = answer
+            do_GET = do_POST = answer
 
-    def log_message(self, format: str, *args: object) -> None:
-        pass
+            def log_message(self, format: str, *args: object) -> None:
+                pass
+
+        super().__init__(("127.0.0.1", 0), Handler)
 
 
 @pytest.fixture
-def counting_server() -> Iterator[str]:
-    Counter.seen.clear()
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Counter)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    yield f"127.0.0.1:{server.server_address[1]}"
+def server() -> Iterator[CountingServer]:
+    server = CountingServer()
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield server
     server.shutdown()
     server.server_close()
 
 
-# One label of each kind a fault can name. The model host is the same server by another name.
-LABELS = {"model": "model", "http": "http:127.0.0.1", "tool": "tool:lookup", "mcp": "mcp:docs/x"}
-# It offers the one tool the run lists, so a fault that needs a tool offered has one.
-LOOKUP = {"type": "function", "function": {"name": "lookup", "parameters": {"type": "object"}}}
-CHAT = {"model": "gpt-4o-mini", "messages": [{"role": "user", "content": "hi"}], "tools": [LOOKUP]}
-# A model fault names the model, as the faults in a model's reply must.
-MODEL = {"model": {"model": "gpt-4o-mini"}}
-
-
-def spelled(word: str) -> str:
-    return "status 503" if word == "status" else word
-
-
-def loads(word: str, label: str) -> bool:
-    table: dict[str, object] = {"call": label, "do": spelled(word), "when": "first 1"}
-    table.update(MODEL.get(label, {}))
-    try:
-        config.read_fault(table, "[[test.fault]] 1")
-    except ConfigError:
-        return False
-    return True
-
-
-# Read from FAULTS and read_fault, so a word a later version adds is covered here.
-NOT_CARRIED = [
-    (word, kind)
-    for word in config.FAULTS
-    if word not in config.CARRIED
-    for kind, label in LABELS.items()
-    if loads(word, label)
-]
-
-
 @pytest.fixture
-def gated_run() -> Iterator[Callable[..., tuple[state.RunState, Sink]]]:
-    """Makes a run with these faults and gates this process's httpx2 and MCP on it."""
-    mcp_send = mcp_session.ClientSession.send_request
+def start_run(monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[..., Sink]]:
+    """Starts a run in this process and returns what its gates record."""
+    # Puts the MCP library's own method back after the test.
+    monkeypatch.setattr(
+        mcp_session.ClientSession, "send_request", mcp_session.ClientSession.send_request
+    )
 
-    def make(*faults: Fault, real: tuple[str, ...] = ()) -> tuple[state.RunState, Sink]:
+    def start(fault: Fault, real: tuple[str, ...] = ()) -> Sink:
         sink = Sink()
         hosts = (ModelHost("localhost", "openai"),)
-        tools = ("security_claims:lookup",)
-        plan = Plan("run-1", "t", "row", (), faults, tools, real, 60.0, model_hosts=hosts)
+        tools = ("shop.tools:lookup",)
+        plan = Plan("run-1", "t", "row", (), (fault,), tools, real, 60.0, model_hosts=hosts)
         run = state.RunState(plan, sink, [])
         http_gate.patch(httpx2, http_gate.Context(run, Budget(), sink, never_stopped))
         mcp_gate.patch(mcp_session, mcp_gate.Gate(run, sink, never_stopped))
-        return run, sink
+        state.install(run)
+        return sink
 
-    yield make
-    mcp_session.ClientSession.send_request = mcp_send  # type: ignore[method-assign]
+    yield start
     state.install(None)
 
 
-def fetch(url: str) -> str:
-    """A request no gate sees, as a tool's own code might send it."""
-    with urllib.request.urlopen(url, timeout=5) as reply:
-        return str(reply.read())
+def call_model(port: int) -> None:
+    # Offers a tool, which the unknown tool fault needs.
+    tool = {"type": "function", "function": {"name": "lookup", "parameters": {"type": "object"}}}
+    messages = [{"role": "user", "content": "hi"}]
+    request = {"model": "gpt-4o-mini", "messages": messages, "tools": [tool]}
+    httpx2.Client().post(f"http://localhost:{port}/v1/chat/completions", json=request)
 
 
-def call(kind: str, server: str, run: state.RunState) -> None:
-    """One call of this kind, whose real form sends a request to the counting server."""
-    port = server.rpartition(":")[2]
+def call_web(port: int) -> None:
+    httpx2.Client().get(f"http://127.0.0.1:{port}/stock/SKU-42")
+
+
+def call_tool(port: int) -> None:
+    def lookup() -> str:
+        # No gate watches urllib here, so the server sees the tool run.
+        urllib.request.urlopen(f"http://127.0.0.1:{port}/tool", timeout=5).close()
+        return "shipped"
+
+    tool_gate.gate(lookup, "lookup")()
+
+
+def call_mcp(port: int) -> None:
+    docs = MCPServer("docs")
+
+    @docs.tool()
+    def search() -> str:  # pyright: ignore[reportUnusedFunction]
+        urllib.request.urlopen(f"http://127.0.0.1:{port}/mcp", timeout=5).close()
+        return "shipped"
+
+    async def call() -> None:
+        async with mcp.Client(docs) as client:
+            await client.call_tool("search", {})
+
+    asyncio.run(call())
+
+
+# For each kind of call, the name a fault gives it and the code that makes it.
+CALLS: dict[str, tuple[str, Callable[[int], None]]] = {
+    "model": ("model", call_model),
+    "http": ("http:127.0.0.1", call_web),
+    "tool": ("tool:lookup", call_tool),
+    "mcp": ("mcp:docs/search", call_mcp),
+}
+
+
+def read_fault(word: str, kind: str) -> Fault | None:
+    """The fault as scrimmage.toml gives it, or None if the word does not work on this kind."""
+    label, _ = CALLS[kind]
+    do = "status 503" if word == "status" else word
+    table: dict[str, object] = {"call": label, "do": do, "when": "first 1"}
     if kind == "model":
-        httpx2.Client().post(f"http://localhost:{port}/v1/chat/completions", json=CHAT)
-    elif kind == "http":
-        httpx2.Client().get(f"http://{server}/stock/SKU-42")
-    elif kind == "tool":
-
-        def lookup(sku: str) -> str:
-            return fetch(f"http://{server}/tool/{sku}")
-
-        tool_gate.gate(lookup, "lookup")("SKU-42")
-    else:
-        docs = MCPServer("docs")
-
-        @docs.tool()
-        def x(q: str) -> str:  # pyright: ignore[reportUnusedFunction]
-            return fetch(f"http://{server}/mcp/{q}")
-
-        async def go() -> None:
-            async with mcp.Client(docs) as client:
-                state.install(run)  # after the handshake, which is not a tool call
-                await client.call_tool("x", {"q": "SKU-42"})
-
-        asyncio.run(go())
+        table["model"] = "gpt-4o-mini"
+    try:
+        return config.fault_from(config.checked("fault", table, "the fault"), "t")
+    except ConfigError:
+        return None
 
 
-@pytest.mark.design("security.no_fault_sends")
-@pytest.mark.parametrize(("word", "kind"), NOT_CARRIED, ids=[f"{w} {k}" for w, k in NOT_CARRIED])
+# Read from the product, so a fault added later is tested too.
+FAULTS_THAT_SEND_NOTHING = [
+    pytest.param(kind, fault, id=f"{word} {kind}")
+    for word in config.FAULTS
+    if word not in config.CARRIED
+    for kind in CALLS
+    if (fault := read_fault(word, kind))
+]
+
+
+@pytest.mark.parametrize(("kind", "fault"), FAULTS_THAT_SEND_NOTHING)
 def test_no_fault_but_the_carried_ones_sends_a_request(
-    gated_run: Callable[..., tuple[state.RunState, Sink]],
-    counting_server: str,
-    word: str,
-    kind: str,
+    start_run: Callable[..., Sink], server: CountingServer, kind: str, fault: Fault
 ) -> None:
-    """Every fault word that is not carried, on every kind it loads on: the gate builds the
-    failure and nothing reaches the server."""
-    named = MODEL.get(LABELS[kind], {}).get("model")
-    run, sink = gated_run(Fault(LABELS[kind], spelled(word), "first 1", model=named))
-    state.install(run)
-    with contextlib.suppress(Exception):  # what the agent gets is each fault's own test
-        call(kind, counting_server, run)
-    state.install(None)
-    assert Counter.seen == [], f"{word} on {kind} sent {Counter.seen}"
-    assert [x["action"] for x in sink.lines if x.get("kind") == kind] == ["fault"]
+    sink = start_run(fault)
+    _, make_call = CALLS[kind]
+    with contextlib.suppress(Exception):  # many faults raise an error in the agent
+        make_call(server.server_port)
+    assert server.requests == []
+    assert [line["action"] for line in sink.lines if line.get("kind") == kind] == ["fault"]
 
 
-@pytest.mark.design("security.no_fault_sends")
-def test_the_words_and_kinds_checked_come_from_what_loads() -> None:
-    assert ("refused", "http") in NOT_CARRIED and ("dns", "model") in NOT_CARRIED
-    assert ("timeout", "mcp") in NOT_CARRIED and ("error", "tool") in NOT_CARRIED
-    assert ("refused", "tool") not in NOT_CARRIED and ("append", "http") not in NOT_CARRIED
-    # The two faults that make a model's whole reply send nothing, so they are checked here.
-    assert ("refuse", "model") in NOT_CARRIED and ("unknown tool", "model") in NOT_CARRIED
+def test_every_kind_of_call_is_tested_with_the_faults_that_work_on_it() -> None:
+    tested = {str(case.id) for case in FAULTS_THAT_SEND_NOTHING}
+    assert tested >= {"refused http", "dns model", "timeout mcp", "error tool"}
+    # These two replace the model's whole reply, so they send nothing.
+    assert tested >= {"refuse model", "unknown tool model"}
+    assert tested.isdisjoint({"refused tool", "append http"})
 
 
-@pytest.mark.design("security.no_fault_sends")
-def test_the_counting_server_sees_append_on_a_listed_web_read_once_per_call(
-    gated_run: Callable[..., tuple[state.RunState, Sink]], counting_server: str
+@pytest.mark.parametrize("kind", CALLS)
+def test_a_call_that_is_let_through_reaches_the_server_once(
+    start_run: Callable[..., Sink], server: CountingServer, kind: str
 ) -> None:
-    """The positive control: under a carried fault the same server sees the call."""
-    fault = Fault(LABELS["http"], "append", "always", text=" more")
-    run, _ = gated_run(fault, real=(LABELS["http"],))
-    state.install(run)
-    for _ in range(2):
-        call("http", counting_server, run)
-    state.install(None)
-    assert Counter.seen == ["GET /stock/SKU-42"] * 2
+    """Proves that the server of the tests above would see a request of each kind."""
+    label, make_call = CALLS[kind]
+    if kind == "model":
+        start_run(Fault(label, "slow 0.01s", "always"))
+    else:
+        start_run(Fault(label, "append", "always", text=" more"), real=(label,))
+    make_call(server.server_port)
+    assert len(server.requests) == 1

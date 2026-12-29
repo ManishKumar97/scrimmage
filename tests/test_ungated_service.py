@@ -1,165 +1,117 @@
-"""In a service the request is told to the runs it could belong to, once each."""
+"""In a service, a notice goes to the runs it could belong to, or to stderr if none is open.
+
+The notices here tell of a web request sent around the gate, or of a library too new to be tested.
+"""
 
 import contextvars
-import threading
 from collections.abc import Callable
+from typing import Any
 
 import pytest
 
 from scrimmage import state, ungated
 from test_service_units import sink_of
-from test_threadctx import a_run, joined, service  # noqa: F401 - a fixture
+from test_threadctx import a_run, in_thread, joined, service  # noqa: F401 - service is a fixture
 
-pytestmark = pytest.mark.design("ungated.service")
-
-
-def told(run: state.RunState) -> list[str]:
-    return [str(x["host"]) for x in sink_of(run).lines if x.get("notice") == "ungated"]
+REQUEST = ("requests", "api.acme.com", "POST")
+NEWER_VERSION = ("newer_version", "httpx", "httpx 9.0 is newer than tested")
 
 
-def send(observer: ungated.Observer, times: int = 1) -> None:
-    for _ in range(times):
-        observer.observe("requests", "api.acme.com", "POST")
+def in_lost_thread(run: state.RunState, function: Callable[..., object], *args: Any) -> None:
+    """Call the function in a thread the run started, after the thread lost the run's context."""
+    joined(run).run(in_thread, lambda: contextvars.Context().run(function, *args))
 
 
-def test_a_request_from_code_outside_any_request_is_told_to_every_open_run(
+def test_a_request_from_code_outside_any_request_is_told_once_to_every_open_run(
     service: state.ProcessState,  # noqa: F811
 ) -> None:
     runs = [a_run(service, "run-a"), a_run(service, "run-b")]
     observer = ungated.Observer(service)
-    contextvars.Context().run(send, observer)
-    assert [told(r) for r in runs] == [["api.acme.com"], ["api.acme.com"]]
+    for _ in range(3):
+        contextvars.Context().run(observer.observe, *REQUEST)
+    assert [sink_of(run).values("host") for run in runs] == [["api.acme.com"], ["api.acme.com"]]
 
 
-def test_a_thread_whose_context_was_lost_tells_its_run_once(
+def test_a_request_of_a_run_is_told_once_to_that_run_only(
     service: state.ProcessState,  # noqa: F811
 ) -> None:
-    run = a_run(service, "run-a")
+    run, lost_context, other = [a_run(service, name) for name in ("run-a", "run-b", "run-c")]
     observer = ungated.Observer(service)
-
-    def lost() -> None:
-        thread = threading.Thread(target=lambda: contextvars.Context().run(send, observer, 5))
-        thread.start()
-        thread.join()
-
-    joined(run).run(lost)
-    assert told(run) == ["api.acme.com"]
+    for _ in range(3):
+        joined(run).run(observer.observe, *REQUEST)
+        in_lost_thread(lost_context, observer.observe, *REQUEST)
+    assert sink_of(run).values("host") == ["api.acme.com"]
+    assert sink_of(lost_context).values("host") == ["api.acme.com"]
+    assert sink_of(other).values("host") == []
 
 
-def test_a_request_in_a_run_is_told_once_however_often_it_is_sent(
-    service: state.ProcessState,  # noqa: F811
-) -> None:
-    run = a_run(service, "run-a")
-    other = a_run(service, "run-b")
-    observer = ungated.Observer(service)
-    joined(run).run(send, observer, 4)
-    assert (told(run), told(other)) == (["api.acme.com"], [])
-
-
-@pytest.mark.parametrize("times", [1, 3])
 def test_a_request_with_no_run_open_is_told_once_to_the_process(
     service: state.ProcessState,  # noqa: F811
-    times: int,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     observer = ungated.Observer(service)
-    context: Callable[..., None] = contextvars.Context().run  # type: ignore[assignment]
-    context(send, observer, times)
-    assert [x["notice"] for x in service.report] == ["ungated"]
+    for _ in range(3):
+        contextvars.Context().run(observer.observe, *REQUEST)
+    assert [entry["notice"] for entry in service.report] == ["ungated"]
+    assert capsys.readouterr().err.count("around the gate") == 1
 
 
-def test_a_lost_thread_of_a_closed_run_prints_the_request_and_no_refusal(
+def test_a_request_from_a_lost_thread_of_a_closed_run_is_printed_and_not_called_refused(
     service: state.ProcessState,  # noqa: F811
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     run = a_run(service, "run-a")
-    observer = ungated.Observer(service)
     run.refused = state.CLOSED
-
-    def lost() -> None:
-        thread = threading.Thread(
-            target=lambda: contextvars.Context().run(
-                observer.observe, "requests", "api.acme.com", "POST"
-            )
-        )
-        thread.start()
-        thread.join()
-
-    joined(run).run(lost)
-    err = capsys.readouterr().err
-    assert "requests sent a POST request to api.acme.com around the gate" in err
-    assert "a write there is not stopped by Scrimmage" in err
-    assert "is refused" not in err
-    assert [x["notice"] for x in service.report] == ["ungated"]
+    in_lost_thread(run, ungated.Observer(service).observe, *REQUEST)
+    printed = capsys.readouterr().err
+    assert "requests sent a POST request to api.acme.com around the gate" in printed
+    assert "a write there is not stopped by Scrimmage" in printed
+    assert "is refused" not in printed
+    assert [entry["notice"] for entry in service.report] == ["ungated"]
 
 
-@pytest.mark.parametrize("how", ["closed", "gone", "open"])
-def test_a_notice_from_a_lost_thread_of_a_closed_run_prints_no_refusal(
+@pytest.mark.parametrize("still_registered", [True, False])
+def test_a_notice_from_a_lost_thread_goes_to_its_run_until_the_run_closes(
     service: state.ProcessState,  # noqa: F811
     capsys: pytest.CaptureFixture[str],
-    how: str,
+    still_registered: bool,
 ) -> None:
-    """A library first imported in such a thread, as http_gate.py does, calls this directly."""
     run = a_run(service, "run-a")
-    closed = how != "open"
-    if how == "closed":
+    in_lost_thread(run, service.notice, *NEWER_VERSION)
+    assert sink_of(run).values("notice") == ["newer_version"]
+    assert service.report == []
+
+    if still_registered:
         run.refused = state.CLOSED
-    if how == "gone":  # the thread is tagged, but its run is no longer registered
-        service.unregister(run)
-
-    def lost() -> None:
-        thread = threading.Thread(
-            target=lambda: contextvars.Context().run(
-                service.notice, "newer_version", "httpx", "httpx 9.0 is newer than tested"
-            )
-        )
-        thread.start()
-        thread.join()
-
-    joined(run).run(lost)
-    err = capsys.readouterr().err
-    assert "is refused" not in err
-    if closed:
-        assert "scrimmage: httpx 9.0 is newer than tested" in err
-        assert "(in run run-a)" in err
-        assert [x["notice"] for x in service.report] == ["newer_version"]
     else:
-        assert [x["notice"] for x in told_lines(run)] == ["newer_version"]
-        assert service.report == []
+        service.unregister(run)
+    in_lost_thread(run, service.notice, *NEWER_VERSION)
+    assert sink_of(run).values("notice") == ["newer_version"]
+    assert [entry["notice"] for entry in service.report] == ["newer_version"]
+    printed = capsys.readouterr().err
+    assert "scrimmage: httpx 9.0 is newer than tested" in printed
+    assert "(in run run-a)" in printed
+    assert "is refused" not in printed
 
 
-def told_lines(run: state.RunState) -> list[dict[str, object]]:
-    return [x for x in sink_of(run).lines if "notice" in x]
-
-
-def test_a_close_between_the_checks_does_not_print_a_refusal(
+def test_a_run_that_closes_during_a_notice_is_not_called_refused(
     service: state.ProcessState,  # noqa: F811
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """The run reads open once, then closed: as when a timer thread closes it mid-notice. The
-    open reading decides, so the line goes to the run and nothing is called refused."""
-    run = a_run(service, "run-a")
-    reads = iter([None])  # the first read sees the run open, every later one sees it closed
+    class ClosesAfterOneCheck(state.RunState):
+        checks = 0
 
-    class Closing(type(run)):  # type: ignore[misc]
         @property
         def refused(self) -> str | None:
-            return None if next(reads, state.CLOSED) is None else state.CLOSED
+            self.checks += 1
+            return None if self.checks == 1 else state.CLOSED
 
         @refused.setter
         def refused(self, value: str | None) -> None:  # pyright: ignore[reportIncompatibleVariableOverride]
             pass
 
-    object.__setattr__(run, "__class__", Closing)
-    got: list[str] = []
-    run.notice = lambda kind, library, message, **_: got.append(message)  # type: ignore[method-assign]
-
-    def lost() -> None:
-        thread = threading.Thread(
-            target=lambda: contextvars.Context().run(service.notice, "newer_version", "httpx", "m")
-        )
-        thread.start()
-        thread.join()
-
-    joined(run).run(lost)
+    run = a_run(service, "run-a")
+    run.__class__ = ClosesAfterOneCheck
+    in_lost_thread(run, service.notice, *NEWER_VERSION)
     assert "is refused" not in capsys.readouterr().err
-    assert got == ["m"]
+    assert sink_of(run).values("notice") == ["newer_version"]

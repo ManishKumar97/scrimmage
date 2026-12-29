@@ -76,7 +76,6 @@ addopts = ["--strict-markers", "-p", "no:langsmith_plugin", "-n", "auto"]
 filterwarnings = ["error"]
 xfail_strict = true
 markers = [
-    "design(tag): the design point this test proves, as a short public name",
     "slow: starts a process or a real scrimmage test run; left out of the fast tier",
     "docker: needs a Docker daemon; run with -n 0",
     "needs_python(min, max, reason): runs only on Python versions in the range, ends inclusive as (major, minor); a skip outside it is expected in CI",
@@ -123,6 +122,7 @@ strict = ["packages/scrimmage/src"]
 paths = ["packages/scrimmage/src", "tools", "tests", "vulture_allowlist.py"]
 # 60, not 80: vulture rates every unused function and method at 60.
 min_confidence = 60
+ignore_decorators = ["@pytest.fixture*"]
 
 [tool.importlinter]
 root_packages = ["scrimmage"]

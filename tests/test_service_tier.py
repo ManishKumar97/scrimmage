@@ -1,253 +1,183 @@
-"""Service tiers: a call is held at the tier its request names, else the file's service_tier,
-else the default tier, and settled at the tier its reply says. The request is never changed."""
+"""Tests of service tiers, which a provider sells at prices of their own.
+
+A call is held at the tier its request names and costs the tier its reply names.
+"""
 
 import json
+from importlib import resources
 from pathlib import Path
-from typing import Any, cast
 
-import httpx2
 import jsonschema
 import pytest
 
 import config_cases
-import scrimmage
-from scrimmage import config, plan, prices
-from scrimmage import provider_openai as table
-from scrimmage.errors import ConfigError
+from scrimmage import config, plan, provider_openai
 from scrimmage.prices import Rates
-from test_http_gate import BODY, URL, Budget, gated, install, make_plan
+from test_http_gate import BODY, URL, Budget, Server, client, gated, install, make_plan
 
-__all__ = ["gated"]  # the fixture, used by name
+__all__ = ["gated"]  # pytest finds this fixture by its name
 
-# Dollars per million tokens, chosen so the costs below are whole by hand.
-DEFAULT = Rates(1000.0, 2000.0)
+# Dollars per million tokens, for input and output.
 FLEX = Rates(500.0, 1000.0)
 PRIORITY = Rates(2000.0, 4000.0)
-TEAM = Rates(1000.0, 2000.0, tiers=(("flex", FLEX), ("priority", PRIORITY)))
+STANDARD = Rates(1000.0, 2000.0, tiers=(("flex", FLEX), ("priority", PRIORITY)))
+# Over 100 input tokens, the long prices are dearer than the priority tier.
+LONG = Rates(3000.0, 6000.0)
+WITH_LONG = Rates(1000.0, 2000.0, above=100, long=LONG, tiers=(("priority", PRIORITY),))
 USAGE = {"prompt_tokens": 1000, "completion_tokens": 10}
 
 
-def call(
-    request: dict[str, Any], *, tier: str | None = None, setting: str | None = None
-) -> tuple[list[float], float, bytes, bytes]:
-    """One call: what was held, the cost on the line, the bytes sent and the bytes at the wire."""
+def dollars(rates: Rates, input_tokens: int, output_tokens: int) -> float:
+    return (input_tokens * rates.input + output_tokens * rates.output) / 1_000_000
+
+
+def call_model(
+    request: bytes,
+    reply_tier: str | None = None,
+    rates: Rates = STANDARD,
+    setting: str | None = None,
+) -> tuple[float, dict[str, object]]:
+    """Make one call. Return the dollars held for it and its line in the record."""
     budget = Budget(limit=1000.0)
-    sink, _ = install(
-        make_plan(budget=1000.0, prices=(("gpt-4o-mini", TEAM),), service_tier=setting), budget
-    )
-    held: list[float] = []
-    real = budget.ledger.reserve
-
-    def watch(usd: float, *rest: Any) -> object:
-        held.append(usd)
-        return real(usd, *rest)
-
-    budget.ledger.reserve = watch  # type: ignore[method-assign, assignment]
-    seen: list[bytes] = []
-
-    def answer(sent: httpx2.Request) -> httpx2.Response:
-        seen.append(sent.content)
-        reply: dict[str, Any] = {"choices": [], "usage": USAGE}
-        if tier is not None:
-            reply["service_tier"] = tier
-        return httpx2.Response(200, json=reply)
-
-    body = json.dumps({**request, "max_tokens": 10}).encode()
-    httpx2.Client(transport=httpx2.MockTransport(answer)).post(URL, content=body)
-    return held, cast(float, sink.lines[0]["cost_usd"]), body, seen[0]
+    prices = (("gpt-4o-mini", rates),)
+    sink, _ = install(make_plan(budget=1000.0, prices=prices, service_tier=setting), budget)
+    reply = {"choices": [], "usage": USAGE}
+    if reply_tier is not None:
+        reply["service_tier"] = reply_tier
+    client(Server(json.dumps(reply).encode())).post(URL, content=request)
+    return budget.ledger.reserved, sink.lines[0]
 
 
-def held_at(rates: Rates, body: bytes) -> float:
-    return (len(body) // 4 * rates.input + 10 * rates.output) / 1e6
+def request_on(tier: str | None) -> bytes:
+    request = {**BODY, "max_tokens": 10}
+    if tier is not None:
+        request["service_tier"] = tier
+    return json.dumps(request).encode()
 
 
-@pytest.mark.design("tier.settle")
-def test_a_reply_that_says_flex_settles_at_the_flex_rate(gated: None) -> None:
-    _, cost, _, _ = call(BODY, tier="flex")
-    assert cost == pytest.approx((1000 * 500 + 10 * 1000) / 1e6)
+# What a call costs
 
 
-@pytest.mark.design("tier.settle")
-@pytest.mark.parametrize("tier", ["default", "auto", None])
-def test_a_reply_on_the_default_tier_settles_at_the_model_rate(
-    gated: None, tier: str | None
+@pytest.mark.parametrize(
+    ("request_tier", "reply_tier", "expected"),
+    [
+        (None, "default", STANDARD),
+        (None, "auto", STANDARD),
+        (None, None, STANDARD),
+        (None, "priority", PRIORITY),
+        ("priority", "flex", FLEX),
+        # With no tier in the reply, the call costs the tier it was held at.
+        ("priority", None, PRIORITY),
+    ],
+)
+def test_a_call_costs_the_tier_its_reply_names(
+    gated: None, request_tier: str | None, reply_tier: str | None, expected: Rates
 ) -> None:
-    _, cost, _, _ = call(BODY, tier=tier)
-    assert cost == pytest.approx((1000 * 1000 + 10 * 2000) / 1e6)
+    _, line = call_model(request_on(request_tier), reply_tier)
+    assert line["cost_usd"] == pytest.approx(dollars(expected, 1000, 10))
+    assert line["cost_estimated"] is False
+    assert "unpriced_tier" not in line
 
 
-def line_for(tier: str, rates: Rates = TEAM, prompt: int = 1000) -> dict[str, Any]:
-    """The record line of one call whose reply names this tier."""
-    sink, _ = install(
-        make_plan(budget=1000.0, prices=(("gpt-4o-mini", rates),)), Budget(limit=1000.0)
-    )
-    usage = {"prompt_tokens": prompt, "completion_tokens": 10}
-
-    def answer(_: httpx2.Request) -> httpx2.Response:
-        return httpx2.Response(200, json={"choices": [], "usage": usage, "service_tier": tier})
-
-    httpx2.Client(transport=httpx2.MockTransport(answer)).post(
-        URL, content=json.dumps({**BODY, "max_tokens": 10}).encode()
-    )
-    return sink.lines[0]
-
-
-@pytest.mark.design("tier.unpriced")
-@pytest.mark.parametrize("tier", ["turbo", "scale"])
-def test_a_reply_naming_a_tier_the_row_does_not_price_settles_at_the_dearest_tier(
-    gated: None, tier: str
+@pytest.mark.parametrize(("rates", "dearest"), [(STANDARD, PRIORITY), (WITH_LONG, LONG)])
+def test_a_tier_with_no_price_costs_the_dearest_price_of_the_model(
+    gated: None, rates: Rates, dearest: Rates
 ) -> None:
-    line = line_for(tier)
-    assert line["cost_usd"] == pytest.approx((1000 * 2000 + 10 * 4000) / 1e6)  # priority
-    assert line["unpriced_tier"] == tier
+    _, line = call_model(request_on(None), "turbo", rates)
+    assert line["cost_usd"] == pytest.approx(dollars(dearest, 1000, 10))
     assert line["cost_estimated"] is True
-
-
-@pytest.mark.design("tier.unpriced")
-def test_the_dearest_tier_is_chosen_at_the_calls_size_and_long_rates_count(gated: None) -> None:
-    cheap_short = Rates(
-        10.0,
-        10.0,
-        above=100,
-        long=Rates(20.0, 20.0),
-        tiers=(("flex", Rates(5.0, 5.0)), ("priority", Rates(12.0, 12.0))),
-    )
-    # Over the threshold the default's long rates, 20, are dearer than priority's 12.
-    line = line_for("turbo", cheap_short, prompt=1000)
-    assert line["cost_usd"] == pytest.approx((1000 * 20 + 10 * 20) / 1e6)
     assert line["unpriced_tier"] == "turbo"
 
 
-@pytest.mark.design("tier.unpriced")
-@pytest.mark.parametrize("tier", ["default", "auto", "flex", "priority", "fast"])
-def test_a_reply_naming_a_priced_or_default_tier_has_no_unpriced_notice(
-    gated: None, tier: str
-) -> None:
-    line = line_for(tier)
-    assert "unpriced_tier" not in line and line["cost_estimated"] is False
-
-
-@pytest.mark.design("tier.unpriced")
-def test_the_hold_of_a_request_naming_an_unpriced_tier_is_unchanged(gated: None) -> None:
-    held, _, body, _ = call({**BODY, "service_tier": "turbo"})
-    assert held == [pytest.approx(held_at(DEFAULT, body))]  # the default tier, as decided
-
-
-@pytest.mark.design("tier.ultrafast_62")
 @pytest.mark.parametrize("model", ["gpt-6.2-astra", "gpt-6.2-sol"])
-@pytest.mark.parametrize("prompt", [1000, 300_000])
-def test_an_ultrafast_reply_on_a_62_model_costs_at_least_three_times_standard(
-    gated: None, model: str, prompt: int
+@pytest.mark.parametrize("input_tokens", [1000, 300_000])
+def test_an_ultrafast_call_costs_at_least_three_times_the_standard_price(
+    model: str, input_tokens: int
 ) -> None:
-    sink, _ = install(make_plan(budget=1000.0), Budget(limit=1000.0))
-    usage = {"prompt_tokens": prompt, "completion_tokens": 10}
-
-    def answer(_: httpx2.Request) -> httpx2.Response:
-        reply = {"choices": [], "usage": usage, "service_tier": "ultrafast"}
-        return httpx2.Response(200, json=reply)
-
-    body = json.dumps({**BODY, "model": model, "max_tokens": 10}).encode()
-    httpx2.Client(transport=httpx2.MockTransport(answer)).post(URL, content=body)
-    standard = table.cost(prompt, 10, dict(prices.shipped().models("openai"))[model])
-    assert cast(float, sink.lines[0]["cost_usd"]) >= 3 * standard
-    assert "unpriced_tier" not in sink.lines[0]
+    rates = provider_openai.price(model, {})
+    assert rates is not None
+    ultrafast = provider_openai.cost(input_tokens, 10, rates.at("ultrafast"))
+    assert ultrafast >= 3 * provider_openai.cost(input_tokens, 10, rates)
 
 
-@pytest.mark.design("tier.hold")
-def test_a_request_that_names_priority_is_held_at_priority(gated: None) -> None:
-    held, _, body, _ = call({**BODY, "service_tier": "priority"}, tier="priority")
-    assert held == [pytest.approx(held_at(PRIORITY, body))]
-
-
-@pytest.mark.design("tier.hold")
-@pytest.mark.parametrize("named", [None, "auto"])
-def test_a_request_with_no_tier_and_no_setting_is_held_at_the_default(
-    gated: None, named: str | None
-) -> None:
-    request = BODY if named is None else {**BODY, "service_tier": named}  # auto names no tier
-    held, _, body, _ = call(request)
-    assert held == [pytest.approx(held_at(DEFAULT, body))]
-
-
-@pytest.mark.design("tier.hold")
-def test_the_services_tier_setting_holds_a_request_that_names_none(gated: None) -> None:
-    held, _, body, _ = call(BODY, setting="priority")
-    assert held == [pytest.approx(held_at(PRIORITY, body))]
-
-
-@pytest.mark.design("tier.hold")
-def test_a_request_naming_auto_is_held_as_if_it_named_none(gated: None) -> None:
-    held, _, body, _ = call({**BODY, "service_tier": "auto"}, setting="priority")
-    assert held == [pytest.approx(held_at(PRIORITY, body))]  # the setting, not the default
-
-
-@pytest.mark.design("tier.hold")
-def test_the_requests_own_tier_comes_before_the_services_setting(gated: None) -> None:
-    held, _, body, _ = call({**BODY, "service_tier": "flex"}, setting="priority")
-    assert held == [pytest.approx(held_at(FLEX, body))]
-
-
-@pytest.mark.design("tier.request_unchanged")
-@pytest.mark.parametrize("setting", [None, "priority"])
-def test_the_request_bytes_are_never_changed(gated: None, setting: str | None) -> None:
-    _, _, body, wire = call(BODY, tier="flex", setting=setting)
-    assert wire == body
-    assert b"service_tier" not in wire
-
-
-@pytest.mark.design("tier.read_from_reply")
 @pytest.mark.parametrize(
     "reply",
     [
-        {"usage": USAGE, "service_tier": "flex"},  # Chat
-        {"response": {"usage": {"input_tokens": 5, "output_tokens": 5}, "service_tier": "flex"}},
+        'data: {"service_tier": "flex"}\n\ndata: [DONE]\n\n',
+        '{"response": {"service_tier": "flex"}}',
+        'data: {"response": {"service_tier": "flex"}}\n\n',
     ],
-    ids=["chat", "responses"],
+    ids=["chat stream", "responses", "responses stream"],
 )
-def test_the_tier_is_read_from_a_reply_and_a_streamed_one(reply: dict[str, Any]) -> None:
-    assert table.usage(json.dumps(reply).encode()).tier == "flex"
-    stream = f"data: {json.dumps(reply)}\n\ndata: [DONE]\n\n".encode()
-    assert table.usage(stream).tier == "flex"
-    assert table.usage(json.dumps({"usage": USAGE}).encode()).tier is None
+def test_the_tier_is_read_from_every_kind_of_reply(reply: str) -> None:
+    assert provider_openai.usage(reply.encode()).tier == "flex"
 
 
-@pytest.mark.design("tier.agent_prices_win")
-def test_a_row_in_agent_prices_wins_whole_over_the_team_files_row() -> None:
-    mine = Rates(1.0, 2.0, tiers=(("flex", Rates(0.5, 1.0)),))
-    theirs = Rates(7.0, 7.0, tiers=(("flex", Rates(3.0, 3.0)), ("priority", Rates(9.0, 9.0))))
-    file = (("gpt-4.1", theirs),)
-    held = dict(prices.in_order((("gpt-4.1", mine),), file, prices.dashed_family))
-    found = table.price("gpt-4.1", held)
-    assert found == mine
-    assert found is not None and found.at("priority") == mine  # no tier of the file's leaks in
+# What a call holds in the budget
 
 
-TIERED = (
+@pytest.mark.parametrize(
+    ("request_tier", "setting", "expected"),
+    [
+        (None, None, STANDARD),
+        ("priority", None, PRIORITY),
+        ("flex", "priority", FLEX),
+        (None, "priority", PRIORITY),
+        ("auto", "priority", PRIORITY),
+        ("turbo", None, STANDARD),
+    ],
+)
+def test_a_call_is_held_at_the_tier_of_its_request_then_of_the_settings(
+    gated: None, request_tier: str | None, setting: str | None, expected: Rates
+) -> None:
+    request = request_on(request_tier)
+    held, _ = call_model(request, setting=setting)
+    # Before the call, four bytes of the request count as one token.
+    assert held == pytest.approx(dollars(expected, len(request) // 4, 10))
+
+
+def test_the_service_tier_setting_is_never_added_to_the_request(gated: None) -> None:
+    install(make_plan(service_tier="priority"))
+    server = Server()
+    request = request_on(None)
+    client(server).post(URL, content=request)
+    assert [sent.content for sent in server.requests] == [request]
+
+
+# The settings
+
+SETTINGS = (
     config_cases.AGENT
     + 'service_tier = "priority"\n'
-    + '\n[agent.prices."gpt-4o-mini"]\ninput = 1000.0\noutput = 2000.0\n'
-    + '\n[agent.prices."gpt-4o-mini".tiers.flex]\ninput = 500.0\noutput = 1000.0\n'
+    + '\n[agent.prices."gpt-4o-mini"]\ninput = 1000\noutput = 2000\n'
+    + '\n[agent.prices."gpt-4o-mini".tiers.flex]\ninput = 500\noutput = 1000\n'
     + config_cases.TEST
 )
+ONLY_FLEX = Rates(1000.0, 2000.0, tiers=(("flex", FLEX),))
 
 
-@pytest.mark.design("tier.setting")
-def test_the_setting_and_a_tier_table_are_read_and_survive_the_plan(tmp_path: Path) -> None:
-    (tmp_path / "scrimmage.toml").write_text(TIERED)
-    cfg = config.load(tmp_path / "scrimmage.toml")
-    assert cfg.agent.service_tier == "priority"
-    assert dict(cfg.agent.prices)["gpt-4o-mini"] == Rates(1000.0, 2000.0, tiers=(("flex", FLEX),))
-    sent = plan.plan_for(cfg, plan.rows(cfg)[0], "run-1").to_json()
-    again = plan.Plan.from_json(sent)
-    assert again.service_tier == "priority"
-    assert dict(again.prices)["gpt-4o-mini"].at("flex") == FLEX
-    schema = json.loads((Path(scrimmage.__file__).parent / "schemas" / "plan.v1.json").read_text())
-    jsonschema.Draft202012Validator(schema).validate(sent)
+def plan_from(folder: Path) -> plan.Plan:
+    """Return the plan the agent's process gets."""
+    (folder / "scrimmage.toml").write_text(SETTINGS)
+    loaded = config.load(folder / "scrimmage.toml")
+    sent = plan.plan_for(loaded, plan.rows(loaded)[0], "run-1").to_json()
+    schema = json.loads(resources.files("scrimmage").joinpath("schemas/plan.v1.json").read_text())
+    jsonschema.validate(sent, schema)
+    return plan.Plan.from_json(sent)
 
 
-@pytest.mark.design("tier.setting")
-def test_a_bad_tier_table_is_rejected_with_its_table_and_key(tmp_path: Path) -> None:
-    bad = TIERED.replace("tiers.flex]\ninput = 500.0", "tiers.flex]\nspeed = 5\ninput = 500.0")
-    (tmp_path / "scrimmage.toml").write_text(bad)
-    with pytest.raises(ConfigError, match=r"tiers flex speed: unknown setting"):
-        config.load(tmp_path / "scrimmage.toml")
+def test_the_tier_settings_reach_the_agents_process(tmp_path: Path) -> None:
+    received = plan_from(tmp_path)
+    assert received.service_tier == "priority"
+    assert dict(received.prices) == {"gpt-4o-mini": ONLY_FLEX}
+
+
+def test_a_teams_price_takes_no_tier_from_its_price_file(tmp_path: Path) -> None:
+    (tmp_path / "scrimmage-runs").mkdir()
+    (tmp_path / "scrimmage-runs" / "prices.toml").write_text(
+        '[openai]\nurl = "https://example.test/prices"\nas_of = "2026-11-20"\n'
+        '[openai.models."gpt-4o-mini"]\ninput = 7\noutput = 7\n'
+        '[openai.models."gpt-4o-mini".tiers.priority]\ninput = 9\noutput = 9\n'
+    )
+    team = dict(plan_from(tmp_path).prices_for("openai"))
+    assert provider_openai.price("gpt-4o-mini", team) == ONLY_FLEX

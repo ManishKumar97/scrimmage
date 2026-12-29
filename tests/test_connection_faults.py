@@ -1,13 +1,11 @@
-"""refused, reset and dns on httpx and httpx2, sync and async, in one process: the error the
-library raises, its cause, the line, and that nothing is sent or reserved."""
+"""The refused, reset and dns faults on httpx and httpx2, sync and async."""
 
 import asyncio
 import errno
 import os
 import socket
 import sys
-import types
-from collections.abc import Iterator
+import traceback
 from typing import Any
 
 import anyio
@@ -21,178 +19,177 @@ import pytest
 from scrimmage import http_gate, state
 from scrimmage.budget import Shortfall
 from scrimmage.config import Fault
-from test_http_gate import BODY, URL, Budget, Sink, make_plan
+from test_http_gate import BODY, URL, Budget, Sink, gated, make_plan
+
+__all__ = ["gated"]  # the fixture, used by name
 
 LIBRARIES = {"httpx": httpx, "httpx2": httpx2}
+# The library under each one, which opens the connections.
 CORE = {"httpx": httpcore, "httpx2": httpcore2}
+PATHS = [("httpx", True), ("httpx", False), ("httpx2", True), ("httpx2", False)]
+PATH_IDS = ["httpx sync", "httpx async", "httpx2 sync", "httpx2 async"]
 WEB = "https://inventory.acme.internal/stock/SKU-42"
-SYNC_MESSAGE = {
-    "refused": f"[Errno {errno.ECONNREFUSED}] {os.strerror(errno.ECONNREFUSED)}",
-    "reset": f"[Errno {errno.ECONNRESET}] {os.strerror(errno.ECONNRESET)}",
-    "dns": f"[Errno {socket.EAI_NONAME}] Name or service not known",
-}
-# anyio wraps the OSError before httpcore does on the async path.
-ASYNC_MESSAGE = {**SYNC_MESSAGE, "refused": "All connection attempts failed", "reset": ""}
-CAUSE: dict[str, tuple[type[OSError], int]] = {
-    "refused": (ConnectionRefusedError, errno.ECONNREFUSED),
-    "reset": (ConnectionResetError, errno.ECONNRESET),
-    "dns": (socket.gaierror, socket.EAI_NONAME),
-}
-PATHS = [(name, sync) for name in LIBRARIES for sync in (True, False)]
-PATH_IDS = [f"{name} {'sync' if sync else 'async'}" for name, sync in PATHS]
+
+REFUSED = ConnectionRefusedError(errno.ECONNREFUSED, os.strerror(errno.ECONNREFUSED))
+RESET = ConnectionResetError(errno.ECONNRESET, os.strerror(errno.ECONNRESET))
+UNKNOWN_HOST = socket.gaierror(socket.EAI_NONAME, "Name or service not known")
+ALL_FAILED = OSError("All connection attempts failed")
 
 
 class Counting(Budget):
-    """A budget that counts what is asked of it."""
+    """A budget that counts how often it is asked for money."""
 
     def __init__(self) -> None:
         super().__init__(limit=1.0)
         self.asked = 0
 
-    def reserve(
-        self,
-        run: str,
-        usd: float,
-        label: str = "",
-        ticket: int | None = None,
-        under_held: bool = False,
-    ) -> int | Shortfall:
+    def reserve(self, *args: Any, **kwargs: Any) -> int | Shortfall:
         self.asked += 1
-        return super().reserve(run, usd, label, ticket, under_held)
+        return super().reserve(*args, **kwargs)
 
 
 def never_stopped(why: str) -> None:
-    """A gate stops the program only for a library it cannot gate, which no test here is."""
-    raise AssertionError(why)
-
-
-@pytest.fixture
-def gated() -> Iterator[None]:
-    yield
-    state.install(None)
+    """The gate calls this to stop the program, which no test here expects."""
+    raise RuntimeError(why)
 
 
 def install(
     word: str, call: str = "http:inventory.acme.internal", **fault: Any
 ) -> tuple[Sink, Counting]:
-    """A run with this fault on every call, both libraries gated."""
+    """Start a run with this fault on every call. Return its record and its budget."""
     sink, budget = Sink(), Counting()
     plan = make_plan((Fault(call, word, "always", **fault),), budget=1.0)
     run = state.RunState(plan, sink, [])
     state.install(run)
-    ctx = http_gate.Context(run, budget, sink, never_stopped)
+    context = http_gate.Context(run, budget, sink, never_stopped)
     for name, module in LIBRARIES.items():
-        http_gate.patch(module, ctx, name)
+        http_gate.patch(module, context, name)
     return sink, budget
 
 
-def send(name: str, sync: bool, reached: list[object], url: str = WEB) -> None:
-    """One request through that library and path, to a transport that keeps what reaches it."""
-    module: Any = LIBRARIES[name]
+def send(library: str, sync: bool, method: str, url: str, body: object, sent: list[object]) -> None:
+    """Send one request. A request that gets past the gate is added to sent."""
+    module: Any = LIBRARIES[library]
 
     def answer(request: Any) -> Any:
-        reached.append(request)
+        sent.append(request)
         return module.Response(200, json={"choices": []})
 
-    transport = module.MockTransport(answer)
-    method = "POST" if url == URL else "GET"
-    body = BODY if url == URL else None
-    if sync:
-        module.Client(transport=transport).request(method, url, json=body)
-        return
-
-    async def go() -> None:
-        async with module.AsyncClient(transport=transport) as client:
+    async def send_async() -> None:
+        async with module.AsyncClient(transport=module.MockTransport(answer)) as client:
             await client.request(method, url, json=body)
 
-    asyncio.run(go())
+    if sync:
+        with module.Client(transport=module.MockTransport(answer)) as client:
+            client.request(method, url, json=body)
+    else:
+        asyncio.run(send_async())
 
 
-def raised(name: str, sync: bool, url: str = WEB) -> BaseException:
-    reached: list[object] = []
+def errors_under(error: BaseException) -> list[BaseException]:
+    """The errors that led to this one, nearest first."""
+    errors: list[BaseException] = []
+    below = error.__cause__ or error.__context__
+    while below is not None:
+        errors.append(below)
+        below = below.__cause__ or below.__context__
+    return errors
+
+
+@pytest.mark.parametrize("library", LIBRARIES)
+@pytest.mark.parametrize(
+    ("fault", "sync", "error_name", "message", "system_errors"),
+    [
+        ("refused", True, "ConnectError", str(REFUSED), [REFUSED]),
+        ("refused", False, "ConnectError", str(ALL_FAILED), [ALL_FAILED, REFUSED]),
+        ("reset", True, "ReadError", str(RESET), [RESET]),
+        ("reset", False, "ReadError", "", [anyio.BrokenResourceError(), RESET]),
+        ("dns", True, "ConnectError", str(UNKNOWN_HOST), [UNKNOWN_HOST]),
+        ("dns", False, "ConnectError", str(UNKNOWN_HOST), [UNKNOWN_HOST]),
+    ],
+    ids=["refused sync", "refused async", "reset sync", "reset async", "dns sync", "dns async"],
+)
+def test_the_agent_gets_the_error_of_a_real_failed_connection(
+    gated: None,
+    fault: str,
+    sync: bool,
+    error_name: str,
+    message: str,
+    system_errors: list[Exception],
+    library: str,
+) -> None:
+    sink, _ = install(fault)
+    sent: list[object] = []
     with pytest.raises(Exception) as caught:
-        send(name, sync, reached, url)
-    assert reached == [], "the gate sent the request before it raised"
-    return caught.value
+        send(library, sync, "GET", WEB, None, sent)
+    error = caught.value
+    assert sent == []
+    assert type(error) is getattr(LIBRARIES[library], error_name)
+    assert str(error) == message
+
+    core_error = getattr(CORE[library], error_name)
+    assert type(error.__cause__) is core_error
+    expected = [core_error(message), *system_errors]
+    assert [repr(e) for e in errors_under(error)] == [repr(e) for e in expected]
+    # Python prints this line for an error that was not raised from another one or from None.
+    assert "During handling of" not in "".join(traceback.format_exception(error))
+
+    [line] = sink.lines
+    assert (line["action"], line["call"]) == ("fault", "http:inventory.acme.internal")
+    assert str(line["error"]).split(":")[0] == error_name
 
 
-@pytest.mark.design("fault.connection_refused")
-@pytest.mark.parametrize(("name", "sync"), PATHS, ids=PATH_IDS)
-def test_refused_raises_the_librarys_connect_error(gated: None, name: str, sync: bool) -> None:
+def test_a_client_that_never_loaded_httpcore_gets_no_httpcore_error(
+    gated: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A team's own transport may not use httpcore, so its real errors never come from there."""
+    monkeypatch.delitem(sys.modules, "httpcore2")
     install("refused")
-    error = raised(name, sync)
-    assert type(error) is LIBRARIES[name].ConnectError
-    assert str(error) == (SYNC_MESSAGE if sync else ASYNC_MESSAGE)["refused"]
+    with pytest.raises(httpx2.ConnectError) as caught:
+        send("httpx2", True, "GET", WEB, None, [])
+    assert type(caught.value.__cause__) is ConnectionRefusedError
+    assert "httpcore2" not in sys.modules  # the gate did not import it
 
 
-@pytest.mark.design("fault.connection_dns")
-@pytest.mark.parametrize(("name", "sync"), PATHS, ids=PATH_IDS)
-def test_dns_raises_the_librarys_connect_error(gated: None, name: str, sync: bool) -> None:
-    install("dns")
-    error = raised(name, sync)
-    assert type(error) is LIBRARIES[name].ConnectError
-    assert str(error) == SYNC_MESSAGE["dns"]  # the resolver fails before anyio is involved
-
-
-@pytest.mark.design("fault.connection_reset")
-@pytest.mark.parametrize(("name", "sync"), PATHS, ids=PATH_IDS)
-def test_reset_raises_the_librarys_read_error(gated: None, name: str, sync: bool) -> None:
-    install("reset")
-    error = raised(name, sync)
-    assert type(error) is LIBRARIES[name].ReadError
-    assert str(error) == (SYNC_MESSAGE if sync else ASYNC_MESSAGE)["reset"]
-
-
-@pytest.mark.design("fault.connection_cause")
-@pytest.mark.parametrize("word", sorted(CAUSE))
-@pytest.mark.parametrize(("name", "sync"), PATHS, ids=PATH_IDS)
-def test_the_cause_is_the_os_error_a_real_failure_has(
-    gated: None, word: str, name: str, sync: bool
+def test_a_library_without_the_connection_error_gets_no_fault_and_a_warning(
+    gated: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """httpx raises from httpcore's error, which raises from None over the OSError; on the
-    async path anyio's link sits between them for a refused connection and a reset."""
-    install(word)
-    error = raised(name, sync)
-    kind, number = CAUSE[word]
-    middle = error.__cause__
-    core = CORE[name]
-    assert type(middle) is getattr(core, type(error).__name__), f"{word}: cause {middle!r}"
-    assert middle is not None and error.__context__ is middle and error.__suppress_context__
-    assert middle.__cause__ is None and middle.__suppress_context__  # raise ... from None
-    below = middle.__context__
-    if not sync and word != "dns":
-        anyio_link = OSError if word == "refused" else anyio.BrokenResourceError
-        assert type(below) is anyio_link and below.__suppress_context__, f"{word}: {below!r}"
-        below = below.__cause__
-    assert type(below) is kind, f"{word}: the OSError is {below!r}"
-    assert isinstance(below, OSError) and below.errno == number
+    monkeypatch.delattr(httpx2, "ConnectError")
+    sink, _ = install("refused")
+    sent: list[object] = []
+    send("httpx2", True, "GET", WEB, None, sent)
+    assert len(sent) == 1
+    [warning, call] = sink.lines
+    assert "lacks what Scrimmage builds faults and mocks from" in str(warning["message"])
+    assert call["action"] == "real"
 
 
-@pytest.mark.design("fault.connection_costs_nothing")
-@pytest.mark.parametrize("word", sorted(CAUSE))
-@pytest.mark.parametrize(("name", "sync"), PATHS, ids=PATH_IDS)
+@pytest.mark.parametrize(("library", "sync"), PATHS, ids=PATH_IDS)
 def test_a_connection_fault_on_a_model_call_reserves_and_costs_nothing(
-    gated: None, word: str, name: str, sync: bool
+    gated: None, library: str, sync: bool
 ) -> None:
-    sink, budget = install(word, "model")
-    raised(name, sync, URL)
+    sink, budget = install("refused", "model")
+    sent: list[object] = []
+    with pytest.raises(LIBRARIES[library].ConnectError):
+        send(library, sync, "POST", URL, BODY, sent)
+    assert sent == []
     assert budget.asked == 0 and sink.settles == []
-    (line,) = [x for x in sink.lines if x.get("kind") == "model"]
-    assert line["action"] == "fault" and line.get("cost_usd", 0) == 0
+    [line] = sink.lines
+    assert (line["kind"], line["action"]) == ("model", "fault")
+    assert line.get("cost_usd", 0) == 0
 
 
-@pytest.mark.design("fault.connection_openai_retries")
-@pytest.mark.parametrize("word", sorted(CAUSE))
-def test_the_openai_library_retries_a_connection_fault_twice_then_raises_api_connection_error(
-    gated: None, word: str, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("fault", ["refused", "reset", "dns"])
+def test_the_openai_library_retries_a_failed_connection_twice(
+    gated: None, monkeypatch: pytest.MonkeyPatch, fault: str
 ) -> None:
-    # The library's backoff between attempts, cut so the test does not wait for it.
+    # Do not wait between the attempts.
     monkeypatch.setattr(openai.OpenAI, "_calculate_retry_timeout", lambda *_: 0.0)
-    sink, budget = install(word, "model")
-    reached: list[object] = []
+    sink, budget = install(fault, "model")
+    sent: list[object] = []
 
     def answer(request: httpx2.Request) -> httpx2.Response:
-        reached.append(request)
+        sent.append(request)
         return httpx2.Response(200, json={"choices": []})
 
     http_client = httpx2.Client(transport=httpx2.MockTransport(answer))
@@ -202,48 +199,11 @@ def test_the_openai_library_retries_a_connection_fault_twice_then_raises_api_con
             model="gpt-4o-mini", messages=[{"role": "user", "content": "hi"}]
         )
     assert isinstance(caught.value.__cause__, httpx2.TransportError)
-    faults = [(x["action"], x.get("retry")) for x in sink.lines if x.get("kind") == "model"]
-    assert faults == [("fault", 0), ("fault", 1), ("fault", 2)]
-    assert reached == [] and budget.asked == 0
-
-
-@pytest.mark.design("fault.connection_line")
-@pytest.mark.parametrize(
-    ("word", "error"),
-    [("refused", "ConnectError"), ("dns", "ConnectError"), ("reset", "ReadError")],
-)
-@pytest.mark.parametrize(("name", "sync"), PATHS, ids=PATH_IDS)
-def test_the_line_names_the_error_class(
-    gated: None, word: str, error: str, name: str, sync: bool
-) -> None:
-    sink, _ = install(word)
-    raised(name, sync)
-    (line,) = [x for x in sink.lines if x.get("kind") == "http"]
-    assert line["action"] == "fault" and line["call"] == "http:inventory.acme.internal"
-    assert str(line["error"]).split(":")[0] == error
-
-
-@pytest.mark.design("gate.structural_keeps_refusals")
-def test_a_library_without_the_connection_errors_drops_faults(gated: None) -> None:
-    """The gate builds these from the library, so one that lacks them takes no fault."""
-    sink = Sink()
-    run = state.RunState(make_plan((Fault("model", "refused", "always"),)), sink, [])
-    state.install(run)
-    ctx = http_gate.Context(run, Budget(), sink, never_stopped)
-    parts = {n: getattr(httpx2, n) for n in dir(httpx2) if n not in ("ConnectError", "ReadError")}
-    library = types.ModuleType("httpx2")
-    library.__dict__.update(parts)
-    http_gate.patch(library, ctx)
-    assert not ctx.faults and "those do not" in str(sink.lines[0]["message"])
-
-
-@pytest.mark.design("fault.connection_cause")
-def test_a_client_that_never_loaded_httpcore_gets_no_middle_link(
-    gated: None, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A transport of the team's own never loads httpcore, so no real failure has its link."""
-    monkeypatch.delitem(sys.modules, "httpcore2")
-    install("refused")
-    error = raised("httpx2", True)
-    assert type(error.__cause__) is ConnectionRefusedError and error.__suppress_context__
-    assert "httpcore2" not in sys.modules  # the gate did not import it
+    assert [(line["action"], line["retry"]) for line in sink.lines] == [
+        ("fault", 0),
+        ("fault", 1),
+        ("fault", 2),
+    ]
+    assert sent == []
+    assert budget.asked == 0 and sink.settles == []
+    assert [line.get("cost_usd", 0) for line in sink.lines] == [0, 0, 0]

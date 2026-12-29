@@ -1,302 +1,212 @@
-"""The gate keeps a hash of each comparable value of a call's arguments, on the line, for every
-way a tool is reached: a plain function, LangChain and LangGraph, the OpenAI Agents SDK, an MCP
-tool and a web request. The check for a write after a failed read compares them."""
+"""Every kind of call keeps a hash of the ids in its arguments and never the ids themselves.
+
+Scrimmage compares the hashes to find a write that follows a failed read of the same thing.
+"""
 
 import json
-from collections.abc import Iterator
 from typing import Any
 
 import httpx2
-import jsonschema
 import pytest
 import requests
 import urllib3.connection
-import urllib3.connectionpool
 
-import test_agents_gate as agents_tests
-import test_langgraph as langgraph_tests
+import test_agents_gate as agents
+import test_langgraph as langgraph
 from conftest import ACME, Project
 from fakes.web_server import Web
-from scrimmage import http_gate, linked_values, mcp_gate, state, tool_gate, urllib3_gate
+from scrimmage import http_gate, mcp_gate, state, tool_gate
 from scrimmage.config import Fault, ModelHost
 from scrimmage.decide import Call
+from scrimmage.linked_values import HASH_CHARS, digest
 from scrimmage.plan import Plan
-from test_schemas import validator
-from test_urllib3_gate import CONN, POOL
+from test_http_gate import Budget
+from test_record_lines import schema_errors
+from test_urllib3_gate import Sink, clean, patch_urllib3, web
+
+__all__ = ["clean", "web"]  # the fixtures, used by name
 
 KEY = "run-key-one"
-ORDER = linked_values.digest("1234", KEY)
+WRITES = ("tool:refund_order",)
+MODEL_HOST = ModelHost("gateway.acme.internal", "openai")
+ORDER_1234 = [{"key": "order_id", "h": digest("1234", KEY)}]
+ORDER_A1234 = {"key": "path", "h": digest("a1234", KEY)}
+ORDER_B5678 = {"key": "path", "h": digest("b5678", KEY)}
+SECRET = "teamsecret99value"
+SECRET_WITH_SLASHES = "team/secret99/value"
+GITHUB_TOKEN = "ghp_" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"
 
 
-class Sink:
-    def __init__(self) -> None:
-        self.lines: list[dict[str, object]] = []
-
-    def put(self, line: dict[str, object], *, keep: bool = False) -> bool:
-        del keep
-        self.lines.append(line)
-        return True
-
-    def put_blob(self, sha: str, data: bytes) -> bool:
-        del sha, data
-        return True
-
-    def put_settle(self, reservation: int, usd: float) -> None:
-        del reservation, usd
-
-
-@pytest.fixture
-def sink() -> Iterator[Sink]:
-    yield Sink()
-    state.install(None)
-
-
-def a_plan(
-    *writes: str, faults: tuple[Fault, ...] = (), real: tuple[str, ...] = ("tool:*",), **kw: Any
-) -> Plan:
-    kw = {"ids_key": KEY, **kw}
-    return Plan(
-        "run-1", "t", "row", (), faults, (), real, 60.0, writes=writes,
-        model_hosts=(ModelHost("gateway.acme.internal", "openai"),), **kw,
+def start_run(
+    writes: tuple[str, ...] = WRITES,
+    faults: tuple[Fault, ...] = (),
+    scrub: tuple[str, ...] = (),
+    key: str = KEY,
+) -> Sink:
+    """Start a run and gate the web libraries. The result keeps the lines of its record."""
+    real = ("tool:*", "mcp:docs/fetch")
+    plan = Plan(
+        "run-1", "t", "row", (), faults, (), real, 60.0,
+        writes=writes, scrub=scrub, ids_key=key, model_hosts=(MODEL_HOST,),
     )  # fmt: skip
-
-
-def installed(sink: Sink, plan: Plan) -> state.RunState:
+    sink = Sink()
     run = state.RunState(plan, sink, [])
     state.install(run)
-    return run
+    http_gate.patch(httpx2, http_gate.Context(run, Budget(), sink, print))
+    patch_urllib3(sink)
+    return sink
 
 
 def get_order(order_id: str, note: str = "") -> str:
-    del order_id, note
     return "shipped"
 
 
-@pytest.mark.design("write_ids.tool")
-def test_a_function_tool_line_carries_the_ids_of_its_whole_arguments(sink: Sink) -> None:
-    installed(sink, a_plan("tool:refund_order"))
-    gated = tool_gate.gate(get_order, "get_order")
-    assert gated("1234", note="two words and a number 5678") == "shipped"
-    (line,) = sink.lines
-    assert line["ids"] == [{"key": "order_id", "h": ORDER}]
-    assert "1234" not in json.dumps(line["ids"])  # a hash, never the value
+def ask(message: str) -> str:
+    return "ok"
 
 
-@pytest.mark.design("write_ids.tool")
-def test_a_line_has_no_ids_when_the_test_lists_no_writes(sink: Sink) -> None:
-    installed(sink, a_plan())
+def order_ids(lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The ids of the only get_order call in a record."""
+    (line,) = [line for line in lines if line.get("call") == "tool:get_order"]
+    return line["ids"]
+
+
+# Tools.
+
+
+def test_a_tool_line_holds_a_hash_of_the_id_and_nothing_of_the_free_text() -> None:
+    sink = start_run()
+    tool_gate.gate(get_order, "get_order")("1234", note="two words and a number 5678")
+    (line,) = sink.calls()
+    assert line["ids"] == ORDER_1234
+    assert schema_errors(line) == []
+    # The schema has no place for the value itself.
+    assert schema_errors({**line, "ids": [{**ORDER_1234[0], "value": "1234"}]}) != []
+
+
+def test_a_line_has_no_ids_without_a_writes_setting_or_without_an_id() -> None:
+    sink = start_run(writes=())
     tool_gate.gate(get_order, "get_order")("1234")
-    (line,) = sink.lines
+    (line,) = sink.calls()
+    assert "ids" not in line
+
+    sink = start_run()
+    tool_gate.gate(ask, "ask")("Please move me to seat 18A and confirm the seat.")
+    (line,) = sink.calls()
     assert "ids" not in line
 
 
-@pytest.mark.design("write_ids.tool")
-def test_a_faulted_call_keeps_the_ids_of_the_arguments_it_was_made_with(sink: Sink) -> None:
-    fault = Fault("tool:get_order", "error", "always")
-    installed(sink, a_plan("tool:refund_order", faults=(fault,)))
+def test_a_failed_call_keeps_the_ids_of_its_arguments() -> None:
+    sink = start_run(faults=(Fault("tool:get_order", "error", "always"),))
     with pytest.raises(RuntimeError):
         tool_gate.gate(get_order, "get_order")("1234")
-    (line,) = sink.lines
-    assert line["action"] == "fault" and line["ids"] == [{"key": "order_id", "h": ORDER}]
+    (line,) = sink.calls()
+    assert line["action"] == "fault"
+    assert line["ids"] == ORDER_1234
 
 
-@pytest.mark.design("write_ids.tool")
-def test_a_call_with_free_text_only_has_no_ids(sink: Sink) -> None:
-    def ask(message: str) -> str:
-        return message
+def test_an_mcp_line_holds_the_ids_of_its_arguments() -> None:
+    sink = start_run()
+    run = state.current()
+    assert run is not None
+    gate = mcp_gate.Gate(run, None, print)
+    call = Call("mcp", "mcp:docs/fetch", "fetch")
+    run.finish(mcp_gate.decided(gate, run, call, {"doc_id": "DOC-1234", "query": "refunds"}))
+    (line,) = sink.calls()
+    assert line["ids"] == [{"key": "doc_id", "h": digest("doc-1234", KEY)}]
 
-    installed(sink, a_plan("tool:refund_order"))
-    tool_gate.gate(ask, "ask")("Please move me to seat 18A and confirm the seat.")
-    (line,) = sink.lines
+
+@pytest.mark.slow
+def test_a_langchain_tool_line_holds_ids(project: Project, fake_openai: Any) -> None:
+    langgraph.graph(project, fault="")
+    project.edit("parallel = 1", f"parallel = 1\nwrites = {json.dumps(WRITES)}")
+    result = project.test(fake_openai(ACME))
+    assert result.code == 0, result.out + result.err
+    (order,) = order_ids(langgraph.row(result, "baseline"))
+    assert order["key"] == "order_id"
+    # The run made its own key, so this is not the hash that anyone could make.
+    assert len(order["h"]) == HASH_CHARS
+    assert order["h"] != digest("1234")
+
+
+@pytest.mark.slow
+def test_an_agents_sdk_tool_line_holds_ids(project: Project, fake_openai: Any) -> None:
+    agents.bot(project)
+    project.edit("parallel = 1", f"parallel = 1\nwrites = {json.dumps(WRITES)}")
+    result = project.test(fake_openai([], responses=agents.TURNS))
+    assert result.code == 0, result.out + result.err
+    lines = agents.row(result, "baseline")
+    (order,) = order_ids(lines)
+    assert order["key"] == "order_id"
+    assert len(order["h"]) == HASH_CHARS
+    assert order["h"] != digest("1234")
+    assert [schema_errors(line) for line in lines] == [[]] * len(lines)
+
+
+# Web requests.
+
+
+def test_every_web_library_keeps_the_same_ids_for_the_same_address(web: Web) -> None:
+    sink = start_run()
+    path = "/v2/orders/A1234/items?page=2024"
+    httpx2.get(web.url(path))
+    requests.get(web.url(path), timeout=5)
+    connection = urllib3.connection.HTTPConnection("127.0.0.1", web.port, timeout=5)
+    connection.request("GET", path)
+    connection.getresponse().read()
+    connection.close()
+    assert [line["ids"] for line in sink.calls()] == [[ORDER_A1234]] * 3
+
+
+def test_a_model_request_keeps_no_ids() -> None:
+    sink = start_run()
+    body = {"model": "gpt-5", "messages": [{"role": "user", "content": "order A1234"}]}
+    with httpx2.Client(
+        transport=httpx2.MockTransport(lambda _: httpx2.Response(200, json={}))
+    ) as client:
+        client.post(f"https://{MODEL_HOST.host}/v1/orders/A1234/chat/completions", json=body)
+    (line,) = sink.calls()
+    assert line["kind"] == "model"
     assert "ids" not in line
 
 
-@pytest.mark.design("write_ids.mcp")
-def test_an_mcp_line_carries_the_ids_of_its_arguments(sink: Sink) -> None:
-    run = installed(sink, a_plan("mcp:docs/delete", real=("mcp:docs/fetch",)))
-    gate = mcp_gate.Gate(run, None, lambda _: None)
-    call = Call("mcp", "mcp:docs/fetch", "fetch")
-    step = mcp_gate.decided(gate, run, call, {"doc_id": "DOC-1234", "query": "refunds"})
-    run.finish(step)
-    (line,) = sink.lines
-    assert line["ids"] == [{"key": "doc_id", "h": linked_values.digest("doc-1234", KEY)}]
+# Secrets.
 
 
-@pytest.mark.design("write_ids.web")
-def test_a_web_line_carries_the_path_segments_that_hold_a_digit(sink: Sink) -> None:
-    run = installed(sink, a_plan("http:api.acme.com"))
-    http_gate.patch(httpx2, http_gate.Context(run, _Budget(), sink, lambda _: None))
-    client = httpx2.Client(transport=httpx2.MockTransport(lambda _: httpx2.Response(200)))
-    client.get("https://api.acme.com/v2/orders/A1234/items?page=2")
-    (line,) = sink.lines
-    assert line["ids"] == [{"key": "path", "h": linked_values.digest("a1234", KEY)}]
-    assert "a1234" not in json.dumps(line["ids"])  # a hash only
-
-
-@pytest.mark.design("write_ids.web")
-def test_a_urllib3_line_carries_the_same_path_ids_as_an_httpx_one(sink: Sink) -> None:
-    """A write through requests, urllib3 or a connection with no pool is hashed from the same
-    scrubbed path, so the check for a write after a failed read sees it as it sees httpx."""
-    server = Web()
-    try:
-        run = installed(sink, a_plan("http:127.0.0.1", real=("http:127.0.0.1 *",)))
-        ctx = http_gate.Context(run, _Budget(), sink, lambda _: None)  # type: ignore[arg-type]
-        saved = (POOL._make_request, CONN.request)
-        urllib3_gate.patch(urllib3.connectionpool, ctx)
-        urllib3_gate.patch_connection(urllib3.connection, ctx)
-        try:
-            requests.get(server.url("/v2/orders/A1234/items"), timeout=5)
-            connection = urllib3.connection.HTTPConnection("127.0.0.1", server.port, timeout=5)
-            connection.request("GET", "/v2/orders/A1234/items")
-            connection.getresponse().read()
-            connection.close()
-        finally:
-            POOL._make_request, CONN.request = saved  # type: ignore[method-assign]
-    finally:
-        server.stop()
-    expected = [{"key": "path", "h": linked_values.digest("a1234", KEY)}]
-    assert [x["ids"] for x in sink.lines if "call" in x] == [expected, expected]
-
-
-class _Budget:
-    """Stands in for the runner: the web gate asks it for a reservation on a model call."""
-
-    def reserve(self, *args: object, **kw: object) -> int:
-        del args, kw
-        return 1
-
-    def release(self, ticket: int) -> None:
-        del ticket
-
-
-@pytest.mark.design("write_ids.web")
-def test_a_model_request_keeps_no_ids(sink: Sink) -> None:
-    run = installed(sink, a_plan("tool:refund_order"))
-    http_gate.patch(httpx2, http_gate.Context(run, _Budget(), sink, lambda _: None))
-    client = httpx2.Client(transport=httpx2.MockTransport(lambda _: httpx2.Response(200, json={})))
-    body = {"model": "gpt-5", "messages": [{"role": "user", "content": "order A1234"}]}
-    client.post("https://gateway.acme.internal/v1/chat/completions", json=body)
-    (line,) = sink.lines
-    assert line["kind"] == "model" and "ids" not in line
-
-
-def toml_with_write(project: Project) -> None:
-    project.edit("parallel = 1", 'parallel = 1\nwrites = ["tool:refund_order"]')
-
-
-def keyed(h: object, value: str) -> bool:
-    """A hash the run's own random key made: 16 hex digits, and not the unkeyed hash."""
-    text = str(h)
-    return (
-        len(text) == 16
-        and text != linked_values.digest(value)
-        and text != linked_values.digest(value, KEY)
-    )
-
-
-def tool_ids(lines: list[dict[str, Any]], call: str) -> list[list[dict[str, Any]]]:
-    return [x["ids"] for x in lines if x.get("call") == call and "ids" in x]
-
-
-@pytest.mark.design("write_ids.langchain")
-@pytest.mark.slow
-def test_a_langchain_tool_line_carries_ids(project: Project, fake_openai: Any) -> None:
-    langgraph_tests.graph(project, fault="")
-    toml_with_write(project)
-    result = project.test(fake_openai(ACME))
-    assert result.code == 0, result.out + result.err
-    lines = langgraph_tests.row(result, "baseline")
-    (ids,) = tool_ids(lines, "tool:get_order")
-    assert ids[0]["key"] == "order_id" and keyed(ids[0]["h"], "1234")
-
-
-@pytest.mark.design("write_ids.agents_sdk")
-@pytest.mark.slow
-def test_an_agents_sdk_tool_line_carries_ids(project: Project, fake_openai: Any) -> None:
-    agents_tests.bot(project)
-    toml_with_write(project)
-    result = project.test(fake_openai([], responses=agents_tests.TURNS))
-    assert result.code == 0, result.out + result.err
-    lines = agents_tests.row(result, "baseline")
-    (ids,) = tool_ids(lines, "tool:get_order")
-    assert ids[0]["key"] == "order_id" and keyed(ids[0]["h"], "1234")
-    record = validator("record")  # the record's schema allows the new field, and only its shape
-    for x in lines:
-        record.validate(x)
-    held = next(x for x in lines if "ids" in x)
-    with pytest.raises(jsonschema.ValidationError):
-        record.validate({**held, "ids": [{"key": "order_id", "h": "x", "more": 1}]})
-
-
-@pytest.mark.design("write_ids.keyed")
-def test_a_value_has_one_hash_in_a_run_and_another_in_the_next(sink: Sink) -> None:
-    def hashes(key: str) -> list[object]:
-        sink.lines.clear()
-        installed(sink, a_plan("tool:refund_order", ids_key=key))
-        tool_gate.gate(get_order, "get_order")("1234")
-        tool_gate.gate(get_order, "get_order")("1234")
-        return [x["ids"][0]["h"] for x in sink.lines]  # type: ignore[index]
-
-    first, again = hashes("run-key-one"), hashes("run-key-two")
-    assert first[0] == first[1] and again[0] == again[1]  # within one run they match
-    assert first[0] != again[0]  # across two runs they never do
-    assert first[0] == linked_values.digest("1234", "run-key-one")
-
-
-@pytest.mark.design("write_ids.keyed")
-def test_the_run_key_is_random_per_plan_and_never_digested_or_written() -> None:
-    from scrimmage import protocol
-
-    assert "ids_key" in protocol.UNDIGESTED
-    assert a_plan().to_json()["ids_key"] == KEY
-    assert Plan.from_json(a_plan().to_json()).ids_key == KEY
-
-
-@pytest.mark.design("write_ids.web_scrub")
-def test_a_web_path_is_read_after_secrets_are_removed(sink: Sink) -> None:
-    token = "ghp_" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"
-    team = "teamsecret99value"
-    run = installed(sink, a_plan("http:api.acme.com", scrub=(team,)))
-    http_gate.patch(httpx2, http_gate.Context(run, _Budget(), sink, lambda _: None))
-    client = httpx2.Client(transport=httpx2.MockTransport(lambda _: httpx2.Response(200)))
-    client.get(f"https://api.acme.com/orders/A1234/{team}/{token}")
-    (line,) = sink.lines
-    shown = {i["h"] for i in line["ids"]}  # type: ignore[union-attr]
-    assert shown == {linked_values.digest("a1234", KEY)}  # neither secret is hashed
-    for secret in (team, token):
-        assert linked_values.digest(secret.lower(), KEY) not in shown
-
-
-@pytest.mark.design("write_ids.web_scrub")
 @pytest.mark.parametrize(
-    "spelling",
-    ["teamsecret99value", "TEAMSECRET99VALUE", "%74eamsecret99value", "team%73ecret99VALUE"],
+    "written",
+    [
+        SECRET,
+        SECRET.upper(),
+        "team%73ecret99VALUE",
+        SECRET_WITH_SLASHES.upper(),
+        "TEAM%2Fsecret99%2Fvalue",
+        GITHUB_TOKEN,
+    ],
 )
-def test_an_encoded_or_recased_secret_in_a_web_path_is_never_hashed(
-    sink: Sink, spelling: str
-) -> None:
-    team = "teamsecret99value"
-    run = installed(sink, a_plan("http:api.acme.com", scrub=(team,)))
-    http_gate.patch(httpx2, http_gate.Context(run, _Budget(), sink, lambda _: None))
-    client = httpx2.Client(transport=httpx2.MockTransport(lambda _: httpx2.Response(200)))
-    client.get(f"https://api.acme.com/orders/A1234/{spelling}")
-    (line,) = sink.lines
-    shown = {i["h"] for i in line["ids"]}  # type: ignore[union-attr]
-    assert shown == {linked_values.digest("a1234", KEY)}
-    assert line["ids_cut"] is True  # a removed segment is a value that is not known
+def test_a_secret_in_a_web_address_is_never_hashed(written: str, web: Web) -> None:
+    sink = start_run(scrub=(SECRET, SECRET_WITH_SLASHES))
+    httpx2.get(web.url(f"/orders/A1234/{written}/B5678"))
+    (line,) = sink.calls()
+    assert line["ids"] == [ORDER_A1234, ORDER_B5678]
+    assert line["ids_cut"] is True  # says that a value was left out
 
 
-@pytest.mark.design("write_ids.web_scrub")
-@pytest.mark.parametrize("spelling", ["team/secret99/value", "TEAM%2Fsecret99%2Fvalue"])
-def test_a_secret_that_holds_a_slash_is_removed_from_every_segment_it_spans(
-    sink: Sink, spelling: str
-) -> None:
-    team = "team/secret99/value"
-    run = installed(sink, a_plan("http:api.acme.com", scrub=(team,)))
-    http_gate.patch(httpx2, http_gate.Context(run, _Budget(), sink, lambda _: None))
-    client = httpx2.Client(transport=httpx2.MockTransport(lambda _: httpx2.Response(200)))
-    client.get(f"https://api.acme.com/orders/A1234/{spelling}/B5678")
-    (line,) = sink.lines
-    shown = {i["h"] for i in line["ids"]}  # type: ignore[union-attr]
-    assert shown == {linked_values.digest("a1234", KEY), linked_values.digest("b5678", KEY)}
+def test_a_secret_in_the_arguments_of_a_tool_is_never_hashed() -> None:
+    sink = start_run(scrub=(SECRET,))
+    tool_gate.gate(get_order, "get_order")(SECRET)
+    (line,) = sink.calls()
+    assert "ids" not in line
     assert line["ids_cut"] is True
+
+
+def test_a_value_has_one_hash_in_a_run_and_another_in_the_next() -> None:
+    hashes: list[str] = []
+    for key in ("run-key-one", "run-key-two"):
+        sink = start_run(key=key)
+        tool_gate.gate(get_order, "get_order")("1234")
+        tool_gate.gate(get_order, "get_order")("1234")
+        first, second = [line["ids"][0]["h"] for line in sink.calls()]
+        assert first == second
+        hashes.append(first)
+    assert hashes[0] != hashes[1]

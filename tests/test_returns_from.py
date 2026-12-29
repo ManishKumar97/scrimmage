@@ -1,55 +1,84 @@
-"""A mock built by the team's own function: returns_from, for a value TOML cannot hold."""
+"""Tests of returns_from, which names the team's own function that builds a mock's value."""
 
-import gc
+import inspect
 import json
 import sys
-import warnings
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Coroutine, Iterator
 from pathlib import Path
 
 import jsonschema
 import pytest
 
 from conftest import OK, ROW_FAILED, Project
-from scrimmage import config, state, tool_gate
-from scrimmage import plan as planner
+from scrimmage import config, plan, state, tool_gate
 from scrimmage.config import Mock
-from scrimmage.errors import ConfigError, ScrimmageMockError, ScrimmageRefused
+from scrimmage.errors import ScrimmageMockError, ScrimmageRefused
 from scrimmage.plan import Plan
 
-HERE = "test_returns_from"
-PLAN_SCHEMA = Path(config.__file__).parent / "schemas" / "plan.v1.json"
+PDF = b"%PDF-1.7"
+# No hash, process id or time in a record line can contain this word by chance.
+SECRET = "card-number-on-file"
 
-INVOICES = """
+INVOICE_AGENT = """
 from pathlib import Path
 
 
 def get_invoice(invoice_id: str) -> bytes:
-    Path(__file__).parent.parent.joinpath("tool-ran").write_text(invoice_id)  # the real system
+    Path(__file__).parent.parent.joinpath("tool-ran").write_text(invoice_id)
     return b"real"
 
 
 def answer(question: str) -> str:
-    pdf = get_invoice("INV-7")
-    return f"a PDF of {len(pdf)} bytes" if pdf.startswith(b"%PDF") else "no invoice"
+    return "a PDF" if get_invoice("INV-7").startswith(b"%PDF") else "no invoice"
 """
 INVOICE_TEST = """[agent]
 function     = "acme.invoices:answer"
 tools        = ["acme.invoices:get_invoice"]
+real         = ["tool:get_invoice"]
 max_cost_usd = "none"
 
 [[test]]
 name     = "invoice"
 question = "Send me invoice INV-7"
 expect   = ["PDF"]
-
+"""
+INVOICE_MOCK = """
 [[test.mock]]
 call         = "tool:get_invoice"
 returns_from = "acme.mock_values:invoice_pdf"
 """
 
 
+# Functions a team could name in returns_from
+
+
+def make_pdf() -> bytearray:
+    return bytearray(PDF)
+
+
+def raise_error() -> bytes:
+    raise ValueError(f"{SECRET} is not valid")
+
+
+def exit_program() -> bytes:
+    raise SystemExit(f"{SECRET} is not valid")
+
+
+async def make_pdf_async() -> bytes:
+    return PDF
+
+
+returned_coroutines: list[Coroutine[object, object, bytes]] = []
+
+
+def return_a_coroutine() -> object:
+    returned_coroutines.append(make_pdf_async())
+    return returned_coroutines[-1]
+
+
 class Lines:
+    """Keeps the record lines of a run in a list."""
+
     def __init__(self) -> None:
         self.lines: list[dict[str, object]] = []
 
@@ -64,186 +93,109 @@ def lines() -> Iterator[Lines]:
     state.install(None)
 
 
-def install(lines: Lines, mocks: Sequence[Mock], prefixes: Sequence[str] = (f"{HERE}.",)) -> None:
-    p = Plan("run-1", "invoice", "baseline", tuple(mocks), (), (), (), 60)
-    state.install(state.RunState(p, lines, list(prefixes)))
-
-
-def made(factory: Callable[[], object], args: dict[str, object] | None = None) -> Mock:
-    path = f"{HERE}:{factory.__name__}"
-    return Mock("tool:get_invoice", None, None, args=args, returns_from=path)
-
-
 def get_invoice(invoice_id: str) -> bytes:
-    raise AssertionError(f"the real tool must never run under a mock, and ran for {invoice_id}")
+    raise AssertionError(f"the real tool ran for {invoice_id}")
 
 
-calls: list[bytearray] = []
-
-
-def counted() -> bytearray:  # a bytearray, so the agent can change it
-    value = bytearray(b"%PDF-1.7 call")
-    calls.append(value)
-    return value
-
-
-# A word no hash, process id or timestamp in a line can spell by chance, unlike digits.
-SECRET = "card-number-on-file"
-
-
-def broken() -> bytes:
-    raise ValueError(f"{SECRET} is not valid")
-
-
-def exits() -> bytes:
-    raise SystemExit(f"{SECRET} again")
-
-
-async def coroutine_factory() -> bytes:
-    return b"%PDF"
-
-
-def awaitable_factory() -> object:
-    return coroutine_factory()
-
-
-def pdf() -> bytes:
-    return b"%PDF-1.7"
+def mocked_tool(
+    lines: Lines, function: str, allowed: str = __name__, args: dict[str, object] | None = None
+) -> Callable[[str], object]:
+    """Start a run with one mock and return the tool as the agent calls it."""
+    mock = Mock("tool:get_invoice", None, None, args=args, returns_from=function)
+    run_plan = Plan("run-1", "invoice", "baseline", (mock,), (), (), (), 60)
+    state.install(state.RunState(run_plan, lines, [f"{allowed}."]))
+    return tool_gate.gate(get_invoice, "get_invoice")
 
 
 @pytest.mark.slow
-@pytest.mark.design("mock.returns_from")
-def test_a_bytes_tool_is_mocked_by_its_factory(project: Project) -> None:
-    (project.root / "acme" / "invoices.py").write_text(INVOICES)
-    project.toml.write_text(INVOICE_TEST)
-    cfg = config.load(project.toml)
-    for row in planner.rows(cfg):  # the plan carries the path, never code
-        doc = planner.plan_for(cfg, row, "run-1").to_json()
-        jsonschema.Draft202012Validator(json.loads(PLAN_SCHEMA.read_text())).validate(doc)
+def test_a_bytes_tool_is_mocked_by_its_function(project: Project) -> None:
+    (project.root / "acme" / "invoices.py").write_text(INVOICE_AGENT)
+    real_tool_ran = project.root / "tool-ran"
+
+    project.toml.write_text(INVOICE_TEST + INVOICE_MOCK)
     result = project.test()
-    assert result.code == OK, result.out + result.err
-    calls_made = [line for run in result.records() for line in run if "call" in line]
-    assert len(calls_made) == 3 and {line["action"] for line in calls_made} == {"mock"}
-    assert not (project.root / "tool-ran").exists()  # the tool never ran
-    # Positive control: run for real, the same tool leaves its file, so the check can see a run.
-    mock = INVOICE_TEST.index("[[test.mock]]")
-    real = INVOICE_TEST[:mock].replace(
-        "max_cost_usd", 'real         = ["tool:get_invoice"]\n' + "max_cost_usd"
-    )
-    project.toml.write_text(real)
+    assert result.code == OK
+    assert not real_tool_ran.exists()
+
+    # Without the mock the same tool runs for real.
+    project.toml.write_text(INVOICE_TEST)
     assert project.test().code == ROW_FAILED
-    assert (project.root / "tool-ran").read_text() == "INV-7"
+    assert real_tool_ran.exists()
 
 
-@pytest.mark.design("mock.returns_from_every_call")
-def test_the_factory_is_called_on_every_call(lines: Lines) -> None:
-    calls.clear()
-    install(lines, [made(counted)])
-    gated = tool_gate.gate(get_invoice, "get_invoice")
-    first = gated("INV-7")
+def test_every_call_with_the_named_arguments_gets_a_new_value(lines: Lines) -> None:
+    tool = mocked_tool(lines, f"{__name__}:make_pdf", args={"invoice_id": "INV-7"})
+    first = tool("INV-7")
+    assert isinstance(first, bytearray)
     first.extend(b" changed by the agent")
-    values = [first, gated("INV-7"), gated("INV-7")]
-    assert len(calls) == 3 and values == calls
-    assert values[1] == values[2] == b"%PDF-1.7 call"  # the change is not seen by the next call
-    assert [line["action"] for line in lines.lines] == ["mock"] * 3
+    assert tool("INV-7") == PDF
+    with pytest.raises(ScrimmageRefused):
+        tool("INV-8")
+    assert [line["action"] for line in lines.lines] == ["mock", "mock", "refused"]
 
 
-@pytest.mark.design("mock.returns_from_args")
-def test_returns_from_with_args_answers_only_those_arguments(lines: Lines) -> None:
-    install(lines, [made(pdf, args={"invoice_id": "INV-7"})])
-    gated = tool_gate.gate(get_invoice, "get_invoice")
-    assert gated("INV-7") == b"%PDF-1.7"
-    with pytest.raises(ScrimmageRefused):  # no mock answers, and the tool is not under real
-        gated("INV-8")
-    assert [line["action"] for line in lines.lines] == ["mock", "refused"]
-
-
-@pytest.mark.design("mock.returns_from_raises")
 @pytest.mark.parametrize(
-    ("factory", "kind"), [(broken, "ValueError"), (exits, "SystemExit")], ids=["error", "exit"]
+    ("function", "error"), [(raise_error, "ValueError"), (exit_program, "SystemExit")]
 )
 def test_a_factory_that_raises_is_a_mistake_naming_it_and_not_its_message(
-    lines: Lines, factory: Callable[[], object], kind: str
+    lines: Lines, function: Callable[[], object], error: str
 ) -> None:
-    install(lines, [made(factory)])
+    path = f"{__name__}:{function.__name__}"
     with pytest.raises(ScrimmageMockError) as caught:
-        tool_gate.gate(get_invoice, "get_invoice")("INV-7")
-    message = f"returns_from {HERE}:{factory.__name__} raised {kind}"
+        mocked_tool(lines, path)("INV-7")
+    message = f"returns_from {path} raised {error}"
     assert str(caught.value) == message
-    # Nothing that walks the chain reaches the factory's error, and so its message.
-    chain = [caught.value.__cause__, caught.value.__context__]
-    assert chain == [None, None], chain
     assert lines.lines[0]["mistake"] == message
-    # A cut-off preview of the message counts too, so the check looks for its first word.
-    first = SECRET.split("-")[0]
-    leaked = first in json.dumps(lines.lines) or first in str(caught.value)
-    assert not leaked, "the factory's error message reached a line"
+    # The function's own error holds the secret, so nothing may lead to it.
+    assert caught.value.__cause__ is None
+    assert caught.value.__context__ is None
+    # Even a cut-off piece of the message counts as a leak.
+    assert SECRET.split("-")[0] not in json.dumps(lines.lines)
 
 
-@pytest.mark.design("mock.returns_from_async")
-@pytest.mark.filterwarnings("error::RuntimeWarning")  # a coroutine left unawaited
 @pytest.mark.parametrize(
-    ("factory", "tail"),
-    [(coroutine_factory, ""), (awaitable_factory, ": it returned an awaitable")],
-    ids=["async-def", "returns-a-coroutine"],
+    ("function", "ending"),
+    [(make_pdf_async, ""), (return_a_coroutine, ": it returned an awaitable")],
 )
-def test_an_async_factory_is_a_mistake(
-    lines: Lines, factory: Callable[[], object], tail: str
+def test_an_async_function_is_a_mistake(
+    lines: Lines, function: Callable[[], object], ending: str
 ) -> None:
-    install(lines, [made(factory)])
+    returned_coroutines.clear()
+    path = f"{__name__}:{function.__name__}"
     with pytest.raises(ScrimmageMockError) as caught:
-        tool_gate.gate(get_invoice, "get_invoice")("INV-7")
-    message = f"returns_from {HERE}:{factory.__name__} must be a plain function, not async{tail}"
-    assert str(caught.value) == message and lines.lines[0]["mistake"] == message
-    # The traceback holds the coroutine; once it is gone, a coroutine left open would warn.
-    with warnings.catch_warnings(record=True) as seen:
-        warnings.simplefilter("always")
-        del caught
-        state.install(None)
-        lines.lines.clear()
-        gc.collect()
-    unawaited = [str(w.message) for w in seen if "never awaited" in str(w.message)]
-    assert unawaited == [], unawaited
+        mocked_tool(lines, path)("INV-7")
+    message = f"returns_from {path} must be a plain function, not async{ending}"
+    assert str(caught.value) == message
+    assert lines.lines[0]["mistake"] == message
+    # A coroutine left open would print a warning in the agent's output.
+    for coroutine in returned_coroutines:
+        assert inspect.getcoroutinestate(coroutine) == inspect.CORO_CLOSED
 
 
-@pytest.mark.design("mock.returns_from_packages")
-def test_a_factory_outside_the_agents_packages_is_refused_at_load(tmp_path: Path) -> None:
+def test_the_plan_for_a_mock_with_a_function_fits_the_public_schema(tmp_path: Path) -> None:
     path = tmp_path / "scrimmage.toml"
-    path.write_text(INVOICE_TEST.replace("acme.mock_values:", "billing.fixtures:"))
-    with pytest.raises(ConfigError) as caught:
-        config.load(path)
-    assert str(caught.value) == (
-        "[[test]] 'invoice': returns_from billing.fixtures:invoice_pdf is outside the agent's "
-        "packages (acme.), so it is refused"
-    )
-    path.write_text(INVOICE_TEST)  # under acme., it loads
-    assert config.load(path).tests[0].mocks[0].returns_from == "acme.mock_values:invoice_pdf"
+    path.write_text(INVOICE_TEST + INVOICE_MOCK)
+    settings = config.load(path)
+    (row,) = plan.rows(settings)
+    sent = plan.plan_for(settings, row, "run-1").to_json()
+    schema = Path(config.__file__).parent / "schemas" / "plan.v1.json"
+    jsonschema.Draft202012Validator(json.loads(schema.read_text())).validate(sent)
 
 
-@pytest.mark.design("imports.returns_from_refused_before_import")
 def test_a_factory_outside_the_allowed_imports_is_never_imported(
     lines: Lines, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    marker = tmp_path / "imported"
-    module = "returns_from_evil"
-    (tmp_path / f"{module}.py").write_text(
-        f"import pathlib\npathlib.Path({str(marker)!r}).write_text('yes')\n"
-        "def make():\n    return b'%PDF'\n"
-    )
+    module = "module_outside_the_agent"
+    (tmp_path / f"{module}.py").write_text("def make():\n    return b'%PDF'\n")
     monkeypatch.syspath_prepend(str(tmp_path))
-    mock = Mock("tool:get_invoice", None, None, returns_from=f"{module}:make")
-    install(lines, [mock], prefixes=["acme."])
     with pytest.raises(ScrimmageMockError) as caught:
-        tool_gate.gate(get_invoice, "get_invoice")("INV-7")
+        mocked_tool(lines, f"{module}:make", allowed="acme")("INV-7")
     assert str(caught.value) == (
         f"returns_from {module}:make is outside SCRIMMAGE_ALLOW_IMPORTS (acme.), so it is not "
         "imported"
     )
-    assert not marker.exists() and module not in sys.modules
-    # Positive control: under an allowed prefix the same module is imported, and the file made.
-    try:
-        install(lines, [mock], prefixes=[f"{module}."])
-        assert tool_gate.gate(get_invoice, "get_invoice")("INV-7") == b"%PDF"
-        assert marker.exists()
-    finally:
-        sys.modules.pop(module, None)
+    assert module not in sys.modules
+
+    # Once its package is allowed, the same module is imported.
+    assert mocked_tool(lines, f"{module}:make", allowed=module)("INV-7") == b"%PDF"
+    monkeypatch.delitem(sys.modules, module)

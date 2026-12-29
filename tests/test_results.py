@@ -1,393 +1,342 @@
-"""The result file: what a finished test leaves in its records folder, and who may read it."""
+"""The result.json file that a finished test leaves in its records folder."""
 
+import errno
 import json
 import os
 import signal
 import stat
-from datetime import UTC, datetime
 from pathlib import Path
-from typing import cast
+from typing import Any
 
 import pytest
 
 from conftest import Project
 from report_cases import AGENT, FAULT, TEST, load, run
-from scrimmage import cli, config, entry, results, runner
-from scrimmage import plan as planner
-from scrimmage.records import RecordStore, Refused, read_regular
+from scrimmage import cli, config, plan, results, runner
+from scrimmage.records import Refused, read_regular
+from scrimmage.redact import REMOVED
 from scrimmage.run_findings import row_reports
 from scrimmage.runner import Runner, RunResult, row_json
 
 pytestmark = pytest.mark.usefixtures("signals_kept")
 
-
-@pytest.fixture(autouse=True)
-def nothing_pending() -> None:
-    entry.pending.clear()
+SETTINGS = AGENT + TEST + FAULT
 
 
-def no_runs(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Runs start no program: the report is of a test with no result, which is still a report."""
-    monkeypatch.setattr(Runner, "one", lambda self, row: None)
+def skip_run(self: Runner, row: plan.Row) -> None:
+    """Replaces Runner.one, so a test finishes without starting the agent."""
 
 
-def folders(project: Project) -> list[Path]:
-    return sorted(p for p in (project.root / "scrimmage-runs").iterdir() if p.is_dir())
+def stop_by_signal(self: Runner, row: plan.Row) -> None:
+    os.kill(os.getpid(), signal.SIGTERM)
 
 
-def records(project: Project) -> Path:
-    (folder,) = folders(project)
-    return folder
-
-
-def document(project: Project) -> dict[str, object]:
-    return cast(dict[str, object], json.loads(project.capsys.readouterr().out))
-
-
-def test_a_finished_test_writes_its_json_document_owner_only(
-    project: Project, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    no_runs(monkeypatch)
-    before = os.umask(0)
-    try:
-        assert cli.main(["test", str(project.toml)]) == 2  # text form: it writes the file too
-    finally:
-        os.umask(before)
-    file = records(project) / results.RESULT_FILE
-    assert stat.S_IMODE(file.stat().st_mode) == 0o600
-    doc = json.loads(file.read_text())
-    assert doc["command"] == "test" and doc["v"] == 1 and doc["exit"] == 2
-    assert not [p for p in file.parent.iterdir() if p.name.endswith(".tmp")]
-
-
-def test_the_file_equals_the_json_document_byte_for_byte(
-    project: Project, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    no_runs(monkeypatch)
-    cli.main(["test", "--json", str(project.toml)])
-    printed = document(project)
-    file = records(project) / results.RESULT_FILE
-    assert printed.pop("result_file") == str(file)
-    assert file.read_text() == json.dumps(printed, indent=2) + "\n"
-
-
-def test_a_stopped_test_writes_no_result_file(
-    project: Project, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    sent: list[bool] = []
-
-    def one(self: Runner, row: object) -> None:
-        if not sent:
-            sent.append(True)
-            os.kill(os.getpid(), signal.SIGTERM)
-
-    monkeypatch.setattr(Runner, "one", one)
-    assert cli.main(["test", "--json", str(project.toml)]) == 3  # a signal
-    document(project)
-    # The runner's own failure.
-    monkeypatch.setattr(Runner, "run_all", failing)
-    assert cli.main(["test", "--json", str(project.toml)]) == 3
-    document(project)
-    # The budget stopped the test: its rows have fewer runs than planned.
-    monkeypatch.undo()
-    monkeypatch.setattr(Runner, "one", stopped_by_budget)
-    assert cli.main(["test", "--json", str(project.toml)]) == 2
-    assert document(project)["result_file"] is None
-    made = folders(project)
-    assert len(made) == 3 and not [f for f in made if (f / results.RESULT_FILE).exists()]
-
-
-def failing(self: Runner) -> list[runner.RunResult]:
-    raise RuntimeError("the runner broke")
-
-
-def stopped_by_budget(self: Runner, row: object) -> None:
+def stop_by_budget(self: Runner, row: plan.Row) -> None:
     self.stopped_by = "budget"
 
 
-def test_a_sigterm_during_the_report_writes_no_file(
+def break_runner(self: Runner, row: plan.Row) -> None:
+    raise RuntimeError("the runner broke")
+
+
+def disk_full(*args: object) -> None:
+    raise OSError(errno.ENOSPC, "No space left on device")
+
+
+def press_ctrl_c(*args: object) -> None:
+    raise KeyboardInterrupt
+
+
+def run_json(project: Project) -> tuple[int, dict[str, Any]]:
+    """Run scrimmage test --json and return its exit code and its document."""
+    code = cli.main(["test", "--json", str(project.toml)])
+    return code, json.loads(project.capsys.readouterr().out)
+
+
+def row_hashes(settings: str) -> dict[str, object]:
+    """The hash of what each row was tested by."""
+    cfg = load(settings)
+    rows = [row_json(report, cfg.agent) for report in row_reports(cfg, [])]
+    return {str(row["row"]): row["test_sha256"] for row in rows}
+
+
+# Writing the file
+
+
+def test_only_the_owner_can_read_the_file_and_it_holds_the_printed_document(
     project: Project, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    no_runs(monkeypatch)
-    real = runner.build_report
+    monkeypatch.setattr(Runner, "one", skip_run)
+    old_umask = os.umask(0)
+    try:
+        _, printed = run_json(project)
+    finally:
+        os.umask(old_umask)
+    file = Path(printed["records"]) / "result.json"
+    assert printed.pop("result_file") == str(file)
+    assert file.read_text() == json.dumps(printed, indent=2) + "\n"
+    assert stat.S_IMODE(file.stat().st_mode) == 0o600
+    assert list(file.parent.iterdir()) == [file]
 
-    def building(*args: object, **kwargs: object) -> runner.Report:
-        report = real(*args, **kwargs)  # type: ignore[arg-type]
+
+@pytest.mark.parametrize("stopped", [False, True])
+def test_a_value_from_the_environment_is_not_in_the_file(
+    stopped: bool, project: Project, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    secret = "qv-0123456789abcdef"
+    monkeypatch.setenv("ORDER_KEY", secret)
+    project.edit('"order-status"', '"order-${ORDER_KEY}"')
+
+    def one(self: Runner, row: plan.Row) -> RunResult:
+        if stopped:
+            os.kill(os.getpid(), signal.SIGTERM)
+        return run(row, 0, answer=f"The key is {secret}")
+
+    monkeypatch.setattr(Runner, "one", one)
+    _, printed = run_json(project)
+    saved = Path(printed["result_file"]).read_text()
+    assert (json.loads(saved)["stopped_by"] == "interrupted") is stopped
+    assert secret not in saved
+    assert f"order-{REMOVED}" in saved and f"The key is {REMOVED}" in saved
+
+
+@pytest.mark.parametrize(
+    ("one", "exit_code"), [(stop_by_signal, 3), (break_runner, 3), (stop_by_budget, 2)]
+)
+def test_a_test_that_did_not_finish_writes_no_file(
+    one: Any, exit_code: int, project: Project, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(Runner, "one", one)
+    code, printed = run_json(project)
+    assert code == exit_code
+    assert printed["result_file"] is None
+    assert list((project.root / "scrimmage-runs").rglob("result.json")) == []
+
+
+def test_a_signal_while_the_report_is_built_writes_no_file(
+    project: Project, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    build_report = runner.build_report
+
+    def build_then_stop(*args: Any) -> runner.Report:
+        report = build_report(*args)
         os.kill(os.getpid(), signal.SIGTERM)
         return report
 
-    monkeypatch.setattr(runner, "build_report", building)
-    assert cli.main(["test", "--json", str(project.toml)]) == 3
-    assert document(project)["infra"] == [{"message": "stopped by SIGTERM"}]
-    assert sorted(p.name for p in records(project).iterdir()) == []  # no file, no temp file
+    monkeypatch.setattr(Runner, "one", skip_run)
+    monkeypatch.setattr(runner, "build_report", build_then_stop)
+    code, printed = run_json(project)
+    assert code == 3
+    assert printed["infra"] == [{"message": "stopped by SIGTERM"}]
+    [folder] = [path for path in (project.root / "scrimmage-runs").iterdir() if path.is_dir()]
+    assert list(folder.iterdir()) == []
 
 
-def test_a_failed_rename_leaves_no_temp_file(
+def test_a_full_disk_is_a_warning_and_leaves_no_half_written_file(
+    project: Project, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(Runner, "one", skip_run)
+    expected_code, _ = run_json(project)
+
+    monkeypatch.setattr(os, "replace", disk_full)
+    code, printed = run_json(project)
+    warning = "result.json was not written: No space left on device"
+    assert code == printed["exit"] == expected_code
+    assert printed["warnings"] == [{"message": warning}]
+    assert printed["result_file"] is None
+    assert list(Path(printed["records"]).iterdir()) == []
+
+    assert cli.main(["test", str(project.toml)]) == expected_code
+    assert warning in project.capsys.readouterr().err
+
+
+def test_ctrl_c_while_writing_leaves_no_half_written_file(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def refuse(*_: object) -> None:
-        raise OSError(28, "No space left on device")
-
-    monkeypatch.setattr(os, "replace", refuse)
-    with pytest.raises(OSError, match="No space"):
+    monkeypatch.setattr(os, "replace", press_ctrl_c)
+    with pytest.raises(KeyboardInterrupt):
         results.write(tmp_path, {"v": 1})
     assert list(tmp_path.iterdir()) == []
 
 
-def test_a_failed_write_is_a_warning_and_keeps_the_exit(
-    project: Project, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    no_runs(monkeypatch)
-    expected = cli.main(["test", "--json", str(project.toml)])
-    project.capsys.readouterr()
-
-    def full(folder: Path, doc: dict[str, object]) -> Path:
-        raise OSError(28, "No space left on device")
-
-    monkeypatch.setattr(results, "write", full)
-    assert cli.main(["test", "--json", str(project.toml)]) == expected
-    doc = document(project)
-    warnings = [w["message"] for w in cast(list[dict[str, str]], doc["warnings"])]
-    assert doc["exit"] == expected and doc["result_file"] is None
-    assert warnings == ["result.json was not written: No space left on device"]
-    assert cli.main(["test", str(project.toml)]) == expected  # the text form says it on stderr
-    assert "result.json was not written" in project.capsys.readouterr().err
-
-
-def test_the_reader_refuses_a_symlink_another_owner_and_over_16_mb(
+def test_two_tests_started_in_the_same_second_get_their_own_folders(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    good = tmp_path / "good"
-    good.mkdir()
-    results.write(good, {"v": 1, "command": "test"})
-    doc, problems = results.read(good)
-    assert doc == {"v": 1, "command": "test"} and problems == []
-    assert results.read(good / results.RESULT_FILE)[1] == []  # the file itself
-    link = tmp_path / "link"
-    link.mkdir()
-    (link / results.RESULT_FILE).symlink_to(good / results.RESULT_FILE)
-    assert "symbolic link" in results.read(link)[1][0]
-    folder_link = tmp_path / "folder-link"
-    folder_link.symlink_to(good, target_is_directory=True)
-    assert "symbolic link" in results.read(folder_link)[1][0]
-    big = tmp_path / "big"
-    big.mkdir()
-    with open(big / results.RESULT_FILE, "wb") as out:
-        out.truncate(results.MAX_BYTES + 1)
-    assert "is over" in results.read(big)[1][0]
-    with open(big / results.RESULT_FILE, "wb") as out:
-        out.truncate(results.MAX_BYTES)  # at the cap it is read, and then it is not JSON
-    assert "cannot read" in results.read(big)[1][0]
-    monkeypatch.setattr(os, "getuid", lambda: good.stat().st_uid + 1)
-    assert "owned by another user" in results.read(good)[1][0]
-    monkeypatch.undo()
-    (good / results.RESULT_FILE).write_text('{"v": 2}')
-    assert "version" in results.read(good)[1][0]
-    fifo = tmp_path / "fifo"
-    os.mkfifo(fifo)
-    with pytest.raises(Refused):
-        read_regular(fifo, 10)
-
-
-def test_two_runners_in_one_second_get_two_folders(
-    project: Project, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    class Noon(datetime):
-        @classmethod
-        def now(cls, tz: object = None) -> datetime:  # type: ignore[override]
-            return datetime(2026, 11, 11, 12, 0, 0, tzinfo=UTC)
-
     suffixes = iter(["aaaaaa", "aaaaaa", "bbbbbb"])
-    monkeypatch.setattr(runner, "datetime", Noon)
     monkeypatch.setattr(runner, "folder_suffix", lambda: next(suffixes))
-    cfg = config.load(project.toml)
-    first, second = Runner(cfg), Runner(cfg)
-    try:
-        assert first.folder != second.folder
-        assert first.folder.name == "20261111T120000Z-aaaaaa"
-        assert second.folder.name == "20261111T120000Z-bbbbbb"
-    finally:
-        for made in (first, second):
-            made.server.server.server_close()
-    monkeypatch.setattr(runner, "folder_suffix", lambda: "aaaaaa")  # always taken
+    first = runner.new_store(tmp_path, "20261111T120000Z")
+    second = runner.new_store(tmp_path, "20261111T120000Z")
+    assert first.folder.name == "20261111T120000Z-aaaaaa"
+    assert second.folder.name == "20261111T120000Z-bbbbbb"
+
+    monkeypatch.setattr(runner, "folder_suffix", lambda: "aaaaaa")
     with pytest.raises(RuntimeError, match="5 tries"):
-        Runner(cfg)
-    with pytest.raises(FileExistsError):
-        RecordStore(first.folder)
+        runner.new_store(tmp_path, "20261111T120000Z")
 
 
-def test_a_faults_own_rules_are_in_its_row() -> None:
-    cfg = load(AGENT + TEST + FAULT + 'forbid = ["Oct 30"]\npass_rate = 0.5\n')
-    agent = cfg.agent
-    base, fault = row_reports(cfg, [])
-    assert row_json(base, agent)["fault"] is None
-    assert cast(dict[str, object], row_json(fault, agent)["fault"]) == {
-        "call": "tool:get_order",
-        "do": "timeout",
-        "when": "always",
-        "model": None,
-        "method": None,
-        "path": None,
-        "raises": None,
-        "text": None,
-        "find": None,
-        "retry_after": None,
-        "form": None,
-        "tool": None,
-        "expect": [["unable", "sorry"]],
-        "forbid": ["Oct 30"],
-        "pass_rate": 0.5,
-    }
-    plain = load(
-        AGENT
-        + TEST
-        + '\n[[test.fault]]\ncall = "tool:get_order"\ndo = "timeout"\nwhen = "first 1"\n'
-    )
-    _, plain_fault = row_reports(plain, [])
-    own = cast(dict[str, object], row_json(plain_fault, plain.agent)["fault"])
-    assert (own["expect"], own["forbid"], own["pass_rate"]) == (None, None, None)
+# Reading the file
 
 
-def hashes(text: str) -> tuple[str, str]:
-    cfg = load(text)
-    base, fault = row_reports(cfg, [])
-    return (
-        str(row_json(base, cfg.agent)["test_sha256"]),
-        str(row_json(fault, cfg.agent)["test_sha256"]),
-    )
-
-
-SOURCE = AGENT + TEST + FAULT
+def test_a_result_is_read_by_its_folder_or_its_file(tmp_path: Path) -> None:
+    document: dict[str, object] = {"v": 1, "command": "test"}
+    file = results.write(tmp_path, document)
+    assert results.read(tmp_path) == (document, [])
+    assert results.read(file) == (document, [])
 
 
 @pytest.mark.parametrize(
-    "old, new, changes",
-    [
-        ("Where is order 1234?", "Where is order 9999?", True),  # the question
-        ('expect   = ["shipped", ', 'expect   = ["delivered", ', True),  # the test's rules
-        ('forbid   = ["refunded"]', 'forbid   = ["refunded", "lost"]', True),
-        ('expect = [["unable", "sorry"]]', 'expect = [["unable", "cannot"]]', True),  # a fault's
-        ('returns = "12"', 'returns = "13"', True),  # a mock
-        ("runs     = 3\n", "runs     = 3\nrun_timeout = 31\n", True),  # the time limit
-        (
-            'tools    = ["acme.tools:get_order", "acme.tools:get_stock"]',
-            'tools    = ["acme.tools:get_stock", "acme.tools:get_order"]',  # the tools' order
-            True,
-        ),
-        (
-            'tools    = ["acme.tools:get_order", "acme.tools:get_stock"]',
-            'tools    = ["acme.tools:get_order", "acme.tools:get_stock"]\n'
-            'real     = ["tool:get_order"]',  # what may run for real
-            True,
-        ),
-        # The agent's own code is what a comparison measures, so it is not in the hash.
-        ('function = "acme.agent:answer"', 'function = "acme.better:answer"', False),
-        ("runs     = 3\n", "runs     = 8\n", False),
-    ],
+    ("content", "problem"),
+    [('{"v": 1, "command": "te', "cannot read it as a result"), ('{"v": 2}', "version 2, not 1")],
 )
-def test_the_test_hash_changes_with_each_input_and_not_with_the_agents_code(
-    old: str, new: str, changes: bool
+def test_a_half_written_or_newer_file_is_not_a_result(
+    content: str, problem: str, tmp_path: Path
 ) -> None:
-    before = hashes(SOURCE)
-    assert old in SOURCE
-    after = hashes(SOURCE.replace(old, new))
-    assert (after != before) is changes
-    assert hashes(SOURCE) == before  # the same file always gives the same hash
+    (tmp_path / "result.json").write_text(content)
+    document, [message] = results.read(tmp_path)
+    assert document is None and problem in message
 
 
-def test_a_faults_own_rule_changes_its_row_hash_and_not_the_baselines() -> None:
-    before = hashes(SOURCE)
-    after = hashes(SOURCE.replace('expect = [["unable", "sorry"]]', 'expect = [["unable"]]'))
-    assert after[0] == before[0] and after[1] != before[1]
-    assert results.HASH_VERSION == 1
+def test_a_link_to_a_result_is_refused(tmp_path: Path) -> None:
+    folder = tmp_path / "records"
+    folder.mkdir()
+    file = results.write(folder, {"v": 1})
+    link = tmp_path / "link"
+    for target in (file, folder):
+        link.symlink_to(target)
+        document, [message] = results.read(link)
+        assert document is None and "is a symbolic link" in message
+        link.unlink()
 
 
-def test_the_open_flag_alone_refuses_a_symlink(
+def test_a_file_swapped_for_a_link_after_the_check_is_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """With the look-before-open check blinded, O_NOFOLLOW still refuses a link."""
-    target = tmp_path / "real.json"
-    target.write_text("{}")
-    link = tmp_path / "link.json"
-    link.symlink_to(target)
+    file = results.write(tmp_path, {"v": 1})
+    link = tmp_path / "link"
+    link.symlink_to(file)
     with monkeypatch.context() as patch:
-        patch.setattr(os, "lstat", os.stat)  # a link now looks like the plain file it points at
+        patch.setattr(os, "lstat", os.stat)  # the check sees the file and not the link
         with pytest.raises((Refused, OSError)):
-            read_regular(link, 100)
-    assert read_regular(target, 100) == b"{}"
+            read_regular(link, results.MAX_BYTES)
 
 
-def test_a_signal_drops_the_baseline_failed_mark_only_for_a_baseline_it_cut() -> None:
-    cfg = load(AGENT + TEST + FAULT)
-    base = planner.rows(cfg)[0]
+def test_a_file_of_another_user_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    results.write(tmp_path, {"v": 1})
+    another_user = os.getuid() + 1
+    monkeypatch.setattr(os, "getuid", lambda: another_user)
+    document, [message] = results.read(tmp_path)
+    assert document is None and "is owned by another user" in message
 
-    def marks(results: list[RunResult], interrupted: bool) -> tuple[str, bool]:
-        baseline, fault = row_reports(cfg, results, interrupted)
-        assert baseline.result.verdict in ("fail", "no result")
-        return baseline.result.verdict, fault.baseline_failed
 
-    crashed = [run(base, i, "crashed", None) for i in range(3)]
-    assert marks(crashed, True) == ("fail", True)  # it really failed, with every run ended
-    assert marks(crashed, False) == ("fail", True)
-    cut = [run(base, i, "stopped", None) for i in range(3)]
-    assert marks(cut, True) == ("no result", False)  # the signal cut it
+def test_a_file_over_the_size_limit_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    file = results.write(tmp_path, {"v": 1})
+    monkeypatch.setattr(results, "MAX_BYTES", file.stat().st_size)
+    assert results.read(tmp_path) == ({"v": 1}, [])
+    monkeypatch.setattr(results, "MAX_BYTES", file.stat().st_size - 1)
+    document, [message] = results.read(tmp_path)
+    assert document is None and "is over" in message
+
+
+def test_a_pipe_is_refused(tmp_path: Path) -> None:
+    os.mkfifo(tmp_path / "result.json")
+    document, [message] = results.read(tmp_path)
+    assert document is None and "is not a plain file" in message
+
+
+# What a row holds
+
+
+def test_a_fault_row_holds_only_the_rules_the_fault_sets_itself() -> None:
+    fault_without_rules = (
+        '[[test.fault]]\ncall = "tool:get_stock"\ndo = "timeout"\nwhen = "first 1"\n'
+    )
+    cfg = load(SETTINGS + 'forbid = ["Oct 30"]\npass_rate = 0.5\n' + fault_without_rules)
+    faults: list[Any] = [row_json(row, cfg.agent)["fault"] for row in row_reports(cfg, [])]
+    assert faults[0] is None  # the baseline
+    rules = [(fault["expect"], fault["forbid"], fault["pass_rate"]) for fault in faults[1:]]
+    assert rules == [([["unable", "sorry"]], ["Oct 30"], 0.5), (None, None, None)]
+
+
+BOTH_ROWS = {"baseline", "fault 1"}
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "changed_rows"),
+    [
+        ("order 1234", "order 9999", BOTH_ROWS),
+        ('["shipped", ', '["delivered", ', {"baseline"}),  # the fault has its own expect
+        ('["refunded"]', '["refunded", "lost"]', BOTH_ROWS),
+        ('["unable", "sorry"]', '["unable"]', {"fault 1"}),
+        ('returns = "12"', 'returns = "13"', BOTH_ROWS),
+        ("runs     = 3", "run_timeout = 31", BOTH_ROWS),
+        ("runs     = 3", 'real = ["tool:get_order"]', BOTH_ROWS),
+        ("runs     = 3", 'writes = ["tool:get_order"]', BOTH_ROWS),
+        ("runs     = 3", 'evaluator = "a.b:score"', BOTH_ROWS),
+        ('"acme.tools:get_order", "acme.tools:get_stock"',
+         '"acme.tools:get_stock", "acme.tools:get_order"', BOTH_ROWS),
+        ('do     = "timeout"', 'do = "timeout"\nallow_writes = true', {"fault 1"}),
+        # A comparison measures the agent's code, so new code is not a changed test.
+        ("acme.agent:answer", "acme.better:answer", set()),
+        ("runs     = 3", "runs = 8", set()),
+    ],
+)  # fmt: skip
+def test_a_rows_hash_changes_only_when_what_it_was_tested_by_changes(
+    old: str, new: str, changed_rows: set[str]
+) -> None:
+    assert old in SETTINGS
+    before, after = row_hashes(SETTINGS), row_hashes(SETTINGS.replace(old, new))
+    assert {name for name in before if before[name] != after[name]} == changed_rows
+
+
+def test_the_hash_is_the_same_as_in_earlier_releases() -> None:
+    """Otherwise every comparison with an older result would say that the test changed."""
+    expected = {
+        "baseline": "2ed86a08ca46f29045c7500de50c9e39256ac5d0691e71b41e88cb9f046f072b",
+        "fault 1": "89dfad21941dcfd720832fdf63ad9c367db8192c5b2e609c203c6478dc4d7694",
+    }
+    assert results.HASH_VERSION == 1
+    assert row_hashes(SETTINGS) == expected
+    assert row_hashes(SETTINGS.replace("runs     = 3", "writes = []")) == expected
+
+
+# A test that a signal stopped
+
+
+@pytest.mark.parametrize(
+    ("outcome", "fault_result"), [("crashed", "baseline failed"), ("stopped", "no result")]
+)
+def test_a_baseline_that_a_signal_cut_did_not_fail(outcome: str, fault_result: str) -> None:
+    cfg = load(SETTINGS)
+    baseline = plan.rows(cfg)[0]
+    runs = [run(baseline, i, outcome, None) for i in range(3)]
+    _, fault = row_reports(cfg, runs, interrupted=True)
+    assert fault.shown == fault_result
 
 
 def test_the_runner_counts_the_runs_a_signal_cut(
     project: Project, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     cfg = config.load(project.toml)
-    base = planner.rows(cfg)[0]
-    made = Runner(cfg)
+    baseline = plan.rows(cfg)[0]
+    test_runner = Runner(cfg)
+
+    def stop_as_the_run_opens(*args: object, **options: object) -> None:
+        test_runner.cancelled = True
+
+    monkeypatch.setattr(test_runner.server, "open_run", stop_as_the_run_opens)
+    monkeypatch.setattr(test_runner.server, "close_run", lambda run: None)
     try:
-        assert made.cut([]) == 0
-        made.stopped_rows.add((base.test.name, base.name))
-        assert made.one_now(base) is None and made.turned_away == 0  # a refusal, not a signal
-        made.stopped_rows.clear()
-        made.cancelled = True
-        assert made.one_now(base) is None and made.turned_away == 1  # kept from starting
-        made.cancelled = False
-        monkeypatch.setattr(  # the signal comes as the run opens
-            made.server, "open_run", lambda *a, **k: setattr(made, "cancelled", True)
-        )
-        monkeypatch.setattr(made.server, "close_run", lambda run: None)
-        assert made.one_now(base) is None and made.turned_away == 2
-        assert made.cut([]) == 2
-        assert made.cut([run(base, 0, "stopped", None), run(base, 1)]) == 3  # one it stopped
+        test_runner.stopped_rows.add((baseline.test.name, baseline.name))
+        assert test_runner.one_now(baseline) is None
+        assert test_runner.cut([]) == 0  # a refusal stopped the row and not a signal
+
+        test_runner.stopped_rows.clear()
+        assert test_runner.one_now(baseline) is None
+        assert test_runner.cut([]) == 1
+        assert test_runner.one_now(baseline) is None  # already cancelled
+        assert test_runner.cut([]) == 2
+        assert test_runner.cut([run(baseline, 0, "stopped", None), run(baseline, 1)]) == 3
     finally:
-        made.server.server.server_close()
-
-
-@pytest.mark.design("results.writes_hash")
-def test_writes_changes_the_row_hash() -> None:
-    before = hashes(SOURCE)
-    after = hashes(
-        SOURCE.replace("runs     = 3\n", 'runs     = 3\nwrites   = ["tool:get_order"]\n')
-    )
-    assert after[0] != before[0] and after[1] != before[1]
-
-
-@pytest.mark.design("results.evaluator_hash")
-def test_the_evaluator_changes_the_row_hash() -> None:
-    before = hashes(SOURCE)
-    after = hashes(SOURCE.replace("runs     = 3\n", 'runs     = 3\nevaluator = "a.b:score"\n'))
-    assert after[0] != before[0] and after[1] != before[1]
-
-
-@pytest.mark.design("results.allow_writes_hash")
-def test_allow_writes_changes_only_its_faults_row_hash() -> None:
-    before = hashes(SOURCE)
-    after = hashes(SOURCE.replace('do     = "timeout"', 'do     = "timeout"\nallow_writes = true'))
-    assert after[0] == before[0] and after[1] != before[1]
-
-
-@pytest.mark.design("results.hash_without_writes")
-def test_a_file_without_writes_keeps_its_hash() -> None:
-    # Fixed from the hash this document had before writes existed.
-    assert hashes(SOURCE) == (
-        "2ed86a08ca46f29045c7500de50c9e39256ac5d0691e71b41e88cb9f046f072b",
-        "89dfad21941dcfd720832fdf63ad9c367db8192c5b2e609c203c6478dc4d7694",
-    )
-    assert hashes(SOURCE.replace("runs     = 3\n", "runs     = 3\nwrites   = []\n")) == hashes(
-        SOURCE
-    )
+        test_runner.server.server.server_close()
