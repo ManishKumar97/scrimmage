@@ -1,11 +1,4 @@
-"""The errors Scrimmage raises, and the links to its docs that messages show."""
-
-DOCS_SITE = "https://manishkumar97.github.io/scrimmage/"
-
-
-def docs_url(page: str) -> str:
-    """Return the published page of a docs file, such as configuration."""
-    return f"{DOCS_SITE}{page}/"
+"""The errors Scrimmage raises."""
 
 
 class ScrimmageError(Exception):

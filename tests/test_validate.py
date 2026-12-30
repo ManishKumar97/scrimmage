@@ -8,19 +8,16 @@ import config_cases
 from scrimmage import validate
 
 
-def test_an_unknown_key_with_no_similar_key_links_to_the_docs() -> None:
+def test_an_unknown_key_with_no_similar_key_gets_no_hint() -> None:
     file = tomllib.loads(config_cases.GOOD + "[zzz]\n")
-    assert validate.validate_file(file) == [
-        "zzz is not a setting. See https://manishkumar97.github.io/scrimmage/configuration/"
-    ]
+    assert validate.validate_file(file) == ["zzz: unknown"]
 
 
 def test_a_long_value_is_left_out_of_the_message() -> None:
     file = tomllib.loads(config_cases.GOOD)
     file["agent"]["function"] = "x" * 200
     assert validate.validate_file(file) == [
-        "[agent] function: must be an import path, such as shop.agent:answer, "
-        "got a value of 202 characters"
+        "[agent] function: expected a path such as shop.agent:answer, got 202 characters"
     ]
 
 

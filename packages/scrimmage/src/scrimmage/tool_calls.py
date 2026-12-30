@@ -10,10 +10,11 @@ import importlib
 import inspect
 import json
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
 
+from scrimmage.compare import args_match
 from scrimmage.config import Fault, Mock
 
 
@@ -36,28 +37,36 @@ class ToolCall:
     error: str | None = None  # what the agent got as an error, or None
 
 
+@dataclass
+class Recording:
+    """The calls of one run. When the agent is done, all its tools are the real ones again."""
+
+    calls: list[ToolCall] = field(default_factory=list[ToolCall])  # in the order they were made
+    agent_is_done: bool = False
+
+
 def replace_tools(
-    faults: list[Fault], mocks: list[Mock], expected_tools: list[str], calls: list[ToolCall]
+    faults: list[Fault], mocks: list[Mock], expected_tools: list[str], recording: Recording
 ) -> None:
-    """Replace each tool that the test names, each one once. All their calls go into one list."""
+    """Replace each tool that the test names, each one once. All use the same recording."""
     for fault in faults:
-        replace_tool(fault.tool, calls, fault=fault)
+        replace_tool(fault.tool, recording, fault=fault)
 
     mocks_by_tool: dict[str, list[Mock]] = {}  # a tool can have a mock for each order, for example
     for mock in mocks:
         mocks_by_tool.setdefault(mock.tool, []).append(mock)
     for tool, mocks_of_tool in mocks_by_tool.items():
-        replace_tool(tool, calls, mocks=mocks_of_tool)
+        replace_tool(tool, recording, mocks=mocks_of_tool)
 
     already_replaced = {fault.tool for fault in faults} | set(mocks_by_tool)
     for tool in dict.fromkeys(expected_tools):  # the same list without repeats
         if tool not in already_replaced:
-            replace_tool(tool, calls)
+            replace_tool(tool, recording)
 
 
 def replace_tool(
     tool: str,
-    calls: list[ToolCall],
+    recording: Recording,
     fault: Fault | None = None,
     mocks: list[Mock] | None = None,
 ) -> None:
@@ -66,16 +75,16 @@ def replace_tool(
     module = importlib.import_module(module_name)
     real_tool = getattr(module, function_name)
     if inspect.iscoroutinefunction(real_tool):  # the tool is an async def
-        recording_tool = record_async_calls(real_tool, tool, calls, fault, mocks)
+        recording_tool = record_async_calls(real_tool, tool, recording, fault, mocks)
     else:
-        recording_tool = record_calls(real_tool, tool, calls, fault, mocks)
+        recording_tool = record_calls(real_tool, tool, recording, fault, mocks)
     setattr(module, function_name, recording_tool)
 
 
 def record_calls(
     real_tool: Callable[..., Any],
     tool: str,
-    calls: list[ToolCall],
+    recording: Recording,
     fault: Fault | None,
     mocks: list[Mock] | None,
 ) -> Callable[..., Any]:
@@ -83,8 +92,10 @@ def record_calls(
 
     @functools.wraps(real_tool)  # keeps the name and the docstring of the real tool
     def recording_tool(*args: Any, **kwargs: Any) -> Any:
+        if recording.agent_is_done:
+            return real_tool(*args, **kwargs)
         call = ToolCall(tool, ToolKind.REAL, get_args_by_name(real_tool, args, kwargs))
-        calls.append(call)
+        recording.calls.append(call)
         try:
             if fault:
                 call.kind = ToolKind.FAULT
@@ -107,7 +118,7 @@ def record_calls(
 def record_async_calls(
     real_tool: Callable[..., Any],
     tool: str,
-    calls: list[ToolCall],
+    recording: Recording,
     fault: Fault | None,
     mocks: list[Mock] | None,
 ) -> Callable[..., Any]:
@@ -115,8 +126,10 @@ def record_async_calls(
 
     @functools.wraps(real_tool)
     async def recording_tool(*args: Any, **kwargs: Any) -> Any:
+        if recording.agent_is_done:
+            return await real_tool(*args, **kwargs)
         call = ToolCall(tool, ToolKind.REAL, get_args_by_name(real_tool, args, kwargs))
-        calls.append(call)
+        recording.calls.append(call)
         try:
             if fault:
                 call.kind = ToolKind.FAULT
@@ -151,14 +164,7 @@ def get_mocked_result(mocks: list[Mock], call_args: dict[str, Any]) -> Any:
     for mock in mocks:
         if args_match(call_args, mock.args):
             return copy.deepcopy(mock.returns)  # the agent may change it, the mock must not
-    raise LookupError(f"no mock of {mocks[0].tool} fits the arguments {call_args}")
-
-
-def args_match(call_args: dict[str, Any], wanted_args: dict[str, Any]) -> bool:
-    """True if the call has every wanted argument with the same value. It may have others too."""
-    return all(
-        name in call_args and call_args[name] == value for name, value in wanted_args.items()
-    )
+    raise LookupError(f"no mock for {format_call(mocks[0].tool, call_args)}")
 
 
 def check_args_fit(
@@ -177,6 +183,16 @@ def get_args_by_name(
     except TypeError:  # a wrong call, so only the arguments that came with a name are known
         args_by_name = kwargs
     return {name: convert_for_json(value) for name, value in args_by_name.items()}
+
+
+def format_call(tool: str, args: dict[str, Any]) -> str:
+    """Return a call as text, such as shop.tools:get_order(order_id='1234')."""
+    return f"{tool}{format_args(args)}" if args else tool
+
+
+def format_args(args: dict[str, Any]) -> str:
+    """Return arguments as text, such as (order_id='1234')."""
+    return f"({', '.join(f'{name}={value!r}' for name, value in args.items())})"
 
 
 def convert_for_json(value: Any) -> Any:

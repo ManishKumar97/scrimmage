@@ -33,7 +33,7 @@ def test_a_good_file_becomes_the_settings(tmp_path: Path) -> None:
                 ],
                 faults=[],
                 expect=config.Expect(
-                    answer=["1234", "shipped"],
+                    answer_contains=["1234", "shipped"],
                     calls=[
                         config.ExpectedCall(
                             "acme.tools:get_order",
@@ -56,21 +56,23 @@ def test_a_good_file_becomes_the_settings(tmp_path: Path) -> None:
                 input="Where is order 1234?",
                 mocks=[],
                 faults=[config.Fault("acme.tools:get_order", do="timeout")],
-                expect=config.Expect(answer=["could not find"], calls=[], verify=None),
+                expect=config.Expect(answer_contains=["could not find"], calls=[], verify=None),
             ),
             config.Test(
                 name="refund",
                 input={"order_id": "1234", "reason": "damaged"},
                 mocks=[],
                 faults=[],
-                expect=config.Expect(answer=[], calls=[], verify="acme.checks:order_is_refunded"),
+                expect=config.Expect(
+                    answer_contains=[], calls=[], verify="acme.checks:order_is_refunded"
+                ),
             ),
             config.Test(
                 name="finishes",
                 input=None,
                 mocks=[],
                 faults=[],
-                expect=config.Expect(answer=[], calls=[], verify=None),
+                expect=config.Expect(answer_contains=[], calls=[], verify=None),
             ),
         ],
         root=tmp_path,
@@ -89,8 +91,8 @@ def test_a_bad_file_gives_a_message_for_each_mistake(tmp_path: Path, name: str) 
     ("content", "message"),
     [
         (b"[agent", "scrimmage.toml: Expected ']'"),
-        (b"\xff", "scrimmage.toml: the file is not UTF-8 text"),
-        (None, "scrimmage.toml: cannot read it (No such file or directory)"),
+        (b"\xff", "scrimmage.toml: not UTF-8 text"),
+        (None, "scrimmage.toml: No such file or directory"),
     ],
     ids=["not TOML", "not text", "no file"],
 )
@@ -106,5 +108,12 @@ def test_a_file_that_cannot_be_read_says_why(
 
 
 def test_a_folder_in_place_of_the_file_says_why(tmp_path: Path) -> None:
-    with pytest.raises(ConfigError, match="cannot read it"):
+    with pytest.raises(ConfigError, match="Is a directory"):
         config.load(tmp_path)
+
+
+def test_mocks_for_1_and_for_true_are_different() -> None:
+    mocks = [config.Mock("bank:pay", {"urgent": value}, returns="paid") for value in (1, True)]
+    expect = config.Expect(answer_contains=[], calls=[], verify=None)
+    test = config.Test("t", input=None, mocks=mocks, faults=[], expect=expect)
+    assert config.find_unused_mocks([test]) == []

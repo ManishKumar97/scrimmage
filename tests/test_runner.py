@@ -44,7 +44,7 @@ def test_an_error_comes_back_as_text() -> None:
 
 
 def test_a_process_that_ends_early_says_so() -> None:
-    error = "its process ended early, with exit code 3"
+    error = "process exited with code 3"
     assert run_all("ends_its_process") == [Run(None, error)] * 2
 
 
@@ -67,10 +67,23 @@ def test_a_mock_or_a_fault_answers_in_place_of_the_tool() -> None:
     assert [call.kind for call in mocks.calls] == [ToolKind.MOCK, ToolKind.MOCK]
 
     # The mock is only for order 1234. The real tool must not run for another order.
-    assert other_order.error == (
-        "LookupError: no mock of tools:get_order fits the arguments {'order_id': '5678'}"
-    )
+    assert other_order.error == ("LookupError: no mock for tools:get_order(order_id='5678')")
 
     assert timeout.result == ["TimeoutError: tools:get_order timed out", "a mocked email"]
     assert error.result == ["RuntimeError: tools:get_order failed", "a real email"]
     assert [call.kind for call in timeout.calls] == [ToolKind.FAULT, ToolKind.MOCK]
+
+
+def test_verify_gets_the_very_answer_and_the_real_tools() -> None:
+    of_object, of_table, of_nothing, _, _ = run_all("verifies_the_answer")
+    for run in (of_object, of_table, of_nothing):
+        assert run.verify_error is None
+        assert run.verify_result is True
+        assert len(run.calls) == 1  # only the call of the agent, not the one of verify
+
+
+def test_a_verify_that_fails_does_not_hide_the_run() -> None:
+    _, _, _, fails, ends = run_all("verifies_the_answer")
+    assert (fails.error, fails.verify_error) == (None, "OSError: no file")
+    assert (ends.error, ends.verify_error) == (None, "SystemExit: 3")
+    assert len(ends.calls) == 1

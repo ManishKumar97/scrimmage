@@ -1,0 +1,57 @@
+[agent]
+function = "program:make_quote"
+
+[[test]]
+name  = "object"
+input = "object"
+
+[[test.mock]]
+tool    = "tools:get_price"
+returns = 1
+
+[test.expect]
+verify = "checks:is_a_quote"
+
+[[test]]
+name  = "table"
+input = "table"
+
+[[test.mock]]
+tool    = "tools:get_price"
+returns = 1
+
+[test.expect]
+verify = "checks:is_a_table"
+
+[[test]]
+name  = "nothing"
+input = "nothing"
+
+[[test.mock]]
+tool    = "tools:get_price"
+returns = 1
+
+[test.expect]
+verify = "checks:is_nothing"
+
+[[test]]
+name  = "verify fails"
+input = "nothing"
+
+[[test.mock]]
+tool    = "tools:get_price"
+returns = 1
+
+[test.expect]
+verify = "checks:fails"
+
+[[test]]
+name  = "verify ends the process"
+input = "nothing"
+
+[[test.mock]]
+tool    = "tools:get_price"
+returns = 1
+
+[test.expect]
+verify = "checks:ends_the_process"

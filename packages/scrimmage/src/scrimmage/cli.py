@@ -5,9 +5,8 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from scrimmage import config, runner, validate, versions
+from scrimmage import config, judge, runner, validate, versions
 from scrimmage.errors import ConfigError
-from scrimmage.tool_calls import ToolKind
 
 # The exit codes of the command.
 STATUS_OK, STATUS_FAILED, STATUS_ERROR = 0, 1, 2
@@ -84,7 +83,7 @@ def read_config(path: Path) -> config.Config | None:
         return config.load(path.resolve())
     except ConfigError as exc:
         for problem in exc.problems:
-            print(f"scrimmage: {problem}", file=sys.stderr)
+            print(problem, file=sys.stderr)
         print(f"\nmistakes found: {len(exc.problems)}")
         return None
 
@@ -94,28 +93,29 @@ def run_check(path: Path) -> int:
     found = read_config(path)
     if found is None:
         return STATUS_ERROR
-    print(f"{path} is valid\n")
-    print(f"  tests    {len(found.tests)}")
+    print(f"{path} is valid, tests: {len(found.tests)}")
     return STATUS_OK
 
 
 def run_test(path: Path) -> int:
-    """Run every test, print what came back and return the exit code."""
+    """Run every test, print whether it passed and why not, and return the exit code."""
     found = read_config(path)
     if found is None:
         return STATUS_ERROR
-    status = STATUS_OK
+    failed = 0
     for test in found.tests:
         run = runner.run_agent(found, test)
-        # flush, so that this line stands after what the agent itself printed.
-        if run.error is None:
-            print(f"{test.name}: finished, returned {run.result!r}", flush=True)
-        else:
-            print(f"{test.name}: crashed, {run.error}", flush=True)
-            status = STATUS_FAILED
-        for call in run.calls:
-            args = ", ".join(f"{name}={value!r}" for name, value in call.args.items())
-            came_back = f"returned {call.result!r}" if call.error is None else call.error
-            note = "" if call.kind == ToolKind.REAL else f"  [{call.kind}]"
-            print(f"  {call.tool}({args}) {came_back}{note}", flush=True)
-    return status
+        failures = [] if run.error else judge.find_failures(test.expect, run)
+        is_failed = bool(run.error or failures)
+        failed += is_failed
+        # flush, so that these lines stand after what the agent itself printed.
+        print(f"{'FAIL' if is_failed else 'PASS'}  {test.name}", flush=True)
+        if run.error:
+            print(f"      Error: {run.error}", flush=True)
+        for failure in failures:
+            print(
+                f"      {failure.where}: expected {failure.expected}, actual {failure.actual}",
+                flush=True,
+            )
+    print(f"\n{len(found.tests) - failed} passed, {failed} failed")
+    return STATUS_FAILED if failed else STATUS_OK

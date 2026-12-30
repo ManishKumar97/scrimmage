@@ -12,22 +12,36 @@ usage: scrimmage test [-h] [path]
 ## Options
 
 | Option | Description |
-|---|---|
+| --- | --- |
 | `path` | The test file. The default is `scrimmage.toml` in the current folder. |
 | `-h`, `--help` | Show help. |
+
+## When a test passes
+
+A test passes when the agent finishes without an error and everything in its `[test.expect]` table is true.
+
+| Setting | What must be true |
+| --- | --- |
+| `answer_contains` | Each text is in the agent's answer, in any order. |
+| `calls` | The agent called each tool, at least once or  `times`. |
+| `verify` | Your own function returns `True`. It gets the agent's answer as its one argument, and runs after the agent with the real tools. |
 
 ## Exit codes
 
 | Code | Meaning |
-|---|---|
-| 0 | Every test finished. |
-| 1 | The agent crashed in at least one test. |
+| --- | --- |
+| 0 | Every test passed. |
+| 1 | At least one test failed, or the agent crashed. |
 | 2 | The file has a mistake or cannot be read. No test ran. |
 
 ## Example
 
 ```text
 $ scrimmage test
-order-status: finished, returned 'Order 1234 has shipped.'
-refund: crashed, RuntimeError: no database
+PASS  room 5
+FAIL  room 9
+      tools:book_room(number=9): expected True, actual False
+      checks:room_is_booked: expected True, actual False
+
+1 passed, 1 failed
 ```

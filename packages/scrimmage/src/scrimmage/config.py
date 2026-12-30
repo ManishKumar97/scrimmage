@@ -3,6 +3,7 @@
 validate.py finds the mistakes first, so the functions here only build objects.
 """
 
+import json
 import tomllib
 from collections import Counter
 from dataclasses import dataclass
@@ -10,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from scrimmage import validate
+from scrimmage.compare import args_match
 from scrimmage.errors import ConfigError
 
 
@@ -34,9 +36,9 @@ class ExpectedCall:
 class Expect:
     """The [test.expect] table. With no setting, a run only has to finish without an error."""
 
-    answer: list[str]  # the texts that must all be in the agent's answer
-    calls: list[ExpectedCall]
-    verify: str | None  # the customer's own function that checks the end state
+    answer_contains: list[str]  # texts that must all be in the answer, empty when not set
+    calls: list[ExpectedCall]  # empty when not set
+    verify: str | None  # the customer's own function that gets the answer and checks it
 
 
 @dataclass(frozen=True)
@@ -92,9 +94,9 @@ def read_toml(path: Path) -> dict[str, Any]:
     except tomllib.TOMLDecodeError as exc:
         raise ConfigError(f"{path.name}: {exc}") from None
     except UnicodeDecodeError:
-        raise ConfigError(f"{path.name}: the file is not UTF-8 text") from None
+        raise ConfigError(f"{path.name}: not UTF-8 text") from None
     except OSError as exc:
-        raise ConfigError(f"{path.name}: cannot read it ({exc.strerror})") from None
+        raise ConfigError(f"{path.name}: {exc.strerror}") from None
 
 
 def build(path: Path, data: dict[str, Any]) -> Config:
@@ -108,6 +110,7 @@ def build(path: Path, data: dict[str, Any]) -> Config:
         *find_repeated_tests(config.tests),
         *find_clashing_faults(config.tests),
         *find_unused_mocks(config.tests),
+        *find_repeated_calls(config.tests),
     ]
     if mistakes:
         raise ConfigError(*mistakes)
@@ -122,7 +125,7 @@ def find_repeated_tests(tests: list[Test]) -> list[str]:
     messages: list[str] = []
     for name, count in Counter(test.name for test in tests).items():
         if count > 1:
-            messages.append(f"[[test]] {name!r}: {count} tests have this name")
+            messages.append(f"[[test]] {name!r}: name used {count} times")
     return messages
 
 
@@ -133,9 +136,9 @@ def find_clashing_faults(tests: list[Test]) -> list[str]:
         mocked_tools = {mock.tool for mock in test.mocks}
         for tool, count in Counter(fault.tool for fault in test.faults).items():
             if tool in mocked_tools:
-                messages.append(f"[[test]] {test.name!r}: {tool} has a mock and a fault. Keep one")
+                messages.append(f"[[test]] {test.name!r} {tool}: has a mock and a fault")
             if count > 1:
-                messages.append(f"[[test]] {test.name!r}: {tool} has {count} faults. Keep one")
+                messages.append(f"[[test]] {test.name!r} {tool}: has {count} faults")
     return messages
 
 
@@ -146,12 +149,28 @@ def find_unused_mocks(tests: list[Test]) -> list[str]:
         for number, mock in enumerate(test.mocks, start=1):
             for earlier_number, earlier in enumerate(test.mocks[: number - 1], start=1):
                 # Every argument of the earlier mock is in this one too, with the same value.
-                if earlier.tool == mock.tool and earlier.args.items() <= mock.args.items():
+                if earlier.tool == mock.tool and args_match(mock.args, earlier.args):
                     messages.append(
-                        f"[[test]] {test.name!r} mock {number}: never used, because "
-                        f"mock {earlier_number} answers the same calls first"
+                        f"[[test]] {test.name!r} mock {number}: unused, "
+                        f"mock {earlier_number} matches first"
                     )
                     break
+    return messages
+
+
+def find_repeated_calls(tests: list[Test]) -> list[str]:
+    """Return a message for each expected call that is the same as an earlier one."""
+    messages: list[str] = []
+    for test in tests:
+        earlier_calls: set[str] = set()
+        for number, call in enumerate(test.expect.calls, start=1):
+            # As text, because a set cannot hold a dict such as args.
+            call_text = json.dumps([call.tool, call.args, call.returns], sort_keys=True)
+            if call_text in earlier_calls:
+                messages.append(
+                    f"[[test]] {test.name!r} expect calls {number}: repeated, use times"
+                )
+            earlier_calls.add(call_text)
     return messages
 
 
@@ -179,7 +198,7 @@ def read_fault(table: dict[str, Any]) -> Fault:
 
 def read_expect(table: dict[str, Any]) -> Expect:
     return Expect(
-        answer=table.get("answer", []),
+        answer_contains=table.get("answer_contains", []),
         calls=[read_expected_call(call) for call in table.get("calls", [])],
         verify=table.get("verify"),
     )

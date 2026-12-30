@@ -51,7 +51,7 @@
         "times": {
           "type": "integer",
           "minimum": 0,
-          "errorMessage": "must be a whole number, 0 or more"
+          "errorMessage": "expected 0 or more"
         }
       }
     },
@@ -59,7 +59,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "answer": {
+        "answer_contains": {
           "type": "array",
           "minItems": 1,
           "items": {
@@ -94,14 +94,14 @@
             "error",
             "timeout"
           ],
-          "errorMessage": "must be error or timeout"
+          "errorMessage": "expected error or timeout"
         }
       }
     },
     "import_path": {
       "type": "string",
       "pattern": "^[\\w.]+:\\w+$",
-      "errorMessage": "must be an import path, such as shop.agent:answer"
+      "errorMessage": "expected a path such as shop.agent:answer"
     },
     "mock": {
       "type": "object",
@@ -137,7 +137,7 @@
             "string",
             "object"
           ],
-          "errorMessage": "must be text, or a table of arguments"
+          "errorMessage": "expected text or a table"
         },
         "expect": {
           "$ref": "#/$defs/expect"
@@ -159,7 +159,7 @@
     "text": {
       "type": "string",
       "pattern": "\\S",
-      "errorMessage": "must be text that is not blank"
+      "errorMessage": "expected text"
     }
   }
 }

@@ -1,0 +1,24 @@
+[agent]
+function = "program:book"
+
+[[test]]
+name  = "room 5"
+input = {number = 5}
+
+[test.expect]
+verify = "checks:room_is_booked"
+
+[[test.expect.calls]]
+tool    = "tools:book_room"
+returns = true
+
+[[test]]
+name  = "room 9"
+input = {number = 9}
+
+[test.expect]
+verify = "checks:room_is_booked"
+
+[[test.expect.calls]]
+tool    = "tools:book_room"
+returns = true

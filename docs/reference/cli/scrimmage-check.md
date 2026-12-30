@@ -29,9 +29,7 @@ usage: scrimmage check [-h] [path]
 
 ```text
 $ scrimmage check
-scrimmage.toml is valid
-
-  tests    3
+scrimmage.toml is valid, tests: 3
 ```
 
 ### Mistakes in the file
@@ -40,9 +38,9 @@ Every mistake is listed at once.
 
 ```text
 $ scrimmage check
-scrimmage: [agent] functon is not a setting. Did you mean function?
-scrimmage: [agent] function is required
-scrimmage: [[test]] 'order-status' expect answer: needs at least 1
+[agent] functon: unknown, did you mean function?
+[agent] function: missing
+[[test]] 'order-status' expect answer_contains: expected 1 or more, got 0
 
 mistakes found: 3
 ```
