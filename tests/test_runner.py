@@ -7,6 +7,7 @@ from pathlib import Path
 
 from scrimmage import config
 from scrimmage.runner import Run, run_agent
+from scrimmage.tool_calls import ToolCall, ToolKind
 
 PROGRAMS = Path(__file__).parent / "programs"
 
@@ -45,3 +46,31 @@ def test_an_error_comes_back_as_text() -> None:
 def test_a_process_that_ends_early_says_so() -> None:
     error = "its process ended early, with exit code 3"
     assert run_all("ends_its_process") == [Run(None, error)] * 2
+
+
+def test_each_call_of_a_named_tool_is_recorded() -> None:
+    [run] = run_all("calls_tools")
+    assert run.result == "shipped"
+    email = {"to": "ada@example.com", "text": "We could not charge you."}
+    order = {"id": "1234", "status": "shipped"}
+    closed = "ConnectionError: the bank is closed"
+    assert run.calls == [
+        ToolCall("tools:get_order", ToolKind.REAL, {"order_id": "1234"}, result=order),
+        ToolCall("tools:charge", ToolKind.REAL, {"order_id": "1234"}, error=closed),
+        ToolCall("tools:send_email", ToolKind.REAL, email, result="sent"),
+    ]
+
+
+def test_a_mock_or_a_fault_answers_in_place_of_the_tool() -> None:
+    mocks, other_order, timeout, error = run_all("uses_mocks_and_faults")
+    assert mocks.result == ["a mocked order", "a mocked email"]
+    assert [call.kind for call in mocks.calls] == [ToolKind.MOCK, ToolKind.MOCK]
+
+    # The mock is only for order 1234. The real tool must not run for another order.
+    assert other_order.error == (
+        "LookupError: no mock of tools:get_order fits the arguments {'order_id': '5678'}"
+    )
+
+    assert timeout.result == ["TimeoutError: tools:get_order timed out", "a mocked email"]
+    assert error.result == ["RuntimeError: tools:get_order failed", "a real email"]
+    assert [call.kind for call in timeout.calls] == [ToolKind.FAULT, ToolKind.MOCK]

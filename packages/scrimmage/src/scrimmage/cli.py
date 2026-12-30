@@ -7,6 +7,7 @@ from pathlib import Path
 
 from scrimmage import config, runner, validate, versions
 from scrimmage.errors import ConfigError
+from scrimmage.tool_calls import ToolKind
 
 # The exit codes of the command.
 STATUS_OK, STATUS_FAILED, STATUS_ERROR = 0, 1, 2
@@ -112,4 +113,9 @@ def run_test(path: Path) -> int:
         else:
             print(f"{test.name}: crashed, {run.error}", flush=True)
             status = STATUS_FAILED
+        for call in run.calls:
+            args = ", ".join(f"{name}={value!r}" for name, value in call.args.items())
+            came_back = f"returned {call.result!r}" if call.error is None else call.error
+            note = "" if call.kind == ToolKind.REAL else f"  [{call.kind}]"
+            print(f"  {call.tool}({args}) {came_back}{note}", flush=True)
     return status

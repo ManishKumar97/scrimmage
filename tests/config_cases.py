@@ -216,4 +216,75 @@ expect   = {answer = ["x"]}
             "[[test]] 't': 3 tests have this name",
         ],
     ),
+    "clashing faults": (
+        """
+[agent]
+function = "acme.agent:answer"
+[[test]]
+name  = "t"
+[[test.mock]]
+tool    = "acme.tools:get_order"
+returns = "shipped"
+[[test.fault]]
+tool = "acme.tools:get_order"
+do   = "timeout"
+[[test.fault]]
+tool = "acme.tools:send_email"
+do   = "timeout"
+[[test.fault]]
+tool = "acme.tools:send_email"
+do   = "error"
+""",
+        [
+            "[[test]] 't': acme.tools:get_order has a mock and a fault. Keep one",
+            "[[test]] 't': acme.tools:send_email has 2 faults. Keep one",
+        ],
+    ),
+    "unused mocks": (
+        """
+[agent]
+function = "acme.agent:answer"
+[[test]]
+name = "the same mock twice"
+[[test.mock]]
+tool    = "acme.tools:get_order"
+args    = {order_id = "1234", fields = ["status"]}
+returns = "shipped"
+[[test.mock]]
+tool    = "acme.tools:get_order"
+args    = {order_id = "9999"}
+returns = "not found"
+[[test.mock]]
+tool    = "acme.tools:get_order"
+args    = {order_id = "1234", fields = ["status"]}
+returns = "lost"
+[[test]]
+name = "the mock for every call comes first"
+[[test.mock]]
+tool    = "acme.tools:get_order"
+returns = "not found"
+[[test.mock]]
+tool    = "acme.tools:send_email"
+returns = "sent"
+[[test.mock]]
+tool    = "acme.tools:get_order"
+args    = {order_id = "1234"}
+returns = "shipped"
+[[test]]
+name = "the mock for every call comes last"
+[[test.mock]]
+tool    = "acme.tools:get_order"
+args    = {order_id = "1234"}
+returns = "shipped"
+[[test.mock]]
+tool    = "acme.tools:get_order"
+returns = "not found"
+""",
+        [
+            "[[test]] 'the same mock twice' mock 3: never used, because "
+            "mock 1 answers the same calls first",
+            "[[test]] 'the mock for every call comes first' mock 3: never used, because "
+            "mock 1 answers the same calls first",
+        ],
+    ),
 }

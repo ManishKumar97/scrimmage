@@ -1,0 +1,55 @@
+[agent]
+function = "program:help_customer"
+
+[[test]]
+name  = "mocks"
+input = "1234"
+
+[[test.mock]]
+tool    = "tools:get_order"
+args    = {order_id = "1234"}
+returns = "a mocked order"
+
+[[test.mock]]
+tool    = "tools:get_order"
+args    = {order_id = "9999"}
+returns = "a mock for order 9999"
+
+[[test.mock]]
+tool    = "tools:send_email"
+returns = "a mocked email"
+
+[[test.expect.calls]]
+tool = "tools:get_order"
+
+[[test]]
+name  = "a mock for another order"
+input = "5678"
+
+[[test.mock]]
+tool    = "tools:get_order"
+args    = {order_id = "1234"}
+returns = "a mocked order"
+
+[[test]]
+name  = "timeout"
+input = "1234"
+
+[[test.fault]]
+tool = "tools:get_order"
+do   = "timeout"
+
+[[test.expect.calls]]
+tool = "tools:get_order"
+
+[[test.mock]]
+tool    = "tools:send_email"
+returns = "a mocked email"
+
+[[test]]
+name  = "error"
+input = "1234"
+
+[[test.fault]]
+tool = "tools:get_order"
+do   = "error"

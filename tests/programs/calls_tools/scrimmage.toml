@@ -1,0 +1,15 @@
+[agent]
+function = "program:help_customer"
+
+[[test]]
+name  = "a customer"
+input = "1234"
+
+[[test.expect.calls]]
+tool = "tools:get_order"
+
+[[test.expect.calls]]
+tool = "tools:charge"
+
+[[test.expect.calls]]
+tool = "tools:send_email"

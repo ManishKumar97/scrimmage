@@ -35,16 +35,18 @@ def test_a_good_file_becomes_the_settings(tmp_path: Path) -> None:
                 expect=config.Expect(
                     answer=["1234", "shipped"],
                     calls=[
-                        config.Call(
+                        config.ExpectedCall(
                             "acme.tools:get_order",
                             args={"order_id": "1234"},
                             returns=None,
                             times=None,
                         ),
-                        config.Call(
+                        config.ExpectedCall(
                             "acme.tools:send_email", args={}, returns={"status": "sent"}, times=1
                         ),
-                        config.Call("acme.tools:cancel_order", args={}, returns=None, times=0),
+                        config.ExpectedCall(
+                            "acme.tools:cancel_order", args={}, returns=None, times=0
+                        ),
                     ],
                     verify=None,
                 ),

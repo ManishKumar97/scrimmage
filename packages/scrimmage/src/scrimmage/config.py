@@ -21,7 +21,7 @@ class Agent:
 
 
 @dataclass(frozen=True)
-class Call:
+class ExpectedCall:
     """One [[test.expect.calls]] table, a call the agent must make."""
 
     tool: str  # the function, such as shop.tools:get_order
@@ -35,7 +35,7 @@ class Expect:
     """The [test.expect] table. With no setting, a run only has to finish without an error."""
 
     answer: list[str]  # the texts that must all be in the agent's answer
-    calls: list[Call]
+    calls: list[ExpectedCall]
     verify: str | None  # the customer's own function that checks the end state
 
 
@@ -104,9 +104,13 @@ def build(path: Path, data: dict[str, Any]) -> Config:
         tests=[read_test(test) for test in data["test"]],
         root=path.parent,
     )
-    repeated = find_repeated_tests(config.tests)
-    if repeated:
-        raise ConfigError(*repeated)
+    mistakes = [
+        *find_repeated_tests(config.tests),
+        *find_clashing_faults(config.tests),
+        *find_unused_mocks(config.tests),
+    ]
+    if mistakes:
+        raise ConfigError(*mistakes)
     return config
 
 
@@ -119,6 +123,35 @@ def find_repeated_tests(tests: list[Test]) -> list[str]:
     for name, count in Counter(test.name for test in tests).items():
         if count > 1:
             messages.append(f"[[test]] {name!r}: {count} tests have this name")
+    return messages
+
+
+def find_clashing_faults(tests: list[Test]) -> list[str]:
+    """Return a message for each tool with a fault that also has a mock or a second fault."""
+    messages: list[str] = []
+    for test in tests:
+        mocked_tools = {mock.tool for mock in test.mocks}
+        for tool, count in Counter(fault.tool for fault in test.faults).items():
+            if tool in mocked_tools:
+                messages.append(f"[[test]] {test.name!r}: {tool} has a mock and a fault. Keep one")
+            if count > 1:
+                messages.append(f"[[test]] {test.name!r}: {tool} has {count} faults. Keep one")
+    return messages
+
+
+def find_unused_mocks(tests: list[Test]) -> list[str]:
+    """Return a message for each mock that can never answer, because an earlier one always does."""
+    messages: list[str] = []
+    for test in tests:
+        for number, mock in enumerate(test.mocks, start=1):
+            for earlier_number, earlier in enumerate(test.mocks[: number - 1], start=1):
+                # Every argument of the earlier mock is in this one too, with the same value.
+                if earlier.tool == mock.tool and earlier.args.items() <= mock.args.items():
+                    messages.append(
+                        f"[[test]] {test.name!r} mock {number}: never used, because "
+                        f"mock {earlier_number} answers the same calls first"
+                    )
+                    break
     return messages
 
 
@@ -147,13 +180,13 @@ def read_fault(table: dict[str, Any]) -> Fault:
 def read_expect(table: dict[str, Any]) -> Expect:
     return Expect(
         answer=table.get("answer", []),
-        calls=[read_call(call) for call in table.get("calls", [])],
+        calls=[read_expected_call(call) for call in table.get("calls", [])],
         verify=table.get("verify"),
     )
 
 
-def read_call(table: dict[str, Any]) -> Call:
-    return Call(
+def read_expected_call(table: dict[str, Any]) -> ExpectedCall:
+    return ExpectedCall(
         tool=table["tool"],
         args=table.get("args", {}),
         returns=table.get("returns"),
