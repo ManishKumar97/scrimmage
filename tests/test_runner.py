@@ -3,6 +3,11 @@
 The programs are not agents. They show the ways a function can take input and give a result.
 """
 
+import shutil
+import signal
+import subprocess
+import sys
+import time
 from pathlib import Path
 
 from scrimmage import config
@@ -87,3 +92,40 @@ def test_a_verify_that_fails_does_not_hide_the_run() -> None:
     assert (fails.error, fails.verify_error) == (None, "OSError: no file")
     assert (ends.error, ends.verify_error) == (None, "SystemExit: 3")
     assert len(ends.calls) == 1
+
+
+def wait_until_stopped(pid: int) -> bool:
+    """True when the process ends within five seconds. Z is one that ended a moment ago."""
+    for _ in range(50):
+        state = subprocess.run(
+            ["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True
+        )
+        if state.stdout.strip()[:1] in ("", "Z"):
+            return True
+        time.sleep(0.1)
+    return False
+
+
+def test_a_run_that_takes_too_long_is_stopped_with_all_its_processes(tmp_path: Path) -> None:
+    folder = shutil.copytree(PROGRAMS / "slow_response", tmp_path / "slow_response")
+    settings = config.load(folder / "scrimmage.toml")
+    assert run_agent(settings, settings.tests[0]) == Run(None, "timed out after 2s")
+    assert wait_until_stopped(int((folder / "child.pid").read_text()))
+
+
+def test_ctrl_c_stops_all_processes_of_the_run(tmp_path: Path) -> None:
+    folder = shutil.copytree(PROGRAMS / "slow_response", tmp_path / "slow_response")
+    file = folder / "scrimmage.toml"
+    file.write_text(file.read_text().replace("timeout_seconds = 2", "timeout_seconds = 60"))
+    command = [sys.executable, "-m", "scrimmage", "test", str(file)]
+    # A shell makes a command with & ignore Ctrl+C, and scrimmage would inherit that from pytest.
+    signal.signal(signal.SIGINT, signal.default_int_handler)
+    scrimmage = subprocess.Popen(command, stderr=subprocess.DEVNULL)
+    pid_file = folder / "child.pid"
+    for _ in range(100):
+        if pid_file.exists() and pid_file.read_text():
+            break
+        time.sleep(0.1)
+    scrimmage.send_signal(signal.SIGINT)  # what the terminal sends for Ctrl+C
+    scrimmage.wait(timeout=10)
+    assert wait_until_stopped(int(pid_file.read_text()))

@@ -18,7 +18,7 @@ def write_and_load(folder: Path, text: str) -> config.Config:
 
 def test_a_good_file_becomes_the_settings(tmp_path: Path) -> None:
     assert write_and_load(tmp_path, config_cases.GOOD) == config.Config(
-        agent=config.Agent(function="acme.agent:answer"),
+        agent=config.Agent(function="acme.agent:answer", timeout_seconds=60),
         environment=config.Environment(setup="acme.fixtures:create_tables"),
         tests=[
             config.Test(
@@ -139,3 +139,8 @@ def test_mocks_for_1_and_for_true_are_different() -> None:
         expect=expect,
     )
     assert config.find_unused_mocks([test]) == []
+
+
+def test_a_run_may_take_five_minutes_when_nothing_is_set(tmp_path: Path) -> None:
+    text = '[agent]\nfunction = "a:b"\n[[test]]\nname = "t"\n'
+    assert write_and_load(tmp_path, text).agent.timeout_seconds == 300

@@ -14,12 +14,15 @@ from scrimmage import validate
 from scrimmage.compare import args_match
 from scrimmage.errors import ConfigError
 
+DEFAULT_TIMEOUT_SECONDS = 300
+
 
 @dataclass(frozen=True)
 class Agent:
     """The [agent] table."""
 
     function: str  # the agent's function, such as shop.agent:answer
+    timeout_seconds: int  # how long one run may take, with its setup and verify
 
 
 @dataclass(frozen=True)
@@ -197,7 +200,10 @@ def find_duplicate_calls(tests: list[Test]) -> list[str]:
 
 
 def read_agent(table: dict[str, Any]) -> Agent:
-    return Agent(function=table["function"])
+    return Agent(
+        function=table["function"],
+        timeout_seconds=table.get("timeout_seconds", DEFAULT_TIMEOUT_SECONDS),
+    )
 
 
 def read_environment(table: dict[str, Any]) -> Environment:

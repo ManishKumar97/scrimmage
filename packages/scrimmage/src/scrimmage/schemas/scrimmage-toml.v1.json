@@ -32,6 +32,11 @@
       "properties": {
         "function": {
           "$ref": "#/$defs/import_path"
+        },
+        "timeout_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "errorMessage": "expected 1 or more"
         }
       }
     },

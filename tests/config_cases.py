@@ -3,6 +3,7 @@
 GOOD = """
 [agent]
 function = "acme.agent:answer"
+timeout_seconds = 60
 
 [environment]
 setup = "acme.fixtures:create_tables"
@@ -239,16 +240,18 @@ setup = 5
             "[[test]] 't' setup: expected a path such as shop.agent:answer, got 5",
         ],
     ),
-    "runs": (
+    "numbers": (
         """
 [agent]
 function = "acme.agent:answer"
+timeout_seconds = 0
 [[test]]
 name       = "t"
 runs       = 0
 min_passes = "all"
 """,
         [
+            "[agent] timeout_seconds: expected 1 or more, got 0",
             "[[test]] 't' runs: expected 1 or more, got 0",
             "[[test]] 't' min_passes: expected 1 or more, got 'all'",
         ],

@@ -20,7 +20,8 @@ usage: scrimmage test [-h] [path]
 
 ```toml
 [agent]
-function = "shop.agent:answer"
+function        = "shop.agent:answer"
+timeout_seconds = 60
 
 [environment]
 setup = "shop.fixtures:create_tables"
@@ -56,6 +57,7 @@ Only `function` and `name` are required.
 | Setting | Meaning |
 | --- | --- |
 | `function` | The function of your agent. |
+| `timeout_seconds` | How long one run may take, with its `setup` and `verify`. The default is 300. |
 | `setup` | Your own function. In `[environment]` it runs once, before the first test. In a `[[test]]` it runs before every run of that test. |
 | `name` | The name of the test. |
 | `input` | A text, or a table of keyword arguments. |
@@ -84,10 +86,10 @@ Files and databases keep the changes of earlier runs, so clean them in the `setu
 
 ```text
 $ scrimmage test
-PASS  book-available-room
-FAIL  book-nonexistent-room
-      tools:book_room(number=9): expected True, actual False
-      checks:room_is_booked: expected True, actual False
+PASS book-available-room
+FAIL book-nonexistent-room
+     tools:book_room(number=9): expected True, actual False
+     checks:room_is_booked: expected True, actual False
 
 1 passed, 1 failed
 ```

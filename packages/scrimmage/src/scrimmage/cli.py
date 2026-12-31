@@ -104,7 +104,7 @@ def run_test(path: Path) -> int:
     if found is None:
         return STATUS_ERROR
     if found.environment.setup:
-        error = runner.set_up_environment(found.environment.setup, found.root)
+        error = runner.set_up_environment(found, found.environment.setup)
         if error:
             print(f"[environment] setup: {error}", file=sys.stderr)
             return STATUS_ERROR
@@ -122,7 +122,7 @@ def run_once(settings: config.Config, test: config.Test) -> list[str]:
     """Run a test once and return a line for each failure. With none, the run passed."""
     run = runner.run_agent(settings, test)
     if run.error:
-        return [f"Error: {run.error}"]
+        return [run.error]
     return [
         f"{failure.where}: expected {failure.expected}, actual {failure.actual}"
         for failure in judge.find_failures(test.expect, run)
@@ -132,17 +132,23 @@ def run_once(settings: config.Config, test: config.Test) -> list[str]:
 def print_result(test: config.Test, passes: int, failures_by_run: list[list[str]]) -> None:
     """Print PASS or FAIL, and for a failed test each different failure once."""
     is_passed = passes >= test.min_passes
-    title = f"{'PASS' if is_passed else 'FAIL'}  {test.name}"
+    title = f"{'PASS' if is_passed else 'FAIL'} {test.name}"
     if test.runs > 1:
-        title += f": {passes} of {test.runs} runs passed"
+        title += f" {passes} of {test.runs} runs passed"
         if not is_passed:
             title += f", {test.min_passes} required"
-    lines = [title]
-    if not is_passed:
-        # dict.fromkeys drops repeats, so a failure counts once for each run that has it.
-        counts = Counter(line for failures in failures_by_run for line in dict.fromkeys(failures))
+    # dict.fromkeys drops repeats, so a failure counts once for each run that has it.
+    counts = Counter(line for failures in failures_by_run for line in dict.fromkeys(failures))
+    if is_passed:
+        lines = [title]
+    elif test.runs > 1:
+        lines = [title]
         for line, count in counts.items():
             runs = "1 run" if count == 1 else f"{count} runs"
-            lines.append(f"      {runs}: {line}" if test.runs > 1 else f"      {line}")
+            lines.append(f"     {runs}: {line}")
+    elif len(counts) == 1:
+        lines = [f"{title} {next(iter(counts))}"]
+    else:
+        lines = [title, *(f"     {line}" for line in counts)]
     # flush, so that these lines stand after what the agent itself printed.
     print("\n".join(lines), flush=True)

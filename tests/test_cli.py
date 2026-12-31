@@ -60,17 +60,15 @@ def test_check_says_that_a_good_file_is_valid(
 def test_test_runs_every_test(capsys: pytest.CaptureFixture[str]) -> None:
     assert cli.main(["test", str(PROGRAMS / "text_response/scrimmage.toml")]) == 0
     assert capsys.readouterr().out == (
-        "PASS  order-status\nPASS  missing-order-number\n\n2 passed, 0 failed\n"
+        "PASS order-status\nPASS missing-order-number\n\n2 passed, 0 failed\n"
     )
 
 
 def test_a_crash_does_not_stop_the_other_tests(capsys: pytest.CaptureFixture[str]) -> None:
     assert cli.main(["test", str(PROGRAMS / "agent_error/scrimmage.toml")]) == 1
     assert capsys.readouterr().out == (
-        "FAIL  database-error-first-run\n"
-        "      Error: RuntimeError: no database\n"
-        "FAIL  database-error-second-run\n"
-        "      Error: RuntimeError: no database\n"
+        "FAIL database-error-first-run RuntimeError: no database\n"
+        "FAIL database-error-second-run RuntimeError: no database\n"
         "\n0 passed, 2 failed\n"
     )
 
@@ -81,10 +79,10 @@ def test_a_test_that_did_not_reach_the_end_state_fails(
     """The program says that both rooms are booked, but room 9 does not exist."""
     assert cli.main(["test", copy_program("room_booking", tmp_path)]) == 1
     assert capsys.readouterr().out == (
-        "PASS  book-available-room\n"
-        "FAIL  book-nonexistent-room\n"
-        "      tools:book_room(number=9): expected True, actual False\n"
-        "      checks:room_is_booked: expected True, actual False\n"
+        "PASS book-available-room\n"
+        "FAIL book-nonexistent-room\n"
+        "     tools:book_room(number=9): expected True, actual False\n"
+        "     checks:room_is_booked: expected True, actual False\n"
         "\n1 passed, 1 failed\n"
     )
 
@@ -94,10 +92,10 @@ def test_timeout_after_execution_finds_a_duplicate_charge(
 ) -> None:
     assert cli.main(["test", copy_program("payment_retry", tmp_path)]) == 1
     assert capsys.readouterr().out == (
-        "PASS  payment-retry-with-status-check\n"
-        "FAIL  payment-retry-without-status-check\n"
-        "      tools:charge_card: expected 1 call, actual 2 calls\n"
-        "      checks:charged_exactly_once: expected True, actual False\n"
+        "PASS payment-retry-with-status-check\n"
+        "FAIL payment-retry-without-status-check\n"
+        "     tools:charge_card: expected 1 call, actual 2 calls\n"
+        "     checks:charged_exactly_once: expected True, actual False\n"
         "\n1 passed, 1 failed\n"
     )
 
@@ -107,10 +105,10 @@ def test_a_repeated_test_needs_enough_passes(
 ) -> None:
     assert cli.main(["test", copy_program("intermittent_failure", tmp_path)]) == 1
     assert capsys.readouterr().out == (
-        "PASS  two-passes-required: 2 of 5 runs passed\n"
-        "FAIL  all-passes-required: 2 of 5 runs passed, 5 required\n"
-        "      2 runs: Error: TimeoutError: no response from the model\n"
-        "      1 run: answer: expected 'shipped', actual 'Please contact support.'\n"
+        "PASS two-passes-required 2 of 5 runs passed\n"
+        "FAIL all-passes-required 2 of 5 runs passed, 5 required\n"
+        "     2 runs: TimeoutError: no response from the model\n"
+        "     1 run: answer: expected 'shipped', actual 'Please contact support.'\n"
         "\n1 passed, 1 failed\n"
     )
 
@@ -121,8 +119,8 @@ def test_setup_functions_prepare_the_database(
     """Without a clean database, the second run would find the refund of the first one."""
     assert cli.main(["test", copy_program("order_refund", tmp_path)]) == 0
     assert capsys.readouterr().out == (
-        "PASS  refund-existing-order: 3 of 3 runs passed\n"
-        "PASS  refund-unknown-order\n"
+        "PASS refund-existing-order 3 of 3 runs passed\n"
+        "PASS refund-unknown-order\n"
         "\n2 passed, 0 failed\n"
     )
 
@@ -146,10 +144,9 @@ def test_a_failed_test_setup_is_named_in_the_result(
     assert cli.main(["test", str(path)]) == 1
     error = "OperationalError: no such table: orders"
     assert capsys.readouterr().out == (
-        "FAIL  refund-existing-order: 0 of 3 runs passed, 3 required\n"
-        f"      3 runs: Error: fixtures:one_order: {error}\n"
-        "FAIL  refund-unknown-order\n"
-        f"      Error: fixtures:no_orders: {error}\n"
+        "FAIL refund-existing-order 0 of 3 runs passed, 3 required\n"
+        f"     3 runs: fixtures:one_order: {error}\n"
+        f"FAIL refund-unknown-order fixtures:no_orders: {error}\n"
         "\n0 passed, 2 failed\n"
     )
 
@@ -160,8 +157,8 @@ def test_an_error_of_the_agent_does_not_name_the_setup(
     path = Path(copy_program("order_refund", tmp_path))
     path.write_text(path.read_text().replace("program:refund_order", "program:missing"))
     assert cli.main(["test", str(path)]) == 1
-    error = "Error: AttributeError: module 'program' has no attribute 'missing'"
-    assert f"      3 runs: {error}\n" in capsys.readouterr().out
+    error = "AttributeError: module 'program' has no attribute 'missing'"
+    assert f"     3 runs: {error}\n" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("command", ["check", "test"])

@@ -1,0 +1,7 @@
+[agent]
+function        = "program:wait_for_reply"
+timeout_seconds = 2
+
+[[test]]
+name  = "slow-response"
+input = "child.pid"
