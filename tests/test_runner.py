@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 
 from scrimmage import config
-from scrimmage.runner import Run, run_agent
+from scrimmage.runner import Run, clean_log, run_agent
 from scrimmage.tool_calls import ToolCall, ToolKind
 
 PROGRAMS = Path(__file__).parent / "programs"
@@ -116,6 +116,7 @@ def test_a_run_that_takes_too_long_is_stopped_with_all_its_processes(tmp_path: P
     assert 2 <= run.duration_seconds < 5
     [call] = run.calls
     assert (call.tool, call.duration_seconds) == ("program:ask_model", None)  # it never ended
+    assert (folder / "run.log").read_text() == "key <MODEL_API_KEY>\n"
     assert wait_until_stopped(int((folder / "child.pid").read_text()))
 
 
@@ -135,3 +136,13 @@ def test_ctrl_c_stops_all_processes_of_the_run(tmp_path: Path) -> None:
     scrimmage.send_signal(signal.SIGINT)  # what the terminal sends for Ctrl+C
     scrimmage.wait(timeout=10)
     assert wait_until_stopped(int(pid_file.read_text()))
+    [log] = folder.glob("scrimmage-runs/*/*/run-1.log")
+    assert log.read_text() == "key <MODEL_API_KEY>\n"
+
+
+def test_the_log_keeps_what_the_agent_printed_as_it_is(tmp_path: Path) -> None:
+    """A progress bar uses a carriage return, and a tool can print bytes that are not text."""
+    log = tmp_path / "run.log"
+    log.write_bytes(b"10%\r20%\r\n\xff key-1234567890")
+    clean_log(log, {"key-1234567890": "MODEL_API_KEY"})
+    assert log.read_bytes() == b"10%\r20%\r\n\xff <MODEL_API_KEY>"

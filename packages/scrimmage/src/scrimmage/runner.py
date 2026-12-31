@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from scrimmage.config import Config, Test
+from scrimmage.redaction import find_secrets, redact_text
 from scrimmage.tool_calls import ToolCall, format_now, read_calls
 
 
@@ -27,6 +28,7 @@ class Run:
     # compare=False, so that two runs are equal whenever they were made.
     started_at: str = field(default="", compare=False)
     duration_seconds: float = field(default=0, compare=False)
+    secrets: dict[str, str] = field(default_factory=dict[str, str], compare=False, repr=False)
 
 
 def set_up_environment(config: Config, function: str, log_file: Path) -> str | None:
@@ -39,7 +41,8 @@ def set_up_environment(config: Config, function: str, log_file: Path) -> str | N
         "expected_tools": [],
         "verify": None,
     }
-    return run_function(config, function, given, log_file).error
+    run = run_function(config, function, given, log_file)
+    return None if run.error is None else redact_text(run.error, run.secrets)
 
 
 def run_agent(config: Config, test: Test, log_file: Path) -> Run:
@@ -78,6 +81,7 @@ def run_function(config: Config, function: str, given: dict[str, Any], log_file:
             error = f"timed out after {timeout}s"
         except KeyboardInterrupt:  # the user pressed Ctrl+C
             kill_group(process)
+            clean_log(log_file, read_secrets(Path(folder, "found-secrets.json")))
             raise
         outcome_file = Path(folder, "outcome.json")
         if error is None and not outcome_file.exists():  # it ended itself, as sys.exit does
@@ -87,10 +91,34 @@ def run_function(config: Config, function: str, given: dict[str, Any], log_file:
         else:
             outcome = {"result": None, "error": error}
         calls = read_calls(Path(folder, "calls.jsonl"))
-    if log_file.stat().st_size == 0:  # nothing was printed
-        log_file.unlink()
+        secrets = read_secrets(Path(folder, "found-secrets.json"))
+    clean_log(log_file, secrets)
     duration = round(time.monotonic() - start, 3)
-    return Run(**outcome, calls=calls, started_at=started_at, duration_seconds=duration)
+    return Run(
+        **outcome,
+        calls=calls,
+        started_at=started_at,
+        duration_seconds=duration,
+        secrets=secrets,
+    )
+
+
+def read_secrets(secrets_file: Path) -> dict[str, str]:
+    """Return the secrets of our own environment and those the agent loaded."""
+    secrets = find_secrets(os.environ)
+    if secrets_file.exists():
+        secrets |= json.loads(secrets_file.read_text(encoding="utf-8"))
+    return secrets
+
+
+def clean_log(log_file: Path, secrets: dict[str, str]) -> None:
+    """Hide the secrets in the log, and delete it when nothing was printed."""
+    # As bytes, because reading as text would change the line ends of a progress bar.
+    text = log_file.read_bytes().decode(errors="surrogateescape")
+    if text:
+        log_file.write_bytes(redact_text(text, secrets).encode(errors="surrogateescape"))
+    else:
+        log_file.unlink()
 
 
 def kill_group(process: subprocess.Popen[bytes]) -> None:

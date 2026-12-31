@@ -90,8 +90,7 @@ scrimmage-runs/2026-12-31T00-15-02.480Z/
 | `run-1.json` | The input, the full answer, the failures, and each tool call with its arguments, result, time and duration. |
 | `run-1.log` | What the agent printed, and the stack trace of a crash. |
 
-The files can hold customer data and secrets.
-Git ignores the folder.
+Secrets from environment variables are replaced by their name, such as `<OPENAI_API_KEY>`.
 
 ## Exit codes
 

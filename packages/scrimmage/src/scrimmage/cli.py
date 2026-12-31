@@ -7,6 +7,7 @@ from pathlib import Path
 
 from scrimmage import config, judge, records, runner, validate, versions
 from scrimmage.errors import ConfigError
+from scrimmage.redaction import redact
 
 # The exit codes of the command.
 STATUS_OK, STATUS_FAILED, STATUS_ERROR = 0, 1, 2
@@ -129,6 +130,8 @@ def run_once(
 ) -> list[str]:
     """Run a test once, save it and return a line for each failure. With none, the run passed."""
     run = runner.run_agent(settings, test, test_folder / f"run-{run_number}.log")
+    # Both sides are compared without secrets, so that no failure can show one.
+    test, run = redact(test, run.secrets), redact(run, run.secrets)
     if run.error:
         failures = [run.error]
     else:

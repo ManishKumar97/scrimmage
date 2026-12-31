@@ -10,6 +10,7 @@ import asyncio
 import importlib
 import inspect
 import json
+import os
 import sys
 import traceback
 from collections.abc import Callable
@@ -17,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from scrimmage.config import Fault, Mock
+from scrimmage.redaction import find_secrets
 from scrimmage.tool_calls import Recording, convert_for_json, replace_tools
 
 
@@ -36,6 +38,8 @@ def main() -> None:
             run_if_coroutine(import_function(given["setup"])())
             failed_in = ""
         recording.agent_is_running = True
+        import_function(function)
+        save_secrets(folder)  # before the call, because a run that is stopped has secrets too
         answer = call_agent(function, given["input"])
         recording.agent_is_running = False
         outcome["result"] = convert_for_json(answer)
@@ -44,7 +48,15 @@ def main() -> None:
     else:
         if given["verify"] is not None:
             outcome |= call_verify(given["verify"], answer)
+    save_secrets(folder)
     Path(folder, "outcome.json").write_text(json.dumps(outcome), encoding="utf-8")
+
+
+def save_secrets(folder: str) -> None:
+    """Tell runner.py the secrets of this process. The agent can load them from a .env file."""
+    Path(folder, "found-secrets.json").write_text(
+        json.dumps(find_secrets(os.environ)), encoding="utf-8"
+    )
 
 
 def call_agent(path: str, given: str | dict[str, Any] | None) -> Any:

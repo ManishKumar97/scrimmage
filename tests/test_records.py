@@ -92,3 +92,34 @@ def test_a_test_name_becomes_a_safe_folder_name(tmp_path: Path, name: str, expec
         name, input=None, runs=1, min_passes=1, setup=None, mocks=[], faults=[], expect=expect
     )
     assert records.create_test_folder(tmp_path, 1, test) == tmp_path / expected
+
+
+def test_no_file_and_no_line_shows_a_secret(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("DATABASE_URL", "postgres://ada:db-0987654321@localhost/shop")
+    folder = run_program("secret_output", tmp_path)
+    output = capfd.readouterr()
+    texts = [output.out, output.err, *(f.read_text() for f in folder.rglob("run-*"))]
+    assert len(texts) == 6  # two runs with two files each
+    for text in texts:
+        assert "pay-1234" not in text
+        assert "db-0987" not in text
+    record = json.loads((folder / "1-secret-in-answer/run-1.json").read_text())
+    hidden = "<PAYMENT_API_KEY> postgres://ada:<DATABASE_URL>@localhost/shop"
+    assert record["answer"] == "x" * 70 + hidden
+    assert record["calls"][0]["args"] == {"key": hidden}
+    assert record["calls"][0]["result"] == {hidden: hidden}
+    assert hidden in (folder / "2-secret-in-error/run-1.log").read_text()
+
+
+def test_a_failed_environment_setup_shows_no_secret(
+    tmp_path: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    folder = shutil.copytree(PROGRAMS / "secret_output", tmp_path / "secret_output")
+    file = folder / "scrimmage.toml"
+    file.write_text(file.read_text() + '[environment]\nsetup = "program:fail_in_setup"\n')
+    assert cli.main(["test", str(file)]) == 2
+    [log] = folder.glob("scrimmage-runs/*/environment-setup.log")
+    for text in (capfd.readouterr().err, log.read_text()):
+        assert "ValueError: wrong key <PAYMENT_API_KEY>" in text

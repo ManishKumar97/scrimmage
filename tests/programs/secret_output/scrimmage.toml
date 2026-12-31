@@ -1,0 +1,16 @@
+[agent]
+function = "program:leak"
+
+[[test]]
+name  = "secret-in-answer"
+input = "answer"
+
+[test.expect]
+answer_contains = ["shipped"]
+
+[[test.expect.calls]]
+tool = "tools:log_in"
+
+[[test]]
+name  = "secret-in-error"
+input = "error"
