@@ -2,7 +2,7 @@
 function = "program:help_customer"
 
 [[test]]
-name  = "a customer"
+name  = "payment-failure-notification"
 input = "1234"
 
 [[test.expect.calls]]

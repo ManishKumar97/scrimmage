@@ -2,7 +2,7 @@
 function = "program:book"
 
 [[test]]
-name  = "room 5"
+name  = "book-available-room"
 input = {number = 5}
 
 [test.expect]
@@ -13,7 +13,7 @@ tool    = "tools:book_room"
 returns = true
 
 [[test]]
-name  = "room 9"
+name  = "book-nonexistent-room"
 input = {number = 9}
 
 [test.expect]

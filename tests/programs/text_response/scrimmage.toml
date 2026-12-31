@@ -2,9 +2,9 @@
 function = "program:answer"
 
 [[test]]
-name  = "known order"
+name  = "order-status"
 input = "Où est ma commande 1234 ? 😀"
 
 [[test]]
-name  = "no order number"
+name  = "missing-order-number"
 input = "Hello"

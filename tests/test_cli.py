@@ -52,18 +52,18 @@ def test_check_says_that_a_good_file_is_valid(
 
 
 def test_test_runs_every_test(capsys: pytest.CaptureFixture[str]) -> None:
-    assert cli.main(["test", str(PROGRAMS / "returns_a_text/scrimmage.toml")]) == 0
+    assert cli.main(["test", str(PROGRAMS / "text_response/scrimmage.toml")]) == 0
     assert capsys.readouterr().out == (
-        "PASS  known order\nPASS  no order number\n\n2 passed, 0 failed\n"
+        "PASS  order-status\nPASS  missing-order-number\n\n2 passed, 0 failed\n"
     )
 
 
 def test_a_crash_does_not_stop_the_other_tests(capsys: pytest.CaptureFixture[str]) -> None:
-    assert cli.main(["test", str(PROGRAMS / "raises_an_error/scrimmage.toml")]) == 1
+    assert cli.main(["test", str(PROGRAMS / "agent_error/scrimmage.toml")]) == 1
     assert capsys.readouterr().out == (
-        "FAIL  first\n"
+        "FAIL  database-error-first-run\n"
         "      Error: RuntimeError: no database\n"
-        "FAIL  second\n"
+        "FAIL  database-error-second-run\n"
         "      Error: RuntimeError: no database\n"
         "\n0 passed, 2 failed\n"
     )
@@ -73,12 +73,12 @@ def test_a_test_that_did_not_reach_the_end_state_fails(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """The program says that both rooms are booked, but room 9 does not exist."""
-    folder = tmp_path / "books_a_room"  # a copy, because the program writes a file
-    shutil.copytree(PROGRAMS / "books_a_room", folder)
+    folder = tmp_path / "room_booking"  # a copy, because the program writes a file
+    shutil.copytree(PROGRAMS / "room_booking", folder)
     assert cli.main(["test", str(folder / "scrimmage.toml")]) == 1
     assert capsys.readouterr().out == (
-        "PASS  room 5\n"
-        "FAIL  room 9\n"
+        "PASS  book-available-room\n"
+        "FAIL  book-nonexistent-room\n"
         "      tools:book_room(number=9): expected True, actual False\n"
         "      checks:room_is_booked: expected True, actual False\n"
         "\n1 passed, 1 failed\n"

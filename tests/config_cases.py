@@ -215,7 +215,7 @@ expect   = {answer_contains = ["x"]}
             "[[test]] 't': name used 3 times",
         ],
     ),
-    "clashing faults": (
+    "conflicting faults": (
         """
 [agent]
 function = "acme.agent:answer"
@@ -239,7 +239,7 @@ do   = "error"
             "[[test]] 't' acme.tools:send_email: has 2 faults",
         ],
     ),
-    "repeated calls": (
+    "duplicate calls": (
         """
 [agent]
 function = "acme.agent:answer"

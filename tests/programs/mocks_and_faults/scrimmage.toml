@@ -2,7 +2,7 @@
 function = "program:help_customer"
 
 [[test]]
-name  = "mocks"
+name  = "mocked-tools"
 input = "1234"
 
 [[test.mock]]
@@ -23,7 +23,7 @@ returns = "a mocked email"
 tool = "tools:get_order"
 
 [[test]]
-name  = "a mock for another order"
+name  = "mock-arguments-mismatch"
 input = "5678"
 
 [[test.mock]]
@@ -32,7 +32,7 @@ args    = {order_id = "1234"}
 returns = "a mocked order"
 
 [[test]]
-name  = "timeout"
+name  = "tool-timeout"
 input = "1234"
 
 [[test.fault]]
@@ -47,7 +47,7 @@ tool    = "tools:send_email"
 returns = "a mocked email"
 
 [[test]]
-name  = "error"
+name  = "tool-error"
 input = "1234"
 
 [[test.fault]]

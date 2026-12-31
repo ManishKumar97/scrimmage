@@ -2,7 +2,7 @@
 function = "program:make_quote"
 
 [[test]]
-name  = "object"
+name  = "object-answer"
 input = "object"
 
 [[test.mock]]
@@ -13,7 +13,7 @@ returns = 1
 verify = "checks:is_a_quote"
 
 [[test]]
-name  = "table"
+name  = "dict-answer"
 input = "table"
 
 [[test.mock]]
@@ -24,7 +24,7 @@ returns = 1
 verify = "checks:is_a_table"
 
 [[test]]
-name  = "nothing"
+name  = "empty-answer"
 input = "nothing"
 
 [[test.mock]]
@@ -35,7 +35,7 @@ returns = 1
 verify = "checks:is_nothing"
 
 [[test]]
-name  = "verify fails"
+name  = "verify-error"
 input = "nothing"
 
 [[test.mock]]
@@ -46,7 +46,7 @@ returns = 1
 verify = "checks:fails"
 
 [[test]]
-name  = "verify ends the process"
+name  = "verify-process-exit"
 input = "nothing"
 
 [[test.mock]]

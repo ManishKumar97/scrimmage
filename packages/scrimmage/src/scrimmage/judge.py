@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from typing import Any
 
-from scrimmage.compare import args_match, is_same
+from scrimmage.compare import args_match, values_equal
 from scrimmage.config import Expect, ExpectedCall
 from scrimmage.runner import Run
 from scrimmage.tool_calls import ToolCall, format_args, format_call
@@ -33,7 +33,7 @@ def check_answer(expected_texts: list[str], result: Any) -> list[Failure]:
     """Each text must be in the answer. An answer that is not a text is searched as one."""
     answer = "" if result is None else str(result)
     return [
-        Failure("answer", repr(text), shorten(repr(result)))
+        Failure("answer", repr(text), truncate(repr(result)))
         for text in expected_texts
         if text not in answer
     ]
@@ -55,7 +55,7 @@ def is_expected(call: ToolCall, expected: ExpectedCall) -> bool:
     return (
         call.tool == expected.tool
         and args_match(call.args, expected.args)
-        and (expected.returns is None or is_same(call.result, expected.returns))
+        and (expected.returns is None or values_equal(call.result, expected.returns))
     )
 
 
@@ -78,12 +78,12 @@ def describe_failure(expected: ExpectedCall, count: int, calls: list[ToolCall]) 
     if not same_args:
         last_args = same_tool[-1].args
         shown_args = {name: last_args[name] for name in expected.args if name in last_args}
-        return Failure(expected.tool, format_args(expected.args), shorten(format_args(shown_args)))
+        return Failure(expected.tool, format_args(expected.args), truncate(format_args(shown_args)))
 
     # The returned value is wrong.
     last = same_args[-1]
-    where = shorten(format_call(last.tool, last.args))
-    return Failure(where, repr(expected.returns), last.error or shorten(repr(last.result)))
+    where = truncate(format_call(last.tool, last.args))
+    return Failure(where, repr(expected.returns), last.error or truncate(repr(last.result)))
 
 
 def format_count(count: int) -> str:
@@ -97,9 +97,9 @@ def check_verify(verify: str, run: Run) -> list[Failure]:
     """The customer's own function must have returned True."""
     if run.verify_error is None and run.verify_result is True:
         return []
-    return [Failure(verify, "True", run.verify_error or shorten(repr(run.verify_result)))]
+    return [Failure(verify, "True", run.verify_error or truncate(repr(run.verify_result)))]
 
 
-def shorten(text: str) -> str:
+def truncate(text: str) -> str:
     """Cut off a long text."""
     return text if len(text) <= 80 else f"{text[:80]}..."

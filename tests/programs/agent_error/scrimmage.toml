@@ -2,9 +2,9 @@
 function = "program:answer"
 
 [[test]]
-name  = "first"
+name  = "database-error-first-run"
 input = "Hello"
 
 [[test]]
-name  = "second"
+name  = "database-error-second-run"
 input = "Hello"

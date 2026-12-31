@@ -107,17 +107,17 @@ def build(path: Path, data: dict[str, Any]) -> Config:
         root=path.parent,
     )
     mistakes = [
-        *find_repeated_tests(config.tests),
-        *find_clashing_faults(config.tests),
+        *find_duplicate_tests(config.tests),
+        *find_conflicting_faults(config.tests),
         *find_unused_mocks(config.tests),
-        *find_repeated_calls(config.tests),
+        *find_duplicate_calls(config.tests),
     ]
     if mistakes:
         raise ConfigError(*mistakes)
     return config
 
 
-def find_repeated_tests(tests: list[Test]) -> list[str]:
+def find_duplicate_tests(tests: list[Test]) -> list[str]:
     """Return a message for each name that more than one test has.
 
     The schema cannot find these, because it looks at one test at a time.
@@ -129,7 +129,7 @@ def find_repeated_tests(tests: list[Test]) -> list[str]:
     return messages
 
 
-def find_clashing_faults(tests: list[Test]) -> list[str]:
+def find_conflicting_faults(tests: list[Test]) -> list[str]:
     """Return a message for each tool with a fault that also has a mock or a second fault."""
     messages: list[str] = []
     for test in tests:
@@ -158,7 +158,7 @@ def find_unused_mocks(tests: list[Test]) -> list[str]:
     return messages
 
 
-def find_repeated_calls(tests: list[Test]) -> list[str]:
+def find_duplicate_calls(tests: list[Test]) -> list[str]:
     """Return a message for each expected call that is the same as an earlier one."""
     messages: list[str] = []
     for test in tests:

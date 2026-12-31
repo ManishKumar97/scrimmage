@@ -51,8 +51,8 @@ The tool really runs so run in test environment.
 
 ```text
 $ scrimmage test
-PASS  room 5
-FAIL  room 9
+PASS  book-available-room
+FAIL  book-nonexistent-room
       tools:book_room(number=9): expected True, actual False
       checks:room_is_booked: expected True, actual False
 

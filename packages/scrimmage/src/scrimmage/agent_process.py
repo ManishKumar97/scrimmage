@@ -45,16 +45,16 @@ def call_agent(path: str, given: str | dict[str, Any] | None) -> Any:
     """Call the agent's function with the input of the test."""
     function = import_function(path)
     if given is None:
-        return wait_for(function())
+        return run_if_coroutine(function())
     if isinstance(given, dict):
-        return wait_for(function(**given))
-    return wait_for(function(given))
+        return run_if_coroutine(function(**given))
+    return run_if_coroutine(function(given))
 
 
 def call_verify(path: str, answer: Any) -> dict[str, Any]:
     """Call the verify function with the very object that the agent returned."""
     try:
-        verified = wait_for(import_function(path)(answer))
+        verified = run_if_coroutine(import_function(path)(answer))
     except (Exception, SystemExit) as exc:  # the agent did finish, so its outcome must be saved
         return {"verify_error": describe_error(exc)}
     return {"verify_result": convert_for_json(verified)}
@@ -66,7 +66,7 @@ def import_function(path: str) -> Callable[..., Any]:
     return getattr(importlib.import_module(module), name)
 
 
-def wait_for(result: Any) -> Any:
+def run_if_coroutine(result: Any) -> Any:
     """Return the result. An async def gives a coroutine, which has to run first."""
     return asyncio.run(result) if inspect.iscoroutine(result) else result
 

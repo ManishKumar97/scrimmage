@@ -2,5 +2,5 @@
 function = "program:research"
 
 [[test]]
-name  = "one topic"
+name  = "research-report"
 input = "Python"

@@ -2,9 +2,9 @@
 function = "program:answer"
 
 [[test]]
-name  = "first"
+name  = "process-exit-first-run"
 input = "Hello"
 
 [[test]]
-name  = "second"
+name  = "process-exit-second-run"
 input = "Hello"

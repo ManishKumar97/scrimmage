@@ -4,7 +4,7 @@ from typing import Any
 
 import pytest
 
-from scrimmage.compare import args_match, is_same
+from scrimmage.compare import args_match, values_equal
 
 
 @pytest.mark.parametrize(
@@ -23,7 +23,7 @@ from scrimmage.compare import args_match, is_same
     ],
 )
 def test_1_and_true_are_not_the_same(actual: Any, wanted: Any, same: bool) -> None:
-    assert is_same(actual, wanted) is same
+    assert values_equal(actual, wanted) is same
 
 
 def test_a_call_may_have_more_arguments_than_wanted() -> None:

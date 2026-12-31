@@ -1,8 +1,0 @@
-[agent]
-function = "program:clean_up"
-
-[[test]]
-name = "first night"
-
-[[test]]
-name = "second night"
