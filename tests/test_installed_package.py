@@ -2,6 +2,7 @@
 
 import importlib.metadata
 import os
+import shutil
 import subprocess
 import zipfile
 from pathlib import Path
@@ -10,6 +11,7 @@ import pytest
 
 pytestmark = pytest.mark.slow
 
+PROGRAMS = Path(__file__).parent / "programs"
 VERSION = importlib.metadata.version("scrimmage")
 OLDEST_PYTHON = "3.11"
 # Keeps this machine's settings, such as API keys, out of the tests. PATH is needed to find uv.
@@ -69,3 +71,10 @@ def test_importing_scrimmage_loads_nothing_else(package_file: Path, tmp_path: Pa
     )
     result = run_process([commands / "python", "-c", code], tmp_path)
     assert result.stdout == "{'scrimmage'}\n"
+
+
+def test_a_test_runs_without_opentelemetry(package_file: Path, tmp_path: Path) -> None:
+    commands = install_scrimmage(package_file, tmp_path / "env")
+    program = shutil.copytree(PROGRAMS / "text_response", tmp_path / "program")
+    result = run_process([commands / "scrimmage", "test"], program)
+    assert "2 passed, 0 failed" in result.stdout

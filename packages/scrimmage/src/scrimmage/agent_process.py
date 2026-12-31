@@ -20,6 +20,7 @@ from typing import Any
 from scrimmage.config import Fault, Mock
 from scrimmage.redaction import find_secrets
 from scrimmage.tool_calls import Recording, convert_for_json, replace_tools
+from scrimmage.tracing import join_trace
 
 
 def main() -> None:
@@ -30,6 +31,7 @@ def main() -> None:
     recording = Recording(Path(folder, "calls.jsonl"))
     outcome: dict[str, Any] = {"result": None, "error": None}
     failed_in = ""  # the setup function while it runs, to name it when it fails
+    join_trace(os.environ["TRACEPARENT"])
     try:
         # Before the agent is imported, so that it finds the replaced tools and not the real ones.
         replace_tools(faults, mocks, given["expected_tools"], recording)

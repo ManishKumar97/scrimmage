@@ -19,6 +19,7 @@ dev = [
     "ruff>=0.17",
     "pyright>=1.1.414",
     "jsonschema>=4.26",
+    "opentelemetry-sdk>=1.30",
 ]
 
 [tool.pytest.ini_options]

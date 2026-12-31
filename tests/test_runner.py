@@ -146,3 +146,10 @@ def test_the_log_keeps_what_the_agent_printed_as_it_is(tmp_path: Path) -> None:
     log.write_bytes(b"10%\r20%\r\n\xff key-1234567890")
     clean_log(log, {"key-1234567890": "MODEL_API_KEY"})
     assert log.read_bytes() == b"10%\r20%\r\n\xff <MODEL_API_KEY>"
+
+
+def test_each_run_has_its_own_trace_id_that_the_agent_sees() -> None:
+    first, second = run_all("trace_id")
+    assert first.result == {"span": first.trace_id, "environment": first.trace_id}
+    assert second.result == {"span": second.trace_id, "environment": second.trace_id}
+    assert first.trace_id != second.trace_id

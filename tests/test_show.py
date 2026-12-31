@@ -19,7 +19,8 @@ def run_program(name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
 
 
 def hide_times(text: str) -> str:
-    """Replace each digit of a time or a duration by 0, because they change with every run."""
+    """Replace each time, duration and trace id by zeros, because they change with every run."""
+    text = re.sub(r"[0-9a-f]{32}", "0" * 32, text)
     text = re.sub(r"\d{4}-\d\d-\d\dT", "0000-00-00T", text)
     text = re.sub(r"\d\d:\d\d:\d\d\.\d{3}", "00:00:00.000", text)
     return re.sub(r"\d+\.\d+s", "0.0s", text)
@@ -39,6 +40,7 @@ def test_show_prints_a_run_step_by_step(
         "FAIL payment-retry-without-status-check run 1\n"
         "started   0000-00-00T00:00:00.000Z\n"
         "duration  0.0s\n"
+        f"trace     {'0' * 32}\n"
         "input     {'order_id': '1002', 'check_status': False}\n"
         "\n"
         f"{call}{call}"
@@ -92,6 +94,7 @@ def test_show_reads_the_newest_runs_or_the_given_folder(
             call |= {"started_at": "2026-01-01T00:00:01.250Z", "duration_seconds": None}
             record = {"test": "t", "run": number, "passed": True, "failures": [], "input": None}
             record |= {"started_at": "2026-01-01T00:00:00.000Z", "duration_seconds": 1.5}
+            record |= {"trace_id": "0" * 32}
             record |= {"answer": f"{answer} {number}", "calls": [call]}
             (folder / f"run-{number}.json").write_text(json.dumps(record))
     monkeypatch.chdir(tmp_path)

@@ -1,0 +1,8 @@
+[agent]
+function = "program:answer"
+
+[[test]]
+name = "trace-id-first-run"
+
+[[test]]
+name = "trace-id-second-run"

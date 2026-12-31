@@ -14,6 +14,7 @@ from typing import Any
 from scrimmage.config import Config, Test
 from scrimmage.redaction import find_secrets, redact_text
 from scrimmage.tool_calls import ToolCall, format_now, read_calls
+from scrimmage.tracing import create_traceparent, get_trace_id
 
 
 @dataclass(frozen=True)
@@ -28,6 +29,7 @@ class Run:
     # compare=False, so that two runs are equal whenever they were made.
     started_at: str = field(default="", compare=False)
     duration_seconds: float = field(default=0, compare=False)
+    trace_id: str = field(default="", compare=False)
     secrets: dict[str, str] = field(default_factory=dict[str, str], compare=False, repr=False)
 
 
@@ -62,13 +64,18 @@ def run_function(config: Config, function: str, given: dict[str, Any], log_file:
     """Call the function in a process of its own, so that nothing is left from an earlier run."""
     timeout = config.agent.timeout_seconds
     error = None
+    traceparent = create_traceparent()
+    environment = {
+        "PYTHONUNBUFFERED": "1",  # a crash must not lose the last prints
+        "TRACEPARENT": traceparent,
+    }
     started_at = format_now()
     start = time.monotonic()
     with tempfile.TemporaryDirectory() as folder, log_file.open("wb") as log:
         process = subprocess.Popen(
             [sys.executable, "-m", "scrimmage.agent_process", function, folder],
             cwd=config.root,
-            env=os.environ | {"PYTHONUNBUFFERED": "1"},  # a crash must not lose the last prints
+            env=os.environ | environment,
             stdin=subprocess.PIPE,
             stdout=log,
             stderr=log,
@@ -99,6 +106,7 @@ def run_function(config: Config, function: str, given: dict[str, Any], log_file:
         calls=calls,
         started_at=started_at,
         duration_seconds=duration,
+        trace_id=get_trace_id(traceparent),
         secrets=secrets,
     )
 

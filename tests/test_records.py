@@ -1,6 +1,7 @@
 """Tests of records.py, the files that each run leaves behind."""
 
 import json
+import re
 import shutil
 from pathlib import Path
 from typing import Any
@@ -28,6 +29,7 @@ def test_a_run_that_prints_nothing_leaves_only_its_data(tmp_path: Path) -> None:
     ]
     record = json.loads((folder / "2-payment-retry-without-status-check/run-1.json").read_text())
     times = [record.pop("started_at"), record.pop("duration_seconds")]
+    assert re.fullmatch("[0-9a-f]{32}", record.pop("trace_id"))
     for call in record["calls"]:
         times += [call.pop("started_at"), call.pop("duration_seconds")]
     assert None not in times

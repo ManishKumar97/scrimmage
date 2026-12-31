@@ -40,6 +40,7 @@ def save_run(file: Path, number: int, test: Test, run: Run, failures: list[str])
         "failures": failures,
         "started_at": run.started_at,
         "duration_seconds": run.duration_seconds,
+        "trace_id": run.trace_id,
         "input": test.input,
         "answer": run.result,
         "calls": [asdict(call) for call in run.calls],

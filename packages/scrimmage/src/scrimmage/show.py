@@ -18,6 +18,7 @@ def format_run(record: dict[str, Any]) -> str:
         f"{'PASS' if record['passed'] else 'FAIL'} {record['test']} run {record['run']}",
         f"started   {record['started_at']}",
         f"duration  {record['duration_seconds']}s",
+        f"trace     {record['trace_id']}",
         f"input     {format_value(record['input'])}",
         "",
     ]
