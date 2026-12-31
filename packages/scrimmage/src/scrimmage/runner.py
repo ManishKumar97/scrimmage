@@ -23,20 +23,39 @@ class Run:
     verify_error: str | None = None  # why the verify function did not finish, or None
 
 
+def set_up_environment(function: str, root: Path) -> str | None:
+    """Call the setup function of the environment and return its error, or None."""
+    given: dict[str, Any] = {
+        "input": None,
+        "setup": None,
+        "faults": [],
+        "mocks": [],
+        "expected_tools": [],
+        "verify": None,
+    }
+    return run_function(function, root, given).error
+
+
 def run_agent(config: Config, test: Test) -> Run:
-    """Call the agent once, in a process of its own, so that nothing is left from an earlier run."""
+    """Call the agent once for a test."""
     given = {
         "input": test.input,
+        "setup": test.setup,
         "faults": [asdict(fault) for fault in test.faults],
         "mocks": [asdict(mock) for mock in test.mocks],
         "expected_tools": [call.tool for call in test.expect.calls],
         "verify": test.expect.verify,
     }
+    return run_function(config.agent.function, config.root, given)
+
+
+def run_function(function: str, root: Path, given: dict[str, Any]) -> Run:
+    """Call the function in a process of its own, so that nothing is left from an earlier run."""
     with tempfile.TemporaryDirectory() as folder:
         outcome_file = Path(folder) / "outcome.json"
         process = subprocess.run(
-            [sys.executable, "-m", "scrimmage.agent_process", config.agent.function, outcome_file],
-            cwd=config.root,
+            [sys.executable, "-m", "scrimmage.agent_process", function, outcome_file],
+            cwd=root,
             input=json.dumps(given).encode(),
         )
         if not outcome_file.exists():  # the agent ended the process itself, as sys.exit does

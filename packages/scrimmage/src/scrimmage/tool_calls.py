@@ -39,10 +39,10 @@ class ToolCall:
 
 @dataclass
 class Recording:
-    """The calls of one run. When the agent is done, all its tools are the real ones again."""
+    """The calls of one run. Outside the agent, all tools are the real ones."""
 
     calls: list[ToolCall] = field(default_factory=list[ToolCall])  # in the order they were made
-    agent_is_done: bool = False
+    agent_is_running: bool = False
 
 
 def replace_tools(
@@ -92,7 +92,7 @@ def record_calls(
 
     @functools.wraps(real_tool)  # keeps the name and the docstring of the real tool
     def recording_tool(*args: Any, **kwargs: Any) -> Any:
-        if recording.agent_is_done:
+        if not recording.agent_is_running:
             return real_tool(*args, **kwargs)
         call = ToolCall(tool, ToolKind.REAL, get_args_by_name(real_tool, args, kwargs))
         recording.calls.append(call)
@@ -128,7 +128,7 @@ def record_async_calls(
 
     @functools.wraps(real_tool)
     async def recording_tool(*args: Any, **kwargs: Any) -> Any:
-        if recording.agent_is_done:
+        if not recording.agent_is_running:
             return await real_tool(*args, **kwargs)
         call = ToolCall(tool, ToolKind.REAL, get_args_by_name(real_tool, args, kwargs))
         recording.calls.append(call)

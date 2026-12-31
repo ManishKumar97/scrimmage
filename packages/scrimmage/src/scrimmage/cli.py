@@ -103,6 +103,11 @@ def run_test(path: Path) -> int:
     found = read_config(path)
     if found is None:
         return STATUS_ERROR
+    if found.environment.setup:
+        error = runner.set_up_environment(found.environment.setup, found.root)
+        if error:
+            print(f"[environment] setup: {error}", file=sys.stderr)
+            return STATUS_ERROR
     failed = 0
     for test in found.tests:
         failures_by_run = [run_once(found, test) for _ in range(test.runs)]

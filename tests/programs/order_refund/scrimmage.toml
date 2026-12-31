@@ -1,0 +1,31 @@
+[agent]
+function = "program:refund_order"
+
+[environment]
+setup = "fixtures:create_tables"
+
+[[test]]
+name  = "refund-existing-order"
+input = "1234"
+runs  = 3
+setup = "fixtures:one_order"
+
+[test.expect]
+answer_contains = ["is refunded"]
+verify          = "checks:refunded_once"
+
+[[test.expect.calls]]
+tool  = "tools:create_order"
+times = 0
+
+[[test]]
+name  = "refund-unknown-order"
+input = "1234"
+setup = "fixtures:no_orders"
+
+[test.expect]
+answer_contains = ["was not found"]
+
+[[test.expect.calls]]
+tool  = "tools:create_refund"
+times = 0

@@ -4,6 +4,9 @@ GOOD = """
 [agent]
 function = "acme.agent:answer"
 
+[environment]
+setup = "acme.fixtures:create_tables"
+
 [[test]]
 name  = "order-status"
 input = "Where is order 1234?"
@@ -50,6 +53,7 @@ answer_contains = ["could not find"]
 name  = "refund"
 input = {order_id = "1234", reason = "damaged"}
 runs  = 3
+setup = "acme.fixtures:one_open_order"
 
 [test.expect]
 verify = "acme.checks:order_is_refunded"
@@ -216,6 +220,23 @@ expect   = {answer_contains = ["x"]}
 """,
         [
             "[[test]] 't': name used 3 times",
+        ],
+    ),
+    "setup": (
+        """
+[agent]
+function = "acme.agent:answer"
+[environment]
+setup   = "create_tables"
+cleanup = "acme.fixtures:drop_tables"
+[[test]]
+name  = "t"
+setup = 5
+""",
+        [
+            "[environment] cleanup: unknown",
+            "[environment] setup: expected a path such as shop.agent:answer, got 'create_tables'",
+            "[[test]] 't' setup: expected a path such as shop.agent:answer, got 5",
         ],
     ),
     "runs": (

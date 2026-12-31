@@ -1,7 +1,9 @@
-"""Runs inside the agent's own process. Calls the agent, then verify, and saves what happened.
+"""Runs inside the agent's own process. Calls the agent and saves what happened.
+
+The setup of the test runs before the agent and verify runs after it, both with the real tools.
 
 runner.py starts it with two words, the agent's function and a file for the outcome. It sends the
-input, the faults, the mocks, the expected tools and the verify function as JSON on stdin.
+names of the other functions, the input, the faults, the mocks and the expected tools as JSON.
 """
 
 import asyncio
@@ -26,16 +28,22 @@ def main() -> None:
     mocks = [Mock(**mock) for mock in given["mocks"]]
     recording = Recording()
     outcome: dict[str, Any] = {"result": None, "error": None}
+    failed_in = ""  # the setup function while it runs, to name it when it fails
     try:
         # Before the agent is imported, so that it finds the replaced tools and not the real ones.
         replace_tools(faults, mocks, given["expected_tools"], recording)
+        if given["setup"] is not None:
+            failed_in = f"{given['setup']}: "
+            run_if_coroutine(import_function(given["setup"])())
+            failed_in = ""
+        recording.agent_is_running = True
         answer = call_agent(function, given["input"])
+        recording.agent_is_running = False
         outcome["result"] = convert_for_json(answer)
     except Exception as exc:
-        outcome["error"] = describe_error(exc)
+        outcome["error"] = failed_in + describe_error(exc)
     else:
         if given["verify"] is not None:
-            recording.agent_is_done = True  # from here on every tool is the real one
             outcome |= call_verify(given["verify"], answer)
     outcome["calls"] = [asdict(call) for call in recording.calls]
     Path(outcome_file).write_text(json.dumps(outcome), encoding="utf-8")

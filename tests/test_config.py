@@ -19,12 +19,14 @@ def write_and_load(folder: Path, text: str) -> config.Config:
 def test_a_good_file_becomes_the_settings(tmp_path: Path) -> None:
     assert write_and_load(tmp_path, config_cases.GOOD) == config.Config(
         agent=config.Agent(function="acme.agent:answer"),
+        environment=config.Environment(setup="acme.fixtures:create_tables"),
         tests=[
             config.Test(
                 name="order-status",
                 input="Where is order 1234?",
                 runs=10,
                 min_passes=8,
+                setup=None,
                 mocks=[
                     config.Mock(
                         "acme.tools:get_order",
@@ -58,6 +60,7 @@ def test_a_good_file_becomes_the_settings(tmp_path: Path) -> None:
                 input="Where is order 1234?",
                 runs=1,
                 min_passes=1,
+                setup=None,
                 mocks=[],
                 faults=[config.Fault("acme.tools:get_order", do="timeout")],
                 expect=config.Expect(answer_contains=["could not find"], calls=[], verify=None),
@@ -67,6 +70,7 @@ def test_a_good_file_becomes_the_settings(tmp_path: Path) -> None:
                 input={"order_id": "1234", "reason": "damaged"},
                 runs=3,
                 min_passes=3,
+                setup="acme.fixtures:one_open_order",
                 mocks=[],
                 faults=[],
                 expect=config.Expect(
@@ -78,6 +82,7 @@ def test_a_good_file_becomes_the_settings(tmp_path: Path) -> None:
                 input=None,
                 runs=1,
                 min_passes=1,
+                setup=None,
                 mocks=[],
                 faults=[],
                 expect=config.Expect(answer_contains=[], calls=[], verify=None),
@@ -123,5 +128,14 @@ def test_a_folder_in_place_of_the_file_says_why(tmp_path: Path) -> None:
 def test_mocks_for_1_and_for_true_are_different() -> None:
     mocks = [config.Mock("bank:pay", {"urgent": value}, returns="paid") for value in (1, True)]
     expect = config.Expect(answer_contains=[], calls=[], verify=None)
-    test = config.Test("t", input=None, runs=1, min_passes=1, mocks=mocks, faults=[], expect=expect)
+    test = config.Test(
+        "t",
+        input=None,
+        runs=1,
+        min_passes=1,
+        setup=None,
+        mocks=mocks,
+        faults=[],
+        expect=expect,
+    )
     assert config.find_unused_mocks([test]) == []

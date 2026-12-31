@@ -23,6 +23,13 @@ class Agent:
 
 
 @dataclass(frozen=True)
+class Environment:
+    """The [environment] table, what all tests share."""
+
+    setup: str | None  # the customer's own function, runs once before the first test
+
+
+@dataclass(frozen=True)
 class ExpectedCall:
     """One [[test.expect.calls]] table, a call the agent must make."""
 
@@ -66,6 +73,7 @@ class Test:
     input: str | dict[str, Any] | None  # a text, a table of arguments, or nothing
     runs: int  # how often to run it, once when not set
     min_passes: int  # how many of the runs must pass, all of them when not set
+    setup: str | None  # the customer's own function, runs before every run of this test
     mocks: list[Mock]
     faults: list[Fault]
     expect: Expect
@@ -76,6 +84,7 @@ class Config:
     """Everything in one scrimmage.toml."""
 
     agent: Agent
+    environment: Environment
     tests: list[Test]
     root: Path  # the folder that holds the file
 
@@ -105,6 +114,7 @@ def build(path: Path, data: dict[str, Any]) -> Config:
     """Make the settings from a file that fits the schema."""
     config = Config(
         agent=read_agent(data["agent"]),
+        environment=read_environment(data.get("environment", {})),
         tests=[read_test(test) for test in data["test"]],
         root=path.parent,
     )
@@ -190,6 +200,10 @@ def read_agent(table: dict[str, Any]) -> Agent:
     return Agent(function=table["function"])
 
 
+def read_environment(table: dict[str, Any]) -> Environment:
+    return Environment(setup=table.get("setup"))
+
+
 def read_test(table: dict[str, Any]) -> Test:
     runs = table.get("runs", 1)
     return Test(
@@ -197,6 +211,7 @@ def read_test(table: dict[str, Any]) -> Test:
         input=table.get("input"),
         runs=runs,
         min_passes=table.get("min_passes", runs),
+        setup=table.get("setup"),
         mocks=[read_mock(mock) for mock in table.get("mock", [])],
         faults=[read_fault(fault) for fault in table.get("fault", [])],
         expect=read_expect(table.get("expect", {})),

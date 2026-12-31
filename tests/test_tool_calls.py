@@ -22,7 +22,7 @@ def add_to_cart(cart: list[str], item: str = "book") -> list[str]:
 
 def test_a_call_is_recorded_as_it_was_made() -> None:
     """The tool changes the list, but the record must still show it empty."""
-    recording = Recording()
+    recording = Recording(agent_is_running=True)
     recorded = record_calls(add_to_cart, "shop:add_to_cart", recording, None, None)
     cart: list[str] = []
     assert recorded(cart) is cart  # the agent gets the very same object as without Scrimmage
@@ -33,7 +33,7 @@ def test_a_call_is_recorded_as_it_was_made() -> None:
 
 
 def test_a_call_that_does_not_fit_the_tool_is_recorded_with_its_error() -> None:
-    recording = Recording()
+    recording = Recording(agent_is_running=True)
     recorded = record_calls(add_to_cart, "shop:add_to_cart", recording, None, None)
     with pytest.raises(TypeError):
         recorded([], colour="red")
@@ -45,7 +45,7 @@ def test_a_call_that_does_not_fit_the_tool_is_recorded_with_its_error() -> None:
 
 
 def test_an_object_is_recorded_as_text() -> None:
-    recording = Recording()
+    recording = Recording(agent_is_running=True)
     record_calls(repr, "builtins:repr", recording, None, None)(ValueError)
     [call] = recording.calls
     assert call.args == {"obj": "<class 'ValueError'>"}
@@ -55,7 +55,7 @@ def test_an_async_tool_that_fails_is_recorded_with_its_error() -> None:
     async def send(text: str) -> None:
         raise ConnectionError("offline")
 
-    recording = Recording()
+    recording = Recording(agent_is_running=True)
     with pytest.raises(ConnectionError):
         asyncio.run(record_async_calls(send, "mail:send", recording, None, None)("Hi"))
     assert recording.calls == [
@@ -72,23 +72,27 @@ def test_a_change_to_a_mocked_result_does_not_reach_the_next_call() -> None:
 def test_the_function_in_place_of_the_tool_keeps_its_name() -> None:
     """Agent frameworks tell the model the name of the function."""
     assert (
-        record_calls(add_to_cart, "shop:add_to_cart", Recording(), None, None).__name__
+        record_calls(
+            add_to_cart, "shop:add_to_cart", Recording(agent_is_running=True), None, None
+        ).__name__
         == "add_to_cart"
     )
 
 
 def test_a_wrong_call_fails_with_a_mock_too() -> None:
     mock = Mock("shop:add_to_cart", args={}, returns=["book"])
-    recorded = record_calls(add_to_cart, "shop:add_to_cart", Recording(), None, [mock])
+    recorded = record_calls(
+        add_to_cart, "shop:add_to_cart", Recording(agent_is_running=True), None, [mock]
+    )
     with pytest.raises(TypeError, match="missing a required argument: 'cart'"):
         recorded()
 
 
-def test_when_the_agent_is_done_the_real_tool_runs_and_nothing_is_recorded() -> None:
+def test_outside_the_agent_the_real_tool_runs_and_nothing_is_recorded() -> None:
     async def get_price() -> int:
         return 100
 
-    recording = Recording(agent_is_done=True)
+    recording = Recording(agent_is_running=False)
     cart_mock = Mock("shop:add_to_cart", args={}, returns=["mocked"])
     price_mock = Mock("shop:get_price", args={}, returns=1)
     add = record_calls(add_to_cart, "shop:add_to_cart", recording, None, [cart_mock])
@@ -100,7 +104,7 @@ def test_when_the_agent_is_done_the_real_tool_runs_and_nothing_is_recorded() -> 
 
 def test_timeout_after_execution_runs_the_tool() -> None:
     fault = Fault("shop:add_to_cart", do="timeout_after_execution")
-    recording = Recording()
+    recording = Recording(agent_is_running=True)
     cart: list[str] = []
     with pytest.raises(TimeoutError):
         record_calls(add_to_cart, "shop:add_to_cart", recording, fault, None)(cart)
@@ -119,7 +123,11 @@ def test_timeout_after_execution_runs_an_async_tool() -> None:
 
     fault = Fault("shop:add", do="timeout_after_execution")
     with pytest.raises(TimeoutError):
-        asyncio.run(record_async_calls(add, "shop:add", Recording(), fault, None)("pen"))
+        asyncio.run(
+            record_async_calls(add, "shop:add", Recording(agent_is_running=True), fault, None)(
+                "pen"
+            )
+        )
     assert cart == ["pen"]
 
 
@@ -128,11 +136,15 @@ def test_error_and_timeout_do_not_run_the_tool(do: str) -> None:
     cart: list[str] = []
     fault = Fault("shop:add_to_cart", do=do)
     with pytest.raises((RuntimeError, TimeoutError)):
-        record_calls(add_to_cart, "shop:add_to_cart", Recording(), fault, None)(cart)
+        record_calls(
+            add_to_cart, "shop:add_to_cart", Recording(agent_is_running=True), fault, None
+        )(cart)
     assert cart == []
 
 
 def test_timeout_after_execution_does_not_hide_a_tool_error() -> None:
     fault = Fault("shop:add_to_cart", do="timeout_after_execution")
     with pytest.raises(TypeError):
-        record_calls(add_to_cart, "shop:add_to_cart", Recording(), fault, None)()
+        record_calls(
+            add_to_cart, "shop:add_to_cart", Recording(agent_is_running=True), fault, None
+        )()

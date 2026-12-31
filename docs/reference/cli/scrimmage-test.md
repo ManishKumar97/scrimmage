@@ -22,11 +22,15 @@ usage: scrimmage test [-h] [path]
 [agent]
 function = "shop.agent:answer"
 
+[environment]
+setup = "shop.fixtures:create_tables"
+
 [[test]]
 name       = "refund-order"
 input      = "Refund order 1234."
 runs       = 10
 min_passes = 8
+setup      = "shop.fixtures:one_open_order"
 
 [[test.mock]]
 tool    = "shop.tools:get_order"
@@ -52,6 +56,7 @@ Only `function` and `name` are required.
 | Setting | Meaning |
 | --- | --- |
 | `function` | The function of your agent. |
+| `setup` | Your own function. In `[environment]` it runs once, before the first test. In a `[[test]]` it runs before every run of that test. |
 | `name` | The name of the test. |
 | `input` | A text, or a table of keyword arguments. |
 | `runs` | How often the test runs. The default is 1. |
@@ -65,7 +70,7 @@ Only `function` and `name` are required.
 With `timeout_after_execution` the tool really runs and then times out, so use a test environment.
 
 Each run starts a new process.
-Files and databases keep the changes of earlier runs.
+Files and databases keep the changes of earlier runs, so clean them in the `setup` of the test.
 
 ## Exit codes
 
@@ -73,7 +78,7 @@ Files and databases keep the changes of earlier runs.
 | --- | --- |
 | 0 | Every test passed. |
 | 1 | At least one test failed, or the agent crashed. |
-| 2 | The file has a mistake or cannot be read. No test ran. |
+| 2 | The file has a mistake or cannot be read, or the `setup` of `[environment]` failed. No test ran. |
 
 ## Example
 

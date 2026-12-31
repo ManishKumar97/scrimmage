@@ -55,7 +55,7 @@ def name_key(where: str, key: str) -> str:
     """Name a key, such as [agent] runs."""
     if where:
         return f"{where} {key}"
-    return {"agent": "[agent]", "test": "[[test]]"}.get(key, key)
+    return {"agent": "[agent]", "environment": "[environment]", "test": "[[test]]"}.get(key, key)
 
 
 def name_item(where: str, index: int, item: object) -> str:

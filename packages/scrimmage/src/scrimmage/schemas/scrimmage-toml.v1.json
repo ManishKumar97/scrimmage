@@ -11,6 +11,9 @@
     "agent": {
       "$ref": "#/$defs/agent"
     },
+    "environment": {
+      "$ref": "#/$defs/environment"
+    },
     "test": {
       "type": "array",
       "minItems": 1,
@@ -52,6 +55,15 @@
           "type": "integer",
           "minimum": 0,
           "errorMessage": "expected 0 or more"
+        }
+      }
+    },
+    "environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "setup": {
+          "$ref": "#/$defs/import_path"
         }
       }
     },
@@ -149,6 +161,9 @@
           "type": "integer",
           "minimum": 1,
           "errorMessage": "expected 1 or more"
+        },
+        "setup": {
+          "$ref": "#/$defs/import_path"
         },
         "expect": {
           "$ref": "#/$defs/expect"
