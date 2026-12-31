@@ -6,7 +6,7 @@ import tools
 
 
 def load_key() -> None:
-    os.environ["PAYMENT_API_KEY"] = "pay-1234567890"
+    os.environ["PAYMENT_API_KEY"] = 'pay-1234"567890'  # a quote looks different in JSON
 
 
 def leak(way: str) -> str:

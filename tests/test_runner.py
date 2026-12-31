@@ -13,7 +13,7 @@ from pathlib import Path
 
 from scrimmage import config
 from scrimmage.runner import Run, clean_log, run_agent
-from scrimmage.tool_calls import ToolCall, ToolKind
+from scrimmage.spans import NEVER_ENDED, ToolCall, ToolKind, read_tool_calls
 
 PROGRAMS = Path(__file__).parent / "programs"
 
@@ -61,7 +61,7 @@ def test_each_call_of_a_named_tool_is_recorded() -> None:
     email = {"to": "ada@example.com", "text": "We could not charge you."}
     order = {"id": "1234", "status": "shipped"}
     closed = "ConnectionError: the bank is closed"
-    assert run.calls == [
+    assert read_tool_calls(run.spans) == [
         ToolCall("tools:get_order", ToolKind.REAL, {"order_id": "1234"}, result=order),
         ToolCall("tools:charge", ToolKind.REAL, {"order_id": "1234"}, error=closed),
         ToolCall("tools:send_email", ToolKind.REAL, email, result="sent"),
@@ -71,14 +71,14 @@ def test_each_call_of_a_named_tool_is_recorded() -> None:
 def test_a_mock_or_a_fault_answers_in_place_of_the_tool() -> None:
     mocks, other_order, timeout, error = run_all("mocks_and_faults")
     assert mocks.result == ["a mocked order", "a mocked email"]
-    assert [call.kind for call in mocks.calls] == [ToolKind.MOCK, ToolKind.MOCK]
+    assert [call.kind for call in read_tool_calls(mocks.spans)] == [ToolKind.MOCK, ToolKind.MOCK]
 
     # The mock is only for order 1234. The real tool must not run for another order.
     assert other_order.error == ("LookupError: no mock for tools:get_order(order_id='5678')")
 
     assert timeout.result == ["TimeoutError: tools:get_order timed out", "a mocked email"]
     assert error.result == ["RuntimeError: tools:get_order failed", "a real email"]
-    assert [call.kind for call in timeout.calls] == [ToolKind.FAULT, ToolKind.MOCK]
+    assert [call.kind for call in read_tool_calls(timeout.spans)] == [ToolKind.FAULT, ToolKind.MOCK]
 
 
 def test_verify_gets_the_very_answer_and_the_real_tools() -> None:
@@ -86,14 +86,14 @@ def test_verify_gets_the_very_answer_and_the_real_tools() -> None:
     for run in (of_object, of_table, of_nothing):
         assert run.verify_error is None
         assert run.verify_result is True
-        assert len(run.calls) == 1  # only the call of the agent, not the one of verify
+        assert len(run.spans) == 1  # only the call of the agent, not the one of verify
 
 
 def test_a_verify_that_fails_does_not_hide_the_run() -> None:
     _, _, _, fails, ends = run_all("verify_function")
     assert (fails.error, fails.verify_error) == (None, "OSError: no file")
     assert (ends.error, ends.verify_error) == (None, "SystemExit: 3")
-    assert len(ends.calls) == 1
+    assert len(ends.spans) == 1
 
 
 def wait_until_stopped(pid: int) -> bool:
@@ -112,10 +112,11 @@ def test_a_run_that_takes_too_long_is_stopped_with_all_its_processes(tmp_path: P
     folder = shutil.copytree(PROGRAMS / "slow_response", tmp_path / "slow_response")
     settings = config.load(folder / "scrimmage.toml")
     run = run_agent(settings, settings.tests[0], folder / "run.log")
-    assert run == Run(None, "timed out after 2s", run.calls)
-    assert 2 <= run.duration_seconds < 5
-    [call] = run.calls
-    assert (call.tool, call.duration_seconds) == ("program:ask_model", None)  # it never ended
+    assert run == Run(None, "timed out after 2s", run.spans)
+    assert 2 <= (run.end_ns - run.start_ns) / 1e9 < 5
+    [span] = run.spans
+    assert (span.name, span.error) == ("execute_tool program:ask_model", NEVER_ENDED)
+    assert span.end_ns == run.end_ns
     assert (folder / "run.log").read_text() == "key <MODEL_API_KEY>\n"
     assert wait_until_stopped(int((folder / "child.pid").read_text()))
 
@@ -136,7 +137,7 @@ def test_ctrl_c_stops_all_processes_of_the_run(tmp_path: Path) -> None:
     scrimmage.send_signal(signal.SIGINT)  # what the terminal sends for Ctrl+C
     scrimmage.wait(timeout=10)
     assert wait_until_stopped(int(pid_file.read_text()))
-    [log] = folder.glob("scrimmage-runs/*/*/run-1.log")
+    [log] = folder.glob("scrimmage-runs/*/*-run-1.log")
     assert log.read_text() == "key <MODEL_API_KEY>\n"
 
 
@@ -148,8 +149,10 @@ def test_the_log_keeps_what_the_agent_printed_as_it_is(tmp_path: Path) -> None:
     assert log.read_bytes() == b"10%\r20%\r\n\xff <MODEL_API_KEY>"
 
 
-def test_each_run_has_its_own_trace_id_that_the_agent_sees() -> None:
+def test_the_customers_own_spans_are_in_the_trace_of_the_run() -> None:
     first, second = run_all("trace_id")
-    assert first.result == {"span": first.trace_id, "environment": first.trace_id}
-    assert second.result == {"span": second.trace_id, "environment": second.trace_id}
+    for run in (first, second):
+        assert (run.result["span"], run.result["environment"]) == (run.trace_id, run.trace_id)
     assert first.trace_id != second.trace_id
+    [call] = first.spans
+    assert (call.trace_id, call.parent_id) == (first.trace_id, first.result["span_id"])

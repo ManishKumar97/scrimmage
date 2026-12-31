@@ -4,5 +4,8 @@ function = "program:answer"
 [[test]]
 name = "trace-id-first-run"
 
+[[test.expect.calls]]
+tool = "tools:get_order"
+
 [[test]]
 name = "trace-id-second-run"

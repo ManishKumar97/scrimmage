@@ -6,7 +6,7 @@ from typing import Any
 from scrimmage.compare import args_match, values_equal
 from scrimmage.config import Expect, ExpectedCall
 from scrimmage.runner import Run
-from scrimmage.tool_calls import ToolCall, format_args, format_call
+from scrimmage.spans import ToolCall, format_args, format_call, read_tool_calls
 
 
 @dataclass(frozen=True)
@@ -22,7 +22,7 @@ def find_failures(expect: Expect, run: Run) -> list[Failure]:
     """Return each thing that is not as expected. With none, the test passed."""
     failures = [
         *check_answer(expect.answer_contains, run.result),
-        *check_calls(expect.calls, run.calls),
+        *check_calls(expect.calls, read_tool_calls(run.spans)),
     ]
     if expect.verify is not None:
         failures += check_verify(expect.verify, run)

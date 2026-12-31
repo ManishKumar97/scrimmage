@@ -7,7 +7,7 @@ import pytest
 from scrimmage.config import Expect, ExpectedCall
 from scrimmage.judge import Failure, check_answer, check_calls, check_verify, find_failures
 from scrimmage.runner import Run
-from scrimmage.tool_calls import ToolCall, ToolKind
+from scrimmage.spans import ToolCall, ToolKind
 
 CALLS = [
     ToolCall("bank:charge", ToolKind.FAULT, {"card": "A", "euros": 5}, error="TimeoutError: slow"),
@@ -122,7 +122,7 @@ def test_the_verify_function_must_return_true(run: Run, failures: list[Failure])
 def test_everything_in_expect_is_checked() -> None:
     refund = ExpectedCall("bank:refund", {}, returns=None, times=None)
     expect = Expect(answer_contains=["paid"], calls=[refund], verify="checks:verify")
-    assert find_failures(expect, Run("Hi", None, CALLS, verify_result=False)) == [
+    assert find_failures(expect, Run("Hi", None, verify_result=False)) == [
         Failure("answer", "'paid'", "'Hi'"),
         Failure("bank:refund", "a call", "no calls"),
         Failure("checks:verify", "True", "False"),

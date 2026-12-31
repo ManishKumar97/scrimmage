@@ -17,10 +17,13 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from opentelemetry import context
+
 from scrimmage.config import Fault, Mock
+from scrimmage.model_calls import record_model_calls
+from scrimmage.recording import Recording
 from scrimmage.redaction import find_secrets
-from scrimmage.tool_calls import Recording, convert_for_json, replace_tools
-from scrimmage.tracing import join_trace
+from scrimmage.tool_calls import convert_for_json, replace_tools
 
 
 def main() -> None:
@@ -28,13 +31,14 @@ def main() -> None:
     given = json.load(sys.stdin)
     faults = [Fault(**fault) for fault in given["faults"]]
     mocks = [Mock(**mock) for mock in given["mocks"]]
-    recording = Recording(Path(folder, "calls.jsonl"))
+    recording = Recording(Path(folder, "spans.jsonl"), os.environ["TRACEPARENT"])
     outcome: dict[str, Any] = {"result": None, "error": None}
     failed_in = ""  # the setup function while it runs, to name it when it fails
-    join_trace(os.environ["TRACEPARENT"])
+    context.attach(recording.run_context)  # so that the customer's own spans are in the trace too
     try:
         # Before the agent is imported, so that it finds the replaced tools and not the real ones.
         replace_tools(faults, mocks, given["expected_tools"], recording)
+        record_model_calls(recording)
         if given["setup"] is not None:
             failed_in = f"{given['setup']}: "
             run_if_coroutine(import_function(given["setup"])())

@@ -6,7 +6,8 @@ readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
-dependencies = []
+# Any version that a customer has. The tests run with the oldest and the newest.
+dependencies = ["opentelemetry-sdk>=1.20"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Operating System :: POSIX :: Linux",

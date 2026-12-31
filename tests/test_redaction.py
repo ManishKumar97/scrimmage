@@ -2,7 +2,7 @@
 
 from scrimmage.config import Mock
 from scrimmage.redaction import find_secrets, redact, redact_text
-from scrimmage.tool_calls import ToolCall, ToolKind
+from scrimmage.spans import ToolCall, ToolKind
 
 
 def test_a_secret_is_found_by_the_name_of_its_variable() -> None:

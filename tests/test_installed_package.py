@@ -24,12 +24,12 @@ def run_process(
     return subprocess.run(command, cwd=cwd, env=env, capture_output=True, text=True, timeout=600)
 
 
-def install_scrimmage(package_file: Path, folder: Path, python: str = OLDEST_PYTHON) -> Path:
+def install_scrimmage(package_file: Path, folder: Path, *others: str) -> Path:
     """Install Scrimmage into a new environment and return the folder that holds its commands."""
-    subprocess.run(["uv", "venv", "-p", python, folder], env=CLEAN_ENV, check=True)
+    subprocess.run(["uv", "venv", "-p", OLDEST_PYTHON, folder], env=CLEAN_ENV, check=True)
     commands = folder / "bin"
     subprocess.run(
-        ["uv", "pip", "install", "-p", commands / "python", "--no-index", package_file],
+        ["uv", "pip", "install", "-p", commands / "python", package_file, *others],
         env=CLEAN_ENV,
         check=True,
     )
@@ -73,8 +73,14 @@ def test_importing_scrimmage_loads_nothing_else(package_file: Path, tmp_path: Pa
     assert result.stdout == "{'scrimmage'}\n"
 
 
-def test_a_test_runs_without_opentelemetry(package_file: Path, tmp_path: Path) -> None:
-    commands = install_scrimmage(package_file, tmp_path / "env")
-    program = shutil.copytree(PROGRAMS / "text_response", tmp_path / "program")
+@pytest.mark.parametrize("version", ["==1.20.0", "==1.30.0", ""])
+def test_a_test_runs_with_the_opentelemetry_of_the_customer(
+    version: str, package_file: Path, tmp_path: Path
+) -> None:
+    """Scrimmage must work with the version that is there, from the oldest to the newest."""
+    commands = install_scrimmage(package_file, tmp_path / "env", f"opentelemetry-sdk{version}")
+    program = shutil.copytree(PROGRAMS / "trace_id", tmp_path / "program")
     result = run_process([commands / "scrimmage", "test"], program)
-    assert "2 passed, 0 failed" in result.stdout
+    assert "2 passed, 0 failed" in result.stdout, result.stdout
+    shown = run_process([commands / "scrimmage", "show", "trace-id-first-run"], program)
+    assert "tools:get_order returned 'shipped'" in shown.stdout

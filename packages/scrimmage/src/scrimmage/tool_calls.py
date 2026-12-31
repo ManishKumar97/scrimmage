@@ -9,85 +9,13 @@ import functools
 import importlib
 import inspect
 import json
-import threading
-import time
 from collections.abc import Callable
-from dataclasses import asdict, dataclass, field
-from datetime import UTC, datetime
-from enum import StrEnum
-from pathlib import Path
 from typing import Any
 
 from scrimmage.compare import args_match
 from scrimmage.config import Fault, Mock
-
-
-class ToolKind(StrEnum):
-    """What answers a call to a tool."""
-
-    REAL = "real"
-    MOCK = "mock"
-    FAULT = "fault"
-
-
-@dataclass
-class ToolCall:
-    """One call the agent made to a tool."""
-
-    tool: str  # the function, such as shop.tools:get_order
-    kind: ToolKind
-    args: dict[str, Any]
-    result: Any = None  # what the agent got back
-    error: str | None = None  # what the agent got as an error, or None
-    # compare=False, so that two calls are equal whenever they were made.
-    number: int = field(default=0, compare=False)  # 1 for the first call of the run
-    started_at: str = field(default="", compare=False)
-    duration_seconds: float | None = field(default=None, compare=False)  # None if it never ended
-
-
-@dataclass
-class Recording:
-    """The calls of one run. Outside the agent, all tools are the real ones.
-
-    Each call is written to the file when it starts and again when it ends. So a run that is
-    stopped still shows its calls, also the one that never ended.
-    """
-
-    calls_file: Path
-    calls: list[ToolCall] = field(default_factory=list[ToolCall])  # in the order they were made
-    agent_is_running: bool = False
-    # An agent can call tools from several threads, and two calls must not get the same number.
-    lock: threading.Lock = field(default_factory=threading.Lock)
-
-    def start_call(self, tool: str, kind: ToolKind, args: dict[str, Any]) -> ToolCall:
-        with self.lock:
-            call = ToolCall(tool, kind, args, number=len(self.calls) + 1, started_at=format_now())
-            self.calls.append(call)
-        self.save(call)
-        return call
-
-    def end_call(
-        self, call: ToolCall, start: float, result: Any = None, error: str | None = None
-    ) -> None:
-        call.result, call.error = result, error
-        call.duration_seconds = round(time.monotonic() - start, 3)
-        self.save(call)
-
-    def save(self, call: ToolCall) -> None:
-        with self.lock, self.calls_file.open("a", encoding="utf-8") as file:
-            file.write(json.dumps(asdict(call)) + "\n")
-
-
-def read_calls(calls_file: Path) -> list[ToolCall]:
-    """Read the calls of a run. The last line of a call is the newest."""
-    calls: dict[int, ToolCall] = {}
-    if calls_file.exists():
-        for line in calls_file.read_text(encoding="utf-8").splitlines(keepends=True):
-            if line.endswith("\n"):  # without it, the run was stopped while writing the line
-                call = json.loads(line)
-                call["kind"] = ToolKind(call["kind"])  # JSON has no enum, so it came as a text
-                calls[call["number"]] = ToolCall(**call)
-    return list(calls.values())
+from scrimmage.recording import Recording, set_exception
+from scrimmage.spans import TOOL_RESULT, ToolKind, format_call
 
 
 def replace_tools(
@@ -140,22 +68,23 @@ def record_calls(
     def recording_tool(*args: Any, **kwargs: Any) -> Any:
         if not recording.agent_is_running:
             return real_tool(*args, **kwargs)
-        call = recording.start_call(tool, kind, get_args_by_name(real_tool, args, kwargs))
-        start = time.monotonic()
-        try:
-            if fault:
-                if fault.do == "timeout_after_execution":
-                    real_tool(*args, **kwargs)  # takes effect, but the agent gets a timeout
-                raise_fault(fault)
-            if mocks:
-                check_args_fit(real_tool, args, kwargs)
-                result = get_mocked_result(mocks, call.args)
-            else:
-                result = real_tool(*args, **kwargs)
-        except Exception as exc:
-            recording.end_call(call, start, error=f"{type(exc).__name__}: {exc}")
-            raise  # the agent has to see the error too
-        recording.end_call(call, start, result=convert_for_json(result))
+        call_args = get_args_by_name(real_tool, args, kwargs)
+        with recording.start_tool_call(tool, kind, call_args) as span:
+            try:
+                if fault:
+                    if fault.do == "timeout_after_execution":
+                        real_tool(*args, **kwargs)  # takes effect, but the agent gets a timeout
+                    raise_fault(fault)
+                if mocks:
+                    check_args_fit(real_tool, args, kwargs)
+                    result = get_mocked_result(mocks, call_args)
+                else:
+                    result = real_tool(*args, **kwargs)
+            except BaseException as exc:
+                set_exception(span, exc)
+                raise  # the agent has to see the error too
+            text = json.dumps(convert_for_json(result), ensure_ascii=False)
+            span.set_attribute(TOOL_RESULT, text)
         return result
 
     return recording_tool
@@ -175,22 +104,23 @@ def record_async_calls(
     async def recording_tool(*args: Any, **kwargs: Any) -> Any:
         if not recording.agent_is_running:
             return await real_tool(*args, **kwargs)
-        call = recording.start_call(tool, kind, get_args_by_name(real_tool, args, kwargs))
-        start = time.monotonic()
-        try:
-            if fault:
-                if fault.do == "timeout_after_execution":
-                    await real_tool(*args, **kwargs)
-                raise_fault(fault)
-            if mocks:
-                check_args_fit(real_tool, args, kwargs)
-                result = get_mocked_result(mocks, call.args)
-            else:
-                result = await real_tool(*args, **kwargs)
-        except Exception as exc:
-            recording.end_call(call, start, error=f"{type(exc).__name__}: {exc}")
-            raise
-        recording.end_call(call, start, result=convert_for_json(result))
+        call_args = get_args_by_name(real_tool, args, kwargs)
+        with recording.start_tool_call(tool, kind, call_args) as span:
+            try:
+                if fault:
+                    if fault.do == "timeout_after_execution":
+                        await real_tool(*args, **kwargs)
+                    raise_fault(fault)
+                if mocks:
+                    check_args_fit(real_tool, args, kwargs)
+                    result = get_mocked_result(mocks, call_args)
+                else:
+                    result = await real_tool(*args, **kwargs)
+            except BaseException as exc:
+                set_exception(span, exc)
+                raise
+            text = json.dumps(convert_for_json(result), ensure_ascii=False)
+            span.set_attribute(TOOL_RESULT, text)
         return result
 
     return recording_tool
@@ -238,24 +168,9 @@ def get_args_by_name(
     return {name: convert_for_json(value) for name, value in args_by_name.items()}
 
 
-def format_call(tool: str, args: dict[str, Any]) -> str:
-    """Return a call as text, such as shop.tools:get_order(order_id='1234')."""
-    return f"{tool}{format_args(args)}" if args else tool
-
-
-def format_args(args: dict[str, Any]) -> str:
-    """Return arguments as text, such as (order_id='1234')."""
-    return f"({', '.join(f'{name}={value!r}' for name, value in args.items())})"
-
-
 def convert_for_json(value: Any) -> Any:
     """Return a copy of the value, or its text form when JSON cannot hold it, such as an object."""
     try:
         return json.loads(json.dumps(value))
     except (TypeError, ValueError):
         return repr(value)
-
-
-def format_now() -> str:
-    """Return the time in UTC, such as 2026-12-31T00:15:02.480Z."""
-    return datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")

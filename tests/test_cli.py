@@ -9,7 +9,7 @@ import jsonschema
 import pytest
 
 import config_cases
-from scrimmage import cli, validate, versions
+from scrimmage import cli, records, validate, versions
 
 PROGRAMS = Path(__file__).parent / "programs"
 
@@ -189,8 +189,9 @@ def test_the_screen_shows_only_the_first_line_of_an_error(
     output = capsys.readouterr().out
     assert output.startswith("FAIL database-error-first-run RuntimeError: no database\nFAIL ")
     assert "\nDetails: scrimmage-runs/2" in output
-    [record] = Path("scrimmage-runs").glob("*/1-*/run-1.json")
-    assert json.loads(record.read_text())["failures"] == ["RuntimeError: no database\nline two"]
+    [folder] = Path("scrimmage-runs").iterdir()
+    [run] = records.read_runs(folder)["database-error-first-run"]
+    assert run.span.error == "RuntimeError: no database\nline two"
 
 
 def test_a_long_failure_is_cut_off() -> None:

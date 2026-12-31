@@ -82,20 +82,20 @@ Every run is saved in `scrimmage-runs`, beside `scrimmage.toml`.
 
 ```text
 scrimmage-runs/2026-12-31T00-15-02.480Z/
-    1-refund-order/
-        run-1.json
-        run-1.log
+    traces.jsonl
+    1-refund-order-run-1.log
 ```
 
 | File | What is in it |
 | --- | --- |
-| `run-1.json` | The input, the full answer, the failures, and each tool call with its arguments, result, time and duration. |
-| `run-1.log` | What the agent printed, and the stack trace of a crash. |
+| `traces.jsonl` | Every run as an [OpenTelemetry](https://opentelemetry.io) trace, with its input, answer, tool calls and calls to OpenAI models. |
+| `*.log` | What the agent printed in one run, and the stack trace of a crash. |
 
 Secrets from environment variables are replaced by their name, such as `<OPENAI_API_KEY>`.
 
 Use [`scrimmage show`](scrimmage-show.md) to read a run.
-Each run has an OpenTelemetry trace id, passed to your agent in the environment variable `TRACEPARENT`.
+Any tool that reads OpenTelemetry JSON can read `traces.jsonl`.
+If your agent uses OpenTelemetry, its own spans are in the same trace.
 
 ## Exit codes
 

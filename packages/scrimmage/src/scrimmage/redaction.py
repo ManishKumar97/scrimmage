@@ -1,6 +1,7 @@
 """Replaces secrets with the name of their environment variable, such as <OPENAI_API_KEY>."""
 
 import dataclasses
+import json
 import re
 from collections.abc import Mapping
 from enum import Enum
@@ -25,6 +26,8 @@ def find_secrets(environment: Mapping[str, str]) -> dict[str, str]:
 def redact_text(text: str, secrets: dict[str, str]) -> str:
     for value in sorted(secrets, key=len, reverse=True):  # one secret can be a part of another
         text = text.replace(value, f"<{secrets[value]}>")
+        in_json = json.dumps(value, ensure_ascii=False)[1:-1]  # a quote in it becomes \\"
+        text = text.replace(in_json, f"<{secrets[value]}>")
     return text
 
 

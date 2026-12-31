@@ -26,7 +26,7 @@ FAIL payment-retry run 1
 started   2026-12-31T00:15:02.367Z
 duration  0.115s
 trace     4bf92f3577b34da6a3ce929d0e0e4736
-input     {'order_id': '1002'}
+input     {"order_id": "1002"}
 
 00:15:02.480Z  tools:charge_card(order_id='1002') raised TimeoutError: tools:charge_card timed out (fault, 0.001s)
 00:15:02.482Z  tools:charge_card(order_id='1002') raised TimeoutError: tools:charge_card timed out (fault, 0.001s)

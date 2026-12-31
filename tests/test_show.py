@@ -1,13 +1,14 @@
 """Tests of scrimmage show, through main as a user types it."""
 
-import json
 import re
 import shutil
 from pathlib import Path
 
 import pytest
 
-from scrimmage import cli
+from scrimmage import cli, config, records
+from scrimmage.runner import Run
+from scrimmage.spans import NEVER_ENDED, TOOL_ARGUMENTS, TOOL_KIND, TOOL_NAME, Span
 
 PROGRAMS = Path(__file__).parent / "programs"
 
@@ -23,7 +24,7 @@ def hide_times(text: str) -> str:
     text = re.sub(r"[0-9a-f]{32}", "0" * 32, text)
     text = re.sub(r"\d{4}-\d\d-\d\dT", "0000-00-00T", text)
     text = re.sub(r"\d\d:\d\d:\d\d\.\d{3}", "00:00:00.000", text)
-    return re.sub(r"\d+\.\d+s", "0.0s", text)
+    return re.sub(r"\d+\.\d+s", "0.000s", text)
 
 
 def test_show_prints_a_run_step_by_step(
@@ -34,14 +35,14 @@ def test_show_prints_a_run_step_by_step(
     assert cli.main(["show", "payment-retry-without-status-check"]) == 0
     call = (
         "00:00:00.000Z  tools:charge_card(order_id='1002') "
-        "raised TimeoutError: tools:charge_card timed out (fault, 0.0s)\n"
+        "raised TimeoutError: tools:charge_card timed out (fault, 0.000s)\n"
     )
     assert hide_times(capsys.readouterr().out) == (
         "FAIL payment-retry-without-status-check run 1\n"
         "started   0000-00-00T00:00:00.000Z\n"
-        "duration  0.0s\n"
+        "duration  0.000s\n"
         f"trace     {'0' * 32}\n"
-        "input     {'order_id': '1002', 'check_status': False}\n"
+        'input     {"order_id": "1002", "check_status": false}\n'
         "\n"
         f"{call}{call}"
         "\n"
@@ -86,25 +87,24 @@ def test_show_explains_what_it_cannot_find(
 def test_show_reads_the_newest_runs_or_the_given_folder(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    settings = config.load(PROGRAMS / "text_response/scrimmage.toml")
+    [test, _] = settings.tests
+    step = Span("t", "a", "b", None, 1_250_000_000, 1_500_000_000, {}, error=NEVER_ENDED)
+    step.attributes.update({TOOL_NAME: "a:b", TOOL_KIND: "real", TOOL_ARGUMENTS: "{}"})
     for time, answer in [("2026-01-01", "old"), ("2026-01-02", "new"), ("2026-01-03", None)]:
-        folder = tmp_path / "scrimmage-runs" / time / "1-t"
+        folder = tmp_path / "scrimmage-runs" / time
         folder.mkdir(parents=True)
         for number in (1, 2, 10) if answer else ():  # the last one stopped before its first run
-            call = {"tool": "a:b", "kind": "real", "args": {}, "result": None, "error": None}
-            call |= {"started_at": "2026-01-01T00:00:01.250Z", "duration_seconds": None}
-            record = {"test": "t", "run": number, "passed": True, "failures": [], "input": None}
-            record |= {"started_at": "2026-01-01T00:00:00.000Z", "duration_seconds": 1.5}
-            record |= {"trace_id": "0" * 32}
-            record |= {"answer": f"{answer} {number}", "calls": [call]}
-            (folder / f"run-{number}.json").write_text(json.dumps(record))
+            run = Run(f"{answer} {number}", None, [step], end_ns=1_500_000_000, trace_id="a")
+            records.save_run(settings, test, number, run, [], folder / "no.log")
     monkeypatch.chdir(tmp_path)
-    cli.main(["show", "t"])
+    cli.main(["show", "order-status"])
     output = capsys.readouterr().out
     assert "answer    new 1\n" in output
-    assert "00:00:01.250Z  a:b never ended\n" in output
-    cli.main(["show", "t", "11"])
-    assert capsys.readouterr().err == "t: no run 11, runs: 3\n"
-    cli.main(["show", "t", "10", "--dir", "scrimmage-runs/2026-01-01"])
+    assert "00:00:01.250Z  a:b never ended (0.250s)\n" in output
+    cli.main(["show", "order-status", "11"])
+    assert capsys.readouterr().err == "order-status: no run 11, runs: 3\n"
+    cli.main(["show", "order-status", "10", "--dir", "scrimmage-runs/2026-01-01"])
     assert "answer    old 10\n" in capsys.readouterr().out
 
 

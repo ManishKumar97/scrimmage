@@ -135,11 +135,11 @@ def run_show(test: str, number: int | None, folder: Path) -> int:
         hint = f", did you mean {similar[0]}?" if similar else ""
         print(f"{test}: unknown test{hint}", file=sys.stderr)
         return STATUS_ERROR
-    record = show.choose_run(runs[test], number)
-    if record is None:
+    run = show.choose_run(runs[test], number)
+    if run is None:
         print(f"{test}: no run {number}, runs: {len(runs[test])}", file=sys.stderr)
         return STATUS_ERROR
-    print(show.format_run(record))
+    print(show.format_run(run))
     return STATUS_OK
 
 
@@ -159,10 +159,10 @@ def run_test(path: Path, runs: Path | None, junit_file: Path | None) -> int:
     results: list[junit.Result] = []
     for number, test in enumerate(found.tests, start=1):
         start = time.monotonic()
-        test_folder = records.create_test_folder(folder, number, test)
-        failures_by_run = [
-            run_once(found, test, run_number, test_folder) for run_number in range(1, test.runs + 1)
-        ]
+        failures_by_run: list[list[str]] = []
+        for run_number in range(1, test.runs + 1):
+            log_file = records.name_log(folder, number, test, run_number)
+            failures_by_run.append(run_once(found, test, run_number, log_file))
         passes = failures_by_run.count([])
         text = format_result(test, passes, failures_by_run)
         print(text, flush=True)  # flush shows it at once, also in a CI log
@@ -177,10 +177,10 @@ def run_test(path: Path, runs: Path | None, junit_file: Path | None) -> int:
 
 
 def run_once(
-    settings: config.Config, test: config.Test, run_number: int, test_folder: Path
+    settings: config.Config, test: config.Test, run_number: int, log_file: Path
 ) -> list[str]:
     """Run a test once, save it and return a line for each failure. With none, the run passed."""
-    run = runner.run_agent(settings, test, test_folder / f"run-{run_number}.log")
+    run = runner.run_agent(settings, test, log_file)
     # Both sides are compared without secrets, so that no failure can show one.
     test, run = redact(test, run.secrets), redact(run, run.secrets)
     if run.error:
@@ -190,7 +190,7 @@ def run_once(
             f"{failure.where}: expected {failure.expected}, actual {failure.actual}"
             for failure in judge.find_failures(test.expect, run)
         ]
-    records.save_run(test_folder / f"run-{run_number}.json", run_number, test, run, failures)
+    records.save_run(settings, test, run_number, run, failures, log_file)
     return failures
 
 

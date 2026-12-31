@@ -1,0 +1,36 @@
+[agent]
+function = "program:run"
+
+[[test]]
+name  = "chat-completions"
+input = {way = "chat"}
+
+[[test.expect.calls]]
+tool = "tools:get_order"
+
+[[test]]
+name  = "responses"
+input = {way = "responses"}
+
+[test.expect]
+verify = "program:asks_a_model_too"
+
+[[test]]
+name  = "async-client"
+input = {way = "async"}
+
+[[test]]
+name  = "older-openai"
+input = {way = "httpx"}
+
+[[test]]
+name  = "streamed-reply"
+input = {way = "stream"}
+
+[[test]]
+name  = "rate-limit-then-retry"
+input = {way = "responses", model = "busy-once"}
+
+[[test]]
+name  = "no-connection"
+input = {way = "async", model = "hangs-up"}
