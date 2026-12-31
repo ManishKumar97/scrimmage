@@ -5,3 +5,6 @@ timeout_seconds = 2
 [[test]]
 name  = "slow-response"
 input = "child.pid"
+
+[[test.expect.calls]]
+tool = "program:ask_model"

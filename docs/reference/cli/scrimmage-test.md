@@ -74,6 +74,25 @@ With `timeout_after_execution` the tool really runs and then times out, so use a
 Each run starts a new process.
 Files and databases keep the changes of earlier runs, so clean them in the `setup` of the test.
 
+## Saved runs
+
+Every run is saved in `scrimmage-runs`, beside `scrimmage.toml`.
+
+```text
+scrimmage-runs/2026-12-31T00-15-02.480Z/
+    1-refund-order/
+        run-1.json
+        run-1.log
+```
+
+| File | What is in it |
+| --- | --- |
+| `run-1.json` | The input, the full answer, the failures, and each tool call with its arguments, result, time and duration. |
+| `run-1.log` | What the agent printed, and the stack trace of a crash. |
+
+The files can hold customer data and secrets.
+Git ignores the folder.
+
 ## Exit codes
 
 | Code | Meaning |
@@ -92,4 +111,5 @@ FAIL book-nonexistent-room
      checks:room_is_booked: expected True, actual False
 
 1 passed, 1 failed
+Details: scrimmage-runs/2026-12-31T00-15-02.480Z
 ```

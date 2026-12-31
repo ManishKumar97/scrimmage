@@ -2,11 +2,10 @@
 
 import argparse
 import sys
-from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
 
-from scrimmage import config, judge, runner, validate, versions
+from scrimmage import config, judge, records, runner, validate, versions
 from scrimmage.errors import ConfigError
 
 # The exit codes of the command.
@@ -103,30 +102,42 @@ def run_test(path: Path) -> int:
     found = read_config(path)
     if found is None:
         return STATUS_ERROR
+    folder = records.create_folder(found.root)
     if found.environment.setup:
-        error = runner.set_up_environment(found, found.environment.setup)
+        log_file = folder / "environment-setup.log"
+        error = runner.set_up_environment(found, found.environment.setup, log_file)
         if error:
-            print(f"[environment] setup: {error}", file=sys.stderr)
+            print(f"[environment] setup: {shorten_failure(error)}", file=sys.stderr)
+            print(f"\nDetails: {shorten_path(log_file)}", file=sys.stderr)
             return STATUS_ERROR
     failed = 0
-    for test in found.tests:
-        failures_by_run = [run_once(found, test) for _ in range(test.runs)]
+    for number, test in enumerate(found.tests, start=1):
+        test_folder = records.create_test_folder(folder, number, test)
+        failures_by_run = [
+            run_once(found, test, run_number, test_folder) for run_number in range(1, test.runs + 1)
+        ]
         passes = failures_by_run.count([])
         failed += passes < test.min_passes
         print_result(test, passes, failures_by_run)
     print(f"\n{len(found.tests) - failed} passed, {failed} failed")
+    print(f"Details: {shorten_path(folder)}")
     return STATUS_FAILED if failed else STATUS_OK
 
 
-def run_once(settings: config.Config, test: config.Test) -> list[str]:
-    """Run a test once and return a line for each failure. With none, the run passed."""
-    run = runner.run_agent(settings, test)
+def run_once(
+    settings: config.Config, test: config.Test, run_number: int, test_folder: Path
+) -> list[str]:
+    """Run a test once, save it and return a line for each failure. With none, the run passed."""
+    run = runner.run_agent(settings, test, test_folder / f"run-{run_number}.log")
     if run.error:
-        return [run.error]
-    return [
-        f"{failure.where}: expected {failure.expected}, actual {failure.actual}"
-        for failure in judge.find_failures(test.expect, run)
-    ]
+        failures = [run.error]
+    else:
+        failures = [
+            f"{failure.where}: expected {failure.expected}, actual {failure.actual}"
+            for failure in judge.find_failures(test.expect, run)
+        ]
+    records.save_run(test_folder / f"run-{run_number}.json", run_number, test, run, failures)
+    return failures
 
 
 def print_result(test: config.Test, passes: int, failures_by_run: list[list[str]]) -> None:
@@ -137,18 +148,36 @@ def print_result(test: config.Test, passes: int, failures_by_run: list[list[str]
         title += f" {passes} of {test.runs} runs passed"
         if not is_passed:
             title += f", {test.min_passes} required"
-    # dict.fromkeys drops repeats, so a failure counts once for each run that has it.
-    counts = Counter(line for failures in failures_by_run for line in dict.fromkeys(failures))
+    runs_by_failure: dict[str, list[int]] = {}
+    for number, failures in enumerate(failures_by_run, start=1):
+        for failure in dict.fromkeys(map(shorten_failure, failures)):  # each one once
+            runs_by_failure.setdefault(failure, []).append(number)
     if is_passed:
         lines = [title]
     elif test.runs > 1:
         lines = [title]
-        for line, count in counts.items():
-            runs = "1 run" if count == 1 else f"{count} runs"
-            lines.append(f"     {runs}: {line}")
-    elif len(counts) == 1:
-        lines = [f"{title} {next(iter(counts))}"]
+        for failure, numbers in runs_by_failure.items():
+            lines.append(f"     {format_runs(numbers)}: {failure}")
+    elif len(runs_by_failure) == 1:
+        lines = [f"{title} {next(iter(runs_by_failure))}"]
     else:
-        lines = [title, *(f"     {line}" for line in counts)]
-    # flush, so that these lines stand after what the agent itself printed.
-    print("\n".join(lines), flush=True)
+        lines = [title, *(f"     {failure}" for failure in runs_by_failure)]
+    print("\n".join(lines), flush=True)  # flush shows it at once, also in a CI log
+
+
+def shorten_failure(failure: str) -> str:
+    """Return the first line, cut off when it is long. The saved run has all of it."""
+    line = failure.split("\n", 1)[0]
+    return line if len(line) <= 200 else f"{line[:200]}..."
+
+
+def shorten_path(path: Path) -> Path:
+    """Leave out the current folder."""
+    return path.relative_to(Path.cwd()) if path.is_relative_to(Path.cwd()) else path
+
+
+def format_runs(numbers: list[int]) -> str:
+    """Such as 1 run (4) or 7 runs (1, 2, 3, 4, 5, ...)."""
+    shown = ", ".join(str(number) for number in numbers[:5])
+    more = ", ..." if len(numbers) > 5 else ""
+    return f"{len(numbers)} {'run' if len(numbers) == 1 else 'runs'} ({shown}{more})"

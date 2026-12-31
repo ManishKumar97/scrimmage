@@ -7,6 +7,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -20,7 +21,8 @@ PROGRAMS = Path(__file__).parent / "programs"
 def run_all(program: str) -> list[Run]:
     """Run every test in the scrimmage.toml of a program."""
     settings = config.load(PROGRAMS / program / "scrimmage.toml")
-    return [run_agent(settings, test) for test in settings.tests]
+    with tempfile.TemporaryDirectory() as folder:
+        return [run_agent(settings, test, Path(folder, "run.log")) for test in settings.tests]
 
 
 def test_a_text_comes_back() -> None:
@@ -109,7 +111,11 @@ def wait_until_stopped(pid: int) -> bool:
 def test_a_run_that_takes_too_long_is_stopped_with_all_its_processes(tmp_path: Path) -> None:
     folder = shutil.copytree(PROGRAMS / "slow_response", tmp_path / "slow_response")
     settings = config.load(folder / "scrimmage.toml")
-    assert run_agent(settings, settings.tests[0]) == Run(None, "timed out after 2s")
+    run = run_agent(settings, settings.tests[0], folder / "run.log")
+    assert run == Run(None, "timed out after 2s", run.calls)
+    assert 2 <= run.duration_seconds < 5
+    [call] = run.calls
+    assert (call.tool, call.duration_seconds) == ("program:ask_model", None)  # it never ended
     assert wait_until_stopped(int((folder / "child.pid").read_text()))
 
 

@@ -20,6 +20,13 @@ def copy_program(name: str, tmp_path: Path) -> str:
     return str(tmp_path / name / "scrimmage.toml")
 
 
+def read_results(capsys: pytest.CaptureFixture[str]) -> str:
+    """Return what was printed, without the last line, which names the folder of the runs."""
+    results, details = capsys.readouterr().out.rsplit("Details: ", 1)
+    assert Path(details.strip()).is_dir()
+    return results
+
+
 def test_version_prints_the_installed_version(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit) as stop:
         cli.main(["--version"])
@@ -57,16 +64,18 @@ def test_check_says_that_a_good_file_is_valid(
     assert output.err == ""
 
 
-def test_test_runs_every_test(capsys: pytest.CaptureFixture[str]) -> None:
-    assert cli.main(["test", str(PROGRAMS / "text_response/scrimmage.toml")]) == 0
-    assert capsys.readouterr().out == (
+def test_test_runs_every_test(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert cli.main(["test", copy_program("text_response", tmp_path)]) == 0
+    assert read_results(capsys) == (
         "PASS order-status\nPASS missing-order-number\n\n2 passed, 0 failed\n"
     )
 
 
-def test_a_crash_does_not_stop_the_other_tests(capsys: pytest.CaptureFixture[str]) -> None:
-    assert cli.main(["test", str(PROGRAMS / "agent_error/scrimmage.toml")]) == 1
-    assert capsys.readouterr().out == (
+def test_a_crash_does_not_stop_the_other_tests(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert cli.main(["test", copy_program("agent_error", tmp_path)]) == 1
+    assert read_results(capsys) == (
         "FAIL database-error-first-run RuntimeError: no database\n"
         "FAIL database-error-second-run RuntimeError: no database\n"
         "\n0 passed, 2 failed\n"
@@ -78,7 +87,7 @@ def test_a_test_that_did_not_reach_the_end_state_fails(
 ) -> None:
     """The program says that both rooms are booked, but room 9 does not exist."""
     assert cli.main(["test", copy_program("room_booking", tmp_path)]) == 1
-    assert capsys.readouterr().out == (
+    assert read_results(capsys) == (
         "PASS book-available-room\n"
         "FAIL book-nonexistent-room\n"
         "     tools:book_room(number=9): expected True, actual False\n"
@@ -91,7 +100,7 @@ def test_timeout_after_execution_finds_a_duplicate_charge(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     assert cli.main(["test", copy_program("payment_retry", tmp_path)]) == 1
-    assert capsys.readouterr().out == (
+    assert read_results(capsys) == (
         "PASS payment-retry-with-status-check\n"
         "FAIL payment-retry-without-status-check\n"
         "     tools:charge_card: expected 1 call, actual 2 calls\n"
@@ -104,11 +113,11 @@ def test_a_repeated_test_needs_enough_passes(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     assert cli.main(["test", copy_program("intermittent_failure", tmp_path)]) == 1
-    assert capsys.readouterr().out == (
+    assert read_results(capsys) == (
         "PASS two-passes-required 2 of 5 runs passed\n"
         "FAIL all-passes-required 2 of 5 runs passed, 5 required\n"
-        "     2 runs: TimeoutError: no response from the model\n"
-        "     1 run: answer: expected 'shipped', actual 'Please contact support.'\n"
+        "     2 runs (2, 3): TimeoutError: no response from the model\n"
+        "     1 run (4): answer: expected 'shipped', actual 'Please contact support.'\n"
         "\n1 passed, 1 failed\n"
     )
 
@@ -118,7 +127,7 @@ def test_setup_functions_prepare_the_database(
 ) -> None:
     """Without a clean database, the second run would find the refund of the first one."""
     assert cli.main(["test", copy_program("order_refund", tmp_path)]) == 0
-    assert capsys.readouterr().out == (
+    assert read_results(capsys) == (
         "PASS refund-existing-order 3 of 3 runs passed\n"
         "PASS refund-unknown-order\n"
         "\n2 passed, 0 failed\n"
@@ -133,7 +142,9 @@ def test_a_failed_environment_setup_runs_no_test(
     assert cli.main(["test", str(path)]) == 2
     output = capsys.readouterr()
     assert output.out == ""
-    assert output.err == "[environment] setup: OperationalError: no such table: orders\n"
+    message, log_file = output.err.split("\n\nDetails: ")
+    assert message == "[environment] setup: OperationalError: no such table: orders"
+    assert "Traceback" in Path(log_file.strip()).read_text()
 
 
 def test_a_failed_test_setup_is_named_in_the_result(
@@ -143,9 +154,9 @@ def test_a_failed_test_setup_is_named_in_the_result(
     path.write_text(path.read_text().replace('setup = "fixtures:create_tables"', ""))
     assert cli.main(["test", str(path)]) == 1
     error = "OperationalError: no such table: orders"
-    assert capsys.readouterr().out == (
+    assert read_results(capsys) == (
         "FAIL refund-existing-order 0 of 3 runs passed, 3 required\n"
-        f"     3 runs: fixtures:one_order: {error}\n"
+        f"     3 runs (1, 2, 3): fixtures:one_order: {error}\n"
         f"FAIL refund-unknown-order fixtures:no_orders: {error}\n"
         "\n0 passed, 2 failed\n"
     )
@@ -158,7 +169,33 @@ def test_an_error_of_the_agent_does_not_name_the_setup(
     path.write_text(path.read_text().replace("program:refund_order", "program:missing"))
     assert cli.main(["test", str(path)]) == 1
     error = "AttributeError: module 'program' has no attribute 'missing'"
-    assert f"     3 runs: {error}\n" in capsys.readouterr().out
+    assert f"     3 runs (1, 2, 3): {error}\n" in read_results(capsys)
+
+
+def test_a_long_list_of_failed_runs_is_cut_off() -> None:
+    assert cli.format_runs([4]) == "1 run (4)"
+    assert cli.format_runs([1, 2, 3, 4, 5]) == "5 runs (1, 2, 3, 4, 5)"
+    assert cli.format_runs([1, 2, 3, 4, 5, 6, 9]) == "7 runs (1, 2, 3, 4, 5, ...)"
+
+
+def test_the_screen_shows_only_the_first_line_of_an_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = Path(copy_program("agent_error", tmp_path))
+    program = path.parent / "program.py"
+    program.write_text(program.read_text().replace("no database", "no database\\nline two"))
+    monkeypatch.chdir(path.parent)
+    assert cli.main(["test"]) == 1
+    output = capsys.readouterr().out
+    assert output.startswith("FAIL database-error-first-run RuntimeError: no database\nFAIL ")
+    assert "\nDetails: scrimmage-runs/2" in output
+    [record] = Path("scrimmage-runs").glob("*/1-*/run-1.json")
+    assert json.loads(record.read_text())["failures"] == ["RuntimeError: no database\nline two"]
+
+
+def test_a_long_failure_is_cut_off() -> None:
+    assert cli.shorten_failure("x" * 200) == "x" * 200
+    assert cli.shorten_failure("x" * 201) == "x" * 200 + "..."
 
 
 @pytest.mark.parametrize("command", ["check", "test"])

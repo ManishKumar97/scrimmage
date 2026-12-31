@@ -2,8 +2,8 @@
 
 The setup of the test runs before the agent and verify runs after it, both with the real tools.
 
-runner.py starts it with two words, the agent's function and a file for the outcome. It sends the
-names of the other functions, the input, the faults, the mocks and the expected tools as JSON.
+runner.py starts it with two words, the agent's function and a folder for the outcome. It sends
+the names of the other functions, the input, the faults, the mocks and the expected tools as JSON.
 """
 
 import asyncio
@@ -13,7 +13,6 @@ import json
 import sys
 import traceback
 from collections.abc import Callable
-from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
@@ -22,11 +21,11 @@ from scrimmage.tool_calls import Recording, convert_for_json, replace_tools
 
 
 def main() -> None:
-    function, outcome_file = sys.argv[1:]
+    function, folder = sys.argv[1:]
     given = json.load(sys.stdin)
     faults = [Fault(**fault) for fault in given["faults"]]
     mocks = [Mock(**mock) for mock in given["mocks"]]
-    recording = Recording()
+    recording = Recording(Path(folder, "calls.jsonl"))
     outcome: dict[str, Any] = {"result": None, "error": None}
     failed_in = ""  # the setup function while it runs, to name it when it fails
     try:
@@ -45,8 +44,7 @@ def main() -> None:
     else:
         if given["verify"] is not None:
             outcome |= call_verify(given["verify"], answer)
-    outcome["calls"] = [asdict(call) for call in recording.calls]
-    Path(outcome_file).write_text(json.dumps(outcome), encoding="utf-8")
+    Path(folder, "outcome.json").write_text(json.dumps(outcome), encoding="utf-8")
 
 
 def call_agent(path: str, given: str | dict[str, Any] | None) -> Any:
@@ -80,8 +78,16 @@ def run_if_coroutine(result: Any) -> Any:
 
 
 def describe_error(exc: BaseException) -> str:
-    """Show the customer where it crashed, and return the error as one text."""
-    traceback.print_exception(exc)
+    """Print the stack trace, without the lines of Scrimmage itself, and return the error."""
+    trace = traceback.TracebackException.from_exception(exc)
+    own_code = (
+        str(Path(__file__).parent),
+        str(Path(importlib.__file__).parent),
+        "<frozen importlib",
+    )
+    lines = [line for line in trace.stack if not line.filename.startswith(own_code)]
+    trace.stack = traceback.StackSummary.from_list(lines)
+    print("".join(trace.format()), end="", file=sys.stderr)
     return f"{type(exc).__name__}: {exc}"
 
 

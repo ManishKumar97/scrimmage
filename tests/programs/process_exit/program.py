@@ -1,7 +1,8 @@
-"""Ends its whole process."""
+"""Prints a line, then ends its whole process at once."""
 
-import sys
+import os
 
 
 def answer(message: str) -> str:
-    sys.exit(3)
+    print("Goodbye")
+    os._exit(3)
