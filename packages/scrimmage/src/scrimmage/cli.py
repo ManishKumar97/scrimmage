@@ -1,11 +1,12 @@
 """The scrimmage command line. main reads what the user typed and runs one command."""
 
 import argparse
+import difflib
 import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from scrimmage import config, judge, records, runner, validate, versions
+from scrimmage import config, judge, records, runner, show, validate, versions
 from scrimmage.errors import ConfigError
 from scrimmage.redaction import redact
 
@@ -61,6 +62,19 @@ def main(argv: list[str] | None = None) -> int:
             type=Path,
             help="path to the scrimmage.toml file, scrimmage.toml by default",
         )
+    show_run = commands.add_parser("show", help="show one saved run of a test", allow_abbrev=False)
+    show_run.add_argument("test", help="name of the test")
+    show_run.add_argument(
+        "run",
+        nargs="?",
+        type=int,
+        help="number of the run, by default the first that failed, or run 1",
+    )
+    show_run.add_argument(
+        "--folder",
+        type=Path,
+        help="folder of a scrimmage test, by default the newest one in scrimmage-runs",
+    )
     commands.add_parser(
         "schema", help="print the JSON Schema of scrimmage.toml", allow_abbrev=False
     )
@@ -69,6 +83,8 @@ def main(argv: list[str] | None = None) -> int:
         return run_schema()
     if args.command == "test":
         return run_test(args.path)
+    if args.command == "show":
+        return run_show(args.test, args.run, args.folder)
     return run_check(args.path)
 
 
@@ -95,6 +111,28 @@ def run_check(path: Path) -> int:
     if found is None:
         return STATUS_ERROR
     print(f"{path} is valid, tests: {len(found.tests)}")
+    return STATUS_OK
+
+
+def run_show(test: str, number: int | None, folder: Path | None) -> int:
+    """Print one saved run and return the exit code."""
+    folder = folder or records.find_newest_folder(Path.cwd())
+    runs = records.read_runs(folder) if folder else {}
+    if not runs:
+        print(f"{folder or 'scrimmage-runs'}: no saved runs", file=sys.stderr)
+        return STATUS_ERROR
+    if test not in runs:
+        similar = difflib.get_close_matches(test, runs, n=1)
+        hint = f", did you mean {similar[0]}?" if similar else ""
+        print(f"{test}: unknown test{hint}", file=sys.stderr)
+        return STATUS_ERROR
+    record = show.choose_run(runs[test], number)
+    if record is None:
+        print(f"{test}: no run {number}, runs: {len(runs[test])}", file=sys.stderr)
+        return STATUS_ERROR
+    if record["log"]:
+        record["log"] = shorten_path(record["log"])
+    print(show.format_run(record))
     return STATUS_OK
 
 

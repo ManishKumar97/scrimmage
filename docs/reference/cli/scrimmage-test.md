@@ -92,6 +92,8 @@ scrimmage-runs/2026-12-31T00-15-02.480Z/
 
 Secrets from environment variables are replaced by their name, such as `<OPENAI_API_KEY>`.
 
+Use [`scrimmage show`](scrimmage-show.md) to read a run.
+
 ## Exit codes
 
 | Code | Meaning |

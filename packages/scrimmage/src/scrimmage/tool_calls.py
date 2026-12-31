@@ -257,5 +257,5 @@ def convert_for_json(value: Any) -> Any:
 
 
 def format_now() -> str:
-    """Return the time in UTC, such as 2026-12-31T00:15:02.480+00:00."""
-    return datetime.now(UTC).isoformat(timespec="milliseconds")
+    """Return the time in UTC, such as 2026-12-31T00:15:02.480Z."""
+    return datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")

@@ -1,13 +1,14 @@
-"""Saves what happened in each run, in a folder named scrimmage-runs beside scrimmage.toml."""
+"""Saves and reads what happened in each run, in the folder scrimmage-runs."""
 
 import json
 import re
 from dataclasses import asdict
-from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from scrimmage.config import Test
 from scrimmage.runner import Run
+from scrimmage.tool_calls import format_now
 
 
 def create_folder(root: Path) -> Path:
@@ -15,8 +16,7 @@ def create_folder(root: Path) -> Path:
     runs = root / "scrimmage-runs"
     runs.mkdir(exist_ok=True)
     (runs / ".gitignore").write_text("*\n")  # answers and arguments can hold customer data
-    now = datetime.now(UTC).isoformat(timespec="milliseconds")
-    folder = runs / now.replace(":", "-").replace("+00-00", "Z")
+    folder = runs / format_now().replace(":", "-")
     folder.mkdir()
     return folder
 
@@ -47,3 +47,23 @@ def save_run(file: Path, number: int, test: Test, run: Run, failures: list[str])
     }
     text = json.dumps(record, indent=2, ensure_ascii=False)
     file.write_text(text + "\n", encoding="utf-8", errors="backslashreplace")
+
+
+def find_newest_folder(root: Path) -> Path | None:
+    """Return the folder of the last scrimmage test that has a run, or None."""
+    # The names are times, so the last name is the newest.
+    folders = sorted((root / "scrimmage-runs").glob("*/"), reverse=True)
+    return next((folder for folder in folders if any(folder.glob("*/run-*.json"))), None)
+
+
+def read_runs(folder: Path) -> dict[str, list[dict[str, Any]]]:
+    """Return the saved runs of each test by its name. Each one also gets the path of its log."""
+    runs: dict[str, list[dict[str, Any]]] = {}
+    for file in folder.glob("*/run-*.json"):
+        record = json.loads(file.read_text(encoding="utf-8"))
+        log_file = file.with_suffix(".log")
+        record["log"] = log_file if log_file.exists() else None
+        runs.setdefault(record["test"], []).append(record)
+    for records in runs.values():
+        records.sort(key=lambda record: record["run"])
+    return runs
