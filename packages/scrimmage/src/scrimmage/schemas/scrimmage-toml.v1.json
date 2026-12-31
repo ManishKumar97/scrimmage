@@ -92,9 +92,10 @@
         "do": {
           "enum": [
             "error",
-            "timeout"
+            "timeout",
+            "timeout_after_execution"
           ],
-          "errorMessage": "expected error or timeout"
+          "errorMessage": "expected error, timeout or timeout_after_execution"
         }
       }
     },

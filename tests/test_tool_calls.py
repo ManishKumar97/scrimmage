@@ -4,7 +4,7 @@ import asyncio
 
 import pytest
 
-from scrimmage.config import Mock
+from scrimmage.config import Fault, Mock
 from scrimmage.tool_calls import (
     Recording,
     ToolCall,
@@ -96,3 +96,43 @@ def test_when_the_agent_is_done_the_real_tool_runs_and_nothing_is_recorded() -> 
     assert add([]) == ["book"]
     assert asyncio.run(get()) == 100
     assert recording.calls == []
+
+
+def test_timeout_after_execution_runs_the_tool() -> None:
+    fault = Fault("shop:add_to_cart", do="timeout_after_execution")
+    recording = Recording()
+    cart: list[str] = []
+    with pytest.raises(TimeoutError):
+        record_calls(add_to_cart, "shop:add_to_cart", recording, fault, None)(cart)
+    assert cart == ["book"]
+    [call] = recording.calls
+    assert call.kind == ToolKind.FAULT
+    assert call.result is None  # the agent never got it
+    assert call.error == "TimeoutError: shop:add_to_cart timed out"
+
+
+def test_timeout_after_execution_runs_an_async_tool() -> None:
+    cart: list[str] = []
+
+    async def add(item: str) -> None:
+        cart.append(item)
+
+    fault = Fault("shop:add", do="timeout_after_execution")
+    with pytest.raises(TimeoutError):
+        asyncio.run(record_async_calls(add, "shop:add", Recording(), fault, None)("pen"))
+    assert cart == ["pen"]
+
+
+@pytest.mark.parametrize("do", ["error", "timeout"])
+def test_error_and_timeout_do_not_run_the_tool(do: str) -> None:
+    cart: list[str] = []
+    fault = Fault("shop:add_to_cart", do=do)
+    with pytest.raises((RuntimeError, TimeoutError)):
+        record_calls(add_to_cart, "shop:add_to_cart", Recording(), fault, None)(cart)
+    assert cart == []
+
+
+def test_timeout_after_execution_does_not_hide_a_tool_error() -> None:
+    fault = Fault("shop:add_to_cart", do="timeout_after_execution")
+    with pytest.raises(TypeError):
+        record_calls(add_to_cart, "shop:add_to_cart", Recording(), fault, None)()

@@ -169,9 +169,10 @@ do = 5
 """,
         [
             "[[test]] 't' fault 1 tool: expected a path such as shop.agent:answer, got 'get_order'",
-            "[[test]] 't' fault 1 do: expected error or timeout, got 'explode'",
+            "[[test]] 't' fault 1 do: expected error, timeout or timeout_after_execution, "
+            "got 'explode'",
             "[[test]] 't' fault 2 tool: missing",
-            "[[test]] 't' fault 2 do: expected error or timeout, got 5",
+            "[[test]] 't' fault 2 do: expected error, timeout or timeout_after_execution, got 5",
         ],
     ),
     "no tests": (

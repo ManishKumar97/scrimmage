@@ -26,6 +26,19 @@ A test passes when the agent finishes without an error and everything in its `[t
 | `calls` | The agent called each tool, at least once or  `times`. |
 | `verify` | Your own function returns `True`. It gets the agent's answer as its one argument, and runs after the agent with the real tools. |
 
+## Tool faults
+
+A `[[test.fault]]` table names a `tool` and what it must `do`.
+
+| `do` | Does the tool run? | What the agent gets |
+| --- | --- | --- |
+| `error` | No | `RuntimeError` |
+| `timeout` | No | `TimeoutError` |
+| `timeout_after_execution` | **Yes** | `TimeoutError` |
+
+Use `timeout_after_execution` to test whether your agent safely retries an operation that already succeeded.
+The tool really runs so run in test environment.
+
 ## Exit codes
 
 | Code | Meaning |

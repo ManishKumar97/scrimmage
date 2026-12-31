@@ -1,0 +1,32 @@
+[agent]
+function = "program:process_payment"
+
+[[test]]
+name  = "payment-retry-with-status-check"
+input = {order_id = "1001", check_status = true}
+
+[[test.fault]]
+tool = "tools:charge_card"
+do   = "timeout_after_execution"
+
+[test.expect]
+verify = "checks:charged_exactly_once"
+
+[[test.expect.calls]]
+tool  = "tools:charge_card"
+times = 1
+
+[[test]]
+name  = "payment-retry-without-status-check"
+input = {order_id = "1002", check_status = false}
+
+[[test.fault]]
+tool = "tools:charge_card"
+do   = "timeout_after_execution"
+
+[test.expect]
+verify = "checks:charged_exactly_once"
+
+[[test.expect.calls]]
+tool  = "tools:charge_card"
+times = 1

@@ -85,6 +85,21 @@ def test_a_test_that_did_not_reach_the_end_state_fails(
     )
 
 
+def test_timeout_after_execution_finds_a_duplicate_charge(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = tmp_path / "payment_retry"  # a copy, because the program writes a file
+    shutil.copytree(PROGRAMS / "payment_retry", folder)
+    assert cli.main(["test", str(folder / "scrimmage.toml")]) == 1
+    assert capsys.readouterr().out == (
+        "PASS  payment-retry-with-status-check\n"
+        "FAIL  payment-retry-without-status-check\n"
+        "      tools:charge_card: expected 1 call, actual 2 calls\n"
+        "      checks:charged_exactly_once: expected True, actual False\n"
+        "\n1 passed, 1 failed\n"
+    )
+
+
 @pytest.mark.parametrize("command", ["check", "test"])
 def test_a_file_with_mistakes_is_not_run(
     command: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]

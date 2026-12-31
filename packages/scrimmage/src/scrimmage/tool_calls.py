@@ -99,6 +99,8 @@ def record_calls(
         try:
             if fault:
                 call.kind = ToolKind.FAULT
+                if fault.do == "timeout_after_execution":
+                    real_tool(*args, **kwargs)  # takes effect, but the agent gets a timeout
                 raise_fault(fault)
             if mocks:
                 call.kind = ToolKind.MOCK
@@ -133,6 +135,8 @@ def record_async_calls(
         try:
             if fault:
                 call.kind = ToolKind.FAULT
+                if fault.do == "timeout_after_execution":
+                    await real_tool(*args, **kwargs)
                 raise_fault(fault)
             if mocks:
                 call.kind = ToolKind.MOCK
@@ -150,10 +154,10 @@ def record_async_calls(
 
 
 def raise_fault(fault: Fault) -> None:
-    """Fail in the way the test says."""
-    if fault.do == "timeout":
-        raise TimeoutError(f"{fault.tool} timed out")
-    raise RuntimeError(f"{fault.tool} failed")
+    """Raise the error of the fault. Both kinds of timeout look the same to the agent."""
+    if fault.do == "error":
+        raise RuntimeError(f"{fault.tool} failed")
+    raise TimeoutError(f"{fault.tool} timed out")
 
 
 def get_mocked_result(mocks: list[Mock], call_args: dict[str, Any]) -> Any:

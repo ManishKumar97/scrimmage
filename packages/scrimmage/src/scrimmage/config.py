@@ -55,7 +55,7 @@ class Fault:
     """One [[test.fault]] table, a tool that fails on purpose in this test."""
 
     tool: str  # the function, such as shop.tools:get_order
-    do: str  # error or timeout
+    do: str  # error, timeout or timeout_after_execution
 
 
 @dataclass(frozen=True)
