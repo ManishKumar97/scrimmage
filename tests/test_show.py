@@ -101,5 +101,16 @@ def test_show_reads_the_newest_runs_or_the_given_folder(
     assert "00:00:01.250Z  a:b never ended\n" in output
     cli.main(["show", "t", "11"])
     assert capsys.readouterr().err == "t: no run 11, runs: 3\n"
-    cli.main(["show", "t", "10", "--folder", "scrimmage-runs/2026-01-01"])
+    cli.main(["show", "t", "10", "--dir", "scrimmage-runs/2026-01-01"])
     assert "answer    old 10\n" in capsys.readouterr().out
+
+
+def test_the_runs_can_be_saved_in_another_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(shutil.copytree(PROGRAMS / "text_response", tmp_path / "program"))
+    assert cli.main(["test", "--dir", "build/agent-runs"]) == 0
+    assert "\nDetails: build/agent-runs/2" in capsys.readouterr().out
+    assert not Path("scrimmage-runs").exists()
+    assert cli.main(["show", "order-status", "--dir", "build/agent-runs"]) == 0
+    assert capsys.readouterr().out.startswith("PASS order-status run 1\n")

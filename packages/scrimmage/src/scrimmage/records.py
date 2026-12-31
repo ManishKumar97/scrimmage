@@ -11,13 +11,12 @@ from scrimmage.runner import Run
 from scrimmage.tool_calls import format_now
 
 
-def create_folder(root: Path) -> Path:
-    """Create the folder of one scrimmage test, such as scrimmage-runs/2026-12-31T00-15-02.480Z."""
-    runs = root / "scrimmage-runs"
-    runs.mkdir(exist_ok=True)
-    (runs / ".gitignore").write_text("*\n")  # answers and arguments can hold customer data
+def create_folder(runs: Path) -> Path:
+    """Create the folder of one scrimmage test in runs, such as 2026-12-31T00-15-02.480Z."""
     folder = runs / format_now().replace(":", "-")
-    folder.mkdir()
+    folder.mkdir(parents=True)
+    # Git ignores only this folder, because runs can be a folder of the customer.
+    (folder / ".gitignore").write_text("*\n")
     return folder
 
 
@@ -49,10 +48,13 @@ def save_run(file: Path, number: int, test: Test, run: Run, failures: list[str])
     file.write_text(text + "\n", encoding="utf-8", errors="backslashreplace")
 
 
-def find_newest_folder(root: Path) -> Path | None:
-    """Return the folder of the last scrimmage test that has a run, or None."""
+def find_newest_folder(runs: Path) -> Path | None:
+    """Return the folder of the last scrimmage test that has a run, or None.
+
+    runs can also be the folder of one scrimmage test itself, such as one downloaded from CI.
+    """
     # The names are times, so the last name is the newest.
-    folders = sorted((root / "scrimmage-runs").glob("*/"), reverse=True)
+    folders = [runs, *sorted(runs.glob("*/"), reverse=True)]
     return next((folder for folder in folders if any(folder.glob("*/run-*.json"))), None)
 
 

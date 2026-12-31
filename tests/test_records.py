@@ -74,7 +74,8 @@ def test_the_stack_trace_shows_only_the_code_of_the_customer(tmp_path: Path) -> 
 
 def test_git_ignores_the_runs(tmp_path: Path) -> None:
     folder = records.create_folder(tmp_path)
-    assert (folder.parent / ".gitignore").read_text() == "*\n"
+    assert (folder / ".gitignore").read_text() == "*\n"
+    assert list(tmp_path.iterdir()) == [folder]  # nothing else changes in a folder of the customer
 
 
 @pytest.mark.parametrize(

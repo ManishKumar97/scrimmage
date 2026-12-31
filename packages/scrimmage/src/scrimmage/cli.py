@@ -3,10 +3,11 @@
 import argparse
 import difflib
 import sys
+import time
 from collections.abc import Sequence
 from pathlib import Path
 
-from scrimmage import config, judge, records, runner, show, validate, versions
+from scrimmage import config, judge, junit, records, runner, show, validate, versions
 from scrimmage.errors import ConfigError
 from scrimmage.redaction import redact
 
@@ -62,6 +63,12 @@ def main(argv: list[str] | None = None) -> int:
             type=Path,
             help="path to the scrimmage.toml file, scrimmage.toml by default",
         )
+    test.add_argument(
+        "--dir", type=Path, metavar="DIR", help="save the runs here, by default in scrimmage-runs"
+    )
+    test.add_argument(
+        "--junit-xml", type=Path, metavar="FILE", help="write the results to this file, for CI"
+    )
     show_run = commands.add_parser("show", help="show one saved run of a test", allow_abbrev=False)
     show_run.add_argument("test", help="name of the test")
     show_run.add_argument(
@@ -71,9 +78,11 @@ def main(argv: list[str] | None = None) -> int:
         help="number of the run, by default the first that failed, or run 1",
     )
     show_run.add_argument(
-        "--folder",
+        "--dir",
         type=Path,
-        help="folder of a scrimmage test, by default the newest one in scrimmage-runs",
+        metavar="DIR",
+        default="scrimmage-runs",
+        help="directory with the saved runs, scrimmage-runs by default",
     )
     commands.add_parser(
         "schema", help="print the JSON Schema of scrimmage.toml", allow_abbrev=False
@@ -82,9 +91,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "schema":
         return run_schema()
     if args.command == "test":
-        return run_test(args.path)
+        return run_test(args.path, args.dir, args.junit_xml)
     if args.command == "show":
-        return run_show(args.test, args.run, args.folder)
+        return run_show(args.test, args.run, args.dir)
     return run_check(args.path)
 
 
@@ -114,13 +123,13 @@ def run_check(path: Path) -> int:
     return STATUS_OK
 
 
-def run_show(test: str, number: int | None, folder: Path | None) -> int:
+def run_show(test: str, number: int | None, folder: Path) -> int:
     """Print one saved run and return the exit code."""
-    folder = folder or records.find_newest_folder(Path.cwd())
-    runs = records.read_runs(folder) if folder else {}
-    if not runs:
-        print(f"{folder or 'scrimmage-runs'}: no saved runs", file=sys.stderr)
+    newest = records.find_newest_folder(folder)
+    if newest is None:
+        print(f"{folder}: no saved runs", file=sys.stderr)
         return STATUS_ERROR
+    runs = records.read_runs(newest)
     if test not in runs:
         similar = difflib.get_close_matches(test, runs, n=1)
         hint = f", did you mean {similar[0]}?" if similar else ""
@@ -130,18 +139,16 @@ def run_show(test: str, number: int | None, folder: Path | None) -> int:
     if record is None:
         print(f"{test}: no run {number}, runs: {len(runs[test])}", file=sys.stderr)
         return STATUS_ERROR
-    if record["log"]:
-        record["log"] = shorten_path(record["log"])
     print(show.format_run(record))
     return STATUS_OK
 
 
-def run_test(path: Path) -> int:
+def run_test(path: Path, runs: Path | None, junit_file: Path | None) -> int:
     """Run every test, print the results and return the exit code."""
     found = read_config(path)
     if found is None:
         return STATUS_ERROR
-    folder = records.create_folder(found.root)
+    folder = records.create_folder(runs.resolve() if runs else found.root / "scrimmage-runs")
     if found.environment.setup:
         log_file = folder / "environment-setup.log"
         error = runner.set_up_environment(found, found.environment.setup, log_file)
@@ -149,17 +156,23 @@ def run_test(path: Path) -> int:
             print(f"[environment] setup: {shorten_failure(error)}", file=sys.stderr)
             print(f"\nDetails: {shorten_path(log_file)}", file=sys.stderr)
             return STATUS_ERROR
-    failed = 0
+    results: list[junit.Result] = []
     for number, test in enumerate(found.tests, start=1):
+        start = time.monotonic()
         test_folder = records.create_test_folder(folder, number, test)
         failures_by_run = [
             run_once(found, test, run_number, test_folder) for run_number in range(1, test.runs + 1)
         ]
         passes = failures_by_run.count([])
-        failed += passes < test.min_passes
-        print_result(test, passes, failures_by_run)
-    print(f"\n{len(found.tests) - failed} passed, {failed} failed")
+        text = format_result(test, passes, failures_by_run)
+        print(text, flush=True)  # flush shows it at once, also in a CI log
+        is_passed = passes >= test.min_passes
+        results.append(junit.Result(test.name, is_passed, text, time.monotonic() - start))
+    failed = sum(not result.passed for result in results)
+    print(f"\n{len(results) - failed} passed, {failed} failed")
     print(f"Details: {shorten_path(folder)}")
+    if junit_file:
+        junit.write_report(junit_file, results, shorten_path(folder))
     return STATUS_FAILED if failed else STATUS_OK
 
 
@@ -181,8 +194,8 @@ def run_once(
     return failures
 
 
-def print_result(test: config.Test, passes: int, failures_by_run: list[list[str]]) -> None:
-    """Print PASS or FAIL, and for a failed test each different failure once."""
+def format_result(test: config.Test, passes: int, failures_by_run: list[list[str]]) -> str:
+    """Return PASS or FAIL, and for a failed test each different failure once."""
     is_passed = passes >= test.min_passes
     title = f"{'PASS' if is_passed else 'FAIL'} {test.name}"
     if test.runs > 1:
@@ -203,7 +216,7 @@ def print_result(test: config.Test, passes: int, failures_by_run: list[list[str]
         lines = [f"{title} {next(iter(runs_by_failure))}"]
     else:
         lines = [title, *(f"     {failure}" for failure in runs_by_failure)]
-    print("\n".join(lines), flush=True)  # flush shows it at once, also in a CI log
+    return "\n".join(lines)
 
 
 def shorten_failure(failure: str) -> str:

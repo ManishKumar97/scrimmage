@@ -6,7 +6,7 @@ It reads the files of an earlier [`scrimmage test`](scrimmage-test.md) and does 
 ## Usage
 
 ```text
-usage: scrimmage show [-h] [--folder FOLDER] test [run]
+usage: scrimmage show [-h] [--dir DIR] test [run]
 ```
 
 ## Options
@@ -15,7 +15,7 @@ usage: scrimmage show [-h] [--folder FOLDER] test [run]
 | --- | --- |
 | `test` | The name of the test. |
 | `run` | The number of the run. The default is the first that failed, or run 1. |
-| `--folder` | The folder of a `scrimmage test`. The default is the newest one in `scrimmage-runs`. |
+| `--dir` | The directory with the saved runs. The default is `scrimmage-runs`. The newest runs in it are used. |
 | `-h`, `--help` | Show help. |
 
 ## Example

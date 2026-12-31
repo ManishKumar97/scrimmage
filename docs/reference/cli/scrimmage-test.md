@@ -6,7 +6,7 @@ Each test starts your agent in a new process.
 ## Usage
 
 ```text
-usage: scrimmage test [-h] [path]
+usage: scrimmage test [-h] [--dir DIR] [--junit-xml FILE] [path]
 ```
 
 ## Options
@@ -14,6 +14,8 @@ usage: scrimmage test [-h] [path]
 | Option | Description |
 | --- | --- |
 | `path` | The test file. The default is `scrimmage.toml` in the current folder. |
+| `--dir` | Save the runs in this directory. The default is `scrimmage-runs`, beside `scrimmage.toml`. |
+| `--junit-xml` | Write the results to this file as JUnit XML, the format that CI systems read. |
 | `-h`, `--help` | Show help. |
 
 ## Settings
