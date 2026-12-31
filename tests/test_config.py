@@ -23,6 +23,8 @@ def test_a_good_file_becomes_the_settings(tmp_path: Path) -> None:
             config.Test(
                 name="order-status",
                 input="Where is order 1234?",
+                runs=10,
+                min_passes=8,
                 mocks=[
                     config.Mock(
                         "acme.tools:get_order",
@@ -54,6 +56,8 @@ def test_a_good_file_becomes_the_settings(tmp_path: Path) -> None:
             config.Test(
                 name="order-status, but the lookup fails",
                 input="Where is order 1234?",
+                runs=1,
+                min_passes=1,
                 mocks=[],
                 faults=[config.Fault("acme.tools:get_order", do="timeout")],
                 expect=config.Expect(answer_contains=["could not find"], calls=[], verify=None),
@@ -61,6 +65,8 @@ def test_a_good_file_becomes_the_settings(tmp_path: Path) -> None:
             config.Test(
                 name="refund",
                 input={"order_id": "1234", "reason": "damaged"},
+                runs=3,
+                min_passes=3,
                 mocks=[],
                 faults=[],
                 expect=config.Expect(
@@ -70,6 +76,8 @@ def test_a_good_file_becomes_the_settings(tmp_path: Path) -> None:
             config.Test(
                 name="finishes",
                 input=None,
+                runs=1,
+                min_passes=1,
                 mocks=[],
                 faults=[],
                 expect=config.Expect(answer_contains=[], calls=[], verify=None),
@@ -115,5 +123,5 @@ def test_a_folder_in_place_of_the_file_says_why(tmp_path: Path) -> None:
 def test_mocks_for_1_and_for_true_are_different() -> None:
     mocks = [config.Mock("bank:pay", {"urgent": value}, returns="paid") for value in (1, True)]
     expect = config.Expect(answer_contains=[], calls=[], verify=None)
-    test = config.Test("t", input=None, mocks=mocks, faults=[], expect=expect)
+    test = config.Test("t", input=None, runs=1, min_passes=1, mocks=mocks, faults=[], expect=expect)
     assert config.find_unused_mocks([test]) == []

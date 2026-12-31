@@ -100,6 +100,21 @@ def test_timeout_after_execution_finds_a_duplicate_charge(
     )
 
 
+def test_a_repeated_test_needs_enough_passes(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = tmp_path / "intermittent_failure"  # a copy, because the program writes a file
+    shutil.copytree(PROGRAMS / "intermittent_failure", folder)
+    assert cli.main(["test", str(folder / "scrimmage.toml")]) == 1
+    assert capsys.readouterr().out == (
+        "PASS  two-passes-required: 2 of 5 runs passed\n"
+        "FAIL  all-passes-required: 2 of 5 runs passed, 5 required\n"
+        "      2 runs: Error: TimeoutError: no response from the model\n"
+        "      1 run: answer: expected 'shipped', actual 'Please contact support.'\n"
+        "\n1 passed, 1 failed\n"
+    )
+
+
 @pytest.mark.parametrize("command", ["check", "test"])
 def test_a_file_with_mistakes_is_not_run(
     command: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]

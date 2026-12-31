@@ -2,6 +2,7 @@
 
 import argparse
 import sys
+from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -98,24 +99,45 @@ def run_check(path: Path) -> int:
 
 
 def run_test(path: Path) -> int:
-    """Run every test, print whether it passed and why not, and return the exit code."""
+    """Run every test, print the results and return the exit code."""
     found = read_config(path)
     if found is None:
         return STATUS_ERROR
     failed = 0
     for test in found.tests:
-        run = runner.run_agent(found, test)
-        failures = [] if run.error else judge.find_failures(test.expect, run)
-        is_failed = bool(run.error or failures)
-        failed += is_failed
-        # flush, so that these lines stand after what the agent itself printed.
-        print(f"{'FAIL' if is_failed else 'PASS'}  {test.name}", flush=True)
-        if run.error:
-            print(f"      Error: {run.error}", flush=True)
-        for failure in failures:
-            print(
-                f"      {failure.where}: expected {failure.expected}, actual {failure.actual}",
-                flush=True,
-            )
+        failures_by_run = [run_once(found, test) for _ in range(test.runs)]
+        passes = failures_by_run.count([])
+        failed += passes < test.min_passes
+        print_result(test, passes, failures_by_run)
     print(f"\n{len(found.tests) - failed} passed, {failed} failed")
     return STATUS_FAILED if failed else STATUS_OK
+
+
+def run_once(settings: config.Config, test: config.Test) -> list[str]:
+    """Run a test once and return a line for each failure. With none, the run passed."""
+    run = runner.run_agent(settings, test)
+    if run.error:
+        return [f"Error: {run.error}"]
+    return [
+        f"{failure.where}: expected {failure.expected}, actual {failure.actual}"
+        for failure in judge.find_failures(test.expect, run)
+    ]
+
+
+def print_result(test: config.Test, passes: int, failures_by_run: list[list[str]]) -> None:
+    """Print PASS or FAIL, and for a failed test each different failure once."""
+    is_passed = passes >= test.min_passes
+    title = f"{'PASS' if is_passed else 'FAIL'}  {test.name}"
+    if test.runs > 1:
+        title += f": {passes} of {test.runs} runs passed"
+        if not is_passed:
+            title += f", {test.min_passes} required"
+    lines = [title]
+    if not is_passed:
+        # dict.fromkeys drops repeats, so a failure counts once for each run that has it.
+        counts = Counter(line for failures in failures_by_run for line in dict.fromkeys(failures))
+        for line, count in counts.items():
+            runs = "1 run" if count == 1 else f"{count} runs"
+            lines.append(f"      {runs}: {line}" if test.runs > 1 else f"      {line}")
+    # flush, so that these lines stand after what the agent itself printed.
+    print("\n".join(lines), flush=True)

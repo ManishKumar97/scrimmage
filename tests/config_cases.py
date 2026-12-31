@@ -7,6 +7,8 @@ function = "acme.agent:answer"
 [[test]]
 name  = "order-status"
 input = "Where is order 1234?"
+runs  = 10
+min_passes = 8
 
 [[test.mock]]
 tool    = "acme.tools:get_order"
@@ -47,6 +49,7 @@ answer_contains = ["could not find"]
 [[test]]
 name  = "refund"
 input = {order_id = "1234", reason = "damaged"}
+runs  = 3
 
 [test.expect]
 verify = "acme.checks:order_is_refunded"
@@ -213,6 +216,37 @@ expect   = {answer_contains = ["x"]}
 """,
         [
             "[[test]] 't': name used 3 times",
+        ],
+    ),
+    "runs": (
+        """
+[agent]
+function = "acme.agent:answer"
+[[test]]
+name       = "t"
+runs       = 0
+min_passes = "all"
+""",
+        [
+            "[[test]] 't' runs: expected 1 or more, got 0",
+            "[[test]] 't' min_passes: expected 1 or more, got 'all'",
+        ],
+    ),
+    "unreachable min_passes": (
+        """
+[agent]
+function = "acme.agent:answer"
+[[test]]
+name       = "five runs"
+runs       = 5
+min_passes = 6
+[[test]]
+name       = "one run"
+min_passes = 2
+""",
+        [
+            "[[test]] 'five runs' min_passes: expected 5 or less, got 6",
+            "[[test]] 'one run' min_passes: expected 1 or less, got 2",
         ],
     ),
     "conflicting faults": (

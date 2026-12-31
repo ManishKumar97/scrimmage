@@ -64,6 +64,8 @@ class Test:
 
     name: str
     input: str | dict[str, Any] | None  # a text, a table of arguments, or nothing
+    runs: int  # how often to run it, once when not set
+    min_passes: int  # how many of the runs must pass, all of them when not set
     mocks: list[Mock]
     faults: list[Fault]
     expect: Expect
@@ -108,6 +110,7 @@ def build(path: Path, data: dict[str, Any]) -> Config:
     )
     mistakes = [
         *find_duplicate_tests(config.tests),
+        *find_unreachable_min_passes(config.tests),
         *find_conflicting_faults(config.tests),
         *find_unused_mocks(config.tests),
         *find_duplicate_calls(config.tests),
@@ -127,6 +130,15 @@ def find_duplicate_tests(tests: list[Test]) -> list[str]:
         if count > 1:
             messages.append(f"[[test]] {name!r}: name used {count} times")
     return messages
+
+
+def find_unreachable_min_passes(tests: list[Test]) -> list[str]:
+    """Return a message for each test that needs more passes than it has runs."""
+    return [
+        f"[[test]] {test.name!r} min_passes: expected {test.runs} or less, got {test.min_passes}"
+        for test in tests
+        if test.min_passes > test.runs
+    ]
 
 
 def find_conflicting_faults(tests: list[Test]) -> list[str]:
@@ -179,9 +191,12 @@ def read_agent(table: dict[str, Any]) -> Agent:
 
 
 def read_test(table: dict[str, Any]) -> Test:
+    runs = table.get("runs", 1)
     return Test(
         name=table["name"],
         input=table.get("input"),
+        runs=runs,
+        min_passes=table.get("min_passes", runs),
         mocks=[read_mock(mock) for mock in table.get("mock", [])],
         faults=[read_fault(fault) for fault in table.get("fault", [])],
         expect=read_expect(table.get("expect", {})),

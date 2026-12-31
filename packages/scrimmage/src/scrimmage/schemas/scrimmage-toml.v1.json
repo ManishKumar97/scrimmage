@@ -140,6 +140,16 @@
           ],
           "errorMessage": "expected text or a table"
         },
+        "runs": {
+          "type": "integer",
+          "minimum": 1,
+          "errorMessage": "expected 1 or more"
+        },
+        "min_passes": {
+          "type": "integer",
+          "minimum": 1,
+          "errorMessage": "expected 1 or more"
+        },
         "expect": {
           "$ref": "#/$defs/expect"
         },

@@ -1,0 +1,19 @@
+[agent]
+function = "program:get_order_status"
+
+[[test]]
+name  = "two-passes-required"
+input = "a.log"
+runs  = 5
+min_passes = 2
+
+[test.expect]
+answer_contains = ["shipped"]
+
+[[test]]
+name  = "all-passes-required"
+input = "b.log"
+runs  = 5
+
+[test.expect]
+answer_contains = ["shipped"]

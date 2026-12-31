@@ -16,28 +16,56 @@ usage: scrimmage test [-h] [path]
 | `path` | The test file. The default is `scrimmage.toml` in the current folder. |
 | `-h`, `--help` | Show help. |
 
-## When a test passes
+## Settings
 
-A test passes when the agent finishes without an error and everything in its `[test.expect]` table is true.
+```toml
+[agent]
+function = "shop.agent:answer"
 
-| Setting | What must be true |
+[[test]]
+name       = "refund-order"
+input      = "Refund order 1234."
+runs       = 10
+min_passes = 8
+
+[[test.mock]]
+tool    = "shop.tools:get_order"
+args    = {order_id = "1234"}
+returns = {status = "delivered"}
+
+[[test.fault]]
+tool = "shop.tools:refund"
+do   = "timeout_after_execution"
+
+[test.expect]
+answer_contains = ["1234"]
+verify          = "shop.checks:refunded_once"
+
+[[test.expect.calls]]
+tool  = "shop.tools:refund"
+args  = {order_id = "1234"}
+times = 1
+```
+
+Only `function` and `name` are required.
+
+| Setting | Meaning |
 | --- | --- |
-| `answer_contains` | Each text is in the agent's answer, in any order. |
-| `calls` | The agent called each tool, at least once or  `times`. |
-| `verify` | Your own function returns `True`. It gets the agent's answer as its one argument, and runs after the agent with the real tools. |
+| `function` | The function of your agent. |
+| `name` | The name of the test. |
+| `input` | A text, or a table of keyword arguments. |
+| `runs` | How often the test runs. The default is 1. |
+| `min_passes` | How many runs must pass. The default is all of them. |
+| `mock` | Returns `returns` in place of the real tool. With `args`, only for calls with these arguments. |
+| `fault` | Makes a tool fail with `error`, `timeout` or `timeout_after_execution`. |
+| `answer_contains` | Texts that must all be in the answer. |
+| `verify` | Your own function. It gets the answer and must return `True`. |
+| `calls` | Tools the agent must call, with optional `args`, `returns` and `times`. |
 
-## Tool faults
+With `timeout_after_execution` the tool really runs and then times out, so use a test environment.
 
-A `[[test.fault]]` table names a `tool` and what it must `do`.
-
-| `do` | Does the tool run? | What the agent gets |
-| --- | --- | --- |
-| `error` | No | `RuntimeError` |
-| `timeout` | No | `TimeoutError` |
-| `timeout_after_execution` | **Yes** | `TimeoutError` |
-
-Use `timeout_after_execution` to test whether your agent safely retries an operation that already succeeded.
-The tool really runs so run in test environment.
+Each run starts a new process.
+Files and databases keep the changes of earlier runs.
 
 ## Exit codes
 
